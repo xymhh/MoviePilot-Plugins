@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from threading import RLock
 from time import monotonic, sleep, time
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from cryptography.hazmat.primitives import hashes
 from httpx import stream, RequestError
@@ -62,6 +62,7 @@ class P115Api:
         client: P115Client,
         disk_name: str,
         oss_timeout: Optional[int] = 300,
+        oss_proxies: Optional[Dict[str, str]] = None,
     ):
         """
         初始化 115 网盘 API
@@ -72,10 +73,14 @@ class P115Api:
             只接受 connect_timeout 一个超时参数，requests 会同时用它作为连接
             与读取超时；不传时 oss2 默认 60 秒，分片稍有停顿即超时。默认 300，
             与插件“慢操作读取超时”设置保持一致。
+        :param oss_proxies: OSS 数据面代理字典，如 {"http": url, "https": url}；
+            为空时直连。只作用于 oss2 Bucket（OSS 分片上传），115 API 请求
+            保持直连（与 CloudSubscribeX / Lite 同款做法）。
         """
         self.client = client
         self._disk_name = disk_name
         self._oss_timeout = oss_timeout
+        self._oss_proxies = oss_proxies
         self._id_cache: IdPathCache = IdPathCache(maxsize=4096)
         self._id_item_cache: ItemIdCache = ItemIdCache(maxsize=4096)
         self._folder_lock = RLock()
@@ -112,12 +117,16 @@ class P115Api:
 
     def _make_bucket(self, auth, endpoint: str, bucket_name: str):
         """
-        创建 OSS Bucket，统一带上数据面超时。
+        创建 OSS Bucket，统一带上数据面超时与上传代理。
 
         三处创建点（初次上传、Token 刷新）都走这里，避免漏传超时导致
-        某一路又回到 oss2 默认 60 秒。
+        某一路又回到 oss2 默认 60 秒；代理只走 OSS 数据面，115 API 直连。
         """
-        return Bucket(auth, endpoint, bucket_name, connect_timeout=self._oss_timeout)  # noqa
+        kwargs: Dict[str, Any] = {"connect_timeout": self._oss_timeout}
+        proxies = getattr(self, "_oss_proxies", None)
+        if proxies:
+            kwargs["proxies"] = proxies
+        return Bucket(auth, endpoint, bucket_name, **kwargs)  # noqa
 
     def get_pid_by_path(self, path: Path) -> int:
         """
