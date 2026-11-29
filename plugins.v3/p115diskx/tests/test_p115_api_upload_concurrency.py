@@ -177,6 +177,32 @@ class TestUploadConcurrency(TestCase):
         )
         self.assertEqual(api._upload_concurrency, 2)
 
+    def test_sequential_mode_rejects_out_of_order_part(self):
+        """顺序模式的 OSS 规则（3.0.7 的教训）：分片必须按号递增上传，
+        乱序到达即报 400 PartNotSequential；按顺序上传则通过。
+        直接测假桶的校验逻辑（不定线程调度，故不用并发路径测它）。"""
+        import io
+
+        bucket = FakeBucket(None, "", "")
+        bucket.init_multipart_upload(
+            "obj", params={"encoding-type": "url", "sequential": ""}
+        )
+        data = io.BytesIO(b"x" * 1024)
+        with self.assertRaises(ServerError) as ctx:
+            bucket.upload_part("obj", "id", 2, data=data)
+        self.assertEqual(ctx.exception.code, "PartNotSequential")
+        # 按顺序上传则通过
+        bucket.upload_part("obj", "id", 1, data=io.BytesIO(b"x" * 1024))
+        bucket.upload_part("obj", "id", 2, data=io.BytesIO(b"x" * 1024))
+        bucket.upload_part("obj", "id", 3, data=io.BytesIO(b"x" * 1024))
+
+    def test_upload_does_not_request_sequential_mode(self):
+        """3.0.8 根治：并发上传不再请求顺序模式（否则 PartNotSequential），
+        init 参数里没有 sequential。"""
+        result = self._run_upload()
+        self.assertIsNotNone(result)
+        self.assertNotIn("sequential", self.bucket.init_params or {})
+
     def test_runner_raises_first_error(self):
         """_run_parts_concurrently：任一任务失败即抛出首个异常"""
 
