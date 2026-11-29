@@ -1,6 +1,6 @@
 # MoviePilot-Plugins
 
-个人 MoviePilot **v3** 插件市场：网盘订阅助手（CloudSubscribeX）、网盘订阅 Lite（CloudSubscribeLite）、115网盘STRM助手自用构建（P115StrmHelper）与 115网盘储存自用构建（P115Disk）。
+个人 MoviePilot **v3** 插件市场：网盘订阅助手（CloudSubscribeX）、网盘订阅 Lite（CloudSubscribeLite）、115网盘STRM助手自用构建（P115StrmHelper）与 115网盘储存自用构建（P115DiskX）。
 
 插件在 MoviePilot v3 的插件市场中安装和使用，版本与更新记录以 [`package.v3.json`](package.v3.json) 为准。
 
@@ -11,7 +11,7 @@
 | 网盘订阅助手（`CloudSubscribeX`） | 3.0.0 | ≥ 3.0.0 | 订阅缺失的影视，自动去网盘搜源、转存、整理入库 |
 | 网盘订阅 Lite（`CloudSubscribeLite`） | 3.0.0 | ≥ 3.0.0 | 基于最新 CloudSubscribeX 的简化版：只保留搜索、转存、签到与榜单订阅 |
 | 115网盘STRM助手（`P115StrmHelper`） | 3.1.1 | ≥ 3.2.12 | 基于 DDSRem 3.1.0 的自用构建：修复同步服务停止死锁 |
-| 115网盘储存（`P115Disk`） | 3.0.5 | ≥ 3.2.12 | 基于 DDSRem 3.0.4 的自用构建：修复 OSS 分片上传超时 |
+| 115网盘储存 X（`P115DiskX`） | 3.0.5 | ≥ 3.2.12 | 基于 DDSRem 3.0.4 的自用构建：改名与原插件解耦，修复 OSS 分片上传超时 |
 
 两个插件是同一代码基的两种发行形态（入口文件相似度 98.65%），不是两个独立实现。**Lite 是基于最新 X 的简化版**：底层代码与 X 相同，精简发生在注册/暴露层——不注册 STRM 全量/增量校准与 115 整理服务，不暴露 `/strm`、`/duplicates`、`/recyclebin`、`/funnel`、`/organize` 路由与对应侧边栏；整理与 STRM 交给 115 助手插件处理。其他能力（多网盘转存、秒传、TG 频道监控、榜单自动订阅、签到）两者相同。X 另有运行时 Lite 模式（`cs_lite_mode`），与 Lite 插件不是同一个东西，不要混淆。
 
@@ -39,7 +39,7 @@
 
 ### 115网盘储存自用构建（P115Disk）
 
-基于 DDSRem 的 [P115Disk 3.0.4](https://github.com/DDSRem-Dev/MoviePilot-Plugins)（GPLv3，作者 DDSRem）的自用构建，版本号 3.0.5。只改了上传一路：修复 OSS 分片上传超时——分片上传改走 300 秒超时（跟插件“慢操作读取超时”设置），网络超时/断连时退避重试同一分片，不再整个上传从头再来；旧代码里分片用 oss2 默认 60 秒超时且网络错误不重试，分片失败曾导致整理反复失败、文件滞留下载目录。后续上游 DDSRem 发布含同等修复的新版本后，以上游为准。
+基于 DDSRem 的 [P115Disk 3.0.4](https://github.com/DDSRem-Dev/MoviePilot-Plugins)（GPLv3，作者 DDSRem）的自用构建，版本号 3.0.5，插件 ID 由 P115Disk 改为 P115DiskX，与原插件彻底解耦，避免市场装混；首次启动自动从旧插件迁移配置（停用状态，需先停用或卸载旧插件，再手动启用本插件）。只改了上传一路：修复 OSS 分片上传超时——分片上传改走 300 秒超时（跟插件“慢操作读取超时”设置），网络超时/断连时退避重试同一分片，不再整个上传从头再来；旧代码里分片用 oss2 默认 60 秒超时且网络错误不重试，分片失败曾导致整理反复失败、文件滞留下载目录。后续上游 DDSRem 发布含同等修复的新版本后，以上游为准。
 
 ## 安装
 

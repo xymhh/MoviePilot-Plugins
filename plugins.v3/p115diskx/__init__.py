@@ -11,6 +11,7 @@ from app.sdk.events import Event, eventmanager
 from app.sdk.logging import logger
 from app.sdk.services import StorageHelper
 
+from .legacy_migration import LegacyIdMigrator
 from .p115_api import P115Api
 from .p115_client import create_client, build_timeout_config
 from .version import VERSION
@@ -22,13 +23,13 @@ except ImportError:
     FileItemQueryResult = None
 
 
-class P115Disk(_PluginBase):
+class P115DiskX(_PluginBase):
     """
     115 网盘储存插件：更快更强的 115 网盘存储模块，支持文件列表、上传下载、快照等功能
     """
 
     # 插件名称
-    plugin_name = "115网盘储存"
+    plugin_name = "115网盘储存 X"
     # 插件描述
     plugin_desc = "更快更强的115网盘存储模块。"
     # 插件图标
@@ -39,11 +40,13 @@ class P115Disk(_PluginBase):
     # 插件版本
     plugin_version = VERSION
     # 插件作者
-    plugin_author = "DDSRem"
+    plugin_author = "xymhh"
     # 作者主页
-    author_url = "https://github.com/DDSRem"
+    author_url = "https://github.com/xymhh"
     # 插件配置项ID前缀
-    plugin_config_prefix = "p115disk_"
+    plugin_config_prefix = "p115diskx_"
+    # 旧插件 ID（P115Disk）：首次启动时从它迁移配置，见 _migrate_from_legacy_plugin
+    legacy_plugin_id = "P115Disk"
     # 加载顺序
     plugin_order = 99
     # 可使用的用户级别
@@ -64,6 +67,18 @@ class P115Disk(_PluginBase):
 
         self._disk_name = "115网盘Plus"
 
+    def _migrate_from_legacy_plugin(self, config: dict = None) -> dict:
+        """
+        首次启动时把旧插件 ID（P115Disk）的配置搬到独立 ID。
+
+        明细见 :class:`~.legacy_migration.LegacyIdMigrator`：只在自身尚无配置且
+        未迁移过时执行，迁移后 ``enabled`` 强制置 False（旧插件可能仍在跑，两个插件
+        同时注册同一存储会互相踩），启用与否留给用户手动决定。
+        """
+        return LegacyIdMigrator(
+            self, legacy_plugin_id=self.legacy_plugin_id
+        ).migrate(config)
+
     def init_plugin(self, config: dict = None):
         """
         初始化插件
@@ -71,6 +86,7 @@ class P115Disk(_PluginBase):
         self.stop_service()
         self._enabled = False
         self._cookie = None
+        config = self._migrate_from_legacy_plugin(config)
         if not config:
             return
 
@@ -436,7 +452,7 @@ class P115Disk(_PluginBase):
                                 "text": "清理缓存",
                                 "events": {
                                     "click": {
-                                        "api": "plugin/P115Disk/clear_cache",
+                                        "api": "plugin/P115DiskX/clear_cache",
                                         "method": "post",
                                     },
                                 },
@@ -842,7 +858,7 @@ class P115Disk(_PluginBase):
         try:
             fileitem = self._p115_api.get_item_strict(path)
         except StorageQueryError as e:
-            logger.warning(f"【P115Disk】快照根目录查询失败: {path} - {e}")
+            logger.warning(f"【P115DiskX】快照根目录查询失败: {path} - {e}")
             return None
         if not fileitem:
             return {}
@@ -894,10 +910,10 @@ class P115Disk(_PluginBase):
             for cache in tuple(ID_TO_DIRNODE_CACHE.values()):
                 cache.clear()
 
-            logger.info("【P115Disk】缓存清理成功")
+            logger.info("【P115DiskX】缓存清理成功")
             return Response(success=True, message="缓存清理成功")
         except Exception as e:
-            logger.error(f"【P115Disk】缓存清理失败: {e}", exc_info=True)
+            logger.error(f"【P115DiskX】缓存清理失败: {e}", exc_info=True)
             return Response(success=False, message=f"缓存清理失败: {str(e)}")
 
     def stop_service(self):

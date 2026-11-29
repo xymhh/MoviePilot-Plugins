@@ -80,11 +80,11 @@ def _load_api_module():
     """按 MoviePilot 插件包路径加载 p115_api 模块。"""
     _stub_app_modules()
     plugin_root = Path(__file__).resolve().parent.parent
-    package_name = "app.plugins.p115disk"
+    package_name = "app.plugins.p115diskx"
     package = ModuleType(package_name)
     package.__path__ = [str(plugin_root)]
     sys.modules[package_name] = package
-    module_name = "app.plugins.p115disk.p115_api"
+    module_name = "app.plugins.p115diskx.p115_api"
     sys.modules.pop(module_name, None)
     return importlib.import_module(module_name)
 

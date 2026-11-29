@@ -1,5 +1,5 @@
 """
-P115Disk storage_manage 容量查询回归测试
+P115DiskX storage_manage 容量查询回归测试
 """
 
 import ast
@@ -20,7 +20,7 @@ def _load_storage_manage() -> Any:
     plugin_class = next(
         node
         for node in tree.body
-        if isinstance(node, ast.ClassDef) and node.name == "P115Disk"
+        if isinstance(node, ast.ClassDef) and node.name == "P115DiskX"
     )
     method = next(
         node
@@ -31,7 +31,7 @@ def _load_storage_manage() -> Any:
         body=[
             ast.parse("from __future__ import annotations").body[0],
             ast.ClassDef(
-                name="P115Disk",
+                name="P115DiskX",
                 bases=[],
                 keywords=[],
                 decorator_list=[],
@@ -43,7 +43,7 @@ def _load_storage_manage() -> Any:
     ast.fix_missing_locations(module)
     namespace: Dict[str, Any] = {}
     exec(compile(module, str(source_path), "exec"), namespace)
-    return namespace["P115Disk"].storage_manage
+    return namespace["P115DiskX"].storage_manage
 
 
 class TestStorageManage(TestCase):
