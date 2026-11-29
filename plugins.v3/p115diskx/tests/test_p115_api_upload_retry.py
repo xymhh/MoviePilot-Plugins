@@ -100,6 +100,12 @@ class FakeBucket:
         self.upload_part_calls = []
         self.aborted = []
         self.completed = []
+        self.init_params = None
+        # 顺序模式（init 时 params 含 "sequential"）下下一个期望的分片号；
+        # 非顺序模式为 None（分片可乱序上传，与真实 OSS 行为一致）。
+        # 3.0.7 的教训：顺序模式 + 并发分片 → OSS 报 400 PartNotSequential，
+        # 所以假桶必须按真实 OSS 的规则校验顺序，否则并发测试全过、真机全失败。
+        self._sequential_next_part = None
         # part_number -> 剩余失败次数
         self.failures = {}
 
@@ -107,6 +113,9 @@ class FakeBucket:
         self.failures[part_number] = [times, exc_factory]
 
     def init_multipart_upload(self, object_name, params=None):
+        self.init_params = params
+        if params and "sequential" in params:
+            self._sequential_next_part = 1
         return SimpleNamespace(upload_id="test-upload-id")
 
     def upload_part(self, object_name, upload_id, part_number, data=None):
@@ -117,6 +126,19 @@ class FakeBucket:
                 break
             chunk += piece
         self.upload_part_calls.append((part_number, chunk))
+        # 顺序模式：分片必须按号递增上传，否则 OSS 报 PartNotSequential
+        if self._sequential_next_part is not None:
+            if part_number != self._sequential_next_part:
+                raise ServerError(
+                    400,
+                    {},
+                    "",
+                    {
+                        "Code": "PartNotSequential",
+                        "Message": "For sequential multipart upload, you must upload or complete parts with sequential part number.",
+                    },
+                )
+            self._sequential_next_part = part_number + 1
         script = self.failures.get(part_number)
         if script and script[0] > 0:
             script[0] -= 1

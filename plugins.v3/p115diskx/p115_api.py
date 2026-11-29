@@ -1455,9 +1455,12 @@ class P115Api:
                 f"【P115DiskX】开始分片上传，分片大小: {part_size // 1024 // 1024}MB"
             )
 
-            # 初始化分片上传
+            # 初始化分片上传。注意：不要传 "sequential": ""——顺序模式
+            # 要求分片号严格递增，与并发分片冲突（OSS 会报 400
+            # PartNotSequential，3.0.7 刚踩过这个坑）。不传时 OSS 用
+            # 普通分片模式，分片可乱序上传，complete 时按分片号排序即可。
             upload_id = bucket.init_multipart_upload(
-                object_name, params={"encoding-type": "url", "sequential": ""}
+                object_name, params={"encoding-type": "url"}
             ).upload_id
             parts = []
 
