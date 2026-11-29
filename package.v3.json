@@ -60,13 +60,14 @@
     "name": "115网盘储存 X",
     "description": "更快更强的115网盘存储模块。",
     "labels": "云盘",
-    "version": "3.0.5",
+    "version": "3.0.6",
     "release": true,
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
     "author": "xymhh",
     "system_version": ">=3.2.12",
     "level": 1,
     "history": {
+      "v3.0.6": "OSS 分片上传新增代理设置（地址、用户名、密码三项，默认本机 mihomo http://mihomo:7890，可在设置里改或留空直连；留空时回落到 MP 网络设置 PROXY_HOST）。仅 OSS 分片数据走代理，115 API 保持直连（与 CloudSubscribeX / Lite 同款做法：代理经 oss2 Bucket 的 proxies 参数注入，三处建 Bucket 的地方都走 _make_bucket，不会漏）。直连 115 OSS 没速度、上传常卡住不动，改走代理后分片上传不再直连。",
       "v3.0.5": "基于 DDSRem 3.0.4 的自用构建改名：插件 ID 由 P115Disk 改为 P115DiskX，与原插件彻底解耦，避免市场装混；首次启动自动从旧插件迁移配置（停用状态，需手动启用）。修复 OSS 分片上传超时——分片上传改走 300 秒超时（跟插件“慢操作读取超时”设置），网络超时/断连时退避重试同一分片，不再整个上传从头再来；分片失败曾导致整理反复失败、文件滞留下载目录。"
     }
   }

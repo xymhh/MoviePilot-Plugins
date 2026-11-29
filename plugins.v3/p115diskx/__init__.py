@@ -10,10 +10,12 @@ from app.schemas.types import ChainEventType
 from app.sdk.events import Event, eventmanager
 from app.sdk.logging import logger
 from app.sdk.services import StorageHelper
+from app.sdk.config import settings
 
 from .legacy_migration import LegacyIdMigrator
 from .p115_api import P115Api
 from .p115_client import create_client, build_timeout_config
+from .tools import build_proxy_url, normalize_proxies
 from .version import VERSION
 
 
@@ -140,10 +142,28 @@ class P115DiskX(_PluginBase):
                 # OSS 数据面超时跟插件“慢操作读取超时”走（默认 300 秒），
                 # 旧代码里分片上传用 oss2 默认 60 秒，网络稍有停顿即超时
                 # 且不重试，整个上传从头再来
+                # OSS 数据面代理：插件自有配置优先，留空时回退 MP 全局代理；
+                # 只走 OSS 分片上传，115 API 保持直连（与 CSX / Lite 同款做法）。
+                upload_proxies = None
+                try:
+                    raw_upload_proxy = str(config.get("upload_proxy", "") or "").strip()
+                    if not raw_upload_proxy:
+                        raw_upload_proxy = str(getattr(settings, "PROXY_HOST", "") or "").strip()
+                    upload_proxy_url = build_proxy_url(
+                        raw_upload_proxy,
+                        config.get("upload_proxy_username", ""),
+                        config.get("upload_proxy_password", ""),
+                    )
+                    upload_proxies = normalize_proxies(upload_proxy_url)
+                except ValueError as e:
+                    logger.warning(f"115 上传代理配置无效，已回退直连：{e}")
+                if upload_proxies:
+                    logger.info("115 上传数据面已启用代理（OSS 分片走代理，API 直连）")
                 self._p115_api = P115Api(
                     client=self._client,
                     disk_name=self._disk_name,
                     oss_timeout=config.get("timeout_slow_read", 300),
+                    oss_proxies=upload_proxies,
                 )
             except Exception as e:
                 logger.error(f"115 网盘客户端创建失败: {e}")
@@ -380,6 +400,56 @@ class P115DiskX(_PluginBase):
                         "content": [
                             {
                                 "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "upload_proxy",
+                                            "label": "上传代理地址",
+                                            "hint": "OSS 分片上传走此代理，115 API 直连；默认本机 mihomo，留空则直连",
+                                            "persistent-hint": True,
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 6, "md": 3},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "upload_proxy_username",
+                                            "label": "上传代理用户名",
+                                            "hint": "无鉴权可留空",
+                                            "persistent-hint": True,
+                                        },
+                                    }
+                                ],
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 6, "md": 3},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "upload_proxy_password",
+                                            "label": "上传代理密码",
+                                            "hint": "无鉴权可留空",
+                                            "persistent-hint": True,
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
                                 "props": {"cols": 12},
                                 "content": [
                                     {
@@ -423,6 +493,9 @@ class P115DiskX(_PluginBase):
             "timeout_slow_pool": 15,
             "timeout_slow_read": 300,
             "timeout_slow_write": 300,
+            "upload_proxy": "http://mihomo:7890",
+            "upload_proxy_username": "",
+            "upload_proxy_password": "",
         }
 
     def get_page(self) -> List[dict]:
