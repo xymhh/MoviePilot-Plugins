@@ -1,5 +1,5 @@
 [project]
-name = "moviepilot-plugin-p115disk"
+name = "moviepilot-plugin-p115diskx"
 dynamic = ["version"]
 requires-python = ">=3.12"
 dependencies = [

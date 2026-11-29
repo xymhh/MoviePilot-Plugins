@@ -181,7 +181,7 @@ class P115Api:
                 return pid
             return -1
         except Exception as e:
-            logger.warn(f"【P115Disk】获取文件夹ID失败: {str(e)}")
+            logger.warn(f"【P115DiskX】获取文件夹ID失败: {str(e)}")
             file_item = self.get_item(path)
             if file_item:
                 return int(file_item.fileid)
@@ -249,7 +249,7 @@ class P115Api:
                     )
                 )
         except Exception as e:
-            logger.warn(f"【P115Disk】递归遍历文件夹失败: {str(e)}")
+            logger.warn(f"【P115DiskX】递归遍历文件夹失败: {str(e)}")
             return None
         return items
 
@@ -281,7 +281,7 @@ class P115Api:
             for data in fs_files_iter(
                 self.client, file_id, cooldown=1.5, **get_ios_ua_app(app=False)
             ):
-                logger.debug(f"【P115Disk】浏览目录 {data}")
+                logger.debug(f"【P115DiskX】浏览目录 {data}")
                 for item in data.get("data", []):
                     item = normalize_attr(item)
                     path = f"{fileitem.path}{item['name']}"
@@ -316,7 +316,7 @@ class P115Api:
                         )
                     )
         except Exception as e:
-            logger.warn(f"【P115Disk】获取信息失败: {str(e)}")
+            logger.warn(f"【P115DiskX】获取信息失败: {str(e)}")
             if isinstance(e, P115NotADirectoryError) and file_id and file_id != "0":
                 try:
                     self._id_cache.remove(id=int(file_id))
@@ -360,7 +360,7 @@ class P115Api:
                         result_items.append(result_item)
                     return result_items
             except Exception as e:
-                logger.error(f"【P115Disk】获取信息失败（原版）: {str(e)}")
+                logger.error(f"【P115DiskX】获取信息失败（原版）: {str(e)}")
             return None
         return items
 
@@ -378,7 +378,7 @@ class P115Api:
             parent_id = self.get_pid_by_path(Path(fileitem.path))
             if parent_id == -1:
                 logger.error(
-                    "【P115Disk】创建目录失败：父目录不存在，目标=%r", str(new_path)
+                    "【P115DiskX】创建目录失败：父目录不存在，目标=%r", str(new_path)
                 )
                 return None
             payload = {
@@ -386,7 +386,7 @@ class P115Api:
                 "pid": parent_id,
             }
             logger.info(
-                "【P115Disk】开始创建目录：存储=%s，路径=%r，父目录ID=%s",
+                "【P115DiskX】开始创建目录：存储=%s，路径=%r，父目录ID=%s",
                 self._disk_name,
                 str(new_path),
                 parent_id,
@@ -396,11 +396,11 @@ class P115Api:
             data = resp.get("cid", resp.get("file_id", None))
             if not data:
                 logger.error(
-                    "【P115Disk】创建目录失败：响应缺少目录ID，路径=%r", str(new_path)
+                    "【P115DiskX】创建目录失败：响应缺少目录ID，路径=%r", str(new_path)
                 )
                 return None
             logger.info(
-                "【P115Disk】创建目录成功：路径=%r，目录ID=%s", str(new_path), data
+                "【P115DiskX】创建目录成功：路径=%r，目录ID=%s", str(new_path), data
             )
             self._id_cache.add_cache(id=data, directory=new_path.as_posix())
             modify_time = int(time())
@@ -427,7 +427,7 @@ class P115Api:
             )
         except Exception as e:
             logger.error(
-                "【P115Disk】创建目录失败：父目录=%r，名称=%r，错误类型=%s",
+                "【P115DiskX】创建目录失败：父目录=%r，名称=%r，错误类型=%s",
                 fileitem.path,
                 name,
                 type(e).__name__,
@@ -450,17 +450,17 @@ class P115Api:
         try:
             folder = self.get_item_strict(path)
         except StorageQueryError as e:
-            logger.error(f"【P115Disk】查询目录失败: {path} - {e}")
+            logger.error(f"【P115DiskX】查询目录失败: {path} - {e}")
             return None
         if folder:
             if folder.type == "dir":
                 logger.debug(
-                    "【P115Disk】复用已有目录：路径=%r，目录ID=%s",
+                    "【P115DiskX】复用已有目录：路径=%r，目录ID=%s",
                     str(path),
                     folder.fileid,
                 )
                 return folder
-            logger.error(f"【P115Disk】目标路径不是目录: {path}")
+            logger.error(f"【P115DiskX】目标路径不是目录: {path}")
             return None
         if path.as_posix() == "/":
             return FileItem(
@@ -474,7 +474,7 @@ class P115Api:
 
         try:
             logger.info(
-                "【P115Disk】开始创建目录：存储=%s，路径=%r（含缺失的父目录）",
+                "【P115DiskX】开始创建目录：存储=%s，路径=%r（含缺失的父目录）",
                 self._disk_name,
                 str(path),
             )
@@ -483,7 +483,7 @@ class P115Api:
             )
             check_response(resp)
             logger.info(
-                "【P115Disk】创建目录成功：路径=%r，目录ID=%s",
+                "【P115DiskX】创建目录成功：路径=%r，目录ID=%s",
                 str(path),
                 resp["cid"],
             )
@@ -512,7 +512,7 @@ class P115Api:
             )
         except Exception as e:
             logger.error(
-                "【P115Disk】创建目录失败：路径=%r，错误类型=%s",
+                "【P115DiskX】创建目录失败：路径=%r，错误类型=%s",
                 str(path),
                 type(e).__name__,
             )
@@ -578,16 +578,16 @@ class P115Api:
                 file_item = self._get_u115_item(path)
             except Exception as fallback_error:
                 raise StorageQueryError(
-                    f"【P115Disk】查询文件信息失败: {path} - {e}; "
+                    f"【P115DiskX】查询文件信息失败: {path} - {e}; "
                     f"u115 降级查询失败: {fallback_error}"
                 ) from fallback_error
             if file_item:
                 logger.warning(
-                    f"【P115Disk】Web API 查询失败，已通过 u115 获取: {path}"
+                    f"【P115DiskX】Web API 查询失败，已通过 u115 获取: {path}"
                 )
                 return file_item
             raise StorageQueryError(
-                f"【P115Disk】查询文件信息失败: {path} - {e}"
+                f"【P115DiskX】查询文件信息失败: {path} - {e}"
             ) from e
 
     def _get_u115_item(self, path: Path) -> Optional[FileItem]:
@@ -639,7 +639,7 @@ class P115Api:
             return None
 
         self._get_item_fail_records.pop(path_str, None)
-        logger.debug(f"【P115Disk】缓存获取: {item}")
+        logger.debug(f"【P115DiskX】缓存获取: {item}")
         item_path = Path(item["path"])
         if item["is_dir"]:
             return FileItem(
@@ -692,7 +692,7 @@ class P115Api:
             client=self.client, id=file_id, **get_ios_ua_app(app=False)
         )
 
-        logger.debug(f"【P115Disk】文件信息: {file_item}")
+        logger.debug(f"【P115DiskX】文件信息: {file_item}")
         self._get_item_fail_records.pop(path_str, None)
         self._id_cache.add_cache(id=file_item["id"], directory=path_str)
         self._id_item_cache.add_cache(
@@ -783,7 +783,7 @@ class P115Api:
             else:
                 resp = self.client.fs_delete_app(fileitem.fileid, **get_ios_ua_app())
             check_response(resp)
-            logger.info(f"【P115Disk】删除文件: {resp}")
+            logger.info(f"【P115DiskX】删除文件: {resp}")
             if fileitem.type == "dir":
                 self._id_cache.clear()
                 self._id_item_cache.clear()
@@ -792,7 +792,7 @@ class P115Api:
                 self._id_item_cache.remove(int(fileitem.fileid))
             return True
         except Exception as e:
-            logger.warn(f"【P115Disk】删除文件错误: {e}")
+            logger.warn(f"【P115DiskX】删除文件错误: {e}")
             storage_chain = StorageChain()
             fileitem = FileItem(
                 storage="u115",
@@ -859,7 +859,7 @@ class P115Api:
                 )
             return True
         except Exception as e:
-            logger.error(f"【P115Disk】重命名文件错误: {e}")
+            logger.error(f"【P115DiskX】重命名文件错误: {e}")
             return False
 
     def download(self, fileitem: FileItem, path: Path = None) -> Optional[Path]:
@@ -874,28 +874,28 @@ class P115Api:
         try:
             detail = self.get_item(Path(fileitem.path))
             if not detail:
-                logger.error(f"【P115Disk】获取文件详情失败: {fileitem.name}")
+                logger.error(f"【P115DiskX】获取文件详情失败: {fileitem.name}")
                 return None
             download_info = self.client.download_url(
                 detail.pickcode, user_agent=settings.USER_AGENT
             )
             download_url = download_info.geturl() if download_info else None
             if not download_url:
-                logger.error(f"【P115Disk】下载链接为空: {fileitem.name}")
+                logger.error(f"【P115DiskX】下载链接为空: {fileitem.name}")
                 return None
             local_path = _build_download_path(fileitem, path or settings.TEMP_PATH)
             if not local_path:
-                logger.error(f"【P115Disk】下载文件名无效: {fileitem.name}")
+                logger.error(f"【P115DiskX】下载文件名无效: {fileitem.name}")
                 return None
         except Exception as e:
-            logger.error(f"【P115Disk】获取下载链接失败: {fileitem.name} - {e}")
+            logger.error(f"【P115DiskX】获取下载链接失败: {fileitem.name} - {e}")
             return None
 
         # 获取文件大小
         file_size = detail.size
 
         # 初始化进度条
-        logger.info(f"【P115Disk】开始下载: {fileitem.name} -> {local_path}")
+        logger.info(f"【P115DiskX】开始下载: {fileitem.name} -> {local_path}")
         progress_callback = transfer_process(Path(fileitem.path).as_posix())
 
         try:
@@ -913,7 +913,7 @@ class P115Api:
                 with open(local_path, "wb") as f:
                     for chunk in r.iter_bytes(chunk_size=10 * 1024 * 1024):
                         if global_vars.is_transfer_stopped(fileitem.path):
-                            logger.info(f"【P115Disk】{fileitem.path} 下载已取消！")
+                            logger.info(f"【P115DiskX】{fileitem.path} 下载已取消！")
                             r.close()
                             raise InterruptedError
                         f.write(chunk)
@@ -924,18 +924,18 @@ class P115Api:
 
                 # 完成下载
                 progress_callback(100)
-                logger.info(f"【P115Disk】下载完成: {fileitem.name}")
+                logger.info(f"【P115DiskX】下载完成: {fileitem.name}")
         except InterruptedError:
             if local_path.exists():
                 local_path.unlink()
             return None
         except RequestError as e:
-            logger.error(f"【P115Disk】下载网络错误: {fileitem.name} - {str(e)}")
+            logger.error(f"【P115DiskX】下载网络错误: {fileitem.name} - {str(e)}")
             if local_path.exists():
                 local_path.unlink()
             return None
         except Exception as e:
-            logger.error(f"【P115Disk】下载失败: {fileitem.name} - {str(e)}")
+            logger.error(f"【P115DiskX】下载失败: {fileitem.name} - {str(e)}")
             if local_path.exists():
                 local_path.unlink()
             return None
@@ -1062,7 +1062,7 @@ class P115Api:
         key = self._sha1_cache_key(filepath, file_stat)
         if expected_key is not None and key != expected_key:
             logger.debug(
-                f"【P115Disk】SHA1 读取期间文件状态变化，跳过缓存: {filepath.name}"
+                f"【P115DiskX】SHA1 读取期间文件状态变化，跳过缓存: {filepath.name}"
             )
             return
         with self._sha1_lock:
@@ -1082,7 +1082,7 @@ class P115Api:
         """
         cached = self._get_cached_sha1(filepath)
         if cached:
-            logger.debug(f"【P115Disk】SHA1 命中缓存: {filepath}")
+            logger.debug(f"【P115DiskX】SHA1 命中缓存: {filepath}")
             return cached
         # 读取前记录文件状态，读完再比对：读取期间文件被写入或替换时，
         # 这段内容对应的哈希不能挂到新状态的键上，否则重试会拿到不匹配的值
@@ -1095,7 +1095,7 @@ class P115Api:
         value = self._calc_sha1(filepath)
         self._store_cached_sha1(filepath, value, expected_key=begin_key)
         logger.info(
-            f"【P115Disk】SHA1 计算完成: {filepath.name} "
+            f"【P115DiskX】SHA1 计算完成: {filepath.name} "
             f"耗时 {monotonic() - started:.1f}s"
         )
         return value
@@ -1158,11 +1158,11 @@ class P115Api:
         :return FileItem: 上传成功返回文件项，失败返回 None
         """
         if not local_path.exists() or not local_path.is_file():
-            logger.error(f"【P115Disk】本地文件不存在: {local_path}")
+            logger.error(f"【P115DiskX】本地文件不存在: {local_path}")
             return None
 
         if global_vars.is_transfer_stopped(local_path.as_posix()):
-            logger.info(f"【P115Disk】{local_path} 上传已取消！")
+            logger.info(f"【P115DiskX】{local_path} 上传已取消！")
             return None
 
         target_name = new_name or local_path.name
@@ -1171,7 +1171,7 @@ class P115Api:
         # 获取目标目录ID
         target_dir_item = self.get_folder(path=Path(target_dir.path))
         if not target_dir_item:
-            logger.error(f"【P115Disk】获取网盘目标目录 ID 失败: {target_dir.path}")
+            logger.error(f"【P115DiskX】获取网盘目标目录 ID 失败: {target_dir.path}")
             return None
         target_pid = target_dir_item.fileid
 
@@ -1180,7 +1180,7 @@ class P115Api:
         try:
             file_sha1 = self._sha1_with_cache(local_path)
         except InterruptedError:
-            logger.info(f"【P115Disk】{local_path} 上传已取消！")
+            logger.info(f"【P115DiskX】{local_path} 上传已取消！")
             return None
 
         # 清理缓存
@@ -1190,7 +1190,7 @@ class P115Api:
             self._id_item_cache.remove(id=cache_id)
 
         # 初始化进度条
-        logger.info(f"【P115Disk】开始上传: {local_path} -> {target_path}")
+        logger.info(f"【P115DiskX】开始上传: {local_path} -> {target_path}")
         progress_callback = transfer_process(local_path.as_posix())
 
         try:
@@ -1240,28 +1240,28 @@ class P115Api:
                         continue
                     if init_attempt < init_max_retries - 1:
                         logger.warn(
-                            f"【P115Disk】初始化上传失败，"
+                            f"【P115DiskX】初始化上传失败，"
                             f"第 {init_attempt + 1}/{init_max_retries} 次重试: {e}"
                         )
                         sleep(init_retry_delay)
                         init_retry_delay *= 2
                     else:
-                        logger.error(f"【P115Disk】初始化上传重试用尽: {e}")
+                        logger.error(f"【P115DiskX】初始化上传重试用尽: {e}")
                         return None
             if init_resp is None:
                 return None
 
             if not init_resp.get("state"):
-                logger.error(f"【P115Disk】初始化上传失败: {init_resp.get('error')}")
+                logger.error(f"【P115DiskX】初始化上传失败: {init_resp.get('error')}")
                 return None
 
             # 检查是否秒传成功
             if init_resp.get("reuse"):
-                logger.info(f"【P115Disk】{target_name} 秒传成功")
+                logger.info(f"【P115DiskX】{target_name} 秒传成功")
                 progress_callback(100)
                 return self.get_item(target_path)
 
-            logger.debug(f"【P115Disk】上传初始化结果: {init_resp}")
+            logger.debug(f"【P115DiskX】上传初始化结果: {init_resp}")
 
             # 获取上传信息
             bucket_name = init_resp.get("bucket")
@@ -1269,7 +1269,7 @@ class P115Api:
             callback_info = init_resp.get("callback")
 
             if not all([bucket_name, object_name, callback_info]):
-                logger.error(f"【P115Disk】上传信息不完整: {init_resp}")
+                logger.error(f"【P115DiskX】上传信息不完整: {init_resp}")
                 return None
 
             # Step 2: 获取OSS上传凭证
@@ -1281,7 +1281,7 @@ class P115Api:
                 token_expiration,
             ) = self._get_oss_token()
             logger.info(
-                f"【P115Disk】OSS Token 过期时间: {token_expiration.strftime('%Y-%m-%d %H:%M:%S UTC')}"
+                f"【P115DiskX】OSS Token 过期时间: {token_expiration.strftime('%Y-%m-%d %H:%M:%S UTC')}"
             )
 
             # Step 3: OSS分片上传
@@ -1294,7 +1294,7 @@ class P115Api:
             part_size = determine_part_size(file_size, preferred_size=10 * 1024 * 1024)
 
             logger.info(
-                f"【P115Disk】开始分片上传，分片大小: {part_size // 1024 // 1024}MB"
+                f"【P115DiskX】开始分片上传，分片大小: {part_size // 1024 // 1024}MB"
             )
 
             # 初始化分片上传
@@ -1310,13 +1310,13 @@ class P115Api:
                 while offset < file_size:
                     # 检查是否取消上传
                     if global_vars.is_transfer_stopped(local_path.as_posix()):
-                        logger.info(f"【P115Disk】{local_path} 上传已取消！")
+                        logger.info(f"【P115DiskX】{local_path} 上传已取消！")
                         bucket.abort_multipart_upload(object_name, upload_id)
                         return None
 
                     # 检查 token 是否即将过期（提前 5 分钟刷新）
                     if self._is_token_expiring(token_expiration, threshold_minutes=5):
-                        logger.info("【P115Disk】Token 即将过期，正在刷新...")
+                        logger.info("【P115DiskX】Token 即将过期，正在刷新...")
                         try:
                             (
                                 endpoint,
@@ -1333,11 +1333,11 @@ class P115Api:
                             )
                             bucket = self._make_bucket(auth, endpoint, bucket_name)  # noqa
                             logger.info(
-                                f"【P115Disk】Token 刷新成功，新的过期时间: "
+                                f"【P115DiskX】Token 刷新成功，新的过期时间: "
                                 f"{token_expiration.strftime('%Y-%m-%d %H:%M:%S UTC')}"
                             )
                         except Exception as e:
-                            logger.error(f"【P115Disk】刷新 Token 失败: {str(e)}")
+                            logger.error(f"【P115DiskX】刷新 Token 失败: {str(e)}")
                             bucket.abort_multipart_upload(object_name, upload_id)
                             return None
 
@@ -1367,7 +1367,7 @@ class P115Api:
                                 and retry < max_retries - 1
                             ):
                                 logger.warn(
-                                    f"【P115Disk】检测到 Token 过期错误 ({error_code})，"
+                                    f"【P115DiskX】检测到 Token 过期错误 ({error_code})，"
                                     f"正在刷新并重试..."
                                 )
                                 # 刷新 token
@@ -1389,14 +1389,14 @@ class P115Api:
                                 continue
                             else:
                                 # 其他错误或重试次数用尽，放弃上传
-                                logger.error(f"【P115Disk】上传分片失败: {str(e)}")
+                                logger.error(f"【P115DiskX】上传分片失败: {str(e)}")
                                 bucket.abort_multipart_upload(object_name, upload_id)
                                 raise
                         except OssRequestError as e:
                             # 网络错误（超时、断连等）：退避后重试同一分片
                             if retry < max_retries - 1:
                                 logger.warn(
-                                    f"【P115Disk】上传分片网络错误，"
+                                    f"【P115DiskX】上传分片网络错误，"
                                     f"第 {retry + 1}/{max_retries} 次重试: {e}"
                                 )
                                 sleep(retry_delay)
@@ -1404,7 +1404,7 @@ class P115Api:
                                 # 分片流已部分消费，重新定位文件指针
                                 fileobj.seek(offset)
                                 continue
-                            logger.error(f"【P115Disk】上传分片失败: {str(e)}")
+                            logger.error(f"【P115DiskX】上传分片失败: {str(e)}")
                             bucket.abort_multipart_upload(object_name, upload_id)
                             raise
 
@@ -1415,7 +1415,7 @@ class P115Api:
                     # 实时更新进度
                     progress = (offset * 100) / file_size
                     progress_callback(progress)
-                    logger.debug(f"【P115Disk】上传进度: {progress:.1f}%")
+                    logger.debug(f"【P115DiskX】上传进度: {progress:.1f}%")
 
             # 完成上传
             progress_callback(100)
@@ -1441,16 +1441,16 @@ class P115Api:
             )
 
             if result.status == 200:
-                logger.info(f"【P115Disk】{target_name} 上传成功")
+                logger.info(f"【P115DiskX】{target_name} 上传成功")
                 return self.get_item(target_path)
             else:
                 logger.error(
-                    f"【P115Disk】{target_name} 上传失败，状态码: {result.status}"
+                    f"【P115DiskX】{target_name} 上传失败，状态码: {result.status}"
                 )
                 return None
 
         except Exception as e:
-            logger.error(f"【P115Disk】上传失败: {local_path} - {str(e)}")
+            logger.error(f"【P115DiskX】上传失败: {local_path} - {str(e)}")
             return None
 
     def detail(self, fileitem: FileItem) -> Optional[FileItem]:
@@ -1537,20 +1537,20 @@ class P115Api:
                     fileitem.fileid, pid=parent_id, **get_ios_ua_app()
                 )
             check_response(resp)
-            logger.debug(f"【P115Disk】复制文件: {resp}")
+            logger.debug(f"【P115DiskX】复制文件: {resp}")
             new_item = self._find_copied_item(
                 target_dir=target_dir,
                 known_ids=known_ids,
                 source_item=fileitem,
             )
             if not new_item:
-                logger.error(f"【P115Disk】复制后未找到新增对象: {fileitem.path}")
+                logger.error(f"【P115DiskX】复制后未找到新增对象: {fileitem.path}")
                 return False
             if new_item.name != new_name and not self.rename(new_item, new_name):
                 return False
             return True
         except Exception as e:
-            logger.error(f"【P115Disk】复制文件出错: {e}")
+            logger.error(f"【P115DiskX】复制文件出错: {e}")
             return False
 
     def move(self, fileitem: FileItem, path: Path, new_name: str) -> bool:
@@ -1578,7 +1578,7 @@ class P115Api:
                     fileitem.fileid, pid=parent_id, **get_ios_ua_app()
                 )
             check_response(resp)
-            logger.debug(f"【P115Disk】移动文件: {resp}")
+            logger.debug(f"【P115DiskX】移动文件: {resp}")
             source_name = fileitem.name or Path(fileitem.path).name
             new_path = Path(path) / source_name
 
@@ -1656,7 +1656,7 @@ class P115Api:
                 - int(resp["data"]["space_info"]["all_use"]["size"]),
             )
         except Exception as e:
-            logger.warning("【P115Disk】获取存储使用情况失败：%s", e, exc_info=True)
+            logger.warning("【P115DiskX】获取存储使用情况失败：%s", e, exc_info=True)
             return None
 
     def support_transtype(self) -> dict:
