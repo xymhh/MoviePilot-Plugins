@@ -159,11 +159,20 @@ class P115DiskX(_PluginBase):
                     logger.warning(f"115 上传代理配置无效，已回退直连：{e}")
                 if upload_proxies:
                     logger.info("115 上传数据面已启用代理（OSS 分片走代理，API 直连）")
+                # 分片并发数：默认 2（与 CD2/Lite/CSX 的默认一致）；0 或 1
+                # 时退回逐个上传。只并行 OSS 分片 PUT，115 API 调用次数不变。
+                try:
+                    upload_concurrency = max(
+                        0, min(int(config.get("upload_concurrency", 2) or 0), 16)
+                    )
+                except (TypeError, ValueError):
+                    upload_concurrency = 2
                 self._p115_api = P115Api(
                     client=self._client,
                     disk_name=self._disk_name,
                     oss_timeout=config.get("timeout_slow_read", 300),
                     oss_proxies=upload_proxies,
+                    upload_concurrency=upload_concurrency,
                 )
             except Exception as e:
                 logger.error(f"115 网盘客户端创建失败: {e}")
@@ -450,6 +459,26 @@ class P115DiskX(_PluginBase):
                         "content": [
                             {
                                 "component": "VCol",
+                                "props": {"cols": 6, "md": 3},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "upload_concurrency",
+                                            "label": "分片并发数",
+                                            "hint": "默认2（CD2/Lite/CSX 默认）；0或1为逐个上传；115 风控相关，不要拉太高",
+                                            "persistent-hint": True,
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
                                 "props": {"cols": 12},
                                 "content": [
                                     {
@@ -496,6 +525,7 @@ class P115DiskX(_PluginBase):
             "upload_proxy": "http://mihomo:7890",
             "upload_proxy_username": "",
             "upload_proxy_password": "",
+            "upload_concurrency": 2,
         }
 
     def get_page(self) -> List[dict]:
