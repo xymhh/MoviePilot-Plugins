@@ -1,9 +1,10 @@
 import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from threading import RLock
+from threading import Lock, RLock
 from time import monotonic, sleep, time
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from cryptography.hazmat.primitives import hashes
 from httpx import stream, RequestError
@@ -63,6 +64,7 @@ class P115Api:
         disk_name: str,
         oss_timeout: Optional[int] = 300,
         oss_proxies: Optional[Dict[str, str]] = None,
+        upload_concurrency: int = 2,
     ):
         """
         初始化 115 网盘 API
@@ -76,11 +78,18 @@ class P115Api:
         :param oss_proxies: OSS 数据面代理字典，如 {"http": url, "https": url}；
             为空时直连。只作用于 oss2 Bucket（OSS 分片上传），115 API 请求
             保持直连（与 CloudSubscribeX / Lite 同款做法）。
+        :param upload_concurrency: 分片并发数。默认 2（与 CD2/Lite/CSX 的
+            默认一致；115 风控相关，勿拉太高）；0 或 1 时退回逐个上传。
+            只并行 OSS 分片 PUT，115 API 调用次数不因此增加。
         """
         self.client = client
         self._disk_name = disk_name
         self._oss_timeout = oss_timeout
         self._oss_proxies = oss_proxies
+        try:
+            self._upload_concurrency = max(0, min(int(upload_concurrency), 16))
+        except (TypeError, ValueError):
+            self._upload_concurrency = 2
         self._id_cache: IdPathCache = IdPathCache(maxsize=4096)
         self._id_item_cache: ItemIdCache = ItemIdCache(maxsize=4096)
         self._folder_lock = RLock()
@@ -127,6 +136,146 @@ class P115Api:
         if proxies:
             kwargs["proxies"] = proxies
         return Bucket(auth, endpoint, bucket_name, **kwargs)  # noqa
+
+    @staticmethod
+    def _run_parts_concurrently(
+        jobs: List[Any],
+        worker_fn: Callable[[Any], Any],
+        *,
+        workers: int,
+    ) -> List[Any]:
+        """并发分片执行器：ThreadPoolExecutor + 首错取消剩余任务。
+
+        与 Lite 的 _run_parts_concurrently 同款：jobs 是任务标识，
+        worker_fn(job) 执行一片并返回结果；返回按完成顺序排列的结果
+        列表（调用方按分片号自行排序）。任一任务失败即取消其余任务
+        并抛出首个异常。
+        """
+        job_list = list(jobs)
+        pool_size = max(1, min(int(workers or 1), 16, len(job_list) or 1))
+        results: List[Any] = []
+        with ThreadPoolExecutor(
+            max_workers=pool_size, thread_name_prefix="p115diskx-upload-part"
+        ) as executor:
+            futures = [executor.submit(worker_fn, job) for job in job_list]
+            try:
+                for future in as_completed(futures):
+                    results.append(future.result())
+            except Exception:
+                for future in futures:
+                    future.cancel()
+                raise
+        return results
+
+    def _upload_parts_concurrently(
+        self,
+        upload_state: Dict[str, Any],
+        bucket_name: str,
+        object_name: str,
+        upload_id: str,
+        local_path: Path,
+        file_size: int,
+        part_size: int,
+        progress_callback: Callable[[float], None],
+        concurrency: int,
+    ) -> List[PartInfo]:
+        """
+        多路并发上传分片（默认 2 路，与 CD2/Lite/CSX 的默认一致）。
+
+        每片独立打开文件句柄、独立重试；任一片永久失败即取消其余分片
+        并抛出首个异常（调用方中止整个上传）。115 API 调用次数不因
+        并发增加：init/token/complete 仍各一次，只有 OSS 分片 PUT 并行。
+        Token 过期由各片重试时在锁内刷新并重建 Bucket；进度在锁内汇总。
+        """
+        jobs: List[Tuple[int, int, int]] = []
+        part_number = 1
+        offset = 0
+        while offset < file_size:
+            size = min(part_size, file_size - offset)
+            jobs.append((part_number, offset, size))
+            offset += size
+            part_number += 1
+
+        refresh_lock = Lock()
+        progress_lock = Lock()
+        uploaded = {"bytes": 0}
+
+        def _refresh_token_locked() -> None:
+            """在锁内刷新 Token 并重建 Bucket（调用方须已持有 refresh_lock）。"""
+            (
+                endpoint,
+                access_key_id,
+                access_key_secret,
+                security_token,
+                token_expiration,
+            ) = self._get_oss_token()
+            auth = StsAuth(
+                access_key_id=access_key_id,
+                access_key_secret=access_key_secret,
+                security_token=security_token,
+            )
+            upload_state.update(
+                {
+                    "endpoint": endpoint,
+                    "access_key_id": access_key_id,
+                    "access_key_secret": access_key_secret,
+                    "security_token": security_token,
+                    "token_expiration": token_expiration,
+                    "bucket": self._make_bucket(auth, endpoint, bucket_name),
+                }
+            )
+            logger.info("【P115DiskX】Token 已刷新")
+
+        def _upload_one(job: Tuple[int, int, int]) -> PartInfo:
+            part_number, offset, size = job
+            max_retries = 3
+            retry_delay = 2
+            for retry in range(max_retries):
+                if global_vars.is_transfer_stopped(local_path.as_posix()):
+                    raise InterruptedError("上传已取消")
+                bucket = upload_state["bucket"]
+                try:
+                    with open(local_path, "rb") as fileobj:
+                        fileobj.seek(offset)
+                        result = bucket.upload_part(
+                            object_name,
+                            upload_id,
+                            part_number,
+                            data=SizedFileAdapter(fileobj, size),
+                        )
+                    with progress_lock:
+                        uploaded["bytes"] += size
+                        progress_callback((uploaded["bytes"] * 100) / file_size)
+                    return PartInfo(part_number, result.etag)
+                except ServerError as e:
+                    error_code = getattr(e, "code", "")
+                    if (
+                        error_code in ("InvalidAccessKeyId", "SecurityTokenExpired")
+                        and retry < max_retries - 1
+                    ):
+                        logger.warn(
+                            f"【P115DiskX】检测到 Token 过期错误 ({error_code})，"
+                            f"正在刷新并重试分片 {part_number}..."
+                        )
+                        with refresh_lock:
+                            _refresh_token_locked()
+                        continue
+                    raise
+                except OssRequestError as e:
+                    if retry < max_retries - 1:
+                        logger.warn(
+                            f"【P115DiskX】上传分片 {part_number} 网络错误，"
+                            f"第 {retry + 1}/{max_retries} 次重试: {e}"
+                        )
+                        sleep(retry_delay)
+                        retry_delay *= 2
+                        continue
+                    raise
+            raise RuntimeError(f"分片 {part_number} 重试用尽")
+
+        parts = self._run_parts_concurrently(jobs, _upload_one, workers=concurrency)
+        parts.sort(key=lambda p: p.part_number)
+        return parts
 
     def get_pid_by_path(self, path: Path) -> int:
         """
@@ -1312,74 +1461,61 @@ class P115Api:
             ).upload_id
             parts = []
 
-            # 逐个上传分片并更新进度
-            with open(local_path, "rb") as fileobj:
-                part_number = 1
-                offset = 0
-                while offset < file_size:
-                    # 检查是否取消上传
-                    if global_vars.is_transfer_stopped(local_path.as_posix()):
-                        logger.info(f"【P115DiskX】{local_path} 上传已取消！")
-                        bucket.abort_multipart_upload(object_name, upload_id)
-                        return None
-
-                    # 检查 token 是否即将过期（提前 5 分钟刷新）
-                    if self._is_token_expiring(token_expiration, threshold_minutes=5):
-                        logger.info("【P115DiskX】Token 即将过期，正在刷新...")
-                        try:
-                            (
-                                endpoint,
-                                access_key_id,
-                                access_key_secret,
-                                security_token,
-                                token_expiration,
-                            ) = self._get_oss_token()
-                            # 重新创建认证和 bucket 对象
-                            auth = StsAuth(
-                                access_key_id=access_key_id,
-                                access_key_secret=access_key_secret,
-                                security_token=security_token,
-                            )
-                            bucket = self._make_bucket(auth, endpoint, bucket_name)  # noqa
-                            logger.info(
-                                f"【P115DiskX】Token 刷新成功，新的过期时间: "
-                                f"{token_expiration.strftime('%Y-%m-%d %H:%M:%S UTC')}"
-                            )
-                        except Exception as e:
-                            logger.error(f"【P115DiskX】刷新 Token 失败: {str(e)}")
+            # 上传分片：并发度 >1 时多路并行（默认 2 路，与 CD2/Lite/CSX 的
+            # 默认一致；115 风控相关，勿拉太高），否则沿用逐个上传的老路径。
+            # 只并行 OSS 分片 PUT，115 API 调用次数不因此增加。
+            concurrency = int(getattr(self, "_upload_concurrency", 1) or 1)
+            if concurrency > 1:
+                upload_state: Dict[str, Any] = {
+                    "bucket": bucket,
+                    "endpoint": endpoint,
+                    "access_key_id": access_key_id,
+                    "access_key_secret": access_key_secret,
+                    "security_token": security_token,
+                    "token_expiration": token_expiration,
+                }
+                try:
+                    parts = self._upload_parts_concurrently(
+                        upload_state,
+                        bucket_name,
+                        object_name,
+                        upload_id,
+                        local_path,
+                        file_size,
+                        part_size,
+                        progress_callback,
+                        concurrency,
+                    )
+                except InterruptedError:
+                    logger.info(f"【P115DiskX】{local_path} 上传已取消！")
+                    try:
+                        upload_state["bucket"].abort_multipart_upload(object_name, upload_id)
+                    except Exception:
+                        pass
+                    return None
+                except Exception:
+                    try:
+                        upload_state["bucket"].abort_multipart_upload(object_name, upload_id)
+                    except Exception:
+                        pass
+                    raise
+                bucket = upload_state["bucket"]
+            else:
+                # 逐个上传分片并更新进度（老路径，保持不变）
+                with open(local_path, "rb") as fileobj:
+                    part_number = 1
+                    offset = 0
+                    while offset < file_size:
+                        # 检查是否取消上传
+                        if global_vars.is_transfer_stopped(local_path.as_posix()):
+                            logger.info(f"【P115DiskX】{local_path} 上传已取消！")
                             bucket.abort_multipart_upload(object_name, upload_id)
                             return None
 
-                    num_to_upload = min(part_size, file_size - offset)
-
-                    # 上传分片：token 过期刷新后重试，网络超时/断连退避后重试
-                    # （oss2 把超时、断连、DNS 等底层 requests 异常包成 RequestError，
-                    # 旧代码只处理 ServerError 的 token 过期，网络错误直接放弃整个上传）
-                    max_retries = 3
-                    retry_delay = 2
-                    for retry in range(max_retries):
-                        try:
-                            result = bucket.upload_part(
-                                object_name,
-                                upload_id,
-                                part_number,
-                                data=SizedFileAdapter(fileobj, num_to_upload),
-                            )
-                            parts.append(PartInfo(part_number, result.etag))
-                            break  # 上传成功，跳出重试循环
-                        except ServerError as e:
-                            # 检查是否是 token 过期错误
-                            error_code = getattr(e, "code", "")
-                            if (
-                                error_code
-                                in ("InvalidAccessKeyId", "SecurityTokenExpired")
-                                and retry < max_retries - 1
-                            ):
-                                logger.warn(
-                                    f"【P115DiskX】检测到 Token 过期错误 ({error_code})，"
-                                    f"正在刷新并重试..."
-                                )
-                                # 刷新 token
+                        # 检查 token 是否即将过期（提前 5 分钟刷新）
+                        if self._is_token_expiring(token_expiration, threshold_minutes=5):
+                            logger.info("【P115DiskX】Token 即将过期，正在刷新...")
+                            try:
                                 (
                                     endpoint,
                                     access_key_id,
@@ -1387,44 +1523,97 @@ class P115Api:
                                     security_token,
                                     token_expiration,
                                 ) = self._get_oss_token()
+                                # 重新创建认证和 bucket 对象
                                 auth = StsAuth(
                                     access_key_id=access_key_id,
                                     access_key_secret=access_key_secret,
                                     security_token=security_token,
                                 )
                                 bucket = self._make_bucket(auth, endpoint, bucket_name)  # noqa
-                                # 需要重新定位文件指针
-                                fileobj.seek(offset)
-                                continue
-                            else:
-                                # 其他错误或重试次数用尽，放弃上传
+                                logger.info(
+                                    f"【P115DiskX】Token 刷新成功，新的过期时间: "
+                                    f"{token_expiration.strftime('%Y-%m-%d %H:%M:%S UTC')}"
+                                )
+                            except Exception as e:
+                                logger.error(f"【P115DiskX】刷新 Token 失败: {str(e)}")
+                                bucket.abort_multipart_upload(object_name, upload_id)
+                                return None
+
+                        num_to_upload = min(part_size, file_size - offset)
+
+                        # 上传分片：token 过期刷新后重试，网络超时/断连退避后重试
+                        # （oss2 把超时、断连、DNS 等底层 requests 异常包成 RequestError，
+                        # 旧代码只处理 ServerError 的 token 过期，网络错误直接放弃整个上传）
+                        max_retries = 3
+                        retry_delay = 2
+                        for retry in range(max_retries):
+                            try:
+                                result = bucket.upload_part(
+                                    object_name,
+                                    upload_id,
+                                    part_number,
+                                    data=SizedFileAdapter(fileobj, num_to_upload),
+                                )
+                                parts.append(PartInfo(part_number, result.etag))
+                                break  # 上传成功，跳出重试循环
+                            except ServerError as e:
+                                # 检查是否是 token 过期错误
+                                error_code = getattr(e, "code", "")
+                                if (
+                                    error_code
+                                    in ("InvalidAccessKeyId", "SecurityTokenExpired")
+                                    and retry < max_retries - 1
+                                ):
+                                    logger.warn(
+                                        f"【P115DiskX】检测到 Token 过期错误 ({error_code})，"
+                                        f"正在刷新并重试..."
+                                    )
+                                    # 刷新 token
+                                    (
+                                        endpoint,
+                                        access_key_id,
+                                        access_key_secret,
+                                        security_token,
+                                        token_expiration,
+                                    ) = self._get_oss_token()
+                                    auth = StsAuth(
+                                        access_key_id=access_key_id,
+                                        access_key_secret=access_key_secret,
+                                        security_token=security_token,
+                                    )
+                                    bucket = self._make_bucket(auth, endpoint, bucket_name)  # noqa
+                                    # 需要重新定位文件指针
+                                    fileobj.seek(offset)
+                                    continue
+                                else:
+                                    # 其他错误或重试次数用尽，放弃上传
+                                    logger.error(f"【P115DiskX】上传分片失败: {str(e)}")
+                                    bucket.abort_multipart_upload(object_name, upload_id)
+                                    raise
+                            except OssRequestError as e:
+                                # 网络错误（超时、断连等）：退避后重试同一分片
+                                if retry < max_retries - 1:
+                                    logger.warn(
+                                        f"【P115DiskX】上传分片网络错误，"
+                                        f"第 {retry + 1}/{max_retries} 次重试: {e}"
+                                    )
+                                    sleep(retry_delay)
+                                    retry_delay *= 2
+                                    # 分片流已部分消费，重新定位文件指针
+                                    fileobj.seek(offset)
+                                    continue
                                 logger.error(f"【P115DiskX】上传分片失败: {str(e)}")
                                 bucket.abort_multipart_upload(object_name, upload_id)
                                 raise
-                        except OssRequestError as e:
-                            # 网络错误（超时、断连等）：退避后重试同一分片
-                            if retry < max_retries - 1:
-                                logger.warn(
-                                    f"【P115DiskX】上传分片网络错误，"
-                                    f"第 {retry + 1}/{max_retries} 次重试: {e}"
-                                )
-                                sleep(retry_delay)
-                                retry_delay *= 2
-                                # 分片流已部分消费，重新定位文件指针
-                                fileobj.seek(offset)
-                                continue
-                            logger.error(f"【P115DiskX】上传分片失败: {str(e)}")
-                            bucket.abort_multipart_upload(object_name, upload_id)
-                            raise
 
-                    # 更新偏移和分片号
-                    offset += num_to_upload
-                    part_number += 1
+                        # 更新偏移和分片号
+                        offset += num_to_upload
+                        part_number += 1
 
-                    # 实时更新进度
-                    progress = (offset * 100) / file_size
-                    progress_callback(progress)
-                    logger.debug(f"【P115DiskX】上传进度: {progress:.1f}%")
+                        # 实时更新进度
+                        progress = (offset * 100) / file_size
+                        progress_callback(progress)
+                        logger.debug(f"【P115DiskX】上传进度: {progress:.1f}%")
 
             # 完成上传
             progress_callback(100)
