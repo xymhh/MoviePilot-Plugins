@@ -9,7 +9,10 @@ description = "MoviePilot v3 plugin: CloudSubscribe"
 requires-python = ">=3.12"
 dependencies = [
     "p115client>=0.0.9.7.2,<0.0.9.7.9",
-    "oss2>=2.18.0",
+    # oss2 不声明：由 MP 运行时镜像自带；声明它会让 MP 启动检查递归校验
+    # oss2 的 Requires-Dist（crcmod），而镜像里只有 crcmod-plus，没有
+    # crcmod 的发行版元数据，Lite 会每次重启都卡在「插件依赖未就绪」。
+    # 代码里 oss2 的 import 已有 try/except 保护，缺失时走 p115oss 回退。
     "torf>=4.3.1",
     "curl_cffi>=0.15.0",
     "numpy>=2.0.0",
