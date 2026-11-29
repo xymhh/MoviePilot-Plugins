@@ -98,6 +98,7 @@ class FakeBucket:
         self.bucket_name = bucket_name
         self.connect_timeout = connect_timeout
         self.upload_part_calls = []
+        self.resp_reads = []
         self.aborted = []
         self.completed = []
         self.init_params = None
@@ -143,7 +144,10 @@ class FakeBucket:
         if script and script[0] > 0:
             script[0] -= 1
             raise script[1]()
-        return SimpleNamespace(etag=f"etag-{part_number}")
+        # 模拟 oss2 PutObjectResult：.resp.read() 用于把连接放回池里复用；
+        # 3.0.9 的修复就是每片传完调一次 resp.read()，这里记录调用以便断言。
+        resp = SimpleNamespace(read=lambda: self.resp_reads.append(part_number))
+        return SimpleNamespace(etag=f"etag-{part_number}", resp=resp)
 
     def abort_multipart_upload(self, object_name, upload_id):
         self.aborted.append((object_name, upload_id))

@@ -221,3 +221,21 @@ class TestUploadConcurrency(TestCase):
             )),
             [1, 2, 3],
         )
+
+    def test_each_part_drains_response_to_reuse_connection(self):
+        """3.0.9：每片传完都读掉响应，把连接放回池里复用。
+
+        oss2 只有响应带 Content-Length: 0 时才放回连接；不读响应时每片
+        都新建连接（一个连接只传 10.5 MB 就关）。断言并发与顺序两路
+        每片成功后都调了一次 resp.read()。
+        """
+        # 并发 2 路：3 个分片
+        result = self._run_upload()
+        self.assertIsNotNone(result)
+        self.assertEqual(sorted(self.bucket.resp_reads), [1, 2, 3])
+        # 顺序 1 路：同样 3 个分片，每片都读响应
+        self.api._upload_concurrency = 1
+        self.bucket = FakeBucket(None, "", "")
+        result = self._run_upload()
+        self.assertIsNotNone(result)
+        self.assertEqual(sorted(self.bucket.resp_reads), [1, 2, 3])
