@@ -138,6 +138,24 @@ class P115Api:
         return Bucket(auth, endpoint, bucket_name, **kwargs)  # noqa
 
     @staticmethod
+    def _release_part_connection(result: Any) -> None:
+        """
+        把一次 upload_part 的响应读完，让底层连接回到连接池复用。
+
+        oss2 的 _do 只在响应明确带 Content-Length: 0 时才读响应放回连接；
+        OSS 分片响应没带这个头时，连接放不回池里，每片都新建连接（一个
+        连接只传 10.5 MB 就关，上传被连接建立拖慢）。这里显式读掉响应，
+        不管响应头什么样都把连接放回池里，下一个分片复用同一连接。
+        读失败不影响上传结果（ETag 已从响应头拿到），忽略即可。
+        """
+        try:
+            resp = getattr(result, "resp", None)
+            if resp is not None:
+                resp.read()
+        except Exception:
+            pass
+
+    @staticmethod
     def _run_parts_concurrently(
         jobs: List[Any],
         worker_fn: Callable[[Any], Any],
@@ -243,6 +261,8 @@ class P115Api:
                             part_number,
                             data=SizedFileAdapter(fileobj, size),
                         )
+                        # 读掉响应，把连接放回池里复用（否则每片新建连接）
+                        self._release_part_connection(result)
                     with progress_lock:
                         uploaded["bytes"] += size
                         progress_callback((uploaded["bytes"] * 100) / file_size)
@@ -1557,6 +1577,8 @@ class P115Api:
                                     part_number,
                                     data=SizedFileAdapter(fileobj, num_to_upload),
                                 )
+                                # 读掉响应，把连接放回池里复用（否则每片新建连接）
+                                self._release_part_connection(result)
                                 parts.append(PartInfo(part_number, result.etag))
                                 break  # 上传成功，跳出重试循环
                             except ServerError as e:
