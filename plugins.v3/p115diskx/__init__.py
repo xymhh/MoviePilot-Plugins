@@ -167,12 +167,22 @@ class P115DiskX(_PluginBase):
                     )
                 except (TypeError, ValueError):
                     upload_concurrency = 2
+                # 分片大小（MB）：默认 64。跨境链路 RTT 高，10MB 分片会让
+                # 每片一条新连接、每次重新慢启动，单连接只有 0.7MB/s；
+                # 放大后单连接能持续传输，吞吐显著提升。
+                try:
+                    upload_part_size_mb = max(
+                        5, min(int(config.get("upload_part_size_mb", 64) or 64), 512)
+                    )
+                except (TypeError, ValueError):
+                    upload_part_size_mb = 64
                 self._p115_api = P115Api(
                     client=self._client,
                     disk_name=self._disk_name,
                     oss_timeout=config.get("timeout_slow_read", 300),
                     oss_proxies=upload_proxies,
                     upload_concurrency=upload_concurrency,
+                    upload_part_size_mb=upload_part_size_mb,
                 )
             except Exception as e:
                 logger.error(f"115 网盘客户端创建失败: {e}")
@@ -469,6 +479,15 @@ class P115DiskX(_PluginBase):
                                             "hint": "默认2（CD2/Lite/CSX 默认）；0或1为逐个上传；115 风控相关，不要拉太高",
                                             "persistent-hint": True,
                                         },
+                                    },
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "upload_part_size_mb",
+                                            "label": "分片大小(MB)",
+                                            "hint": "默认64。跨境高延迟链路上分片太小会每片重连、吞吐上不去；5–512 之间",
+                                            "persistent-hint": True,
+                                        },
                                     }
                                 ],
                             },
@@ -526,6 +545,7 @@ class P115DiskX(_PluginBase):
             "upload_proxy_username": "",
             "upload_proxy_password": "",
             "upload_concurrency": 2,
+            "upload_part_size_mb": 64,
         }
 
     def get_page(self) -> List[dict]:

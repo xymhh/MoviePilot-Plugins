@@ -9,6 +9,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from cryptography.hazmat.primitives import hashes
 from httpx import stream, RequestError
 from oss2 import SizedFileAdapter, determine_part_size, StsAuth, Bucket
+from oss2 import Session as Oss2Session
 from oss2.models import PartInfo
 from oss2.utils import b64encode_as_string
 from oss2.exceptions import RequestError as OssRequestError, ServerError
@@ -65,6 +66,7 @@ class P115Api:
         oss_timeout: Optional[int] = 300,
         oss_proxies: Optional[Dict[str, str]] = None,
         upload_concurrency: int = 2,
+        upload_part_size_mb: int = 64,
     ):
         """
         初始化 115 网盘 API
@@ -81,6 +83,10 @@ class P115Api:
         :param upload_concurrency: 分片并发数。默认 2（与 CD2/Lite/CSX 的
             默认一致；115 风控相关，勿拉太高）；0 或 1 时退回逐个上传。
             只并行 OSS 分片 PUT，115 API 调用次数不因此增加。
+        :param upload_part_size_mb: 分片大小（MB）。默认 64。跨境链路上
+            10MB 分片意味着每片一条新连接、每次都要重新慢启动，单连接只有
+            0.7MB/s；放大分片让单连接跑得更久，吞吐显著提升。oss2 会按
+            文件大小自动放大以保证分片数 <= 10000。
         """
         self.client = client
         self._disk_name = disk_name
@@ -90,6 +96,16 @@ class P115Api:
             self._upload_concurrency = max(0, min(int(upload_concurrency), 16))
         except (TypeError, ValueError):
             self._upload_concurrency = 2
+        try:
+            part_mb = max(5, min(int(upload_part_size_mb), 512))
+        except (TypeError, ValueError):
+            part_mb = 64
+        self._upload_part_size = part_mb * 1024 * 1024
+        # 共享一个连接池：所有分片复用同一条 TCP 连接（keep-alive），
+        # 避免每片新建连接、每次重新慢启动。pool 至少容纳并发数的 4 倍。
+        self._oss_session = Oss2Session(
+            pool_size=max(8, (self._upload_concurrency or 1) * 4)
+        )
         self._id_cache: IdPathCache = IdPathCache(maxsize=4096)
         self._id_item_cache: ItemIdCache = ItemIdCache(maxsize=4096)
         self._folder_lock = RLock()
@@ -135,6 +151,11 @@ class P115Api:
         proxies = getattr(self, "_oss_proxies", None)
         if proxies:
             kwargs["proxies"] = proxies
+        # 复用同一个 oss2.Session（内部是带连接池的 requests.Session）：
+        # 不传时每个 Bucket 各自新建会话，配合未读完的响应会导致每片新建连接。
+        session = getattr(self, "_oss_session", None)
+        if session is not None:
+            kwargs["session"] = session
         return Bucket(auth, endpoint, bucket_name, **kwargs)  # noqa
 
     @staticmethod
@@ -148,12 +169,18 @@ class P115Api:
         不管响应头什么样都把连接放回池里，下一个分片复用同一连接。
         读失败不影响上传结果（ETag 已从响应头拿到），忽略即可。
         """
+        resp = getattr(result, "resp", None)
+        if resp is None:
+            return
         try:
-            resp = getattr(result, "resp", None)
-            if resp is not None:
-                resp.read()
+            # oss2.http.Response.read() 会把 body 读完 → requests 把连接放回池
+            resp.read()
         except Exception:
-            pass
+            # 读失败时退一步显式关闭底层响应，至少不把半读连接留在池里
+            try:
+                resp.response.close()
+            except Exception:
+                pass
 
     @staticmethod
     def _run_parts_concurrently(
@@ -1469,7 +1496,9 @@ class P115Api:
                 security_token=security_token,
             )
             bucket = self._make_bucket(auth, endpoint, bucket_name)  # noqa
-            part_size = determine_part_size(file_size, preferred_size=10 * 1024 * 1024)
+            part_size = determine_part_size(
+                file_size, preferred_size=getattr(self, "_upload_part_size", 64 * 1024 * 1024)
+            )
 
             logger.info(
                 f"【P115DiskX】开始分片上传，分片大小: {part_size // 1024 // 1024}MB"
