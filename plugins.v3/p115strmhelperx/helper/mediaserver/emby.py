@@ -327,10 +327,22 @@ class EmbyMediaInfoOperate:
             url = f"{host}emby/Items/SyncMediaInfo?Id={item_id}&api_key={api_key}"
         else:
             return False, need_upload, media_data
+        # Emby /Items/SyncMediaInfo 只接受单个 UpdateItem 对象；媒体信息中心
+        # 在多版本时返回 list，原样 POST 会被反序列化拒绝并回 500：
+        # SerializationException: expecting 'UpdateItem', got '[{...}]'。
+        payload = media_data
+        if isinstance(payload, list):
+            payload = payload[0] if payload else None
+        if not isinstance(payload, dict):
+            logger.warning(
+                f"{self.func_name}{service_name} 媒体信息不是对象，跳过推送: "
+                f"{file_path if file_path else item_id}"
+            )
+            return False, need_upload, media_data
         try:
             res = httpx_post(
                 url,
-                json=media_data,
+                json=payload,
                 headers={"Content-Type": "application/json"},
                 timeout=60.0,
             )
