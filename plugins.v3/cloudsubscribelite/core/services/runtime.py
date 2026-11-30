@@ -640,6 +640,25 @@ class SyncRuntimeService(OwnerDelegator):
         if changed:
             self._mark_runtime_changed()
 
+    def _landing_service(self):
+        """取极简落盘服务（瘦身重构第 1 批）：插件组件缓存优先，直建兜底。"""
+        plugin = getattr(self, "_owner", None)
+        getter = getattr(plugin, "_get_component", None) if plugin else None
+        if callable(getter):
+            try:
+                from .landing import LandingService
+
+                return getter(LandingService)
+            except Exception as error:  # noqa: BLE001 - 缓存取不到就直建
+                logger.debug(f"取落盘服务失败（直建）：{error}", exc_info=True)
+        try:
+            from .landing import LandingService
+
+            return LandingService(plugin)
+        except Exception as error:  # noqa: BLE001 - 取不到由调用方记失败
+            logger.error(f"落盘服务不可用：{error}")
+            return None
+
     def _run_subscription_group(
             self,
             subscribes: List[Any],
@@ -691,36 +710,30 @@ class SyncRuntimeService(OwnerDelegator):
                 started_at=time.time(),
             )
             try:
-                if getattr(subscribe, "type", "") == MediaType.MOVIE.value:
-                    task_count = self._sync_handler.process_movie_subscribe(
-                        subscribe=subscribe,
-                        history=local_history,
-                        transfer_details=transfer_details,
-                        transferred_count=0,
-                        manual_resources=manual_resources,
-                        manual_upgrade=manual_upgrade,
-                        transient_target=transient_target,
-                    )
+                # 瘦身重构第 1 批：落盘改走极简模块 LandingService，不再经
+                # SyncHandler.process_movie_subscribe /
+                # process_tv_subscribe（搜索→匹配→落盘的最小链在
+                # core/services/landing.py）。组内的任务状态、pending
+                # 后处理轮询等仍沿用旧运行态代码（第 2 批再清）。
+                landing = self._landing_service()
+                if landing is None:
+                    logger.error("落盘服务未就绪，跳过订阅 "
+                                 f"{getattr(subscribe, 'name', '')}")
+                    task_count = 0
+                    group_skip_reason = "落盘服务未就绪"
                 else:
-                    task_count = self._sync_handler.process_tv_subscribe(
-                        subscribe=subscribe,
-                        history=local_history,
-                        transfer_details=transfer_details,
-                        transferred_count=0,
+                    outcome = landing.land_subscribe(
+                        subscribe,
                         manual_resources=manual_resources,
-                        manual_upgrade=manual_upgrade,
                         target_episodes=target_episodes,
                         transient_target=transient_target,
                     )
+                    task_count = int(outcome.get("transferred") or 0)
+                    if task_count <= 0:
+                        reason = str(outcome.get("skip_reason") or "").strip()
+                        if reason:
+                            group_skip_reason = reason
                 transferred_count += int(task_count or 0)
-                if int(task_count or 0) <= 0:
-                    # v1.27.1：原因由 SyncHandler 的组件写在 SyncHandler 上
-                    # （唯一来源）；以前这里读的是插件实例自己的
-                    # _last_skip_reason（组开头清空、组件从不写那里），
-                    # 读出来恒为空，频道监控只能退回「本轮无新集」。
-                    skip_reason = self._sync_handler.last_skip_reason()
-                    if skip_reason:
-                        group_skip_reason = skip_reason
                 stopped = bool(task_event and task_event.is_set())
                 pending_items = self._pending_finalize_items(subscribe)
                 pending_count = len(pending_items)

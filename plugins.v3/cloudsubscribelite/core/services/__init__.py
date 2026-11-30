@@ -1,6 +1,7 @@
 """插件业务服务。"""
 
 from .checkin import CheckinService
+from .landing import LandingItem, LandingResult, LandingService
 from .cache_watch import CacheWatchService
 from .discovery import Candidate, SubmitResult, submit_candidate
 from .mp_organize_tracker import MpOrganizeTracker
@@ -20,6 +21,9 @@ __all__ = [
     "SubscriptionScoringService",
     "SyncExecutionService",
     "SyncRuntimeService",
+    "LandingService",
+    "LandingItem",
+    "LandingResult",
     "OfflineTaskService",
     "PlatformIntegrationService",
     "CheckinService",
