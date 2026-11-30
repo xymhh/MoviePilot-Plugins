@@ -120,53 +120,9 @@ class RuntimeApi(OwnerDelegator):
             logger.warning(f"获取转存暂停开关仓储失败：{error}")
             return None
 
-    def api_vue_offline_tasks(self, refresh: bool = False) -> dict:
-        return self.api_offline_tasks(refresh)
-
-    def api_vue_refresh_offline_tasks(self) -> dict:
-        """显式刷新离线任务；周期读取保持只读缓存语义。"""
-        return self.api_offline_tasks(refresh=True)
-
-    def api_vue_delete_offline_task(self, payload: Dict[str, Any]) -> dict:
-        return self.api_delete_offline_task(
-            str((payload or {}).get("task_id") or ""),
-            str((payload or {}).get("pending_key") or ""),
-            delete_source_file=bool((payload or {}).get("delete_source_file", False)),
-        )
-
-    def api_vue_delete_offline_tasks(self, payload: Dict[str, Any]) -> dict:
-        task_ids = [
-            str(value).strip()
-            for value in ((payload or {}).get("task_ids") or [])
-            if str(value).strip()
-        ]
-        pending_keys = [
-            str(value).strip()
-            for value in ((payload or {}).get("pending_keys") or [])
-            if str(value).strip()
-        ]
-        return self.api_delete_offline_tasks(
-            task_ids,
-            pending_keys,
-            delete_source_file=bool((payload or {}).get("delete_source_file", False)),
-        )
-
-    def api_vue_retry_offline_tasks(self, payload: Dict[str, Any]) -> dict:
-        pending_keys = [
-            str(value).strip()
-            for value in ((payload or {}).get("pending_keys") or [])
-            if str(value).strip()
-        ]
-        task_ids = [
-            str(value).strip()
-            for value in ((payload or {}).get("task_ids") or [])
-            if str(value).strip()
-        ]
-        return self.api_retry_offline_tasks(
-            pending_keys,
-            task_ids,
-        )
-
+    # 离线任务 API 已随 core/services/offline.py 删除（api_vue_offline_tasks /
+    # api_vue_refresh_offline_tasks / api_vue_delete_offline_task(s) /
+    # api_vue_retry_offline_tasks）。
     def _retry_index_record_ids(
             self, identities: List[Dict[str, Any]]
     ) -> List[str]:
@@ -272,79 +228,10 @@ class RuntimeApi(OwnerDelegator):
             "data": {"deleted": deleted},
         }
 
-    def api_vue_upgrade_history(self, payload: Dict[str, Any]) -> dict:
-        """从媒体服务器内容发起洗版（v1.13.3：history 来源随转存记录页
-        一起删除，只剩 media_server 入口）。"""
-        data = payload or {}
-        if not bool(getattr(self, "_enable_cloud_upgrade", False)):
-            return {"success": False, "message": "请先在洗版设置中启用网盘洗版"}
-        if getattr(self, "_sync_running", False) or sync_lock.locked():
-            return {"success": False, "message": "已有订阅或洗版任务正在运行"}
-        items = [
-            value for value in ((data or {}).get("items") or [])
-            if isinstance(value, dict)
-        ]
-        if not items:
-            return {"success": False, "message": "请选择至少一个媒体库内容"}
-        if len(items) > 200:
-            return {"success": False, "message": "单次最多选择 200 个媒体内容"}
-        try:
-            targets = self._sync_handler.resolve_media_server_upgrade_targets(items)
-        except Exception as error:
-            logger.warning(f"媒体库洗版目标校验失败：{error}")
-            return {"success": False, "message": str(error)}
-        upgrade_request = {"source": "resolved", "targets": targets}
-        Thread(
-            target=self.sync_subscribes,
-            kwargs={
-                "upgrade_request": upgrade_request,
-                # v1.29.7 阶段 1：媒体服务器洗版入口同样走漏斗（开关开时）；
-                # is_upgrade 上下文随洗版薄入口进管线，replaced_from 格式
-                # 沿用 v1.29.1（{file_id, cloud_dir, file_name, file_size}）。
-                "funnel_route": bool(getattr(self, "_funnel_phase1_enabled", False)),
-            },
-            daemon=True,
-            name="cloudsubscribe-history-upgrade",
-        ).start()
-        return {"success": True, "message": f"已提交 {len(items)} 个媒体库内容的洗版任务"}
-
-    def api_vue_retry_history(self, payload: Dict[str, Any]) -> dict:
-        if not self._sync_handler:
-            return {"success": False, "message": "同步处理器未初始化"}
-        try:
-            result = self._sync_handler.submit_history_retry(
-                record_time=str((payload or {}).get("time") or ""),
-                share_url=str((payload or {}).get("share_url") or ""),
-                file_name=str((payload or {}).get("file_name") or ""),
-            )
-            return {
-                "success": True,
-                "message": "已提交重试任务，正在后台处理",
-                "data": result,
-            }
-        except Exception as error:
-            logger.error(f"提交历史记录重试异常：{error}")
-            return {"success": False, "message": str(error)}
-
-    def api_vue_retry_history_batch(self, payload: Dict[str, Any]) -> dict:
-        if not self._sync_handler:
-            return {"success": False, "message": "同步处理器未初始化"}
-        try:
-            result = self._sync_handler.submit_history_retry_batch(
-                (payload or {}).get("records") or []
-            )
-            return {
-                "success": True,
-                "message": (
-                    f"已提交 {result.get('submitted', 0)} 条，"
-                    f"跳过 {result.get('skipped', 0)} 条"
-                ),
-                "data": result,
-            }
-        except Exception as error:
-            logger.error(f"提交批量历史重试异常：{error}")
-            return {"success": False, "message": str(error)}
-
+    # 洗版入口已随瘦身第 2 批删除（api_vue_upgrade_history）。
+    # 历史重试执行已随 handlers/sync/retry.py 删除（api_vue_retry_history /
+    # api_vue_retry_history_batch）；失败记录仍可查看、清空、删除与标记成功，
+    # 重试执行需后续批次用 LandingService 重做。
     def api_vue_mark_history_success(self, payload: Dict[str, Any]) -> dict:
         """把选中的待修复行标记为已解决（删掉索引行，文件本身不动）；
         处理中行正在重试，跳过不标记。"""
@@ -388,7 +275,7 @@ class RuntimeApi(OwnerDelegator):
         }
 
     _CACHE_CATEGORIES = frozenset({
-        "search", "cloud", "sync", "interface", "platform",
+        "search", "cloud", "interface", "platform",
     })
 
 
@@ -449,8 +336,7 @@ class RuntimeApi(OwnerDelegator):
                     CloudDriveCapability.CACHE_MAINTENANCE
                 )
                 counts.update(cache_service.clear_cache())
-            if "sync" in categories and self._sync_handler:
-                counts.update(self._sync_handler.clear_runtime_cache())
+            # "sync" 分类已随 handlers/sync 删除：不再清理同步运行缓存。
             if "interface" in categories:
                 counts["ui_options"] = clear_ui_options_cache()
             if "platform" in categories:

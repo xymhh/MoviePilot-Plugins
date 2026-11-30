@@ -56,22 +56,6 @@ class SyncApi(OwnerDelegator):
             raise AttributeError("同步执行组件缺少 _submit_sync_operation")
         return runner(*args, **kwargs)
 
-    def _manual_upgrade_for_subscribe(self, subscribe) -> bool:
-        """手动/频道转存应走洗版路径还是普通转存。
-
-        洗版只作用于「全局开关开启且订阅在洗版范围内」的订阅；开关关闭或
-        订阅未启用 best_version 时退回普通转存，由缺失集判定只补缺口，
-        避免强制整季重建基线导致洗版开关形同虚设。
-        """
-        checker = getattr(self, "_is_cloud_upgrade_subscribe", None)
-        if not callable(checker):
-            return False
-        try:
-            return bool(checker(subscribe))
-        except Exception:  # noqa: BLE001
-            logger.debug("判断订阅是否属于洗版范围失败，按普通转存处理", exc_info=True)
-            return False
-
     def _resolve_manual_tmdb_media(
             self,
             tmdb_id: int,
@@ -284,28 +268,6 @@ class SyncApi(OwnerDelegator):
                 "media_count": media_count,
             },
         }
-
-    @staticmethod
-    def _funnel_route_for_submit(
-        *,
-        phase1_enabled: bool,
-        phase2_enabled: bool,
-        discovered_via: str,
-        wait: bool,
-    ) -> bool:
-        """漏斗路由判定（阶段 1 v1.29.7 + 阶段 2 v1.29.8）。
-
-        阶段 1 是漏斗总闸（关则一律不入队）。开时满足任一分支即入队：
-        - 界面手动提交：无 discovered_via 且非 wait 调用；
-        - TG 项：阶段 2 开关开且 discovered_via 非空（TG 提交恒为
-          wait=True，入队后不再同步等终态，终态由漏斗 worker 回写）。
-        工作流/代理提交（wait=True、无 discovered_via）仍走旧流水线。
-        """
-        if not phase1_enabled:
-            return False
-        if not discovered_via and not wait:
-            return True
-        return bool(phase2_enabled and discovered_via)
 
     def api_vue_start_manual_sync(
             self, payload: Dict[str, Any], wait: bool = False
@@ -630,15 +592,7 @@ class SyncApi(OwnerDelegator):
                 return {"success": False, "message": "指定订阅不存在"}
             if subscribe.type not in {MediaType.TV.value, MediaType.MOVIE.value}:
                 return {"success": False, "message": "仅支持电影或电视剧订阅"}
-            # 只有订阅在洗版范围内时才沿用洗版策略；否则普通转存（只补缺集）。
-            # 历史上这里无条件注入 manual_upgrade=True，导致洗版开关关闭后
-            # Telegram/手动入口仍强制整季重建基线（见 2026-10-30 复盘）。
-            if "manual_upgrade" not in (payload or {}):
-                payload = {
-                    **(payload or {}),
-                    "manual_upgrade": self._manual_upgrade_for_subscribe(subscribe),
-                }
-
+            # 洗版已随瘦身第 2 批移除：手动提交一律普通转存（只补缺集）。
         offline_download = None
         if self._cloud_drive:
             if self._cloud_drive.supports(CloudDriveCapability.OFFLINE_DOWNLOAD):
@@ -792,21 +746,9 @@ class SyncApi(OwnerDelegator):
 
         order = {value: index for index, value in enumerate(self._resource_type_order)}
         resources.sort(key=lambda item: order.get(item["resource_type"], len(order)))
-        # v1.29.7 阶段 1：手动提交走整理漏斗——只有“界面手动提交”
-        # （无 discovered_via、非 wait 调用）才入队；工作流/代理提交
-        # （wait=True，要拿实际转存数）仍走旧流水线。
-        # v1.29.8 阶段 2：TG 进漏斗——阶段 2 开关开且为 TG 项
-        # （discovered_via 非空，如 tg:{channel}/{message_id} 或 push）
-        # 时也入队；TG 提交恒为 wait=True，入队后不再同步等终态，终态由
-        # 漏斗 worker 回写。阶段 1 是漏斗总闸：两条分支都要求阶段 1 开启，
-        # worker 驱动条件与离线监控跳过语义不变。
+        # 整理漏斗已随瘦身第 2 批删除：手动/TG 提交一律走 LandingService
+        # 落盘，同步等终态（wait）或异步提交（非 wait）不变。
         discovered_via = str((payload or {}).get("discovered_via") or "").strip()
-        funnel_route = self._funnel_route_for_submit(
-            phase1_enabled=bool(getattr(self, "_funnel_phase1_enabled", False)),
-            phase2_enabled=bool(getattr(self, "_funnel_phase2_enabled", False)),
-            discovered_via=discovered_via,
-            wait=wait,
-        )
         sync_kwargs = {
             "subscribe_id": subscribe_id or None,
             "manual_resources": resources,
@@ -819,7 +761,6 @@ class SyncApi(OwnerDelegator):
             "target_episodes": self._positive_ints(
                 (payload or {}).get("target_episodes")
             ),
-            "funnel_route": funnel_route,
         }
         queue_media = media_target or {
             "title": getattr(subscribe, "name", "") if subscribe else "",
@@ -862,17 +803,6 @@ class SyncApi(OwnerDelegator):
             sync_kwargs,
             queue_label,
         )
-        if funnel_route:
-            # 阶段 1：接口立即返回“已入队”，不再同步等终态；转存完成后
-            # 在 finalize 边界入队，整理队列页可见进度。
-            return {
-                "success": True,
-                "message": f"已入队整理队列，共 {len(resources)} 条资源",
-                "data": {
-                    "funnel_route": True,
-                    **({"media": dict(media_target)} if media_target else {}),
-                },
-            }
         return {
             "success": True,
             "message": (
@@ -934,20 +864,3 @@ class SyncApi(OwnerDelegator):
             "message": f"已提交 {len(selected)} 个候选资源，开始按现有规则处理",
             "data": {"submitted": len(selected)},
         }
-
-    def api_vue_media_servers(self) -> dict:
-        """返回可用于洗版的媒体服务器选项，不触发内容查询。"""
-        sync_handler, unavailable = self._require_sync_handler(
-            "list_media_server_content",
-        )
-        if unavailable:
-            return unavailable
-        try:
-            data = sync_handler.list_media_server_content()
-            return {
-                "success": True,
-                "data": {"servers": data.get("servers") or []},
-            }
-        except Exception as error:  # noqa: BLE001
-            logger.warning(f"读取媒体服务器选项失败：{error}")
-            return {"success": False, "message": str(error)}

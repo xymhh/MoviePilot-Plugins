@@ -204,7 +204,7 @@ class MessageRoutingHook(OwnerDelegator):
 
         meta = MetaInfo(text)
         meta_type = self._as_media_type(getattr(meta, "type", None))
-        mediainfo = self._sync_handler._recognize_media_once(
+        mediainfo = self._recognize_media_once(
             ("message_title", text, meta_type.value if meta_type else ""),
             meta=meta,
             mtype=meta_type,
@@ -365,7 +365,7 @@ class MessageRoutingHook(OwnerDelegator):
         meta = identity.get("meta")
         if not media_id and meta is None:
             return None
-        mediainfo = self._sync_handler._recognize_media_once(
+        mediainfo = self._recognize_media_once(
             (
                 "selected_title",
                 str(identity.get("media_source") or ""),

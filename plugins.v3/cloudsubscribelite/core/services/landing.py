@@ -6,6 +6,10 @@
 两路分叉（决策 1C，见 docs/plan/2026-11-30-cslite重构-调研与架构.md §4）：
 - 115 分享 → 同盘：``SHARE_TRANSFER`` 服务端直存（``drive/p115/share.py``），
   不经过本地磁盘。
+- 目标盘内已有文件（``cloud://`` 直连）→ 服务端移动到转存目录
+  （``FILE_MUTATION.move_file``），再由 115STRM 整理进媒体库；旧链的
+  ``direct_cloud_resource`` 分支是“已在目标盘，直接整理”，新链无 MP
+  整理可接，改走“先移到转存目录、再由 115STRM 整理”，终态一致。
 - 夸克分享 → 跨盘：``CrossTransferTaskManager.create(..., download_only=True)``
   （``core/transfer.py``）。秒传命中时文件已在 115 /转存；未命中时先下载到
   本地 ``/downloads``，再经 ``LOCAL_UPLOAD`` 实传到 115 /转存目录，传完删
@@ -21,11 +25,12 @@
   ``__getattr__``，委托在 SyncHandler 处断掉）——旧链的跨盘分支实际上从未
   走过上传到转存目录那条路，而是回落 MP 整理；新模块修了这个读法。
 
-借用、未重写（第 2 批再剥离）：
-- 搜索 / 匹配 / 分享解析 / 目标命名仍借 ``_sync_handler`` 上的旧组件
-  （``subscribe_flow`` / ``resource_transfer`` / ``file_matching`` /
-  ``naming`` / ``metadata``）。落盘本身（本模块的 ``land_item`` /
-  ``land_items``）不经过 ``SyncHandler.process_*_subscribe``。
+支撑组件（第 2 批：``landing_support.py``）：
+- 搜索开场 / 分享解析 / 目标命名 / 文件匹配 / 媒体识别由
+  ``LandingComponents`` 提供（从已删的 ``handlers/sync/`` 里抽出的
+  最小子集：``subscribe_flow`` / ``resource_transfer`` /
+  ``file_matching`` / ``naming`` / 媒体识别）。落盘本身（本模块的
+  ``land_item`` / ``land_items``）不经过旧 ``SyncHandler``。
 - 本模块不做：集数判重、洗版比较、磁力/离线排队、STRM 生成、MP 整理触发、
   订阅 note 对账。缺集只按“网盘季目录实际存在的集”算（媒体服务器扫描跳过，
   网盘扫描本身就是旧流程判定缺集的权威口径）。
@@ -55,6 +60,7 @@ except Exception:  # noqa: BLE001
 from app.schemas.types import MediaType
 
 from ..delegation import OwnerDelegator
+from .landing_support import build_landing_components
 from ..cloud import CloudDriveCapability, CloudFile
 from ..share_link import canonicalize_share_url
 
@@ -103,10 +109,16 @@ class LandingResult:
     file_id: str = ""
     target_path: str = ""
     #: share_transfer | cross_rapid | cross_download_upload |
-    #: cross_download_only | already_exists
+    #: cross_download_only | already_exists | direct_cloud_move
     method: str = ""
     message: str = ""
     episode: Optional[int] = None
+    #: 最小 history 用字段（land_items 统一补齐，供 runtime 追加记录）。
+    share_url: str = ""
+    target_name: str = ""
+    source_file_name: str = ""
+    size: int = 0
+    cloud_dir: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -116,6 +128,11 @@ class LandingResult:
             "method": self.method,
             "message": self.message,
             "episode": self.episode,
+            "share_url": self.share_url,
+            "target_name": self.target_name,
+            "source_file_name": self.source_file_name,
+            "size": self.size,
+            "cloud_dir": self.cloud_dir,
         }
 
 
@@ -123,34 +140,56 @@ class LandingService(OwnerDelegator):
     """极简落盘服务：同盘直存 / 跨盘下载 + 上传转存目录 + 通知 115STRM。"""
 
     # ------------------------------------------------------------------
-    # 宿主句柄（只读插件实例与仍存活的 SyncHandler 上的组件）
+    # 宿主句柄（只读插件实例与落盘支撑组件）
     # ------------------------------------------------------------------
-    def _sync_handler(self) -> Any:
-        return getattr(self._owner, "_sync_handler", None)
+    def _landing_components(self) -> Any:
+        """落盘支撑组件（第 2 批：landing_support，替代已删的 SyncHandler）。"""
+        components = self.__dict__.get("_landing_components")
+        if components is None:
+            components = build_landing_components(self._owner)
+            object.__setattr__(self, "_landing_components", components)
+        return components
 
-    def _handler_components(self) -> Any:
-        """仍借用的旧组件挂在 SyncHandler 上（第 2 批剥离前唯一来源）。"""
-        return self._sync_handler()
+    # -- 供其它模块复用的媒体识别入口（原 SyncHandler 同名方法瘦版）--
+    # 插件的 __getattr__ 经 _COMPONENT_TYPES 解析到本服务，hook /
+    # platform_agent 等模块直接调 self._recognize_media_once 等即可。
+    def _recognize_media_once(self, key, **kwargs):
+        return self._landing_components()._support.recognize_media_once(key, **kwargs)
+
+    def _subscribe_mediainfo(self, subscribe, media_type, *, cache=True):
+        return self._landing_components()._support.subscribe_mediainfo(
+            subscribe, media_type, cache=cache
+        )
+
+    def repair_subscribe_tmdb_id(self, subscribe) -> bool:
+        return self._landing_components()._support.repair_subscribe_tmdb_id(subscribe)
+
+    def build_transient_media_target(self, media, target_id=-1, **kwargs):
+        return self._landing_components()._support.build_transient_media_target(
+            media, target_id=target_id, **kwargs
+        )
+
+    def preview_resource_files(self, share_url: str):
+        return self._landing_components().resource_transfer.preview_resource_files(
+            share_url
+        )
 
     def _config_flag(self, name: str, default: bool = False) -> bool:
-        """配置开关：插件实例优先（配置真正落点），SyncHandler 次之。"""
-        for owner in (self._owner, self._sync_handler()):
-            if owner is None:
-                continue
-            try:
-                value = getattr(owner, f"_{name}", None)
-            except Exception:  # noqa: BLE001 - 读不到按缺省
-                continue
-            if value is not None:
-                return bool(value)
+        """配置开关：只读插件实例（配置真正落点，类属性带默认值）。"""
+        try:
+            value = getattr(self._owner, f"_{name}", None)
+        except Exception:  # noqa: BLE001 - 读不到按缺省
+            value = None
+        if value is not None:
+            return bool(value)
         return bool(default)
 
     @property
     def transfer_dir(self) -> str:
-        """转存目录：SyncHandler 的当前盘路径优先，插件配置次之。"""
-        handler = self._sync_handler()
-        if handler is not None:
-            value = str(getattr(handler, "_cloud_transfer_path", "") or "").strip()
+        """转存目录：支撑组件的当前盘路径优先，插件配置次之。"""
+        components = self._landing_components()
+        if components is not None:
+            value = str(getattr(components, "_cloud_transfer_path", "") or "").strip()
             if value:
                 return value.rstrip("/") or "/"
         value = str(
@@ -162,19 +201,11 @@ class LandingService(OwnerDelegator):
 
     @property
     def _target_drive(self) -> Any:
-        drive = getattr(self._owner, "_cloud_drive", None)
-        if drive is not None:
-            return drive
-        handler = self._sync_handler()
-        return getattr(handler, "_cloud_drive", None) if handler else None
+        return getattr(self._owner, "_cloud_drive", None)
 
     @property
     def _cross_manager(self) -> Any:
-        manager = getattr(self._owner, "_cross_transfer_manager", None)
-        if manager is not None:
-            return manager
-        handler = self._sync_handler()
-        return getattr(handler, "_cross_transfer_manager", None) if handler else None
+        return getattr(self._owner, "_cross_transfer_manager", None)
 
     def _stop_requested(self) -> bool:
         checker = getattr(self._owner, "_stop_requested", None)
@@ -182,13 +213,6 @@ class LandingService(OwnerDelegator):
             try:
                 return bool(checker())
             except Exception:  # noqa: BLE001 - 读不到按未停止
-                return False
-        handler = self._sync_handler()
-        checker = getattr(handler, "_stop_requested", None) if handler else None
-        if callable(checker):
-            try:
-                return bool(checker())
-            except Exception:  # noqa: BLE001
                 return False
         return False
 
@@ -222,6 +246,10 @@ class LandingService(OwnerDelegator):
                 source is not None
                 and getattr(source, "key", "") != getattr(drive, "key", "")
             )
+            if not cross and self._is_direct_cloud_resource(share_url):
+                return self._land_direct_cloud(
+                    item, share_url, drive, save_path, target_name,
+                )
             if cross:
                 return self._land_cross(
                     item, share_url, source, drive, save_path, target_name,
@@ -244,12 +272,98 @@ class LandingService(OwnerDelegator):
             if self._stop_requested():
                 break
             result = self.land_item(item)
+            # 最小 history 用字段：单条落盘结果本身不带这些上下文，
+            # 在唯一的批量入口这里统一补齐。
+            result.share_url = str(item.share_url or "").strip()
+            result.target_name = item.effective_target_name
+            result.source_file_name = str(item.file_name or "").strip()
+            result.size = int(item.size or 0)
+            result.cloud_dir = (
+                str(item.save_path or "").strip().rstrip("/")
+                or self.transfer_dir
+            )
             results.append(result)
             if result.success and result.target_path:
                 landed_dirs.add(str(PurePosixPath(result.target_path).parent))
         if landed_dirs:
             self.notify_strm_transfer(sorted(landed_dirs))
         return results
+
+    def _is_direct_cloud_resource(self, share_url: str) -> bool:
+        """目标盘内直连资源（cloud:// + 同盘）：文件已在目标盘，无需转存。"""
+        components = self._landing_components()
+        rt = getattr(components, "resource_transfer", None) if components else None
+        if rt is None:
+            return False
+        try:
+            return bool(
+                rt._is_cloud_resource_url(share_url)
+                and rt._is_direct_cloud_resource_url(share_url)
+            )
+        except Exception:  # noqa: BLE001 - 判不出来按非直连走分享转存
+            return False
+
+    def _land_direct_cloud(
+            self, item: LandingItem, share_url: str, drive: Any,
+            save_path: str, target_name: str,
+    ) -> LandingResult:
+        """目标盘内已有文件：服务端移动到转存目录，交 115STRM 整理。
+
+        旧链 direct_cloud_resource 分支是“已在目标盘，不转存、直接整理”；
+        新链无 MP 整理可接，改走“移到转存目录、115STRM 再整理”，终态一致。
+        """
+        target_path = f"{save_path}/{target_name}"
+        if self._target_file_exists(drive, save_path, target_name):
+            return LandingResult(
+                success=True, file_id=str(item.file_id),
+                target_path=target_path, method="already_exists",
+                message="目标目录已存在该文件", episode=item.episode,
+            )
+        try:
+            mutation = drive.require(CloudDriveCapability.FILE_MUTATION)
+        except Exception as error:  # noqa: BLE001
+            return LandingResult(
+                success=False, file_id=str(item.file_id),
+                message=f"当前网盘不支持文件移动：{error}", episode=item.episode,
+            )
+        components = self._landing_components()
+        rt = getattr(components, "resource_transfer", None) if components else None
+        if rt is None:
+            return LandingResult(
+                success=False, file_id=str(item.file_id),
+                message="资源解析组件未就绪", episode=item.episode,
+            )
+        cloud_file = rt._cloud_file_from_dict(item.file or {
+            "id": item.file_id, "name": item.file_name,
+            "size": item.size, "sha1": item.sha1,
+        })
+        if not cloud_file.id:
+            return LandingResult(
+                success=False, file_id=str(item.file_id),
+                message="无法定位网盘源文件", episode=item.episode,
+            )
+        try:
+            moved = mutation.move_file(cloud_file, save_path, target_name)
+        except Exception as error:  # noqa: BLE001
+            logger.debug(f"移动网盘文件到转存目录异常：{error}", exc_info=True)
+            moved = None
+        if moved is None:
+            # 移动未返回结果但目标目录已能找到文件：按已存在自愈。
+            if self._target_file_exists(drive, save_path, target_name):
+                return LandingResult(
+                    success=True, file_id=str(item.file_id),
+                    target_path=target_path, method="already_exists",
+                    message="目标目录已存在该文件", episode=item.episode,
+                )
+            return LandingResult(
+                success=False, file_id=str(item.file_id),
+                message="移动网盘文件到转存目录失败", episode=item.episode,
+            )
+        return LandingResult(
+            success=True, file_id=str(item.file_id),
+            target_path=target_path, method="direct_cloud_move",
+            episode=item.episode,
+        )
 
     # -- 同盘直存 ------------------------------------------------------
     def _land_same_drive(
@@ -263,8 +377,8 @@ class LandingService(OwnerDelegator):
             except Exception as error:  # noqa: BLE001 - 能力缺失按不可用
                 logger.debug(f"取分享转存服务失败：{error}", exc_info=True)
         if service is None:
-            handler = self._sync_handler()
-            service = getattr(handler, "_share_transfer", None) if handler else None
+            components = self._landing_components()
+            service = getattr(components, "_share_transfer", None) if components else None
         if service is None:
             return LandingResult(
                 success=False, file_id=str(item.file_id),
@@ -301,8 +415,8 @@ class LandingService(OwnerDelegator):
             self, item: LandingItem, share_url: str, source: Any, drive: Any,
             save_path: str, target_name: str,
     ) -> LandingResult:
-        handler = self._sync_handler()
-        rt = getattr(handler, "resource_transfer", None) if handler else None
+        components = self._landing_components()
+        rt = getattr(components, "resource_transfer", None) if components else None
         cross_enabled = self._config_flag("cross_transfer_enabled", False)
         if not (cross_enabled or item.is_manual):
             return LandingResult(
@@ -331,10 +445,10 @@ class LandingService(OwnerDelegator):
             except Exception:  # noqa: BLE001
                 media_type = ""
         allowed_types = set()
-        if handler is not None:
+        if components is not None:
             allowed_types = {
                 str(value).strip().lower()
-                for value in (getattr(handler, "_cross_transfer_media_types", None) or set())
+                for value in (getattr(components, "_cross_transfer_media_types", None) or set())
             }
         if media_type and allowed_types and media_type not in allowed_types:
             return LandingResult(
@@ -343,7 +457,7 @@ class LandingService(OwnerDelegator):
                 episode=item.episode,
             )
         # cloud:// 资源：源文件就是目标盘外的云文件，直接用它建任务；
-        # 分享链接：先在源盘暂存区转存一份（旧 transfer_ops 跨盘分支同款），
+        # 分享链接：先在源盘暂存区转存一份（旧跨盘分支同款），
         # 再对暂存文件建跨盘任务，末尾清理暂存文件。
         staged_path = ""
         staged_item = None
@@ -483,8 +597,8 @@ class LandingService(OwnerDelegator):
         return True
 
     def _cross_staging_path(self, source: Any) -> str:
-        handler = self._sync_handler()
-        paths = getattr(handler, "_cloud_transfer_paths", None) if handler else None
+        components = self._landing_components()
+        paths = getattr(components, "_cloud_transfer_paths", None) if components else None
         if isinstance(paths, dict):
             value = str(paths.get(str(getattr(source, "key", "") or "").strip().lower(), "") or "").strip()
             if value:
@@ -530,9 +644,9 @@ class LandingService(OwnerDelegator):
     def _cleanup_cross_staging(
             self, source: Any, staged_path: str, item: CloudFile,
     ) -> None:
-        """清理源盘跨盘暂存文件（复用旧 transfer_ops 的引用计数清理）。"""
-        handler = self._sync_handler()
-        cleaner = getattr(handler, "transfer_ops", None) if handler else None
+        """清理源盘跨盘暂存文件（复用 landing_support 的引用计数清理）。"""
+        components = self._landing_components()
+        cleaner = getattr(components, "transfer_ops", None) if components else None
         func = getattr(cleaner, "_cleanup_cross_transfer_staging", None)
         if not callable(func):
             return
@@ -583,8 +697,8 @@ class LandingService(OwnerDelegator):
     # 辅助：来源驱动 / 目标复核 / 115STRM 通知
     # ------------------------------------------------------------------
     def _source_provider(self, share_url: str) -> Any:
-        handler = self._sync_handler()
-        rt = getattr(handler, "resource_transfer", None) if handler else None
+        components = self._landing_components()
+        rt = getattr(components, "resource_transfer", None) if components else None
         if rt is not None:
             try:
                 return rt._resource_provider_for_url(share_url)
@@ -638,11 +752,11 @@ class LandingService(OwnerDelegator):
         刻意不做的事（第 2 批再定去留）：集数判重、洗版比较、磁力/离线排队、
         STRM 生成、订阅 note 对账、媒体服务器扫描。
         """
-        handler = self._sync_handler()
-        if handler is None:
+        components = self._landing_components()
+        if components is None:
             return {"transferred": 0, "skip_reason": "同步服务未就绪", "results": []}
-        subscribe_flow = getattr(handler, "subscribe_flow", None)
-        resource_transfer = getattr(handler, "resource_transfer", None)
+        subscribe_flow = getattr(components, "subscribe_flow", None)
+        resource_transfer = getattr(components, "resource_transfer", None)
         if subscribe_flow is None or resource_transfer is None:
             return {"transferred": 0, "skip_reason": "订阅流程组件未就绪", "results": []}
         try:
@@ -688,9 +802,9 @@ class LandingService(OwnerDelegator):
             resource_transfer: Any, *, manual_resources=None,
             target_episodes=None, transient_target: bool = False,
     ) -> Dict[str, Any]:
-        handler = self._sync_handler()
-        naming = getattr(handler, "naming", None)
-        file_matching = getattr(handler, "file_matching", None)
+        components = self._landing_components()
+        naming = getattr(components, "naming", None)
+        file_matching = getattr(components, "file_matching", None)
         if naming is None or file_matching is None:
             return {"transferred": 0, "skip_reason": "匹配组件未就绪", "results": []}
         try:
@@ -743,7 +857,7 @@ class LandingService(OwnerDelegator):
             batches: List[Any], missing: List[int], season: int,
             transient_target: bool,
     ) -> Dict[str, Any]:
-        handler = self._sync_handler()
+        components = self._landing_components()
         missing_set = set(missing)
         landed_episodes: Set[int] = set()
         results: List[Dict[str, Any]] = []
@@ -796,7 +910,7 @@ class LandingService(OwnerDelegator):
                     file_name = str(matched_file.get("name") or "")
                     try:
                         _target_dir, target_name = naming._platform_target(
-                            getattr(handler, "_CLOUD_MEDIA_ROOT", "/"),
+                            getattr(components, "_CLOUD_MEDIA_ROOT", "/"),
                             subscribe, mediainfo, file_name, season, episode,
                         )
                     except Exception as error:  # noqa: BLE001
@@ -855,9 +969,9 @@ class LandingService(OwnerDelegator):
             resource_transfer: Any, *, manual_resources=None,
             transient_target: bool = False,
     ) -> Dict[str, Any]:
-        handler = self._sync_handler()
-        naming = getattr(handler, "naming", None)
-        file_matching = getattr(handler, "file_matching", None)
+        components = self._landing_components()
+        naming = getattr(components, "naming", None)
+        file_matching = getattr(components, "file_matching", None)
         if naming is None or file_matching is None:
             return {"transferred": 0, "skip_reason": "匹配组件未就绪", "results": []}
         try:
@@ -919,7 +1033,7 @@ class LandingService(OwnerDelegator):
             file_name = str(matched_file.get("name") or "")
             try:
                 _target_dir, target_name = naming._platform_target(
-                    getattr(handler, "_CLOUD_MEDIA_ROOT", "/"),
+                    getattr(components, "_CLOUD_MEDIA_ROOT", "/"),
                     subscribe, mediainfo, file_name,
                 )
             except Exception as error:  # noqa: BLE001
@@ -1037,11 +1151,11 @@ class LandingService(OwnerDelegator):
         return result
 
     def _is_offline_resource(self, share_url: str) -> bool:
-        handler = self._sync_handler()
-        if handler is None:
+        components = self._landing_components()
+        if components is None:
             return False
         for name in ("_is_offline_url", "_is_magnet_url"):
-            checker = getattr(handler, name, None)
+            checker = getattr(components, name, None)
             if callable(checker):
                 try:
                     if bool(checker(share_url)):
@@ -1054,8 +1168,7 @@ class LandingService(OwnerDelegator):
             self, subscribe: Any, mediainfo: Any, success_episodes: List[int],
     ) -> None:
         """尽力结算订阅（MP 核心判定完成）；失败只记日志，不影响落盘结果。"""
-        handler = self._sync_handler()
-        subscribe_handler = getattr(handler, "_subscribe_handler", None) if handler else None
+        subscribe_handler = getattr(self._owner, "_subscribe_handler", None)
         finisher = getattr(subscribe_handler, "check_and_finish_subscribe", None)
         if not callable(finisher):
             return

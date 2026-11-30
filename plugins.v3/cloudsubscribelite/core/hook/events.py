@@ -64,56 +64,9 @@ class PluginEventHandler(OwnerDelegator):
             season: int,
             episodes: list,
     ) -> bool:
-        context = event_data.context
-        torrent_info = context.torrent_info
-        if "magnet" not in (self._resource_type_order or []):
-            logger.debug("接管平台资源下载失败：资源类型优先级未启用 Magnet")
-            return False
-
-        from app.chain.download import DownloadChain
-
-        payload, _, _ = DownloadChain().download_torrent(
-            torrent=torrent_info,
-            channel=event_data.channel,
-            source=event_data.origin,
-        )
-        magnet_url = ""
-        metadata: Dict[str, Any] = {}
-        if isinstance(payload, str) and payload.lower().startswith("magnet:?"):
-            magnet_url = payload
-            parsed = self._sync_handler._offline_download.parse_magnet_link(
-                magnet_url, fetch_metadata=True
-            )
-            metadata = dict((parsed or {}).get("metadata") or {})
-        elif isinstance(payload, bytes):
-            magnet_url, metadata = self._torrent_payload_to_magnet(payload)
-        if not magnet_url:
-            logger.warning(f"接管平台资源下载失败：无法读取种子元数据，{torrent_info.title}")
-            return False
-
-        resource = {
-            "resource_type": "magnet",
-            "pan_type": "magnet",
-            "source": "moviepilot",
-            "title": str(torrent_info.title or metadata.get("display_name") or "PT资源"),
-            "url": magnet_url,
-            "share_url": magnet_url,
-            "magnet_metadata": metadata,
-        }
-        pending_key = self._sync_handler._queue_magnet_package(
-            resource=resource,
-            share_url=magnet_url,
-            subscribe=subscribe,
-            mediainfo=context.media_info,
-            season=season,
-            target_episodes=episodes,
-            sub_key=f"pt:{getattr(subscribe, 'id', '')}",
-        )
-        if not pending_key:
-            logger.error(f"接管平台资源下载失败：离线任务未创建，{torrent_info.title}")
-            return False
-        logger.debug(f"已接管平台资源下载：{torrent_info.title}")
-        return True
+        # Magnet 离线入队已随 handlers/sync 删除：平台下载不再接管进插件，
+        # 调用方按接管失败处理（不取消 MP 下载，由 MP 自己下载）。
+        return False
 
     def _has_pending_cloud_target(
             self,
@@ -121,33 +74,7 @@ class PluginEventHandler(OwnerDelegator):
             seasons: list,
             episodes: list,
     ) -> bool:
-        """判断平台资源是否与正在处理的网盘订阅目标重叠。"""
-        subscribe_ids = {
-            int(getattr(subscribe, "id", 0) or 0) for subscribe in subscribes
-        }
-        subscribe_ids.discard(0)
-        if not subscribe_ids or not self._sync_handler:
-            return False
-        season_set = {int(value) for value in (seasons or []) if int(value) > 0}
-        episode_set = {int(value) for value in (episodes or []) if int(value) > 0}
-        for item in self._sync_handler.get_pending_finalize_tasks():
-            if int(item.get("subscribe_id") or 0) not in subscribe_ids:
-                continue
-            pending_season = int(item.get("season") or 0)
-            if season_set and pending_season and pending_season not in season_set:
-                continue
-            pending_episodes = {
-                int(value)
-                for value in (
-                        item.get("target_episodes")
-                        or item.get("success_episodes")
-                        or item.get("notification_episodes")
-                        or ([item.get("episode")] if item.get("episode") else [])
-                )
-                if int(value) > 0
-            }
-            if not episode_set or not pending_episodes or episode_set & pending_episodes:
-                return True
+        # 待终态后处理记录已随 handlers/sync 删除：恒无重叠目标。
         return False
 
     def _get_subscribe_id_from_event(self, event: Event) -> Optional[int]:
@@ -179,23 +106,8 @@ class PluginEventHandler(OwnerDelegator):
             logger.debug(f"新增订阅即时搜索未入队，保留定时重试：id={sid}")
 
     def on_transfer_complete(self, event: Event):
-        """PT 整理完成后异步进入网盘洗版上传。"""
-        if (
-                not event
-                or not self._enabled
-                or not self._enable_pt_upgrade
-                or not self._sync_handler
-        ):
-            return
-        event_data = event.event_data or {}
-        if not event_data.get("downloader") or not event_data.get("download_hash"):
-            return
-        Thread(
-            target=self._sync_handler.process_pt_upgrade,
-            args=(dict(event_data),),
-            daemon=True,
-            name="cloudsubscribe-pt-upgrade",
-        ).start()
+        # PT 洗版上传已随 handlers/sync 删除：PT 整理完成后不再触发任何动作。
+        return
 
     @staticmethod
     def _event_userid(event_data: dict):
@@ -847,8 +759,6 @@ class PluginEventHandler(OwnerDelegator):
     def on_resource_download(self, event: Event):
         """接管或拦截即将创建的平台资源下载。"""
         if not event or not self._enabled:
-            return
-        if not self._sync_handler:
             return
 
         event_data: ResourceDownloadEventData = event.event_data

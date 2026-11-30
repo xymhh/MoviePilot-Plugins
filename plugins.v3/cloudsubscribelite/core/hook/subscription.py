@@ -723,7 +723,7 @@ class SubscriptionSearchHook(OwnerDelegator):
         if not len(store):
             return
         try:
-            mediainfo = self._sync_handler._recognize_media_once(
+            mediainfo = self._recognize_media_once(
                 (
                     "selected_search",
                     str(identity.get("media_source") or ""),

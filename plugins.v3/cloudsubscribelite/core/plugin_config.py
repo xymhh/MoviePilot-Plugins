@@ -170,22 +170,8 @@ class PluginConfigMixin:
                     logger.warning(f"忽略未知插件配置键：{key}（未进白名单）")
                     continue
                 setattr(self, f"_{key}", val)
-            # v1.30.0 阶段 4：funnel_enabled 总闸生效（kill-switch）。
-            # 插件实例属性是上面白名单循环写的原始值，各处读到的必须
-            # 是“总闸 AND 原始值”，否则只改一处关不掉 API 侧/运行侧的
-            # 入队路。_init_handlers 在下面建 SyncHandler（它读插件
-            # 属性），所以必须在此处、在建 handler 之前算出有效值。
-            _funnel_master = bool(getattr(self, "_funnel_enabled", True))
-            self._funnel_enabled = _funnel_master
-            self._funnel_phase1_enabled = bool(
-                _funnel_master and getattr(self, "_funnel_phase1_enabled", False)
-            )
-            self._funnel_phase2_enabled = bool(
-                _funnel_master and getattr(self, "_funnel_phase2_enabled", False)
-            )
-            self._funnel_phase3_enabled = bool(
-                _funnel_master and getattr(self, "_funnel_phase3_enabled", False)
-            )
+            # 整理漏斗已随瘦身第 2 批删除：funnel_* 配置键保留在
+            # core/config.py（无害孤儿），不再算总闸有效值。
             # 渠道库是搜索源与 TG 频道的唯一运行来源：先迁移旧配置，
             # 再让 _apply_search_config / _apply_tg_monitor_config 读渠道库。
             self._migrate_channels_from_config(config)
@@ -198,43 +184,9 @@ class PluginConfigMixin:
         # 初始化客户端/handlers
         self._init_clients()
         self._init_handlers()
-        if self._sync_handler:
-            # 1.12.14/1.12.15：清理插件以前写进 MP 整理历史的镜像记录
-            # （PanSou → 115网盘CS版、复制等），幂等、每次启动都跑。
-            # v1.28.1 例外（用户 2026-11-20 定方向 A）：直出 strm 时插件
-            # 经 MP 官方外部登记映射补写一行（origin="external"、
-            # downloader 为空、src 为真实 115 路径），清理的两个条件都
-            # 匹配不到补写行，补写行不受影响。
-            self._sync_handler.remove_platform_transfer_history_mirror()
-            # v1.29.6：修复 v1.28.1 补写坏掉的 registration（缺 actor_id、
-            # 多 note），否则 #/history 整页查不到（model_validate 抛错）。
-            # 幂等、只动插件补写行、失败不挡启动。
-            try:
-                self._sync_handler.repair_backfill_registrations()
-            except Exception as error:  # noqa: BLE001 - 修复失败不得影响插件主流程
-                logger.warning(f"修复补写 registration 失败（不影响启动）：{error}")
-            # v1.31.3：清漏斗孤儿待终态记录（行已挂起/已完成/不存在，
-            # 离线监控跳过漏斗记录、worker 不管挂起行，记录成孤儿后
-            # 任务卡永久 95%）。幂等、只动孤儿记录、失败不挡启动。
-            # 必须在下面 _update_offline_monitor 之前跑，否则任务卡
-            # 刷新用的计数还是旧的。
-            try:
-                self._sync_handler.repair_orphan_pending_records()
-            except Exception as error:  # noqa: BLE001 - 修复失败不得影响插件主流程
-                logger.warning(f"清孤儿待终态记录失败（不影响启动）：{error}")
-        self._update_offline_monitor(
-            self._sync_handler.count_offline_monitor_pending(
-                self._sync_handler.get_pending_finalize_tasks()
-            )
-            if self._sync_handler else 0
-        )
-        if self._sync_handler:
-            # v1.29.7 阶段 1：重启后续跑队列里未处理行（断点续跑）；
-            # 开关关闭时不建 job，行保留、开关再开时继续处理。
-            try:
-                self._sync_handler.funnel_ensure_worker()
-            except Exception as error:  # noqa: BLE001 - 恢复失败不挡启动
-                logger.warning(f"恢复整理队列 worker 失败：{error}")
+        # 启动期 SyncHandler 清理（整理历史镜像、补写 registration 修复、
+        # 漏斗孤儿待终态、离线监控计数、漏斗 worker 恢复）已随
+        # handlers/sync 与 core/services/offline.py 删除。
         service_config_keys = {
             "enabled", "cron", "auto_subscribe_enabled", "auto_subscribe_cron",
             "auto_subscribe_douban_enabled", "auto_subscribe_maoyan_enabled",
@@ -341,16 +293,8 @@ class PluginConfigMixin:
         if self._subscribe_handler:
             self._subscribe_handler._notify = self._notify
             self._subscribe_handler._notification_type = self._notification_type
-        if self._sync_handler:
-            self._sync_handler.update_notification_config(
-                notify=self._notify,
-                notification_type=self._notification_type,
-                media_server_refresh_enabled=self._media_server_refresh_enabled,
-                media_servers=self._media_servers,
-                media_server_path_mappings=self._media_server_path_mappings,
-                media_server_refresh_delay=self._media_server_refresh_delay,
-                emby_mediainfo_enabled=self._emby_mediainfo_enabled,
-            )
+        # 通知配置（notify/媒体服务器刷新）已随 handlers/sync 删除，
+        # 不再向已删的 SyncHandler 推送。
         self._webhook_handler = WebhookHandler(
             enabled=self._webhook_enabled,
             url=self._webhook_url,

@@ -5,11 +5,9 @@
 from .notification import MediaServerNotifier, WebhookHandler
 from .search import SearchHandler
 from .subscription import SubscribeHandler
-from .sync import SyncHandler
 
 __all__ = [
     "SearchHandler",
-    "SyncHandler",
     "SubscribeHandler",
     "WebhookHandler",
     "MediaServerNotifier",

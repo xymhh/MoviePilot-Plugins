@@ -74,8 +74,6 @@ from .core.services import (
     CheckinService,
     CacheWatchService,
     LandingService,
-    OfflineTaskService,
-    OrganizeService,
     PlatformIntegrationService,
     ResidueService,
     SubscriptionScoringService,
@@ -95,7 +93,7 @@ from .core.downloader_view import (
 )
 from .core.subscribe import AutoSubscribeService
 from .drive.scanner import DriverRegistry
-from .handlers import SearchHandler, SyncHandler, SubscribeHandler, WebhookHandler
+from .handlers import SearchHandler, SubscribeHandler, WebhookHandler
 from .search.scanner import SearchSourceRegistry
 from .search.types import ensure_magnet_for_cloud_policy
 from . import subscribe  # noqa: F401 - 导入即注册自动订阅渠道
@@ -128,7 +126,6 @@ _COMPONENT_TYPES = (
     PluginEventHandler,
     MoviePilotRegistration,
     SyncRuntimeService,
-    OfflineTaskService,
     SyncExecutionService,
     LandingService,
     SubscriptionScoringService,
@@ -136,7 +133,6 @@ _COMPONENT_TYPES = (
     SubscriptionSearchHook,
     PlatformIntegrationService,
     CheckinService,
-    OrganizeService,
     ResidueService,
     CacheWatchService,
     AutoSubscribeService,
@@ -424,7 +420,6 @@ class CloudSubscribeLite(
     # 处理器
     _search_handler: Optional[SearchHandler] = None
     _subscribe_handler: Optional[SubscribeHandler] = None
-    _sync_handler: Optional[SyncHandler] = None
     _webhook_handler: Optional[WebhookHandler] = None
     _subscribe_search_originals: Dict[str, Callable[..., Any]] = {}
     _subscribe_chain_originals: Dict[str, Callable[..., Any]] = {}
@@ -608,45 +603,6 @@ class CloudSubscribeLite(
 
 
 
-    def _require_sync_handler(
-            self, *method_names: str,
-    ) -> Tuple[Any, Optional[Dict[str, Any]]]:
-        """取同步服务并确认它有要调用的方法；返回 ``(handler, None)`` 或 ``(None, 失败结果)``。
-
-        v1.27.0：区分两种“用不了”——
-        * 同步服务还没初始化（插件启动中 / 未启用）：照旧返回“同步服务未就绪”；
-        * 同步服务在、但缺方法：这是插件内部错误（v1.19.0 漏转发那类，会让功能
-          悄悄停摆），记 ERROR 并返回带 ``internal_error`` 的明确报错；
-          走 MP 调度时由 ``_run_scheduled_task`` 转成异常交给 MP 报出。
-        """
-        sync_handler = getattr(self, "_sync_handler", None)
-        if not sync_handler:
-            return None, {"success": False, "message": "同步服务未就绪"}
-        missing = [name for name in method_names if not hasattr(sync_handler, name)]
-        if missing:
-            message = (
-                f"同步服务缺少方法：{'、'.join(missing)}（插件内部错误，相关功能已停用，"
-                f"请升级或反馈）"
-            )
-            logger.error(f"{message}——{type(sync_handler).__name__} 上找不到这些方法")
-            return None, {"success": False, "message": message, "internal_error": True}
-        return sync_handler, None
-
-    def refresh_media_servers(self) -> dict:
-        """手动触发媒体库刷新。"""
-        sync_handler, unavailable = self._require_sync_handler("refresh_media_servers",)
-        if unavailable:
-            return unavailable
-        try:
-            data = sync_handler.refresh_media_servers()
-        except Exception as error:  # noqa: BLE001
-            return {"success": False, "message": str(error)}
-        return {
-            "success": True,
-            "message": f"已提交媒体库刷新：{data or '无可用媒体服务器'}",
-            "data": data,
-        }
-
     # 源文件 SHA1 缓存（秒传未命中后零流量重试）：与 v3 X 一致的取值。
     # 注意：这两个常量曾在精简时误删，get/put_cached_source_sha1 仍引用
     # 它们，缺失会在运行时触发 AttributeError，此处恢复。
@@ -694,7 +650,6 @@ class CloudSubscribeLite(
     def _init_handlers(self):
         self._init_subscribe_handler()
         self._search_handler = SearchHandler(plugin=self)
-        self._sync_handler = SyncHandler(plugin=self)
 
         self._webhook_handler = WebhookHandler(
             enabled=self._webhook_enabled,
@@ -785,11 +740,6 @@ class CloudSubscribeLite(
                 search_api.close()
         except Exception as error:
             logger.debug(f"关闭搜索测试连接失败：{error}", exc_info=True)
-        try:
-            if self._sync_handler:
-                self._sync_handler.close()
-        except Exception as error:
-            logger.debug(f"关闭媒体服务器入库通知器失败：{error}", exc_info=True)
         try:
             if self._search_handler:
                 self._search_handler.close(release_cache=True)
