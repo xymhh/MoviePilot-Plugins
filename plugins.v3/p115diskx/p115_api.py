@@ -10,6 +10,30 @@ from cryptography.hazmat.primitives import hashes
 from httpx import stream, RequestError
 from oss2 import SizedFileAdapter, determine_part_size, StsAuth, Bucket
 from oss2 import Session as Oss2Session
+
+try:  # 可选上传引擎：p115oss 走 urllib3 连接池，能复用长连接
+    from p115oss import (
+        oss_multipart_upload_cancel as _p115oss_cancel,
+        oss_multipart_upload_complete as _p115oss_complete,
+        oss_multipart_upload_init as _p115oss_init,
+        oss_multipart_upload_part as _p115oss_part,
+    )
+
+    P115OSS_AVAILABLE = True
+except Exception:  # noqa: BLE001 - 缺依赖时只禁用该引擎
+    P115OSS_AVAILABLE = False
+
+    def _p115oss_cancel(*args, **kwargs):
+        raise RuntimeError("p115oss 不可用")
+
+    def _p115oss_init(*args, **kwargs):
+        raise RuntimeError("p115oss 不可用")
+
+    def _p115oss_part(*args, **kwargs):
+        raise RuntimeError("p115oss 不可用")
+
+    def _p115oss_complete(*args, **kwargs):
+        raise RuntimeError("p115oss 不可用")
 from oss2.models import PartInfo
 from oss2.utils import b64encode_as_string
 from oss2.exceptions import RequestError as OssRequestError, ServerError
@@ -67,6 +91,7 @@ class P115Api:
         oss_proxies: Optional[Dict[str, str]] = None,
         upload_concurrency: int = 2,
         upload_part_size_mb: int = 64,
+        upload_engine: str = "p115oss",
     ):
         """
         初始化 115 网盘 API
@@ -83,6 +108,10 @@ class P115Api:
         :param upload_concurrency: 分片并发数。默认 2（与 CD2/Lite/CSX 的
             默认一致；115 风控相关，勿拉太高）；0 或 1 时退回逐个上传。
             只并行 OSS 分片 PUT，115 API 调用次数不因此增加。
+        :param upload_engine: 上传引擎。``p115oss``（默认）走 urllib3 连接池，
+            整条上传复用同一条 TCP 连接，吞吐高，且分片返回 ETag 便于续传；
+            ``oss2`` 是旧引擎，兼容保留。两者都由插件设置页手动选择，
+            不做自动回落。
         :param upload_part_size_mb: 分片大小（MB）。默认 64。跨境链路上
             10MB 分片意味着每片一条新连接、每次都要重新慢启动，单连接只有
             0.7MB/s；放大分片让单连接跑得更久，吞吐显著提升。oss2 会按
@@ -101,6 +130,10 @@ class P115Api:
         except (TypeError, ValueError):
             part_mb = 64
         self._upload_part_size = part_mb * 1024 * 1024
+        engine = str(upload_engine or "").strip().lower()
+        self._upload_engine = engine if engine in ("p115oss", "oss2") else "p115oss"
+        if self._upload_engine == "p115oss" and not P115OSS_AVAILABLE:
+            logger.warning("【P115DiskX】上传引擎=p115oss 但 p115oss 未安装，上传将失败；请在插件设置里切回 oss2")
         # 共享一个连接池：所有分片复用同一条 TCP 连接（keep-alive），
         # 避免每片新建连接、每次重新慢启动。pool 至少容纳并发数的 4 倍。
         self._oss_session = Oss2Session(
@@ -1347,6 +1380,230 @@ class P115Api:
         remaining = (expiration_time - now).total_seconds()
         return remaining < threshold_minutes * 60
 
+    class _LimitedReader:
+        """把文件对象包装成「只读一段」的流，供 p115oss 分片上传使用。"""
+
+        def __init__(self, fp: Any, length: int):
+            self._fp = fp
+            self._left = max(0, int(length))
+
+        def read(self, size: int = -1) -> bytes:
+            if self._left <= 0:
+                return b""
+            if size is None or size < 0 or size > self._left:
+                size = self._left
+            data = self._fp.read(size)
+            if not data:
+                self._left = 0
+                return b""
+            self._left -= len(data)
+            return data
+
+    def _oss_http_pool(self) -> Any:
+        """
+        按代理配置创建/复用 urllib3 连接池。
+
+        p115oss 直接走 urllib3，只有给它同一个 PoolManager / ProxyManager，
+        分片之间才会复用同一条 TCP 连接（否则每片重新建连、TCP 慢启动）。
+        """
+        cache = getattr(self, "_oss_pool_cache", None)
+        if cache is None:
+            cache = {}
+            self._oss_pool_cache = cache
+        proxies = getattr(self, "_oss_proxies", None) or {}
+        url = str(proxies.get("https") or proxies.get("http") or "").strip()
+        key = url or "__direct__"
+        if key in cache:
+            return cache[key]
+        try:
+            from urllib3_future import PoolManager, ProxyManager
+        except Exception as e:  # noqa: BLE001 - 拿不到连接池就退回库默认
+            logger.warning(f"【P115DiskX】urllib3_future 不可用，p115oss 使用默认连接：{e}")
+            return None
+        try:
+            if url:
+                pool = ProxyManager(url, num_pools=16, maxsize=64)
+                logger.info("【P115DiskX】p115oss 数据面使用代理连接池")
+            else:
+                pool = PoolManager(num_pools=16, maxsize=64)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"【P115DiskX】创建 OSS 连接池失败，改用默认连接：{e}")
+            return None
+        cache[key] = pool
+        return pool
+
+    def _p115oss_part_size(self, file_size: int) -> int:
+        """p115oss 分片大小：按配置值，并保证分片数不超过 10000。"""
+        size = max(0, int(file_size or 0))
+        part = max(
+            5 * 1024 * 1024,
+            int(getattr(self, "_upload_part_size", 64 * 1024 * 1024)),
+        )
+        if size > part * 10000:
+            part = -(-size // 10000)
+        return part
+
+    def _upload_via_p115oss(
+        self,
+        *,
+        local_path: Path,
+        file_size: int,
+        target_name: str,
+        target_path: Path,
+        bucket_name: str,
+        object_name: str,
+        callback_info: Dict[str, Any],
+        endpoint: str,
+        access_key_id: str,
+        access_key_secret: str,
+        security_token: str,
+        token_expiration: datetime,
+        progress_callback: Callable[[float], None],
+    ) -> Optional[FileItem]:
+        """
+        用 p115oss 完成 OSS 分片上传（连接复用，不做 oss2 回落）。
+
+        与 oss2 路径的差别：所有分片共享同一个 urllib3 连接池，因此一条
+        TCP 连接可以连续传多个分片；分片返回 ETag，为后续续传留出接口。
+        """
+        if not P115OSS_AVAILABLE:
+            logger.error(
+                "【P115DiskX】上传引擎=p115oss，但 p115oss 未安装；请在插件设置里切回 oss2"
+            )
+            return None
+
+        session = self._oss_http_pool()
+        state: Dict[str, Any] = {
+            "token": {
+                "AccessKeyId": access_key_id,
+                "AccessKeySecret": access_key_secret,
+                "SecurityToken": security_token,
+                "Expiration": token_expiration.isoformat(),
+            },
+            "expiration": token_expiration,
+        }
+        token_lock = Lock()
+        progress_lock = Lock()
+        uploaded = {"bytes": 0}
+        part_size = self._p115oss_part_size(file_size)
+        concurrency = max(1, int(getattr(self, "_upload_concurrency", 2) or 1))
+
+        logger.info(
+            f"【P115DiskX】开始分片上传（p115oss 连接复用），分片大小: "
+            f"{part_size // 1024 // 1024}MB"
+        )
+        upload_id = _p115oss_init(
+            object_name,
+            token=state["token"],
+            bucket=bucket_name,
+            endpoint=endpoint,
+            params={"uploads": "1"},
+            session=session,
+        )
+
+        jobs: List[Tuple[int, int, int]] = []
+        offset = 0
+        part_number = 1
+        while offset < file_size:
+            size = min(part_size, file_size - offset)
+            jobs.append((part_number, offset, size))
+            offset += size
+            part_number += 1
+
+        def _refresh_token() -> None:
+            with token_lock:
+                if not self._is_token_expiring(state["expiration"], threshold_minutes=10):
+                    return
+                try:
+                    _ep, ak, sk, st, exp = self._get_oss_token()
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(f"【P115DiskX】刷新 OSS Token 失败：{e}")
+                    return
+                state["token"] = {
+                    "AccessKeyId": ak,
+                    "AccessKeySecret": sk,
+                    "SecurityToken": st,
+                    "Expiration": exp.isoformat(),
+                }
+                state["expiration"] = exp
+                logger.info("【P115DiskX】p115oss OSS Token 已刷新")
+
+        def _one(job: Tuple[int, int, int]) -> Dict[str, Any]:
+            part_no, part_offset, part_len = job
+            if global_vars.is_transfer_stopped(local_path.as_posix()):
+                raise InterruptedError("上传已取消")
+            last_error: Optional[BaseException] = None
+            for attempt in range(3):
+                _refresh_token()
+                try:
+                    with open(local_path, "rb") as fp:
+                        fp.seek(part_offset)
+                        info = _p115oss_part(
+                            object_name,
+                            upload_id,
+                            self._LimitedReader(fp, part_len),
+                            part_number=part_no,
+                            token=state["token"],
+                            bucket=bucket_name,
+                            endpoint=endpoint,
+                            session=session,
+                            timeout=self._oss_timeout,
+                        )
+                    with progress_lock:
+                        uploaded["bytes"] += part_len
+                        progress_callback(
+                            min(100.0, uploaded["bytes"] * 100 / max(1, file_size))
+                        )
+                    return info
+                except InterruptedError:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    last_error = e
+                    if attempt < 2:
+                        sleep(2 * (attempt + 1))
+            raise RuntimeError(f"分片 {part_no} 重试用尽: {last_error}")
+
+        def _cancel() -> None:
+            try:
+                _p115oss_cancel(
+                    object_name,
+                    upload_id,
+                    token=state["token"],
+                    bucket=bucket_name,
+                    endpoint=endpoint,
+                    session=session,
+                )
+            except Exception:  # noqa: BLE001 - 取消失败不影响主流程
+                pass
+
+        try:
+            parts = self._run_parts_concurrently(jobs, _one, workers=concurrency)
+        except InterruptedError:
+            logger.info(f"【P115DiskX】{local_path} 上传已取消！")
+            _cancel()
+            return None
+        except Exception:
+            _cancel()
+            raise
+
+        parts.sort(key=lambda item: item.get("PartNumber", 0))
+        result = _p115oss_complete(
+            object_name,
+            upload_id,
+            parts,
+            callback_info,
+            token=state["token"],
+            bucket=bucket_name,
+            endpoint=endpoint,
+            session=session,
+        )
+        if isinstance(result, dict) and result.get("error"):
+            logger.error(f"【P115DiskX】{target_name} 上传失败：{result.get('error')}")
+            return None
+        progress_callback(100)
+        logger.info(f"【P115DiskX】{target_name} 上传成功（p115oss）")
+        return self.get_item(target_path)
+
     def upload(
         self,
         target_dir: FileItem,
@@ -1488,6 +1745,25 @@ class P115Api:
             logger.info(
                 f"【P115DiskX】OSS Token 过期时间: {token_expiration.strftime('%Y-%m-%d %H:%M:%S UTC')}"
             )
+
+            # 上传引擎由插件设置选择（p115oss / oss2），不做自动回落：
+            # 选了什么就用什么，失败照实报错，避免"静默换引擎"掩盖问题。
+            if str(getattr(self, "_upload_engine", "oss2")).lower() == "p115oss":
+                return self._upload_via_p115oss(
+                    local_path=local_path,
+                    file_size=file_size,
+                    target_name=target_name,
+                    target_path=target_path,
+                    bucket_name=bucket_name,
+                    object_name=object_name,
+                    callback_info=callback_info,
+                    endpoint=endpoint,
+                    access_key_id=access_key_id,
+                    access_key_secret=access_key_secret,
+                    security_token=security_token,
+                    token_expiration=token_expiration,
+                    progress_callback=progress_callback,
+                )
 
             # Step 3: OSS分片上传
             auth = StsAuth(
