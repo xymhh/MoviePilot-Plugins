@@ -864,3 +864,7 @@ class SyncApi(OwnerDelegator):
             "message": f"已提交 {len(selected)} 个候选资源，开始按现有规则处理",
             "data": {"submitted": len(selected)},
         }
+
+    def api_vue_media_servers(self) -> dict:
+        """返回可用于洗版的媒体服务器选项；洗版已随瘦身移除，返回空列表。"""
+        return {"success": True, "data": {"servers": []}}
