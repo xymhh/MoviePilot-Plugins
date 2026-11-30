@@ -11,29 +11,6 @@ from httpx import stream, RequestError
 from oss2 import SizedFileAdapter, determine_part_size, StsAuth, Bucket
 from oss2 import Session as Oss2Session
 
-try:  # 可选上传引擎：p115oss 走 urllib3 连接池，能复用长连接
-    from p115oss import (
-        oss_multipart_upload_cancel as _p115oss_cancel,
-        oss_multipart_upload_complete as _p115oss_complete,
-        oss_multipart_upload_init as _p115oss_init,
-        oss_multipart_upload_part as _p115oss_part,
-    )
-
-    P115OSS_AVAILABLE = True
-except Exception:  # noqa: BLE001 - 缺依赖时只禁用该引擎
-    P115OSS_AVAILABLE = False
-
-    def _p115oss_cancel(*args, **kwargs):
-        raise RuntimeError("p115oss 不可用")
-
-    def _p115oss_init(*args, **kwargs):
-        raise RuntimeError("p115oss 不可用")
-
-    def _p115oss_part(*args, **kwargs):
-        raise RuntimeError("p115oss 不可用")
-
-    def _p115oss_complete(*args, **kwargs):
-        raise RuntimeError("p115oss 不可用")
 from oss2.models import PartInfo
 from oss2.utils import b64encode_as_string
 from oss2.exceptions import RequestError as OssRequestError, ServerError
@@ -132,8 +109,6 @@ class P115Api:
         self._upload_part_size = part_mb * 1024 * 1024
         engine = str(upload_engine or "").strip().lower()
         self._upload_engine = engine if engine in ("p115oss", "oss2") else "p115oss"
-        if self._upload_engine == "p115oss" and not P115OSS_AVAILABLE:
-            logger.warning("【P115DiskX】上传引擎=p115oss 但 p115oss 未安装，上传将失败；请在插件设置里切回 oss2")
         # 共享一个连接池：所有分片复用同一条 TCP 连接（keep-alive），
         # 避免每片新建连接、每次重新慢启动。pool 至少容纳并发数的 4 倍。
         self._oss_session = Oss2Session(
@@ -1380,24 +1355,30 @@ class P115Api:
         remaining = (expiration_time - now).total_seconds()
         return remaining < threshold_minutes * 60
 
-    class _LimitedReader:
-        """把文件对象包装成「只读一段」的流，供 p115oss 分片上传使用。"""
+    class _ProgressReader:
+        """按读取量回报进度的文件包装（0-100），供 client.upload_file 使用。"""
 
-        def __init__(self, fp: Any, length: int):
+        def __init__(self, fp: Any, total: int, callback: Callable[[float], None]):
             self._fp = fp
-            self._left = max(0, int(length))
+            self._total = max(1, int(total or 0))
+            self._read = 0
+            self._cb = callback
 
         def read(self, size: int = -1) -> bytes:
-            if self._left <= 0:
-                return b""
-            if size is None or size < 0 or size > self._left:
-                size = self._left
             data = self._fp.read(size)
-            if not data:
-                self._left = 0
-                return b""
-            self._left -= len(data)
+            if data:
+                self._read += len(data)
+                try:
+                    self._cb(min(100.0, self._read * 100 / self._total))
+                except Exception:  # noqa: BLE001 - 进度回调异常不影响上传
+                    pass
             return data
+
+        def seek(self, *args: Any) -> Any:
+            return self._fp.seek(*args)
+
+        def tell(self) -> int:
+            return self._fp.tell()
 
     def _oss_http_pool(self) -> Any:
         """
@@ -1450,159 +1431,44 @@ class P115Api:
         file_size: int,
         target_name: str,
         target_path: Path,
-        bucket_name: str,
-        object_name: str,
-        callback_info: Dict[str, Any],
-        endpoint: str,
-        access_key_id: str,
-        access_key_secret: str,
-        security_token: str,
-        token_expiration: datetime,
+        target_pid: Any,
+        file_sha1: str,
         progress_callback: Callable[[float], None],
     ) -> Optional[FileItem]:
         """
-        用 p115oss 完成 OSS 分片上传（连接复用，不做 oss2 回落）。
+        用 p115client.upload_file 完成上传（与 CloudSubscribeX 同款）。
 
-        与 oss2 路径的差别：所有分片共享同一个 urllib3 连接池，因此一条
-        TCP 连接可以连续传多个分片；分片返回 ETag，为后续续传留出接口。
+        p115client 默认 endpoint 是 **https**（oss-cn-shenzhen），内部按
+        partsize 分片但走同一个 session（ProxyManager/PoolManager），
+        整份文件在一条连接上流式传完；2026-11-18 线上对照显示：
+        http 分片每片 60s 读超时、连接丢失，https 则 2.2GB / 4MB/s。
         """
-        if not P115OSS_AVAILABLE:
-            logger.error(
-                "【P115DiskX】上传引擎=p115oss，但 p115oss 未安装；请在插件设置里切回 oss2"
-            )
-            return None
-
-        session = self._oss_http_pool()
-        state: Dict[str, Any] = {
-            "token": {
-                "AccessKeyId": access_key_id,
-                "AccessKeySecret": access_key_secret,
-                "SecurityToken": security_token,
-                "Expiration": token_expiration.isoformat(),
-            },
-            "expiration": token_expiration,
-        }
-        token_lock = Lock()
-        progress_lock = Lock()
-        uploaded = {"bytes": 0}
         part_size = self._p115oss_part_size(file_size)
-        concurrency = max(1, int(getattr(self, "_upload_concurrency", 2) or 1))
-
+        kwargs: Dict[str, Any] = {"max_retries": 0}
+        session = self._oss_http_pool()
+        if session is not None:
+            kwargs["session"] = session
         logger.info(
-            f"【P115DiskX】开始分片上传（p115oss 连接复用），分片大小: "
-            f"{part_size // 1024 // 1024}MB"
+            f"【P115DiskX】开始上传（p115oss: client.upload_file，https 单连接），"
+            f"分片大小: {part_size // 1024 // 1024}MB"
         )
-        upload_id = _p115oss_init(
-            object_name,
-            token=state["token"],
-            bucket=bucket_name,
-            endpoint=endpoint,
-            params={"uploads": "1"},
-            session=session,
-        )
-
-        jobs: List[Tuple[int, int, int]] = []
-        offset = 0
-        part_number = 1
-        while offset < file_size:
-            size = min(part_size, file_size - offset)
-            jobs.append((part_number, offset, size))
-            offset += size
-            part_number += 1
-
-        def _refresh_token() -> None:
-            with token_lock:
-                if not self._is_token_expiring(state["expiration"], threshold_minutes=10):
-                    return
-                try:
-                    _ep, ak, sk, st, exp = self._get_oss_token()
-                except Exception as e:  # noqa: BLE001
-                    logger.warning(f"【P115DiskX】刷新 OSS Token 失败：{e}")
-                    return
-                state["token"] = {
-                    "AccessKeyId": ak,
-                    "AccessKeySecret": sk,
-                    "SecurityToken": st,
-                    "Expiration": exp.isoformat(),
-                }
-                state["expiration"] = exp
-                logger.info("【P115DiskX】p115oss OSS Token 已刷新")
-
-        def _one(job: Tuple[int, int, int]) -> Dict[str, Any]:
-            part_no, part_offset, part_len = job
-            if global_vars.is_transfer_stopped(local_path.as_posix()):
-                raise InterruptedError("上传已取消")
-            last_error: Optional[BaseException] = None
-            for attempt in range(3):
-                _refresh_token()
-                try:
-                    with open(local_path, "rb") as fp:
-                        fp.seek(part_offset)
-                        info = _p115oss_part(
-                            object_name,
-                            upload_id,
-                            self._LimitedReader(fp, part_len),
-                            part_number=part_no,
-                            token=state["token"],
-                            bucket=bucket_name,
-                            endpoint=endpoint,
-                            session=session,
-                            timeout=self._oss_timeout,
-                            # 显式给 Content-Length：不给的话 urllib3 对迭代器
-                            # 用 chunked 编码，经代理时会被缓冲成「卡 20 秒、
-                            # 突进 2MB」的锯齿，实测只有 0.08MB/s。
-                            headers={"Content-Length": str(part_len)},
-                        )
-                    with progress_lock:
-                        uploaded["bytes"] += part_len
-                        progress_callback(
-                            min(100.0, uploaded["bytes"] * 100 / max(1, file_size))
-                        )
-                    return info
-                except InterruptedError:
-                    raise
-                except Exception as e:  # noqa: BLE001
-                    last_error = e
-                    if attempt < 2:
-                        sleep(2 * (attempt + 1))
-            raise RuntimeError(f"分片 {part_no} 重试用尽: {last_error}")
-
-        def _cancel() -> None:
-            try:
-                _p115oss_cancel(
-                    object_name,
-                    upload_id,
-                    token=state["token"],
-                    bucket=bucket_name,
-                    endpoint=endpoint,
-                    session=session,
-                )
-            except Exception:  # noqa: BLE001 - 取消失败不影响主流程
-                pass
-
         try:
-            parts = self._run_parts_concurrently(jobs, _one, workers=concurrency)
+            with open(local_path, "rb") as fp:
+                response = self.client.upload_file(
+                    self._ProgressReader(fp, file_size, progress_callback),
+                    pid=int(target_pid),
+                    filename=target_name,
+                    filesha1=file_sha1,
+                    filesize=file_size,
+                    partsize=part_size,
+                    **kwargs,
+                )
+            check_response(response)
         except InterruptedError:
             logger.info(f"【P115DiskX】{local_path} 上传已取消！")
-            _cancel()
             return None
-        except Exception:
-            _cancel()
-            raise
-
-        parts.sort(key=lambda item: item.get("PartNumber", 0))
-        result = _p115oss_complete(
-            object_name,
-            upload_id,
-            parts,
-            callback_info,
-            token=state["token"],
-            bucket=bucket_name,
-            endpoint=endpoint,
-            session=session,
-        )
-        if isinstance(result, dict) and result.get("error"):
-            logger.error(f"【P115DiskX】{target_name} 上传失败：{result.get('error')}")
+        except Exception as e:  # noqa: BLE001 - 失败照实报错，不自动换引擎
+            logger.error(f"【P115DiskX】p115oss 上传失败: {local_path} - {e}")
             return None
         progress_callback(100)
         logger.info(f"【P115DiskX】{target_name} 上传成功（p115oss）")
@@ -1758,14 +1624,8 @@ class P115Api:
                     file_size=file_size,
                     target_name=target_name,
                     target_path=target_path,
-                    bucket_name=bucket_name,
-                    object_name=object_name,
-                    callback_info=callback_info,
-                    endpoint=endpoint,
-                    access_key_id=access_key_id,
-                    access_key_secret=access_key_secret,
-                    security_token=security_token,
-                    token_expiration=token_expiration,
+                    target_pid=target_pid,
+                    file_sha1=file_sha1,
                     progress_callback=progress_callback,
                 )
 
