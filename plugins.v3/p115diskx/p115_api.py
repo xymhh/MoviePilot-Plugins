@@ -1548,6 +1548,10 @@ class P115Api:
                             endpoint=endpoint,
                             session=session,
                             timeout=self._oss_timeout,
+                            # 显式给 Content-Length：不给的话 urllib3 对迭代器
+                            # 用 chunked 编码，经代理时会被缓冲成「卡 20 秒、
+                            # 突进 2MB」的锯齿，实测只有 0.08MB/s。
+                            headers={"Content-Length": str(part_len)},
                         )
                     with progress_lock:
                         uploaded["bytes"] += part_len
