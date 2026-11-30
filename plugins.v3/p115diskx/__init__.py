@@ -176,6 +176,10 @@ class P115DiskX(_PluginBase):
                     )
                 except (TypeError, ValueError):
                     upload_part_size_mb = 64
+                # 上传引擎：由插件设置手动选择，不做自动回落
+                upload_engine = str(config.get("upload_engine", "p115oss") or "p115oss").strip().lower()
+                if upload_engine not in ("p115oss", "oss2"):
+                    upload_engine = "p115oss"
                 self._p115_api = P115Api(
                     client=self._client,
                     disk_name=self._disk_name,
@@ -183,6 +187,7 @@ class P115DiskX(_PluginBase):
                     oss_proxies=upload_proxies,
                     upload_concurrency=upload_concurrency,
                     upload_part_size_mb=upload_part_size_mb,
+                    upload_engine=upload_engine,
                 )
             except Exception as e:
                 logger.error(f"115 网盘客户端创建失败: {e}")
@@ -469,6 +474,30 @@ class P115DiskX(_PluginBase):
                         "content": [
                             {
                                 "component": "VCol",
+                                "props": {"cols": 12, "md": 6},
+                                "content": [
+                                    {
+                                        "component": "VSelect",
+                                        "props": {
+                                            "model": "upload_engine",
+                                            "label": "上传引擎",
+                                            "hint": "p115oss：走 urllib3 连接池，整条上传复用同一条 TCP 连接，速度快；oss2：旧引擎，兼容保留。两者不自动切换，选了哪个就用哪个",
+                                            "persistent-hint": True,
+                                            "items": [
+                                                {"title": "p115oss（连接复用，推荐）", "value": "p115oss"},
+                                                {"title": "oss2（旧引擎）", "value": "oss2"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
                                 "props": {"cols": 6, "md": 3},
                                 "content": [
                                     {
@@ -546,6 +575,7 @@ class P115DiskX(_PluginBase):
             "upload_proxy_password": "",
             "upload_concurrency": 2,
             "upload_part_size_mb": 64,
+            "upload_engine": "p115oss",
         }
 
     def get_page(self) -> List[dict]:
