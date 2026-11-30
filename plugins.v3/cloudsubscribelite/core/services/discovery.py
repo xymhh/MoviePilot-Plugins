@@ -6,7 +6,8 @@
 
 本模块只做**一件事**：把「推送型渠道发现的候选」收敛到一个函数
 ``submit_candidate()``——统一清洗链接、统一带 ``via``、统一写候选账本，
-底层仍复用现有手动转存链路（行为不变，P2b 才会替换判定）。
+底层走极简落盘模块 ``LandingService.land_candidate``（瘦身重构第 1 批，
+不再经 ``SyncApi.api_vue_start_manual_sync`` → ``SyncHandler``）。
 
 架构：``docs/plan/2026-10-28-频道监控并入搜索渠道-架构.md`` 第 4 节 Phase 1。
 """
@@ -79,6 +80,22 @@ class SubmitResult:
         return payload
 
 
+def _landing_service(owner: Any):
+    """取极简落盘服务：插件组件缓存优先，否则直建（第 1 批落盘入口）。"""
+    plugin = getattr(owner, "_plugin", None) or owner
+    getter = getattr(plugin, "_get_component", None)
+    if callable(getter):
+        try:
+            from .landing import LandingService
+
+            return getter(LandingService)
+        except Exception as error:  # noqa: BLE001 - 缓存取不到就直建
+            logger.debug(f"取落盘服务失败（直建）：{error}", exc_info=True)
+    from .landing import LandingService
+
+    return LandingService(plugin)
+
+
 def submit_candidate(
         owner: Any,
         candidate: Candidate,
@@ -86,10 +103,12 @@ def submit_candidate(
         wait: bool = True,
         extra_payload: Optional[Dict[str, Any]] = None,
 ) -> SubmitResult:
-    """提交一条推送候选：清洗链接 → 复用手动转存。
+    """提交一条推送候选：清洗链接 → 极简落盘模块直落盘。
 
-    Phase 2a 行为与旧的 ``_auto_transfer_tg_item`` **完全等价**：
-    仍然调 ``api_vue_start_manual_sync``，只是多了 via。
+    瘦身重构第 1 批：不再经 ``SyncApi.api_vue_start_manual_sync`` →
+    ``SyncExecutionService._do_sync`` → ``SyncHandler``，而是直接调
+    ``LandingService.land_candidate``（同步落盘；``wait`` 参数保留兼容，
+    落盘本身就是同步完成的）。失败原因随 SubmitResult 回给频道监控。
     """
     links = candidate.clean_links()
     via = candidate.via()
@@ -97,24 +116,28 @@ def submit_candidate(
         result = SubmitResult(success=False, message="没有可转存的网盘链接", via=via)
         return result
 
-    payload: Dict[str, Any] = {
-        "subscribe_id": int(candidate.subscribe_id or 0),
-        "resource_links": links,
-    }
+    titles: Dict[str, str] = {}
     title = str(candidate.title or "").strip()
     if title:
         # 频道消息标题比订阅名更贴近真实资源，电影单文件兜底靠它
-        payload["resource_titles"] = {link: title for link in links}
-    # 来源标识随请求下沉到同步链，历史记录里可回溯「谁发现的」
-    payload["discovered_via"] = via
-    if extra_payload:
-        payload.update(extra_payload)
+        titles = {link: title for link in links}
+    extra = dict(extra_payload or {})
+    if isinstance(extra.get("resource_titles"), dict):
+        titles.update({
+            str(link): str(name or "")
+            for link, name in extra["resource_titles"].items()
+        })
+    target_episodes = extra.get("target_episodes")
 
     try:
-        from ..api.sync import SyncApi
-
-        # wait=True 才能拿到实际转存文件数；否则「任务已提交」会被误标成已转存
-        raw = SyncApi(owner).api_vue_start_manual_sync(payload, wait=wait) or {}
+        service = _landing_service(owner)
+        raw = service.land_candidate(
+            links=links,
+            title=title,
+            subscribe_id=int(candidate.subscribe_id or 0),
+            target_episodes=target_episodes,
+            resource_titles=titles or None,
+        ) or {}
     except Exception as error:  # noqa: BLE001 - 提交异常要作为失败回给监控
         logger.warning(f"提交候选失败（{via}）：{error}")
         result = SubmitResult(success=False, message=str(error), via=via, links=len(links))

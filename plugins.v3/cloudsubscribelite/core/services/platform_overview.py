@@ -98,10 +98,8 @@ class PlatformOverviewMixin:
             self._search_handler.get_search_metrics()
             if self._search_handler else {}
         )
-        sync_metrics = (
-            self._sync_handler.get_sync_metrics()
-            if self._sync_handler else {}
-        )
+        # 同步阶段耗时统计已随 handlers/sync 删除。
+        sync_metrics = {}
         queue = {"pending": 0, "active": 0}
         if self._subscribe_search_queue_lock is not None:
             with self._subscribe_search_queue_lock:

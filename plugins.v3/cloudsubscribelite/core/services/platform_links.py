@@ -531,13 +531,12 @@ class PlatformLinkMixin:
 
     def _preview_link_media_candidates(self, links: List[str]) -> List[Dict[str, Any]]:
         """从分享文件名识别全部媒体，按文件出现次数降序返回。"""
-        if not self._sync_handler:
-            return []
         for link in links:
             if resource_type_from_url(link) not in PREVIEW_PROVIDER_KEYS:
                 continue
             try:
-                files = self._sync_handler.preview_resource_files(link)
+                # 预览走 LandingService（经插件属性委托解析）。
+                files = self.preview_resource_files(link)
             except Exception as error:
                 logger.warning(f"分享内容快速识别失败：{error}")
                 continue

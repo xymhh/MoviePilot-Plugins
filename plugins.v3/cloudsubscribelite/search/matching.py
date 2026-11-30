@@ -140,13 +140,15 @@ def extract_season(value: object) -> Optional[int]:
 
 
 def normalize_season(value: Any, default: int = 1) -> int:
-    """规范化季号：唯一实现见 handlers/sync/utils.py，此处仅作兼容转发。
+    """规范化季号：唯一实现原在 handlers/sync/utils.py，第 2 批已随
+    handlers/sync 删除，现由 core/services/landing_support.py 承载，
+    此处仅作兼容转发。
 
-    顶层重导出会触发 handlers/__init__ 的导入环（它会拉起 SearchHandler /
-    SyncHandler，而 handlers/search/service.py 又在模块期 import
-    search.matching），故用函数内懒导入；调用方仍从 ..matching import。
+    顶层重导出会触发导入环，故用函数内懒导入；调用方仍从 ..matching import。
     """
-    from ..handlers.sync.utils import normalize_season as _normalize_season
+    from ..core.services.landing_support import (
+        normalize_season as _normalize_season,
+    )
 
     return _normalize_season(value, default)
 

@@ -10,7 +10,6 @@ import time
 import uuid
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
 from pathlib import Path
 from threading import Event, Lock, Semaphore, Thread
 from typing import Any, Callable, Dict, Mapping, Optional
@@ -27,13 +26,6 @@ from .cloud import (
     RapidUploadResult,
 )
 from .error_text import sanitize_error_text
-from .residue import RESIDUE_PATTERN
-from .target_writer import (
-    TargetConflictError,
-    TargetPlan,
-    TargetUnknownError,
-    TargetWriter,
-)
 from .aria2 import Aria2FileDownloadService, aria2_settings
 from .bypass_guard import bypass_guard
 
@@ -777,12 +769,6 @@ class LocalRapidUploadAdapter:
         return RapidUploadResult(True, file=item, message="秒传命中")
 
 
-@dataclass(frozen=True)
-class CrossDriveTransferResult:
-    file: Optional[CloudFile]
-    method: str
-
-
 class CrossDriveTransfer:
     """执行单文件传输；源文件需先由调用层下载到本地临时路径。"""
 
@@ -803,35 +789,6 @@ class CrossDriveTransfer:
         if "sha1" in algorithms and source.sha1:
             return "sha1", source.sha1
         return "", ""
-
-    def transfer(
-            self, source_path: str, target: CloudDriveProvider, save_path: str,
-            target_name: str = "", algorithm: str = "", checksum: str = "",
-            fallback: bool = True,
-            progress_callback: Optional[Callable[[int, int], None]] = None,
-    ) -> CrossDriveTransferResult | None:
-        target_name = target_name or Path(source_path).name
-        if target.supports(CloudDriveCapability.RAPID_UPLOAD) and algorithm:
-            rapid = target.require(CloudDriveCapability.RAPID_UPLOAD)
-            if algorithm.lower() in rapid.algorithms:
-                rapid_result = rapid.upload_by_hash(
-                    source_path, save_path, target_name, algorithm, checksum,
-                    Path(source_path).stat().st_size, progress_callback,
-                )
-                if rapid_result.reused and rapid_result.file:
-                    return CrossDriveTransferResult(rapid_result.file, "rapid")
-        if not fallback:
-            self.last_error = "秒传未命中"
-            return None
-        upload = target.require(CloudDriveCapability.LOCAL_UPLOAD)
-        if not upload.upload_file(source_path, save_path, target_name, progress_callback=progress_callback):
-            detail = str(getattr(upload, "last_error", "") or "").strip()
-            self.last_error = detail or "普通上传失败（目标盘未返回原因）"
-            return None
-        item = target.require(CloudDriveCapability.FILE_QUERY).find_file(
-            save_path, target_name
-        )
-        return CrossDriveTransferResult(item, "fallback")
 
 
 #: 缓存文件名里源文件名的最大字符数（截尾部、保留扩展名）。
@@ -926,7 +883,6 @@ class CrossTransferTaskManager:
                  quota: object = None):
         self._provider_resolver = provider_resolver
         self._quota = quota
-        self._target_writer = TargetWriter(provider_resolver)
         self._download_path = str(download_path or "").strip()
         self._download_threads = max(1, min(int(download_threads or 5), 256))
         self._direct_stream = bool(direct_stream)
@@ -1497,52 +1453,6 @@ class CrossTransferTaskManager:
             return 0
         return self._delete_cache_path(path)
 
-    def delete_cache(self, cache_key: str) -> int:
-        normalized = str(cache_key or "").strip().lower()
-        if len(normalized) != 32 or any(value not in "0123456789abcdef" for value in normalized):
-            return 0
-        in_use = self._cache_ref_count(normalized)
-        if in_use > 0:
-            logger.debug(
-                f"跨盘缓存正在使用中，跳过清理：{normalized}（在用引用 {in_use}）"
-            )
-            return 0
-        # 按 cache_key 查找：旧命名（cloud-transfer-<key>-<源文件名>／.bin）
-        # 按文件名匹配；目标名落盘的文件按登记表里的 cache_key 匹配。
-        wanted = f"cloud-transfer-{normalized}"
-        deleted = 0
-        try:
-            entries = list(self._cache_root().iterdir())
-        except OSError as error:
-            logger.debug(f"读取跨盘缓存目录失败：{error}", exc_info=True)
-            return 0
-        for entry in entries:
-            if not entry.is_file():
-                continue
-            match = RESIDUE_PATTERN.match(entry.name)
-            if not match or match.group("key") != wanted:
-                continue
-            try:
-                entry.unlink()
-                deleted += 1
-            except OSError as error:  # noqa: BLE001 - 单个文件删失败不影响其余
-                logger.debug(f"删除跨盘缓存失败：{entry.name}：{error}", exc_info=True)
-                continue
-            self._registry_drop(entry)
-        for entry in entries:
-            if not entry.is_file():
-                continue
-            if (
-                    entry.name.endswith(".meta.json")
-                    or entry.name.endswith(".parts.json")
-                    or entry.name.endswith(".tmp")
-            ):
-                continue
-            if self._read_cache_owner_key(entry) != normalized:
-                continue
-            deleted += self._delete_cache_path(entry)
-        return deleted
-
     def _is_stale_partial_cache(self, path: Path, cache_key: str) -> bool:
         """半截旧缓存是否可删：登记表里没有该路径（跨重启的旧文件，
         内存状态已丢、没有续传依据），或登记表标为未完成、且没有兄弟
@@ -1683,25 +1593,6 @@ class CrossTransferTaskManager:
             "part_size": 0,
             "total": size,
         })
-
-    def cache_info(
-            self, source_key: str, source: CloudFile,
-            verify_checksum: bool = True,
-            target_name: str | None = None,
-    ) -> dict:
-        cache_key = self._cache_key(source_key, source)
-        path = self._lookup_cache_path(cache_key, source, target_name=target_name)
-        complete = self._validate_complete_cache(
-            path, cache_key, source, verify_checksum=verify_checksum
-        )
-        partial_size = 0 if complete else self._partial_cache_size(path, source)
-        return {
-            "cache_key": cache_key,
-            "cache_status": (
-                "complete" if complete else "partial" if partial_size else "missing"
-            ),
-            "cache_size": int(source.size or 0) if complete else partial_size,
-        }
 
     def _temporary_path(self, task: dict) -> str:
         source = task.get("source_file")
@@ -1884,191 +1775,6 @@ class CrossTransferTaskManager:
         return {key: value for key, value in task.items()
                 if key not in {"stop_event", "source_path", "source_file"}}
 
-    @staticmethod
-    def _ranges_cover(
-            completed: list[int], part_size: int, total: int,
-            start: int, end: int,
-    ) -> bool:
-        cursor = start
-        for part_start in sorted(completed):
-            part_end = min(total, part_start + part_size) - 1
-            if part_end < cursor:
-                continue
-            if part_start > cursor:
-                return False
-            cursor = part_end + 1
-            if cursor > end:
-                return True
-        return cursor > end
-
-    def _progressive_transfer(
-            self, task_id: str, task: dict, downloader: object,
-            target: CloudDriveProvider, temporary_path: str,
-            cache_key: str, target_name_text: str,
-            algorithm: str, checksum: str,
-    ) -> CrossDriveTransferResult | None:
-        """下载 Range 落盘后立即交给支持该能力的目标盘上传。"""
-        stop_event = task["stop_event"]
-        source_file = task["source_file"]
-        expected_size = int(source_file.size or task["total"] or 0)
-        cache_path = Path(temporary_path)
-        download_done = Event()
-        progress_changed = Event()
-        download_error: list[BaseException] = []
-        download_speed = _SpeedSampler()
-        upload_speed = _SpeedSampler()
-
-        def update_progress(**values) -> None:
-            with self._lock:
-                current = self._tasks.get(task_id) or {}
-                downloaded = int(values.get(
-                    "downloaded_bytes", current.get("downloaded_bytes") or 0
-                ))
-                uploaded = int(values.get(
-                    "uploaded_bytes", current.get("uploaded_bytes") or 0
-                ))
-                download_rate = float(values.get(
-                    "download_speed_bytes_per_second",
-                    current.get("download_speed_bytes_per_second") or 0,
-                ))
-                upload_rate = float(values.get(
-                    "upload_speed_bytes_per_second",
-                    current.get("upload_speed_bytes_per_second") or 0,
-                ))
-            progress = (
-                min(99, int((downloaded + uploaded) * 50 / expected_size))
-                if expected_size > 0 else 0
-            )
-            values.update(
-                phase="streaming", progress=progress,
-                transferred=int(expected_size * progress / 100),
-                stage_transferred=uploaded, stage_total=expected_size,
-                speed_bytes_per_second=(
-                    upload_rate if uploaded > 0 else download_rate
-                ),
-                message=f"正在边下载边上传到{target_name_text}",
-            )
-            self._update(task_id, **values)
-
-        def download_progress(done: int, total: int) -> None:
-            if stop_event.is_set():
-                raise InterruptedError
-            speed = download_speed.update(done)
-            update_progress(
-                downloaded_bytes=done,
-                download_speed_bytes_per_second=speed,
-            )
-            progress_changed.set()
-
-        def run_download() -> None:
-            try:
-                path = downloader.download_file(
-                    source_file, temporary_path, download_progress,
-                    stop_event.is_set, preserve_partial=True,
-                    download_threads=self._download_threads,
-                )
-                self._mark_complete_cache(Path(path), cache_key, source_file)
-            except BaseException as error:
-                download_error.append(error)
-            finally:
-                download_done.set()
-                progress_changed.set()
-
-        def wait_for_range(start: int, end: int) -> None:
-            while True:
-                if stop_event.is_set():
-                    raise InterruptedError
-                if download_error:
-                    raise download_error[0]
-                # 并行分片进度在登记表里（由下载器内存同步过来）：
-                # 覆盖了要上传的区间就可以开始传，不必等整文件下完。
-                self._sync_registry_parts(cache_path, source_file)
-                entry = self._registry_get(cache_path)
-                if entry is not None:
-                    part_size = int(entry.get("part_size") or 0)
-                    total = int(entry.get("total") or expected_size)
-                    if part_size > 0 and self._ranges_cover(
-                            sorted(entry.get("parts") or set()),
-                            part_size, total, start, end,
-                    ):
-                        return
-                if download_done.is_set():
-                    if download_error:
-                        raise download_error[0]
-                    if cache_path.is_file() and cache_path.stat().st_size == expected_size:
-                        return
-                    raise IOError("本地缓存下载完成但文件大小不完整")
-                progress_changed.wait(0.1)
-                progress_changed.clear()
-
-        def upload_progress(done: int, total: int) -> None:
-            if stop_event.is_set():
-                raise InterruptedError
-            speed = upload_speed.update(done)
-            update_progress(
-                uploaded_bytes=done,
-                upload_speed_bytes_per_second=speed,
-            )
-
-        self._update(
-            task_id, phase="streaming",
-            message=f"准备边下载边上传到{target_name_text}",
-        )
-        download_thread = Thread(
-            target=run_download,
-            name="cloudsubscribe-progressive-download",
-            daemon=True,
-        )
-        download_thread.start()
-        uploaded = False
-        upload_error: Exception | None = None
-        try:
-            uploaded = bool(target.require(
-                CloudDriveCapability.LOCAL_UPLOAD
-            ).upload_progressive(
-                temporary_path, task["target_path"], task["title"],
-                expected_size, algorithm, checksum, wait_for_range,
-                upload_progress, stop_event.is_set,
-            ))
-        except InterruptedError:
-            raise
-        except Exception as error:
-            upload_error = error
-        finally:
-            download_thread.join()
-        if stop_event.is_set():
-            raise InterruptedError
-        if download_error:
-            raise download_error[0]
-        if upload_error:
-            # 下载缓存已完整保留，后续由普通本地上传继续，不丢失本轮成果。
-            self._update(task_id, message="流水线上传未完成，正在使用完整缓存重试")
-            return None
-        if not uploaded:
-            return None
-        item = target.require(CloudDriveCapability.FILE_QUERY).find_file(
-            task["target_path"], task["title"]
-        )
-        return CrossDriveTransferResult(item, "progressive")
-
-    @staticmethod
-    def _target_plan(
-            task: dict, target_path: str, target_name: str,
-            algorithm: str, checksum: str,
-    ) -> TargetPlan:
-        algorithm = str(algorithm or "").strip().lower()
-        source = task.get("source_file")
-        source_sha1 = str(getattr(source, "sha1", "") or "")
-        source_md5 = str(getattr(source, "md5", "") or "")
-        return TargetPlan(
-            provider_key=str(task["target_provider"]),
-            path=target_path,
-            name=target_name,
-            size=int(task.get("total") or 0),
-            sha1=str(checksum or "") if algorithm == "sha1" else source_sha1,
-            md5=str(checksum or "") if algorithm == "md5" else source_md5,
-        )
-
     def _run(self, task_id: str, checksum: str) -> None:
         # 同一 cache_key 的任务严格串行：第二个任务排在第一个之后，
         # 兄弟任务先完成时由引用计数保留完整缓存供其复用（1.6.47 同源并发互删）。
@@ -2093,7 +1799,6 @@ class CrossTransferTaskManager:
             stop_event = task["stop_event"]
             target_key, target_path = task["target_provider"], task["target_path"]
             target_name, algorithm = task["title"], task["algorithm"]
-            fallback = task["fallback"]
             # P2 只下载到本地：下载完成后不秒传、不上传，调用方触发 MP 整理。
             download_only = bool(task.get("download_only"))
         # 每日上传额度预检：超限直接跳过本次，不下载、不占本地缓存，等次日恢复
@@ -2279,147 +1984,8 @@ class CrossTransferTaskManager:
                             raise RapidMissAborted()
                     # 无法零流量探测（缺校验和/取链失败/接口异常）时不做任何处理：
                     # 继续下载后再按 abort 处理（与 1.6.55 一致）
-            if (
-                    not source_path
-                    and self._direct_stream
-                    and not rapid_miss_abort
-                    and not download_only
-                    and fallback
-                    and algorithm == "sha1"
-                    and bool(checksum)
-                    and int(task["total"] or 0) > 0
-                    and source_provider.supports(CloudDriveCapability.FILE_DOWNLOAD)
-                    and target.supports(CloudDriveCapability.LOCAL_UPLOAD)
-                    and callable(getattr(
-                target.require(CloudDriveCapability.LOCAL_UPLOAD),
-                "upload_from_link", None,
-            ))
-            ):
-                range_plan = self._target_plan(
-                    task, target_path, target_name, algorithm, checksum
-                )
-                range_probe = self._target_writer.probe(range_plan)
-                if range_probe.status == "reused":
-                    result_file = range_probe.file
-                    self._update(
-                        task_id, status="success", phase="done", progress=100,
-                        transferred=task["total"],
-                        downloaded_bytes=task["total"],
-                        uploaded_bytes=task["total"],
-                        download_speed_bytes_per_second=0.0,
-                        upload_speed_bytes_per_second=0.0,
-                        speed_bytes_per_second=0.0,
-                        stage_transferred=0, stage_total=0,
-                        message=(
-                            f"目标已存在相同文件，跳过 Range 直传："
-                            f"{range_probe.actual_name}"
-                        ),
-                        method="reuse",
-                        result_file_id=str(getattr(result_file, "id", "") or ""),
-                        result_file_name=str(
-                            getattr(result_file, "name", "")
-                            or range_probe.actual_name or target_name
-                        ),
-                        result_file_size=int(
-                            getattr(result_file, "size", 0)
-                            or range_probe.actual_size or 0
-                        ),
-                        result_sha1=str(getattr(result_file, "sha1", "") or ""),
-                        result_md5=str(getattr(result_file, "md5", "") or ""),
-                        finished_at=time.time(),
-                    )
-                    return
-                if range_probe.status == "conflict":
-                    raise TargetConflictError(range_probe.reason)
-                if range_probe.status == "unknown":
-                    raise TargetUnknownError(range_probe.reason)
-                try:
-                    download_url, download_headers = source_provider.require(
-                        CloudDriveCapability.FILE_DOWNLOAD
-                    ).resolve_download_link(task["source_file"])
-                    remote_speed = _SpeedSampler()
-
-                    def remote_progress(done: int, total: int) -> None:
-                        if stop_event.is_set():
-                            raise InterruptedError
-                        percent = min(99, int(done * 100 / total)) if total else 0
-                        speed = remote_speed.update(done)
-                        self._update(
-                            task_id, phase="streaming", progress=percent,
-                            transferred=done, total=total,
-                            downloaded_bytes=done, uploaded_bytes=done,
-                            download_speed_bytes_per_second=speed,
-                            upload_speed_bytes_per_second=speed,
-                            speed_bytes_per_second=speed,
-                            stage_transferred=done, stage_total=total,
-                            message=f"正在从{source_name} Range 直传到{target_name_text}",
-                        )
-
-                    self._update(
-                        task_id, phase="rapid_upload", progress=1,
-                        message=(
-                            f"正在从{source_name}向{target_name_text}尝试 SHA1 秒传"
-                        ),
-                    )
-                    remote_uploaded = target.require(
-                        CloudDriveCapability.LOCAL_UPLOAD
-                    ).upload_from_link(
-                        download_url, download_headers, target_path,
-                        target_name, int(task["total"]), algorithm, checksum,
-                        remote_progress, stop_event.is_set,
-                        refresh_link=lambda: source_provider.require(
-                            CloudDriveCapability.FILE_DOWNLOAD
-                        ).resolve_download_link(task["source_file"]),
-                    )
-                    if remote_uploaded:
-                        remote_rapid = remote_uploaded == "rapid"
-                        result_file = target.require(
-                            CloudDriveCapability.FILE_QUERY
-                        ).find_file(target_path, target_name)
-                        if not result_file:
-                            raise RuntimeError("跨盘传输完成后未找到目标文件")
-                        self._update(
-                            task_id, status="success", phase="done", progress=100,
-                            transferred=task["total"],
-                            downloaded_bytes=task["total"],
-                            uploaded_bytes=task["total"],
-                            download_speed_bytes_per_second=0.0,
-                            upload_speed_bytes_per_second=0.0,
-                            speed_bytes_per_second=0.0,
-                            stage_transferred=0, stage_total=0,
-                            message=(
-                                f"已从{source_name} SHA1 秒传到{target_name_text}"
-                                if remote_rapid else
-                                f"已从{source_name} Range 直传到{target_name_text}"
-                            ),
-                            method="rapid" if remote_rapid else "remote",
-                            result_file_id=str(result_file.id or ""),
-                            result_file_name=str(result_file.name or target_name),
-                            result_file_size=int(
-                                result_file.size or task["total"] or 0
-                            ),
-                            result_sha1=str(result_file.sha1 or ""),
-                            result_md5=str(result_file.md5 or ""),
-                            finished_at=time.time(),
-                        )
-                        return
-                except InterruptedError:
-                    raise
-                except (TargetConflictError, TargetUnknownError):
-                    raise
-                except Exception as error:  # noqa: BLE001 - 直传失败回退本地缓存
-                    logger.warning(
-                        f"Range 直传失败，回退本地缓存下载："
-                        f"{type(error).__name__}: {error}"
-                    )
-                    logger.debug("Range 直传异常详情", exc_info=True)
-                    self._update(
-                        task_id, phase="downloading", progress=0,
-                        message="Range 直传不可用，正在回退本地缓存",
-                    )
             temporary_path = ""
             cache_complete = False
-            cache_reused = False
             if not source_path:
                 temporary_path = self._temporary_path(task)
                 cache_path = Path(temporary_path)
@@ -2435,7 +2001,6 @@ class CrossTransferTaskManager:
                 ):
                     self._delete_cache_path(cache_path)
                 if cache_complete:
-                    cache_reused = True
                     source_path = temporary_path
                     self._update(task_id, phase="cache_ready", progress=50,
                                  transferred=int(expected_size * 0.5),
@@ -2451,116 +2016,41 @@ class CrossTransferTaskManager:
                     self._stamp_cache_owner(cache_path, cache_key, source_file)
                     download_message = f"正在从{source_name}下载到本地缓存"
                     downloader = source_provider.require(CloudDriveCapability.FILE_DOWNLOAD)
-                    can_stream = (
-                            fallback and not rapid_miss_abort
-                            and not download_only
-                            and algorithm == "md5"
-                            and bool(checksum)
-                            and expected_size > 0
-                            and target.supports(CloudDriveCapability.LOCAL_UPLOAD)
-                            and callable(getattr(
-                        target.require(CloudDriveCapability.LOCAL_UPLOAD),
-                        "upload_progressive", None,
-                    ))
+                    self._update(
+                        task_id, phase="downloading",
+                        message=download_message, progress=0,
+                        # 重试回落重新下载时清零字节计数，否则下载页
+                        # 按阶段算进度会读到上一轮的残值、起手就显示 100%。
+                        downloaded_bytes=0, uploaded_bytes=0,
                     )
-                    if can_stream:
-                        progressive_plan = self._target_plan(
-                            task, target_path, target_name, algorithm, checksum
-                        )
+                    download_speed = _SpeedSampler()
 
-                        def write_progressive():
-                            outcome = self._progressive_transfer(
-                                task_id, task, downloader, target, temporary_path,
-                                cache_key, target_name_text,
-                                algorithm, checksum,
-                            )
-                            if not outcome:
-                                return None
-                            return outcome.file if outcome.file is not None else True
-
-                        progressive_target_result = self._target_writer.commit(
-                            progressive_plan, write_progressive
-                        )
-                        source_path = temporary_path
-                        if progressive_target_result.status in {"reused", "written"}:
-                            result_file = progressive_target_result.file
-                            reused = progressive_target_result.status == "reused"
-                            self._update(
-                                task_id, status="success", phase="done", progress=100,
-                                transferred=task["total"],
-                                downloaded_bytes=task["total"],
-                                uploaded_bytes=task["total"],
-                                download_speed_bytes_per_second=0.0,
-                                upload_speed_bytes_per_second=0.0,
-                                speed_bytes_per_second=0.0,
-                                stage_transferred=0, stage_total=0,
-                                message=(
-                                    "目标已存在相同文件，跳过上传："
-                                    f"{progressive_target_result.actual_name}"
-                                    if reused else
-                                    f"已边下载边上传到{target_name_text}"
-                                ),
-                                method="reuse" if reused else "progressive",
-                                result_file_id=str(
-                                    getattr(result_file, "id", "") or ""
-                                ),
-                                result_file_name=str(
-                                    getattr(result_file, "name", "")
-                                    or progressive_target_result.actual_name
-                                    or target_name
-                                ),
-                                result_file_size=int(
-                                    getattr(result_file, "size", 0)
-                                    or progressive_target_result.actual_size or 0
-                                ),
-                                result_sha1=str(
-                                    getattr(result_file, "sha1", "") or ""
-                                ),
-                                result_md5=str(
-                                    getattr(result_file, "md5", "") or ""
-                                ),
-                                finished_at=time.time(),
-                            )
-                            self._delete_cache_path_for_task(
-                                task, Path(temporary_path)
-                            )
-                            return
-                    else:
+                    def download_progress(done: int, total: int) -> None:
+                        if stop_event.is_set():
+                            raise InterruptedError
+                        percent = min(49, int(done * 50 / total)) if total else 0
+                        display_total = int(task["total"] or total or 0)
+                        speed = download_speed.update(done)
                         self._update(
-                            task_id, phase="downloading",
-                            message=download_message, progress=0,
-                            # 重试回落重新下载时清零字节计数，否则下载页
-                            # 按阶段算进度会读到上一轮的残值、起手就显示 100%。
-                            downloaded_bytes=0, uploaded_bytes=0,
+                            task_id, progress=percent,
+                            transferred=int(display_total * percent / 100),
+                            stage_transferred=done, stage_total=total,
+                            downloaded_bytes=done,
+                            download_speed_bytes_per_second=speed,
+                            speed_bytes_per_second=speed,
+                            message=download_message,
                         )
-                        download_speed = _SpeedSampler()
 
-                        def download_progress(done: int, total: int) -> None:
-                            if stop_event.is_set():
-                                raise InterruptedError
-                            percent = min(49, int(done * 50 / total)) if total else 0
-                            display_total = int(task["total"] or total or 0)
-                            speed = download_speed.update(done)
-                            self._update(
-                                task_id, progress=percent,
-                                transferred=int(display_total * percent / 100),
-                                stage_transferred=done, stage_total=total,
-                                downloaded_bytes=done,
-                                download_speed_bytes_per_second=speed,
-                                speed_bytes_per_second=speed,
-                                message=download_message,
-                            )
-
-                        source_path = downloader.download_file(
-                            task["source_file"], temporary_path,
-                            download_progress, stop_event.is_set,
-                            preserve_partial=True,
-                            download_threads=self._download_threads,
-                        )
-                        self._mark_complete_cache(
-                            Path(source_path), cache_key, source_file
-                        )
-                        self._remember_source_hash(task, source_path)
+                    source_path = downloader.download_file(
+                        task["source_file"], temporary_path,
+                        download_progress, stop_event.is_set,
+                        preserve_partial=True,
+                        download_threads=self._download_threads,
+                    )
+                    self._mark_complete_cache(
+                        Path(source_path), cache_key, source_file
+                    )
+                    self._remember_source_hash(task, source_path)
                     cache_complete = True
             if source_path and not Path(source_path).is_file():
                 # 中继文件在传输途中被清理（历史删除联动删缓存/手工清缓存/插件重载）：
@@ -2597,132 +2087,6 @@ class CrossTransferTaskManager:
                     finished_at=time.time(),
                 )
                 return
-            had_download = bool(temporary_path)
-            hash_message = (
-                "正在校验本地缓存"
-                if cache_reused else (
-                    f"正在校验从{source_name}下载的文件"
-                    if had_download and source_name else "正在校验源文件"
-                )
-            )
-            self._update(task_id, phase="hashing", message=hash_message,
-                         progress=50 if had_download else 2,
-                         stage_transferred=0, stage_total=0,
-                         speed_bytes_per_second=0.0)
-            upload_speed = _SpeedSampler()
-
-            def progress(done: int, total: int) -> None:
-                if stop_event.is_set():
-                    raise InterruptedError
-                raw_percent = min(99, int(done * 100 / total)) if total else 0
-                # 基准 52 与上面 rapid_upload 阶段对齐：50 会让进度条先跳回 50
-                percent = 52 + min(47, raw_percent // 2) if had_download else raw_percent
-                display_total = int(task["total"] or total or 0)
-                display_done = (
-                    int(display_total * percent / 100) if had_download else done
-                )
-                speed = upload_speed.update(done)
-                self._update(task_id, phase="uploading",
-                             message=f"正在上传到{target_name_text}",
-                             progress=percent, transferred=display_done,
-                             total=display_total,
-                             uploaded_bytes=done,
-                             upload_speed_bytes_per_second=speed,
-                             stage_transferred=done, stage_total=total,
-                             speed_bytes_per_second=speed)
-
-            self._update(task_id, phase="rapid_upload",
-                         message=f"正在向{target_name_text}尝试秒传",
-                         progress=52 if had_download else 5,
-                         stage_transferred=0, stage_total=0)
-            transfer_algorithm = "" if remote_rapid_attempted else algorithm
-            transfer_checksum = "" if remote_rapid_attempted else checksum
-            if (
-                    not remote_rapid_attempted and not transfer_algorithm
-                    and target.supports(CloudDriveCapability.RAPID_UPLOAD)
-            ):
-                supported = target.require(
-                    CloudDriveCapability.RAPID_UPLOAD
-                ).algorithms
-                transfer_algorithm = (
-                    "md5" if "md5" in supported
-                    else "sha1" if "sha1" in supported else ""
-                )
-                if transfer_algorithm:
-                    transfer_checksum = file_checksum(
-                        source_path, transfer_algorithm
-                    )
-                    if transfer_algorithm == "sha1":
-                        observed_sha1 = str(transfer_checksum or "").upper()
-            local_method = {"value": ""}
-            # write_local 拿不到返回值以外的信息：transfer() 只返回 None，
-            # 底层原因（115 报错原文）先留在这个格子里，not_written 分支
-            # 再把它拼进任务 error——否则任务只剩一句通用的
-            # 「秒传未命中且普通上传失败」，历史记录也查不到真正原因。
-            local_error = {"value": ""}
-
-            def write_local():
-                transfer = CrossDriveTransfer()
-                uploaded = transfer.transfer(
-                    source_path, target, target_path, target_name,
-                    transfer_algorithm, transfer_checksum,
-                    # abort 模式：秒传未命中时不进入真实上传（fallback 参数不变）
-                    fallback=(fallback and not rapid_miss_abort),
-                    progress_callback=progress,
-                )
-                if not uploaded:
-                    local_error["value"] = str(transfer.last_error or "").strip()
-                    return None
-                local_method["value"] = uploaded.method
-                return uploaded.file if uploaded.file is not None else True
-
-            local_plan = self._target_plan(
-                task, target_path, target_name,
-                transfer_algorithm, transfer_checksum,
-            )
-            local_result = self._target_writer.commit(local_plan, write_local)
-            if local_result.status == "not_written":
-                if rapid_miss_abort:
-                    raise RapidMissAborted()
-                detail = str(local_error["value"] or "").strip()[:300]
-                if fallback:
-                    raise RuntimeError(
-                        f"秒传未命中且普通上传失败：{detail}"
-                        if detail else "秒传未命中且普通上传失败"
-                    )
-                raise RuntimeError("秒传未命中")
-            result_file = local_result.file
-            reused = local_result.status == "reused"
-            rapid = (not reused) and local_method["value"] == "rapid"
-            self._update(
-                task_id, status="success", phase="done", progress=100,
-                transferred=task["total"], speed_bytes_per_second=0.0,
-                downloaded_bytes=task["total"],
-                uploaded_bytes=task["total"],
-                stage_transferred=0, stage_total=0,
-                message=(
-                    f"目标已存在相同文件，跳过上传：{local_result.actual_name}"
-                    if reused else (
-                        f"已秒传到{target_name_text}"
-                        if rapid else f"已上传到{target_name_text}"
-                    )
-                ),
-                method="reuse" if reused else ("rapid" if rapid else "fallback"),
-                result_file_id=str(getattr(result_file, "id", "") or ""),
-                result_file_name=str(
-                    getattr(result_file, "name", "") or local_result.actual_name
-                    or target_name
-                ),
-                result_file_size=int(
-                    getattr(result_file, "size", 0)
-                    or local_result.actual_size or task["total"] or 0
-                ),
-                result_sha1=str(getattr(result_file, "sha1", "") or ""),
-                result_md5=str(getattr(result_file, "md5", "") or ""),
-                finished_at=time.time(),
-            )
-            if temporary_path:
-                self._delete_cache_path_for_task(task, Path(temporary_path))
         except InterruptedError:
             # 手动取消即清空中继（含已下完的完整缓存）：只删本任务的
             # cloud-transfer-<hash>-<源文件名>（或旧名 .bin）及其 .aria2，

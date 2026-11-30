@@ -1,4 +1,4 @@
-"""同步任务运行态、停止控制。离线任务见 core/services/offline.py。"""
+"""同步任务运行态、停止控制（离线任务服务已随瘦身第 2 批删除）。"""
 
 import time
 from threading import Event as ThreadEvent, Lock, Thread
@@ -10,6 +10,7 @@ from app.schemas.types import MediaType
 
 from ...core import CloudDriveCapability
 from ...core import OwnerDelegator
+from .landing_support import subscription_budget_key
 from ...core.media import media_identity, tmdb_id_of
 from ..downloader_view import display_phase, display_progress
 
@@ -93,7 +94,7 @@ class SyncRuntimeService(OwnerDelegator):
 
     def _sync_task_id(self, subscribe: Any) -> str:
         if bool(getattr(subscribe, "_transient_target", False)):
-            return f"media:{self._sync_handler.subscription_budget_key(subscribe)}"
+            return f"media:{subscription_budget_key(subscribe)}"
         return f"subscribe:{getattr(subscribe, 'id', '')}"
 
     @staticmethod
@@ -129,7 +130,7 @@ class SyncRuntimeService(OwnerDelegator):
                 "subscribe_id": getattr(subscribe, "id", None),
                 "tmdb_id": tmdb_id_of(subscribe),
                 "sub_key": (
-                    self._sync_handler.subscription_budget_key(subscribe)
+                    subscription_budget_key(subscribe)
                     if bool(getattr(subscribe, "_transient_target", False))
                     else ""
                 ),
@@ -275,25 +276,9 @@ class SyncRuntimeService(OwnerDelegator):
 
     def _serialize_sync_tasks(self) -> List[Dict[str, Any]]:
         now = time.time()
-        sync_handler = self._sync_handler
-        disabled_postprocess_steps = set()
-        if not (
-                sync_handler
-                and bool(getattr(sync_handler, "_strm_generate_enabled", False))
-                and getattr(sync_handler, "_strm_generator", None)
-                and getattr(sync_handler, "_local_resource_path", None)
-        ):
-            disabled_postprocess_steps.add("strm")
-        if not (
-                sync_handler
-                and getattr(sync_handler, "_metadata_scraper", None)
-                and getattr(sync_handler, "_local_resource_path", None)
-                and (
-                        bool(getattr(sync_handler, "_nfo_scrape_enabled", False))
-                        or bool(getattr(sync_handler, "_image_scrape_enabled", False))
-                )
-        ):
-            disabled_postprocess_steps.add("metadata")
+        # STRM 生成与元数据抓取随 handlers/sync 删除：两步恒为禁用，
+        # 下载页不再展示这两个后处理步骤。
+        disabled_postprocess_steps = {"strm", "metadata"}
         with self._sync_tasks_lock:
             tasks = []
             for task in self._sync_tasks.values():
@@ -361,25 +346,9 @@ class SyncRuntimeService(OwnerDelegator):
             return tasks
 
     def _pending_finalize_items(self, subscribe: Any) -> List[Dict[str, Any]]:
-        if not self._sync_handler:
-            return []
-        normalized_id = int(getattr(subscribe, "id", 0) or 0)
-        sub_key = (
-            self._sync_handler.subscription_budget_key(subscribe)
-            if bool(getattr(subscribe, "_transient_target", False))
-            else ""
-        )
-        return [
-            item
-            for item in self._sync_handler.get_pending_finalize_tasks()
-            if (
-                    normalized_id > 0
-                    and int(item.get("subscribe_id") or 0) == normalized_id
-            ) or (
-                    bool(sub_key)
-                    and str(item.get("sub_key") or "") == sub_key
-            )
-        ]
+        # 待终态后处理记录已随 handlers/sync 删除：恒为空。
+        # 落盘即完成，整理由 115STRM 接管，不再有“后处理中”态。
+        return []
 
     def _pending_finalize_count(self, subscribe: Any) -> int:
         return len(self._pending_finalize_items(subscribe))
@@ -419,8 +388,6 @@ class SyncRuntimeService(OwnerDelegator):
             f"{stage} {count} 个" for stage, count in stage_counts.items()
         )
         actions = "完成文件整理与字幕处理"
-        if bool(getattr(self._sync_handler, "_strm_generate_enabled", False)):
-            actions += "并生成 STRM"
         phase = f"{stage_text}；就绪后将{actions}"
 
         visible_names = file_names[:2]
@@ -467,65 +434,9 @@ class SyncRuntimeService(OwnerDelegator):
         }
 
     def _refresh_postprocessing_sync_tasks(self) -> None:
-        """按持久化后处理记录恢复并刷新订阅任务状态。"""
-        pending_items = (
-            self._sync_handler.get_pending_finalize_tasks()
-            if self._sync_handler else []
-        )
-        groups: Dict[str, Dict[str, Any]] = {}
-        for item in pending_items:
-            subscribe_id = int(item.get("subscribe_id") or 0)
-            sub_key = str(item.get("sub_key") or "").strip()
-            task_id = (
-                f"subscribe:{subscribe_id}"
-                if subscribe_id > 0
-                else f"media:{sub_key}" if sub_key else ""
-            )
-            if not task_id:
-                continue
-            media_data = item.get("mediainfo") or {}
-            group = groups.setdefault(task_id, {
-                "count": 0,
-                "items": [],
-                "pending_keys": [],
-                "subscribe_id": subscribe_id if subscribe_id > 0 else None,
-                "sub_key": sub_key,
-                "tmdb_id": tmdb_id_of(media_data),
-                "title": str(media_data.get("title") or "未命名订阅"),
-                "year": media_data.get("year") or "",
-                "season": item.get("season"),
-                "queued_at": float(item.get("created_at") or time.time()),
-                "task_kind": (
-                    "pt_upgrade"
-                    if str(item.get("share_url") or "").lower().startswith("pt://")
-                    else "cloud_upgrade" if item.get("upgrade") else "subscribe"
-                ),
-            })
-            group["count"] += 1
-            group["items"].append(item)
-            task_type = str(item.get("task_type") or "share").strip().lower()
-            if task_type in {"magnet", "ed2k", "offline"} and not bool(
-                    item.get("offline_completed") or item.get("moved_at")
-            ):
-                group["download_pending_count"] = int(
-                    group.get("download_pending_count") or 0
-                ) + 1
-            elif task_type not in {"magnet", "ed2k", "offline"} and not item.get("moved_at"):
-                group["transfer_pending_count"] = int(
-                    group.get("transfer_pending_count") or 0
-                ) + 1
-            pending_key = str(item.get("pending_key") or "").strip()
-            if pending_key:
-                group["pending_keys"].append(pending_key)
-            if str(item.get("share_url") or "").lower().startswith("pt://"):
-                group["task_kind"] = "pt_upgrade"
-            elif item.get("upgrade") and group["task_kind"] == "subscribe":
-                group["task_kind"] = "cloud_upgrade"
-            group["queued_at"] = min(
-                float(group["queued_at"]),
-                float(item.get("created_at") or group["queued_at"]),
-            )
-
+        """清掉陈旧的后处理态：待终态后处理记录已随 handlers/sync 删除，
+        没有任何任务能处于“后处理中”；仍卡在 downloading / transferring /
+        postprocessing 的任务直接标完成（落盘即完成）。"""
         now = time.time()
         changed = False
         with self._sync_tasks_lock:
@@ -534,111 +445,78 @@ class SyncRuntimeService(OwnerDelegator):
                     "downloading", "transferring", "postprocessing"
                 }:
                     continue
-                if str(task.get("id") or "") not in groups:
-                    task.update({
-                        "status": "completed",
-                        "phase": "文件后处理已结束",
-                        "progress": 100,
-                        "pending_count": 0,
-                        "finished_at": now,
-                        **self._idle_postprocess_state(),
-                    })
-                    changed = True
-            for task_id, group in groups.items():
-                task = self._sync_tasks.get(task_id)
-                if task and task.get("status") in {"queued", "running", "stopping"}:
-                    continue
-                pending_count = int(group["count"])
-                phase, message = self._postprocessing_text(group["items"])
-                download_pending_count = int(group.get("download_pending_count") or 0)
-                transfer_pending_count = int(group.get("transfer_pending_count") or 0)
-                current_keys = list(dict.fromkeys(group["pending_keys"]))
-                file_keys = list(task.get("_postprocess_file_keys") or []) if task else []
-                for pending_key in current_keys:
-                    if pending_key not in file_keys:
-                        file_keys.append(pending_key)
-                completed_count = len(
-                    [pending_key for pending_key in file_keys if pending_key not in current_keys]
-                )
-                values = {
-                    "status": (
-                        "downloading" if download_pending_count
-                        else "transferring" if transfer_pending_count
-                        else "postprocessing"
-                    ),
-                    "task_kind": group["task_kind"],
-                    "phase": phase,
-                    "message": message,
-                    "progress": 95,
-                    "pending_count": pending_count,
-                    "download_pending_count": download_pending_count,
-                    "transfer_pending_count": transfer_pending_count,
-                    "postprocess_file_completed": completed_count,
-                    "postprocess_file_total": len(file_keys),
-                    "_postprocess_file_keys": file_keys,
-                    "finished_at": None,
-                }
-                if group.get("tmdb_id"):
-                    values["tmdb_id"] = group["tmdb_id"]
-                if not task:
-                    values = {**self._idle_postprocess_state(), **values}
-                if not task or not task.get("postprocess_active"):
-                    next_key = next(
-                        (pending_key for pending_key in file_keys if pending_key in current_keys),
-                        "",
-                    )
-                    values.update({
-                        "postprocess_active": False,
-                        "postprocess_detail": "",
-                        "postprocess_file_index": (
-                            file_keys.index(next_key) + 1 if next_key else 0
-                        ),
-                        "postprocess_progress": round(
-                            completed_count * 100 / max(1, len(file_keys)), 2
-                        ),
-                    })
-                else:
-                    active_key = str(task.get("_postprocess_active_key") or "")
-                    if active_key in file_keys:
-                        file_index = file_keys.index(active_key) + 1
-                        step_index = max(
-                            0, int(task.get("postprocess_step_index") or 0)
-                        )
-                        step_total = max(
-                            1, int(task.get("postprocess_step_total") or 1)
-                        )
-                        file_progress = (
-                                                file_index - 1 + (step_index + 1) / step_total
-                                        ) / max(1, len(file_keys))
-                        values.update({
-                            "postprocess_file_index": file_index,
-                            "postprocess_progress": round(file_progress * 100, 2),
-                            "progress": min(99, 95 + int(file_progress * 4)),
-                        })
-                if task:
-                    if any(task.get(key) != value for key, value in values.items()):
-                        task.update(values)
-                        changed = True
-                    continue
-                is_tv = bool(group.get("season"))
-                self._sync_tasks[task_id] = {
-                    "id": task_id,
-                    "subscribe_id": group["subscribe_id"],
-                    "sub_key": group["sub_key"],
-                    "tmdb_id": group.get("tmdb_id"),
-                    "title": group["title"],
-                    "media_type": "电视剧" if is_tv else "电影",
-                    "year": group["year"],
-                    "season": int(group["season"] or 1) if is_tv else None,
-                    **values,
-                    "transferred": 0,
-                    "queued_at": group["queued_at"],
-                    "started_at": group["queued_at"],
-                    "stop_event": ThreadEvent(),
-                }
+                task.update({
+                    "status": "completed",
+                    "phase": "文件后处理已结束",
+                    "progress": 100,
+                    "pending_count": 0,
+                    "finished_at": now,
+                    **self._idle_postprocess_state(),
+                })
                 changed = True
         if changed:
             self._mark_runtime_changed()
+
+    def _landing_service(self):
+        """取极简落盘服务（瘦身重构第 1 批）：插件组件缓存优先，直建兜底。"""
+        plugin = getattr(self, "_owner", None)
+        getter = getattr(plugin, "_get_component", None) if plugin else None
+        if callable(getter):
+            try:
+                from .landing import LandingService
+
+                return getter(LandingService)
+            except Exception as error:  # noqa: BLE001 - 缓存取不到就直建
+                logger.debug(f"取落盘服务失败（直建）：{error}", exc_info=True)
+        try:
+            from .landing import LandingService
+
+            return LandingService(plugin)
+        except Exception as error:  # noqa: BLE001 - 取不到由调用方记失败
+            logger.error(f"落盘服务不可用：{error}")
+            return None
+
+    def _append_landing_history(
+            self,
+            local_history: List[Dict[str, Any]],
+            subscribe: Any,
+            outcome: Dict[str, Any],
+    ) -> None:
+        """第 2 批最小 history：把本轮每条落盘结果追加一条记录。
+
+        只记本次落盘的 transferred / skip_reason / 时间；不恢复旧的
+        transfer_details 全量逻辑。成功行 landed=True（不进重试索引，
+        跨盘仅下载到本地的行 landed=False、仍可走重试索引修复），
+        失败行带 failure_reason（_persist_sync_results 按索引口径收）。
+        """
+        is_tv = getattr(subscribe, "type", "") == MediaType.TV.value
+        tmdb_id = tmdb_id_of(subscribe)
+        title = str(getattr(subscribe, "name", "") or "")
+        season = int(getattr(subscribe, "season", 1) or 1) if is_tv else 0
+        now = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+        for result in outcome.get("results") or []:
+            if not isinstance(result, dict):
+                continue
+            method = str(result.get("method") or "")
+            success = bool(result.get("success"))
+            local_history.append({
+                "time": now,
+                "share_url": str(result.get("share_url") or ""),
+                "file_name": str(result.get("target_name") or ""),
+                "tmdb_id": tmdb_id,
+                "title": title,
+                "type": "电视剧" if is_tv else "电影",
+                "season": season,
+                "episode": result.get("episode"),
+                "status": "成功" if success else "失败",
+                "failure_reason": "" if success else str(result.get("message") or "落盘失败"),
+                "error": "" if success else str(result.get("message") or "落盘失败"),
+                "source_file_name": str(result.get("source_file_name") or ""),
+                "file_size": result.get("size"),
+                "cloud_dir": str(result.get("cloud_dir") or ""),
+                "transfer_mode": "cross" if method.startswith("cross") else "same",
+                "landed": success and method != "cross_download_only",
+            })
 
     def _run_subscription_group(
             self,
@@ -677,82 +555,51 @@ class SyncRuntimeService(OwnerDelegator):
 
             self._task_local.stop_event = task_event
             self._task_local.task_id = task_id
-            manual_upgrade = bool(getattr(subscribe, "_manual_upgrade", False))
             transient_target = bool(getattr(subscribe, "_transient_target", False))
             target_episodes = getattr(subscribe, "_target_episodes", None)
-            upgrade_task = manual_upgrade or self._is_cloud_upgrade_subscribe(subscribe)
+            # 洗版已随瘦身第 2 批移除：不再有 cloud_upgrade 任务态。
             self._update_sync_task(
                 task_id,
                 status="running",
-                phase="建立洗版基线" if upgrade_task else "检查缺失内容",
-                task_kind="cloud_upgrade" if upgrade_task else "subscribe",
+                phase="检查缺失内容",
+                task_kind="subscribe",
                 progress=10,
                 message="",
                 started_at=time.time(),
             )
             try:
-                if getattr(subscribe, "type", "") == MediaType.MOVIE.value:
-                    task_count = self._sync_handler.process_movie_subscribe(
-                        subscribe=subscribe,
-                        history=local_history,
-                        transfer_details=transfer_details,
-                        transferred_count=0,
-                        manual_resources=manual_resources,
-                        manual_upgrade=manual_upgrade,
-                        transient_target=transient_target,
-                    )
+                # 落盘走极简模块 LandingService（搜索→匹配→落盘的最小链
+                # 在 core/services/landing.py）；落盘即完成，不再有
+                # pending 后处理轮询（第 2 批已清）。
+                landing = self._landing_service()
+                if landing is None:
+                    logger.error("落盘服务未就绪，跳过订阅 "
+                                 f"{getattr(subscribe, 'name', '')}")
+                    task_count = 0
+                    group_skip_reason = "落盘服务未就绪"
                 else:
-                    task_count = self._sync_handler.process_tv_subscribe(
-                        subscribe=subscribe,
-                        history=local_history,
-                        transfer_details=transfer_details,
-                        transferred_count=0,
+                    outcome = landing.land_subscribe(
+                        subscribe,
                         manual_resources=manual_resources,
-                        manual_upgrade=manual_upgrade,
                         target_episodes=target_episodes,
                         transient_target=transient_target,
                     )
+                    task_count = int(outcome.get("transferred") or 0)
+                    if task_count <= 0:
+                        reason = str(outcome.get("skip_reason") or "").strip()
+                        if reason:
+                            group_skip_reason = reason
+                # 第 2 批最小 history：本轮每条落盘结果追加一条记录。
+                if landing is not None:
+                    self._append_landing_history(local_history, subscribe, outcome)
                 transferred_count += int(task_count or 0)
-                if int(task_count or 0) <= 0:
-                    # v1.27.1：原因由 SyncHandler 的组件写在 SyncHandler 上
-                    # （唯一来源）；以前这里读的是插件实例自己的
-                    # _last_skip_reason（组开头清空、组件从不写那里），
-                    # 读出来恒为空，频道监控只能退回「本轮无新集」。
-                    skip_reason = self._sync_handler.last_skip_reason()
-                    if skip_reason:
-                        group_skip_reason = skip_reason
                 stopped = bool(task_event and task_event.is_set())
-                pending_items = self._pending_finalize_items(subscribe)
-                pending_count = len(pending_items)
-                postprocess_phase, postprocess_message = (
-                    self._postprocessing_text(pending_items)
-                )
-                postprocess_state = (
-                    {} if pending_count and not stopped
-                    else self._idle_postprocess_state()
-                )
+                # 落盘即完成：不再有 pending 后处理态。
                 self._update_sync_task(
                     task_id,
-                    status=(
-                        "stopped" if stopped
-                        else (
-                            "downloading"
-                            if any(
-                                str(item.get("task_type") or "share").lower()
-                                in {"magnet", "ed2k", "offline"}
-                                and not bool(item.get("offline_completed") or item.get("moved_at"))
-                                for item in pending_items
-                            )
-                            else "transferring"
-                            if any(not item.get("moved_at") for item in pending_items)
-                            else "postprocessing"
-                        ) if pending_count
-                        else "completed"
-                    ),
+                    status="stopped" if stopped else "completed",
                     phase=(
                         "已停止" if stopped
-                        else postprocess_phase
-                        if pending_count
                         else (
                             f"已整理 {int(task_count or 0)} 个文件"
                             if direct_cloud_paths
@@ -761,29 +608,13 @@ class SyncRuntimeService(OwnerDelegator):
                         if int(task_count or 0) > 0
                         else "无需转存"
                     ),
-                    progress=95 if pending_count and not stopped else 100,
-                    pending_count=pending_count,
-                    message=postprocess_message if pending_count else "",
+                    progress=100,
+                    pending_count=0,
+                    message="",
                     transferred=int(task_count or 0),
-                    finished_at=None if pending_count and not stopped else time.time(),
-                    **postprocess_state,
+                    finished_at=time.time(),
+                    **self._idle_postprocess_state(),
                 )
-                if pending_count and not stopped:
-                    self._refresh_postprocessing_sync_tasks()
-                    pending_keys = {
-                        str(item.get("pending_key") or "").strip()
-                        for item in pending_items
-                        if str(item.get("pending_key") or "").strip()
-                    }
-                    if pending_keys and self._sync_handler:
-                        try:
-                            self._sync_handler.monitor_offline_strm_tasks(
-                                force=True, pending_keys=pending_keys
-                            )
-                        except Exception as finalize_err:
-                            logger.debug(
-                                f"单订阅完成后执行文件后处理异常：{finalize_err}"
-                            , exc_info=True)
             except Exception as error:
                 logger.error(f"订阅 {getattr(subscribe, 'name', '')} 处理异常：{error}")
                 self._update_sync_task(
@@ -844,41 +675,9 @@ class SyncRuntimeService(OwnerDelegator):
             self._mark_runtime_changed()
 
     def _organizing_entries_from_pending(self) -> Dict[str, Dict[str, Any]]:
-        """从 pending 后处理记录推导“MP 整理中”条目（Phase 4，替代登记表）。
-
-        条目形状与旧登记表一致：{"mp_organize": ..., "status_text": ...}。
-        只有带 mp_organize 身份且尚未 moved_at 的项才算整理中；停滞文案
-        取 pending 项上的 mp_organize_status_text（由
-        _track_mp_organize_stall 写进记录）。_sync_handler 未就绪或
-        pending 存储不可读时返回空字典，下载页退回无整理中态。
-        """
-        entries: Dict[str, Dict[str, Any]] = {}
-        sync_handler = getattr(self, "_sync_handler", None)
-        if not sync_handler:
-            return entries
-        get_pending = getattr(sync_handler, "get_pending_finalize_tasks", None)
-        if not callable(get_pending):
-            return entries
-        try:
-            pending_items = get_pending()
-        except Exception:
-            return entries
-        for item in pending_items or []:
-            if not isinstance(item, dict):
-                continue
-            mp_organize = item.get("mp_organize")
-            if not isinstance(mp_organize, dict) or not mp_organize:
-                continue
-            if item.get("moved_at"):
-                continue
-            task_id = _organizing_task_id(item)
-            if not task_id:
-                continue
-            entries[task_id] = {
-                "mp_organize": mp_organize,
-                "status_text": str(item.get("mp_organize_status_text") or ""),
-            }
-        return entries
+        """“MP 整理中”条目：pending 后处理记录已随 handlers/sync 删除，
+        恒为空字典；下载页不再展示 MP 整理中态。"""
+        return {}
 
     def _serialize_runtime_tasks(self) -> List[Dict[str, Any]]:
         """合并订阅任务与其跨盘子任务，避免同一操作重复展示。"""
@@ -1099,21 +898,8 @@ class SyncRuntimeService(OwnerDelegator):
     def _postprocessing_pending_keys(
             self, task_snapshot: Dict[str, Any]
     ) -> set[str]:
-        if not self._sync_handler:
-            return set()
-        subscribe_id = int(task_snapshot.get("subscribe_id") or 0)
-        sub_key = str(task_snapshot.get("sub_key") or "").strip()
-        return {
-            str(item.get("pending_key") or "")
-            for item in self._sync_handler.get_pending_finalize_tasks()
-            if (
-                       subscribe_id > 0
-                       and int(item.get("subscribe_id") or 0) == subscribe_id
-               ) or (
-                       bool(sub_key)
-                       and str(item.get("sub_key") or "") == sub_key
-               )
-        }
+        # 待终态后处理记录已随 handlers/sync 删除：恒为空集。
+        return set()
 
     def api_stop_sync_task(self, task_id: str) -> dict:
         with self._sync_tasks_lock:
@@ -1213,7 +999,8 @@ class SyncRuntimeService(OwnerDelegator):
             task_id: str,
             task_snapshot: Dict[str, Any],
     ) -> None:
-        """等待当前后处理原子提交完成，再移除尚未开始的持久任务。"""
+        """安全停止：后处理记录存储已随 handlers/sync 删除，这里只把
+        任务状态标为已停止，网盘文件均保留。"""
         stop_token = str(task_snapshot.get("postprocess_stop_token") or "")
         self._offline_monitor_lock.acquire()
         try:
@@ -1225,22 +1012,8 @@ class SyncRuntimeService(OwnerDelegator):
                         != stop_token
                 ):
                     return
-            pending_keys = self._postprocessing_pending_keys(task_snapshot)
-            # 安全停止前核查
-            if self._sync_handler and pending_keys and hasattr(self._sync_handler, "monitor_offline_strm_tasks"):
-                try:
-                    self._sync_handler.monitor_offline_strm_tasks(force=True, pending_keys=pending_keys)
-                except Exception as monitor_err:
-                    logger.warning(f"安全停止前处理已有文件异常：{monitor_err}")
-            remaining_keys = self._postprocessing_pending_keys(task_snapshot)
-            removed = self._sync_handler.stop_pending_finalize_tasks(
-                remaining_keys
-            ) if self._sync_handler and remaining_keys else 0
-            if self._sync_handler and hasattr(self._sync_handler, "finish_notification_batch"):
-                try:
-                    self._sync_handler.finish_notification_batch()
-                except Exception as notify_err:
-                    logger.debug(f"停止后处理时提交通知批次异常：{notify_err}", exc_info=True)
+            # 后处理记录存储已随 handlers/sync 删除：无待处理记录可移除。
+            removed = 0
             with self._sync_tasks_lock:
                 current = self._sync_tasks.get(task_id)
                 if (
@@ -1260,8 +1033,7 @@ class SyncRuntimeService(OwnerDelegator):
                 current.pop("postprocess_stop_pending_keys", None)
             logger.info(
                 f"文件后处理任务已停止：{task_snapshot.get('title')}，"
-                f"已移除 {removed} 个待处理记录；"
-                "网盘离线任务和现有文件均保留"
+                "网盘文件均保留"
             )
         except Exception as error:
             with self._sync_tasks_lock:

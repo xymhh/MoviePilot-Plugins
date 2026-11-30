@@ -63,6 +63,66 @@ class SyncExecutionService(OwnerDelegator):
             self._sync_operation_executor = executor
         return executor
 
+    def _landing_service(self):
+        """取极简落盘服务（与 runtime._landing_service 同款）。"""
+        plugin = getattr(self, "_owner", None)
+        getter = getattr(plugin, "_get_component", None) if plugin else None
+        if callable(getter):
+            try:
+                from .landing import LandingService
+
+                return getter(LandingService)
+            except Exception as error:  # noqa: BLE001 - 缓存取不到就直建
+                logger.debug(f"取落盘服务失败：{error}", exc_info=True)
+        return None
+
+    def _persist_sync_results(self, records: List[Dict[str, Any]]) -> int:
+        """本轮同步结果落盘（第 2 批最小版，原 SyncHandler.persist_sync_results）：
+
+        只把失败（可重试）与跨盘成功待修复行写进重试索引；同盘成功行不写
+        （115STRM 整理是唯一载体）。返回写入行数，写入后通知前端刷新。
+        """
+        count = 0
+        get_store = getattr(self, "_get_data_store", None)
+        if not callable(get_store):
+            return 0
+        try:
+            store = get_store()
+        except Exception as error:  # noqa: BLE001 - 存储不可用时跳过落盘
+            logger.debug(f"重试索引存储不可用，同步结果未落盘：{error}", exc_info=True)
+            return 0
+        try:
+            from ...core.retry_index import (
+                record_to_index_row,
+                retry_index_status,
+            )
+        except Exception as error:  # noqa: BLE001 - 索引模块不可用时跳过落盘
+            logger.debug(f"重试索引模块不可用，同步结果未落盘：{error}", exc_info=True)
+            return 0
+        for record in records or []:
+            if not isinstance(record, dict):
+                continue
+            try:
+                status = retry_index_status(record)
+            except Exception:  # noqa: BLE001
+                continue
+            if status is None:
+                continue
+            try:
+                row = record_to_index_row(record, status)
+            except Exception:  # noqa: BLE001
+                continue
+            if row is None:
+                continue
+            try:
+                if store.repositories.retry_index.upsert_row(row):
+                    count += 1
+            except Exception as error:  # noqa: BLE001 - 单行写失败不阻塞整批
+                logger.debug(f"同步结果写重试索引失败：{error}", exc_info=True)
+        if count and self._history_changed:
+            self._history_changed()
+        return count
+
     def _run_sync_operation(
             self,
             sync_kwargs: Dict[str, Any],
@@ -242,9 +302,9 @@ class SyncExecutionService(OwnerDelegator):
                 has_tmdb_id = bool(tmdb_id_of(subscribe))
             except (TypeError, ValueError):
                 has_tmdb_id = False
+            landing = self._landing_service()
             repaired = has_tmdb_id or bool(
-                self._sync_handler
-                and self._sync_handler.repair_subscribe_tmdb_id(subscribe)
+                landing and landing.repair_subscribe_tmdb_id(subscribe)
             )
             if not repaired:
                 return None
@@ -622,22 +682,11 @@ class SyncExecutionService(OwnerDelegator):
                 self._search_handler.reset_search_metrics()
         except Exception:
             logger.debug("_do_sync 分支忽略异常", exc_info=True)
-        if self._sync_handler:
-            self._sync_handler.reset_sync_metrics()
-
         # 获取订阅或构造无需订阅卡片的临时媒体目标。
+        # 洗版（upgrade_request）已随瘦身第 2 批移除（handlers/sync 删除）。
         if upgrade_request:
-            # v1.13.3：洗版目标只从媒体服务器内容（media_server）或已解析
-            # 目标（resolved）来；history 来源随转存记录页一起删除。
-            source = str(upgrade_request.get("source") or "media_server").strip().lower()
-            if source == "resolved":
-                subscribes = list(upgrade_request.get("targets") or [])
-            elif source == "media_server":
-                subscribes = self._sync_handler.resolve_media_server_upgrade_targets(
-                    upgrade_request.get("items") or []
-                )
-            else:
-                raise ValueError(f"未知的洗版目标来源：{source}")
+            logger.error("网盘洗版已随瘦身移除，不再支持洗版目标同步")
+            return False
         elif manual_target:
             manual_media_type = str(
                 manual_target.get("media_type") or ""
@@ -655,8 +704,12 @@ class SyncExecutionService(OwnerDelegator):
                 if manual_media_type == "tv"
                 else [manual_target]
             )
+            landing = self._landing_service()
+            if landing is None:
+                logger.error("落盘服务未就绪，无法处理手动转存目标")
+                return False
             subscribes = [
-                self._sync_handler.build_transient_media_target(
+                landing.build_transient_media_target(
                     target,
                     target_id=-index,
                     manual_upgrade=manual_upgrade,
@@ -705,8 +758,12 @@ class SyncExecutionService(OwnerDelegator):
                         "seasons": [1],
                         "year": "",
                     }
+                    landing = self._landing_service()
+                    if landing is None:
+                        logger.error("落盘服务未就绪，无法处理手动转存目标")
+                        return False
                     subscribes = [
-                        self._sync_handler.build_transient_media_target(
+                        landing.build_transient_media_target(
                             fallback_target,
                             target_id=-1,
                             manual_upgrade=manual_upgrade,
@@ -723,10 +780,6 @@ class SyncExecutionService(OwnerDelegator):
                     text="当前无订阅数据。"
                 )
             return True
-
-        if manual_upgrade:
-            for subscribe in subscribes:
-                setattr(subscribe, "_manual_upgrade", True)
 
         # 资源级集数范围：只对这一批资源覆盖的集数建立基线、搜索与洗版。
         # 传 None/空 时保持原有「整季」行为（1.7.110）。
@@ -752,24 +805,6 @@ class SyncExecutionService(OwnerDelegator):
         )
         for subscribe in subscribes:
             setattr(subscribe, "_transfer_source", transfer_source)
-
-        # v1.29.7 阶段 1：漏斗归属随订阅对象下沉，转存管线在
-        # _ingest_stage_confirm 里读它盖到每项上（与 _discovered_via /
-        # _transfer_source 同一形态）。
-        if funnel_route:
-            for subscribe in subscribes:
-                setattr(subscribe, "_funnel_route", True)
-            # v1.29.9 阶段 3：生产者标记随订阅对象下沉——finalize 边界入队
-            # 时 source 取 subscribe:<id>（设计 §5.1），同目录 STRM 分支
-            # 靠它区分订阅轮次项（须入队）与手动同目录项（仍当场生成，
-            # 阶段 4 再统）。TG 项以 discovered_via 为准，不靠本标记。
-            producer = (
-                "upgrade" if upgrade_request
-                else "subscribe" if not manual_resources and not manual_target
-                else "manual"
-            )
-            for subscribe in subscribes:
-                setattr(subscribe, "_funnel_producer", producer)
 
         tv_subscribes = []
         movie_subscribes = []
@@ -797,14 +832,9 @@ class SyncExecutionService(OwnerDelegator):
                     self._prepare_searchable_subscribes(active_subscribes)
                 )
         else:
-            pending_subscribe_ids = {
-                int(item.get("subscribe_id") or 0)
-                for item in (
-                    self._sync_handler.get_pending_finalize_tasks()
-                    if self._sync_handler else []
-                )
-                if int(item.get("subscribe_id") or 0) > 0
-            }
+            # 待终态后处理记录已随 handlers/sync 删除：本轮不再因“后处理中”
+            # 跳过订阅（落盘即完成，整理由 115STRM 接管）。
+            pending_subscribe_ids = set()
             candidates = []
             for subscribe in all_subscribes:
                 subscribe_id_value = int(getattr(subscribe, "id", 0) or 0)
@@ -814,10 +844,8 @@ class SyncExecutionService(OwnerDelegator):
                 if subscribe_id_value in pending_subscribe_ids:
                     postprocessing_count += 1
                     continue
-                defer_entry = (
-                    self._sync_handler.get_subscribe_defer(subscribe)
-                    if self._sync_handler else None
-                )
+                # 订阅延期缓存随 handlers/sync 删除，本轮不再延期跳过。
+                defer_entry = None
                 if defer_entry:
                     deferred_count += 1
                     logger.debug(
@@ -970,80 +998,10 @@ class SyncExecutionService(OwnerDelegator):
                     new_history_records = result["history"]
                     history.extend(new_history_records)
                     if new_history_records:
-                        self._sync_handler._timed_sync_call(
-                            "retry_index_persist",
-                            self._sync_handler.persist_sync_results,
-                            new_history_records,
-                        )
-                        pending_finalize_keys = {
-                            str(r.get("finalize_key") or "").strip()
-                            for r in new_history_records
-                            if str(r.get("finalize_key") or "").strip()
-                        }
-                        if pending_finalize_keys and self._sync_handler:
-                            try:
-                                if hasattr(self, "_run_offline_monitor"):
-                                    self._run_offline_monitor(
-                                        force=True, pending_keys=pending_finalize_keys
-                                    )
-                                else:
-                                    self._sync_handler.monitor_offline_strm_tasks(
-                                        force=True, pending_keys=pending_finalize_keys
-                                    )
-                            except Exception as finalize_err:
-                                logger.debug(
-                                    f"订阅组完成后执行文件后处理异常：{finalize_err}"
-                                , exc_info=True)
-                    # 只完成了前几个任务却因整批收尾未执行而漏发通知。
-                    completed_details = result.get("transfer_details") or []
-                    if completed_details:
-                        completed_count = sum(
-                            len(item.get("episodes") or [])
-                            if item.get("type") == "电视剧"
-                            else 1
-                            for item in completed_details
-                        )
-                        if self._notify:
-                            # v1.13.3 第 6 步：转存完成通知只留洗版；普通转存
-                            # 不再发完成通知（MP 的入库通知仍在）。
-                            # v1.26.4：普通转存的完成通知在终态门恢复——
-                            # “MP 的入库通知仍在”只在 MP 整理分支成立，
-                            # strm 直出分支没有 MP 事件；与
-                            # _send_finalized_batch 共用
-                            # send_transfer_completed_notification，
-                            # 发送器内部按分支分流（MP 整理分支跳过、
-                            # strm 分支发 OrganizeSuccess）。
-                            upgrade_details = [
-                                detail for detail in completed_details
-                                if str(detail.get("notification_kind") or "") == "upgrade"
-                            ]
-                            if upgrade_details:
-                                self._sync_handler.send_transfer_notification(
-                                    upgrade_details, completed_count
-                                )
-                            ordinary_details = [
-                                detail for detail in completed_details
-                                if str(detail.get("notification_kind") or "")
-                                in {"transfer", "cross_transfer"}
-                            ]
-                            if ordinary_details:
-                                try:
-                                    aggregated = self._sync_handler.transfer_details._aggregate_transfer_details(
-                                        ordinary_details
-                                    )
-                                except Exception as aggregate_err:
-                                    logger.debug(
-                                        f"完成通知详情聚合失败，用原始详情发送：{aggregate_err}"
-                                    )
-                                    aggregated = ordinary_details
-                                self._sync_handler.send_transfer_completed_notification(
-                                    aggregated, completed_count
-                                )
-                        if self._webhook_handler:
-                            self._webhook_handler.send_transfer_complete(
-                                transfer_details=completed_details,
-                                total_count=completed_count,
-                            )
+                        # 第 2 批最小 history：只把失败（可重试）行写进重试索引；
+                        # 逐条转存完成通知随 handlers/sync 的 notify.py 删除
+                        # （完成汇总仍由 _notify_sync_completed 发送）。
+                        self._persist_sync_results(new_history_records)
                     transfer_details.extend(result["transfer_details"])
                     transferred_count += int(result["transferred"] or 0)
                     group_reason = str(result.get("skip_reason") or "").strip()
@@ -1160,54 +1118,17 @@ class SyncExecutionService(OwnerDelegator):
                 "skip_reason": run_skip_reason,
             },
         )
+        # 待终态后处理记录已随 handlers/sync 删除：落盘即完成。
         pending_finalize_count = 0
-        if self._sync_handler:
-            pending_finalize_tasks = self._sync_handler.get_pending_finalize_tasks()
-            pending_finalize_count = len(pending_finalize_tasks)
-            offline_pending_count = sum(
-                str(item.get("task_type") or "share").strip().lower()
-                in {"ed2k", "magnet"}
-                for item in pending_finalize_tasks
-            )
-            cloud_pending_count = pending_finalize_count - offline_pending_count
-            self._sync_context["pending_finalize"] = pending_finalize_count
-            self._sync_context["offline_pending"] = offline_pending_count
-            self._sync_context["cloud_pending"] = cloud_pending_count
-
-        if pending_finalize_count:
-            if offline_pending_count and cloud_pending_count:
-                logger.info(
-                    f"网盘订阅同步已提交：{offline_pending_count} 个离线下载任务、"
-                    f"{cloud_pending_count} 个网盘文件等待就绪，后台完成后将自动整理并通知"
-                )
-            elif offline_pending_count:
-                logger.info(
-                    f"网盘订阅同步已提交：{offline_pending_count} 个离线下载任务，"
-                    "等待网盘下载完成后自动整理"
-                )
-            else:
-                logger.info(
-                    f"网盘订阅同步进行中：{cloud_pending_count} 个网盘文件等待就绪，"
-                    "等待后台后处理完成"
-                )
-        else:
-            logger.info(
-                f"网盘订阅同步完成，共{action_name} {transferred_count} 个文件"
-            )
+        logger.info(
+            f"网盘订阅同步完成，共{action_name} {transferred_count} 个文件"
+        )
 
         skip_snapshot = self._take_skip_stats()
         skip_summary = SkipStatsCollector.format_summary(skip_snapshot)
         if skip_summary:
             logger.info(skip_summary)
 
-        if self._sync_handler:
-            sync_metrics = self._sync_handler.get_sync_metrics()
-            if sync_metrics:
-                summary = [
-                    f"{name} {metric.get('calls', 0)} 次/{metric.get('elapsed_ms', 0)}ms"
-                    for name, metric in sorted(sync_metrics.items())
-                ]
-                logger.debug(f"同步阶段耗时汇总：{'；'.join(summary)}")
         if self._search_handler:
             metrics = self._search_handler.get_search_metrics()
             if metrics:
@@ -1232,43 +1153,10 @@ class SyncExecutionService(OwnerDelegator):
 
         return True
 
-    def _apply_global_config_once(self):
-        """安装确认后首次执行时，应用一次系统级洗版配置。
-        放在 sync_subscribes() 开头调用，确保插件加载成功后再修改订阅状态。
-        """
-        if self._global_config_applied:
-            return
-        try:
-            # 批量评分（已选独立洗版订阅且ids有变化时自动触发）
-            if self._upgrade_subscribe_ids:
-                current_hash = str(sorted(str(i) for i in self._upgrade_subscribe_ids))
-                if current_hash != self._last_scored_ids_hash:
-                    logger.info("检测到独立洗版订阅列表有变化，自动触发整理记录评分")
-                    self._batch_re_score()
-                    self._last_scored_ids_hash = current_hash
-            self._global_config_applied = True
-            logger.info("插件全局配置已应用：洗版")
-        except Exception as e:
-            logger.error(f"插件全局配置应用失败（下次首次执行重试）: {e}")
-
-    def _apply_pending_config_if_idle(self) -> bool:
-        """若离线监控线程正忙则延后应用配置，避免阻塞搜索与同步主线程。"""
-        if not self._offline_monitor_lock.acquire(blocking=False):
-            return False
-        try:
-            return self._apply_pending_config()
-        finally:
-            self._offline_monitor_lock.release()
-
     def _release_sync_resources(self, notification_batch_started: bool) -> None:
+        # notification_batch_started 保留签名兼容：通知批次随 handlers/sync 删除。
         try:
-            # 配置重载会关闭旧 SyncHandler；必须避开正在使用它的后处理线程。
             with self._offline_monitor_lock:
-                if notification_batch_started and self._sync_handler:
-                    try:
-                        self._sync_handler.finish_notification_batch()
-                    except Exception as error:
-                        logger.warning(f"同步结束提交媒体库刷新失败：{error}")
                 self._apply_pending_config()
         finally:
             sync_lock.release()
@@ -1403,46 +1291,19 @@ class SyncExecutionService(OwnerDelegator):
         self._reset_skip_stats()
         try:
             self._apply_pending_config_if_idle()
-            # 首次成功运行时才应用系统级配置（避免安装失败却污染MP配置）
-            if is_full_sync:
-                self._apply_global_config_once()
             if self._stop_event is None:
                 self._stop_event = ThreadEvent()
             self._stop_event.clear()
             self._sync_running = True
             self._sync_run_started_at = time.time()
             self._set_sync_status("running", "正在准备订阅任务", 0, {})
-            if self._sync_handler:
-                notification_batch_started = self._sync_handler.begin_notification_batch()
+            # 通知批次随 handlers/sync 删除：notification_batch_started 恒 False。
             success = False
             try:
                 if progress_callback:
                     progress_callback(value=0, text="网盘订阅助手开始处理订阅搜索")
-                # v1.29.9 阶段 3（复核修补）：订阅驱动的同步都按阶段 3
-                # 开关路由——不只是整轮 cron，MP 接管的订阅卡片搜索
-                # （subscribe_id/ids/state 指定）同样走这里；否则 MP 驱
-                # 动的订阅搜索在阶段 3 开时仍跑旧流水线，漏斗的去重保护
-                # 形同虚设。手动提交/洗版入口（显式 funnel_route）与 TG
-                # （discovered_via）各有自己的路由，不受此影响。
-                route_predicate = getattr(
-                    self._sync_handler,
-                    "_should_route_subscribe_sync_to_funnel", None
-                )
-                if callable(route_predicate):
-                    funnel_route = bool(route_predicate(
-                        funnel_route=funnel_route,
-                        discovered_via=discovered_via,
-                        manual_resources=manual_resources,
-                        manual_target=manual_target,
-                        upgrade_request=upgrade_request,
-                        manual_upgrade=manual_upgrade,
-                        phase1_enabled=bool(getattr(
-                            self._sync_handler, "_funnel_phase1_enabled", False
-                        )),
-                        phase3_enabled=bool(getattr(
-                            self._sync_handler, "_funnel_phase3_enabled", False
-                        )),
-                    ))
+                # 漏斗路由随 handlers/sync 删除：订阅驱动的同步一律走
+                # LandingService 落盘（funnel_route 参数保留兼容但忽略）。
                 success = self._do_sync(
                     subscribe_id=subscribe_id,
                     subscribe_ids=subscribe_ids,
@@ -1462,7 +1323,8 @@ class SyncExecutionService(OwnerDelegator):
                 stop_requested = self._stop_requested()
                 # 频道监控等手动提交需要知道「一条都没转存」的真实原因：
                 # v1.27.1 起由 _do_sync 汇总各组结果写进 _sync_context["skip_reason"]
-                # （来源唯一：SyncHandler.last_skip_reason()）。
+                # （来源唯一：LandingSupport.last_skip_reason()，经
+                # runtime._run_subscription_group 汇总）。
                 run_context = dict(self._sync_context or {})
                 with self._sync_tasks_lock:
                     current_tasks = [
@@ -1489,20 +1351,6 @@ class SyncExecutionService(OwnerDelegator):
                         value=100,
                         text="订阅搜索已停止" if stop_requested else "订阅搜索完成"
                     )
-                if self._sync_handler and is_full_sync and not stop_requested:
-                    if self._enable_cloud_upgrade:
-                        now = time.time()
-                        if now - getattr(self, '_last_cloud_cleanup', 0) > 86400:
-                            self._last_cloud_cleanup = now
-                            self._sync_handler.auto_upgrade_scan()
-                        self_heal_interval = max(0, self._self_heal_interval) * 60
-                        if (
-                                self_heal_interval
-                                and now - getattr(self, '_last_self_heal_cleanup', 0)
-                                >= self_heal_interval
-                        ):
-                            self._last_self_heal_cleanup = now
-                            self._sync_handler._self_heal_cleanup()
             if result is not None:
                 transferred = int(run_context.get("transferred") or 0)
                 action_name = str(

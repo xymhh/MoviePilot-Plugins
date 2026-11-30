@@ -219,7 +219,7 @@ class PlatformAgentMixin:
         source, media_id = media_identity(subscribe)
         legacy_ids = legacy_media_ids(subscribe)
         mediainfo = recognize_once(
-            self._sync_handler._recognize_media_once,
+            self._recognize_media_once,
             getattr(self, "chain", None),
             (
                 "agent",
@@ -264,7 +264,7 @@ class PlatformAgentMixin:
         if season is not None:
             meta.begin_season = season
         mediainfo = recognize_once(
-            self._sync_handler._recognize_media_once,
+            self._recognize_media_once,
             getattr(self, "chain", None),
             ("agent", media_type.value if media_type else "", title, season or 0),
             meta=meta,

@@ -925,10 +925,8 @@ def search_torrents(plugin: Any, site: Any = None, keyword: Optional[str] = None
 
 def _preview_files(plugin: Any, share_url: str) -> List[Dict[str, Any]]:
     """调 preview_resource_files 取文件清单，8 秒超时，失败/空清单返回 []。"""
-    handler = getattr(plugin, "_sync_handler", None)
-    preview = getattr(handler, "preview_resource_files", None)
-    if not callable(preview):
-        preview = getattr(plugin, "preview_resource_files", None)
+    # 预览走 LandingService（经插件属性委托解析；旧 SyncHandler 已删除）。
+    preview = getattr(plugin, "preview_resource_files", None)
     if not callable(preview):
         return []
     executor = ThreadPoolExecutor(

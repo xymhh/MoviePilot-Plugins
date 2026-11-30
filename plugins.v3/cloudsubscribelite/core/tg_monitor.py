@@ -2401,13 +2401,9 @@ class TgChannelMonitor:
     def status(self) -> Dict[str, Any]:
         stored = self._store.load(STATUS_KEY, {}) or {}
         items = self._store.load(ITEMS_KEY, []) or []
-        # 1.7.114：热升级后「调用方新、执行层旧」会在 sync 层留痕，界面提示重启。
-        try:
-            from .services.sync import sync_signature_mismatch
-            mismatch = sync_signature_mismatch()
-        except Exception as error:  # noqa: BLE001 - 状态接口不能因为导入失败挂掉
-            logger.debug(f"读取同步签名状态失败：{error}")
-            mismatch = {}
+        # 瘦身重构第 1 批：TG 落盘已不再走 services/sync.py，状态接口也不再
+        # 读它的 sync_signature_mismatch（热升级签名提示随旧同步链退役）。
+        mismatch = {}
         return {
             "available": TELETHON_AVAILABLE,
             "enabled": self._enabled,
