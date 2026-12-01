@@ -46,7 +46,7 @@ FIND_NEW_INTERVAL = 0.5
 #: 下载分块大小（10MB，与 P115DiskX 同款）。
 DOWNLOAD_CHUNK_SIZE = 10 * 1024 * 1024
 
-__all__ = ["P115Storage", "DISK_NAME"]
+__all__ = ["P115Storage", "DISK_NAME", "StorageQueryError"]
 
 
 # -- MP 类型：进程内用真实类型，进程外用轻量替身 --
@@ -61,6 +61,17 @@ try:
 except Exception:  # noqa: BLE001
     _FileItem = None
     _StorageUsage = None
+
+try:
+    from app.schemas.exception import StorageQueryError
+except Exception:  # noqa: BLE001 - MP 进程外（单测）无 app 包
+    class StorageQueryError(RuntimeError):
+        """MP 进程外替身：与 app.schemas.exception.StorageQueryError 同名同义。
+
+        严格查询状态无法确认时抛它（MP 会安全跳过本次整理）；MP 进程内
+        用上面导入的真实类。app.schemas.exception 不 import 本模块，
+        无循环 import。
+        """
 
 
 def _make_file_item(**fields: Any) -> Any:
@@ -630,11 +641,11 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         if not self._check_storage(storage):
             return None
         if self.client is None:
-            raise RuntimeError("存储尚未初始化，无法确认文件是否存在")
+            raise StorageQueryError("存储尚未初始化，无法确认文件是否存在")
         try:
             from app.schemas.file import FileItemQueryResult
         except Exception as error:  # noqa: BLE001
-            raise RuntimeError("当前宿主不支持严格查询回执") from error
+            raise StorageQueryError("当前宿主不支持严格查询回执") from error
         item = self.get_file_item(storage=storage, path=path)
         return FileItemQueryResult(item=item)
 
