@@ -328,6 +328,13 @@ def _load_v3_plugin_module():
     if _naming is not None and "plugins.v3" not in str(
             getattr(_naming, "__file__", "")):
         sys.modules.pop("cloudsubscribex.handlers.sync.naming", None)
+    # 同理：先跑的测试（如 test_config_whitelist_1_12_20）可能已把 v2 的
+    # core/config.py 留在 sys.modules；壳顶层 `from .core.config import ...`
+    # 会直接复用它（新键缺失、strm 默认值是旧的），必须先驱逐 v2 配置。
+    _config = sys.modules.get("cloudsubscribex.core.config")
+    if _config is not None and "plugins.v3" not in str(
+            getattr(_config, "__file__", "")):
+        sys.modules.pop("cloudsubscribex.core.config", None)
     return load_module(
         "cloudsubscribex", "plugins.v3/cloudsubscribex/__init__.py"
     )
