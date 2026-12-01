@@ -100,7 +100,7 @@ class Aria2FileDownloadService:
             stop_requested=None,
             preserve_partial: bool = False,
     ) -> str:
-        from ..transfer import _LinkRefresher, _ProgressGate
+        from ...downloader.download import _LinkRefresher, _ProgressGate
 
         refresher = _LinkRefresher(
             lambda: self._resolver(file_item),

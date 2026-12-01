@@ -1,6 +1,6 @@
 """插件业务服务。"""
 
-from ..checkin.service import CheckinService
+from ...checkin.service import CheckinService
 from .cache_watch import CacheWatchService
 from .discovery import Candidate, SubmitResult, submit_candidate
 from .mp_organize_tracker import MpOrganizeTracker

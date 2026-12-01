@@ -3,7 +3,7 @@
     "name": "网盘订阅助手",
     "description": "搜索网盘资源补齐订阅缺失影视，支持跨盘转存、洗版与整理。",
     "labels": "订阅,网盘,转存,搜索,通知,刮削,签到,ed2k,magnet",
-    "version": "3.1.0",
+    "version": "3.1.1",
     "icon": "https://raw.githubusercontent.com/xymhh/MoviePilot-Plugins/main/icons/cloud.png",
     "author": "xymhh",
     "level": 1,
@@ -11,7 +11,8 @@
     "system_version": ">=3.0.0",
     "history": {
       "v3.0.0": "V3 版本（MoviePilot v3 专用）：从 V2 的 CloudSubscribeX 1.36.1 复制为 V3 专用实现，源码目录 plugins.v3/cloudsubscribex/，清单 package.v3.json；版本声明改走 version.py（VERSION = \"3.0.0\"，plugin_version = VERSION，不再硬编码），依赖改走 pyproject.toml（dynamic = [\"version\"]）。功能与 1.36.1 相同：订阅缺集搜索补缺、15 个搜索源、7 个网盘跨盘转存与秒传、STRM 全量/增量校准、115 整理与漏斗、TG 频道监控、榜单自动订阅、签到。注意：V3 宿主合同适配（app.sdk.* 迁移、媒体身份 media_source/media_id、宿主数据库改走 Oper/Chain/SDK）尚未在 V3 宿主上实测验证，见仓库 README 的说明。",
-      "v3.1.0": "重构版：按功能模块化，新增 driver-p115（115 网盘唯一驱动：p115oss 首选 + oss2 备选自动回落、秒传优先、64MB 分片上传、断点续传、429 指数退避与熔断限流）；夸克等其余网盘只作来源，经 cookie 下载器下载到本地再上传；转移/上传、整理/STRM、订阅/搜索、TG 监控、签到、Emby 反代与媒体信息全部收进新模块；删 Lite 模式，修 api_vue_start_sync @classmethod；前端重建指向 plugins.v3。"
+      "v3.1.0": "重构版：按功能模块化，新增 driver-p115（115 网盘唯一驱动：p115oss 首选 + oss2 备选自动回落、秒传优先、64MB 分片上传、断点续传、429 指数退避与熔断限流）；夸克等其余网盘只作来源，经 cookie 下载器下载到本地再上传；转移/上传、整理/STRM、订阅/搜索、TG 监控、签到、Emby 反代与媒体信息全部收进新模块；删 Lite 模式，修 api_vue_start_sync @classmethod；前端重建指向 plugins.v3。",
+      "v3.1.1": "修复 3.1.0 真机加载失败：重构搬模块后漏改的两处相对 import——core.services 仍指向已搬走的 core.checkin（签到已搬到顶层 checkin/），core.aria2 仍指向已删的 core.transfer（_LinkRefresher/_ProgressGate 已搬到 downloader/download.py）。新增全树相对 import 解析回归单测（tests/test_import_resolution.py），修完后 0 缺失。"
     }
   },
   "CloudSubscribeLite": {
