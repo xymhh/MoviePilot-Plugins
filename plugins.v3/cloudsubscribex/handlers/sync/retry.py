@@ -743,7 +743,7 @@ class HistoryRetryService(OwnerDelegator):
             self._upsert_retry_index_row(record, "失败")
             raise RuntimeError(reason)
 
-        strm_path, pending_key = self._owner.strm_ops._generate_or_queue_strm(
+        strm_path, pending_key = self._owner._generate_or_queue_strm(
             canonical_url,
             cloud_dir,
             target_name,

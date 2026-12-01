@@ -13,7 +13,8 @@
 - ``utils/strm.py``：``StrmGenerator`` / 分享型 STRM helper（见 generator.py）
 - ``utils/strm_scan.py``：全量遍历 + 断点续扫（见 scan.py）
 - ``utils/strm_export.py``：增量导出树比对 + 孤儿清扫（见 export_tree.py）
-- ``drive/p115/strm_export.py``：``P115StrmExport`` 导出目录树（见 export_tree.py）
+- ``drive/p115/strm_export.py``：``P115StrmExport`` 导出目录树（见 export_tree.py，
+  阶段 C 已把该类物理搬入 ``strm/export_tree.py``，旧文件已删）
 - ``handlers/sync/strm_duplicates.py``：``cleanup_sibling_strms``（见 duplicates.py）
 - ``utils/strm_deletion_suppression.py``：删除屏蔽登记（见 duplicates.py）
 - ``utils/legacy_strm.py``：旧 STRM 迁移（见 service.py）
@@ -29,6 +30,7 @@ from .generator import (
     StrmGenerator,
     StrmTemplateError,
     build_share_strm_url,
+    create_generator,
     plan_share_strm_files,
     reference_values_from_dict,
     template_values_complete,
@@ -41,6 +43,7 @@ __all__ = [
     "StrmService",
     "StrmTemplateError",
     "build_share_strm_url",
+    "create_generator",
     "plan_share_strm_files",
     "reference_values_from_dict",
     "template_values_complete",

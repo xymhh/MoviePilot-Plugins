@@ -47,7 +47,6 @@ from .media_targets import MediaTargetsService
 from .mp_organize import MpOrganizeMixin
 from .recyclebin_restore import RecyclebinRestoreService
 from .strm_duplicates import StrmDuplicatesService
-from .strm_ops import StrmOpsMixin
 from .transfer_ops import TransferOpsMixin
 
 # 向后兼容：跨盘暂存引用计数与路径工具已搬到 transfer_ops，旧调用方（含单测）
@@ -129,7 +128,6 @@ COMPONENT_FIELDS = (
     ("platform_history", PlatformHistoryService),
     ("media_refresh", MediaRefreshMixin),
     ("mp_organize", MpOrganizeMixin),
-    ("strm_ops", StrmOpsMixin),
     ("transfer_ops", TransferOpsMixin),
     ("history_backfill", HistoryBackfillService),
     ("funnel", FunnelService),
@@ -788,9 +786,6 @@ class SyncHandler:
     def build_transient_media_target(self, media: Dict[str, Any], target_id: int=-1, episodes: Optional[Set[int]]=None, manual_upgrade: bool=False, manual_baseline: Optional[Dict[str, Any]]=None) -> Any:
         return self.media_targets.build_transient_media_target(media, target_id, episodes, manual_upgrade, manual_baseline)
 
-    def clean_share_strm(self, share_url: str, save_path: str = "") -> Dict[str, Any]:
-        return self.strm_ops.clean_share_strm(share_url, save_path=save_path)
-
     def delete_by_media_server_paths(self, paths: List[str]) -> Dict[str, int]:
         return self.history_cleanup.delete_by_media_server_paths(paths)
 
@@ -832,9 +827,6 @@ class SyncHandler:
     def finish_notification_batch(self) -> bool:
         return self.media_refresh.finish_notification_batch()
 
-    def generate_share_strm(self, share_url: str, save_path: str = "", overwrite: bool = False) -> Dict[str, Any]:
-        return self.strm_ops.generate_share_strm(share_url, save_path=save_path, overwrite=overwrite)
-
     def get_due_offline_task_groups(self, force: bool = False, pending_keys: Optional[Set[str]] = None) -> List[Dict[str, Any]]:
         return self.postprocess.get_due_offline_task_groups(force=force, pending_keys=pending_keys)
 
@@ -849,9 +841,6 @@ class SyncHandler:
 
     def list_media_server_content(self, server: str='', keyword: str='', tmdb_id: Any=None, media_type: str='', limit: int=500) -> Dict[str, Any]:
         return self.media_targets.list_media_server_content(server, keyword, tmdb_id, media_type, limit)
-
-    def migrate_legacy_strm(self, root: str = "", dry_run: bool = False) -> Dict[str, Any]:
-        return self.strm_ops.migrate_legacy_strm(root=root, dry_run=dry_run)
 
     def monitor_offline_strm_tasks(self, force: bool=False, pending_keys: Optional[Set[str]]=None, offline_tasks: Optional[List[Dict[str, Any]]]=None, offline_tasks_valid: Optional[bool]=None) -> Dict[str, int]:
         return self.postprocess.monitor_offline_strm_tasks(force, pending_keys, offline_tasks, offline_tasks_valid)
@@ -868,11 +857,193 @@ class SyncHandler:
     def process_tv_subscribe(self, subscribe, history: List[dict], transfer_details: List[Dict[str, Any]], transferred_count: int, manual_resources: Optional[List[Dict[str, Any]]]=None, allow_upgrade: bool=True, manual_upgrade: bool=False, target_episodes: Optional[Set[int]]=None, transient_target: bool=False) -> int:
         return self.television.process_tv_subscribe(subscribe, history, transfer_details, transferred_count, manual_resources, allow_upgrade, manual_upgrade, target_episodes, transient_target)
 
-    def rebuild_strm_files(self, overwrite: bool = False, time_budget_seconds: float = 0.0, state_store: Any = None) -> Dict[str, int]:
-        return self.strm_ops.rebuild_strm_files(overwrite=overwrite, time_budget_seconds=time_budget_seconds, state_store=state_store)
+    def _generate_strm(
+            self,
+            cloud_dir: str,
+            file_name: str,
+            target_file: Any = None,
+            lookup_target: bool = True,
+            log_success: bool = True,
+    ) -> Optional[Path]:
+        """单文件 STRM 生成（阶段 C：薄转发到壳持有的 ``strm.StrmService``）。
 
-    def rebuild_strm_increment_by_tree(self, timeout_seconds: float = 600.0) -> Dict[str, int]:
-        return self.strm_ops.rebuild_strm_increment_by_tree(timeout_seconds=timeout_seconds)
+        旧 ``StrmOpsMixin._generate_strm`` 的调用点（movie / postprocess /
+        transfer_ops 的终态队列）不改签名，只改接收方（``self._owner.strm_ops``
+        → ``self._owner``）。总开关仍在这里守一次：SyncHandler 的
+        ``_strm_generate_enabled`` 在无播放引用/未填 base_url 时会被置
+        False，与旧行为一致；服务未就绪时返回 None（不抛错）。
+        """
+        if not getattr(self, "_strm_generate_enabled", True):
+            return None
+        plugin = getattr(self, "_plugin", None)
+        service = getattr(plugin, "_strm_service", None) if plugin is not None else None
+        if service is None:
+            return None
+        return service.generate_strm(
+            cloud_dir,
+            file_name,
+            target_file=target_file,
+            lookup_target=lookup_target,
+            log_success=log_success,
+        )
+
+    def _generate_or_queue_strm(
+            self,
+            share_url: str,
+            cloud_dir: str,
+            file_name: str,
+            mediainfo: MediaInfo,
+            source_sha1: str = "",
+            file_size: int = 0,
+            subscribe_id: Optional[int] = None,
+            success_episodes: Optional[List[int]] = None,
+            season: Optional[int] = None,
+            notification_episodes: Optional[List[int]] = None,
+            sub_key: str = "",
+            target_file: Any = None,
+            lookup_target: bool = True,
+            log_success: bool = True,
+            staging_dir: str = "",
+            staging_name: str = "",
+            upgrade: bool = False,
+            upgrade_mode: str = "",
+            upgrade_old_cloud_dir: str = "",
+            upgrade_old_file_name: str = "",
+            upgrade_old_file_id: str = "",
+            upgrade_old_size: int = 0,
+            subtitles: Optional[List[Dict[str, Any]]] = None,
+            transient_target: bool = False,
+            target_subscribe: Optional[Dict[str, Any]] = None,
+            skip_history: bool = False,
+            mp_organize: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[Optional[Path], str]:
+        # 阶段 C：从已删的 handlers/sync/strm_ops.py 原样搬入 SyncHandler；
+        # 待终态队列（_queue_file_finalize）仍留在 SyncHandler（阶段 D 范围），
+        # strm 新服务只提供纯生成 generate_strm。方法体逐字未改，只把
+        # self._generate_strm 的解析目标从 strm_ops 组件换成本类薄转发。
+        strm_path = None
+        if not staging_dir:
+            strm_path = self._generate_strm(
+                cloud_dir,
+                file_name,
+                target_file=target_file,
+                lookup_target=lookup_target,
+                log_success=log_success,
+            )
+            self._scrape_metadata(
+                cloud_dir,
+                file_name,
+                mediainfo,
+                season=season,
+                episode=next(iter(notification_episodes or success_episodes or []), None),
+            )
+        if strm_path:
+            return strm_path, ""
+        pending_key = self._queue_file_finalize(
+            share_url=share_url,
+            cloud_dir=cloud_dir,
+            file_name=file_name,
+            mediainfo=mediainfo,
+            source_sha1=source_sha1,
+            file_size=file_size,
+            subscribe_id=subscribe_id,
+            success_episodes=success_episodes,
+            season=season,
+            notification_episodes=notification_episodes,
+            sub_key=sub_key,
+            staging_dir=staging_dir,
+            staging_name=staging_name,
+            upgrade=upgrade,
+            upgrade_mode=upgrade_mode,
+            upgrade_old_cloud_dir=upgrade_old_cloud_dir,
+            upgrade_old_file_name=upgrade_old_file_name,
+            upgrade_old_file_id=upgrade_old_file_id,
+            upgrade_old_size=upgrade_old_size,
+            subtitles=subtitles,
+            transient_target=transient_target,
+            target_subscribe=target_subscribe,
+            skip_history=skip_history,
+            mp_organize=mp_organize,
+        )
+        return None, pending_key
+
+    def _generate_or_queue_strm_batch(
+            self,
+            items: List[Dict[str, Any]],
+            mediainfo: MediaInfo,
+            subscribe_id: Optional[int] = None,
+            season: Optional[int] = None,
+            sub_key: str = "",
+            transient_target: bool = False,
+            target_subscribe: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Tuple[Optional[Path], str]]:
+        """复用批量重命名缓存生成 STRM，避免逐文件查询115。
+
+        阶段 C：从已删的 handlers/sync/strm_ops.py 原样搬入 SyncHandler
+        （见 _generate_or_queue_strm 的注释）。
+        """
+        results: Dict[str, Tuple[Optional[Path], str]] = {}
+        generated = 0
+        queued_items: List[Dict[str, Any]] = []
+        ready_items: List[Dict[str, Any]] = []
+        organize_enabled = getattr(self, "_organize_after_transfer", True)
+        for item in items:
+            result_key = str(item["result_key"])
+            staging_dir = str(item.get("staging_dir") or "").rstrip("/")
+            cloud_dir = str(item.get("cloud_dir") or "").rstrip("/")
+            # v1.30.0 阶段 4：漏斗路由项（funnel_route 为真）入队后不再
+            # 当场生成 STRM——文件随后由漏斗 worker 经 MP 整理进媒体库，
+            # 当场生成的 STRM 会指向被移走的目标目录文件而失效。阶段 2
+            # 只排除了 TG 项、阶段 3 只排除了订阅/洗版项，手动同目录仍
+            # 当场生成；本版统一：只要 funnel_route 为真就入队（含手动
+            # 同目录），funnel_route 由生产者按阶段开关在 _do_sync 里
+            # 下沉（总闸关时为假，仍走旧直出路）。
+            is_funnel_routed = bool(item.get("funnel_route"))
+            if (
+                    not organize_enabled
+                    or (staging_dir and staging_dir != cloud_dir)
+                    or is_funnel_routed
+            ):
+                queued_items.append(item)
+                continue
+            cloud_dir = item["cloud_dir"]
+            file_name = item["file_name"]
+            target_file = self._cloud_query.get_cached_file(
+                cloud_dir, file_name
+            )
+            strm_path = self._generate_strm(
+                cloud_dir,
+                file_name,
+                target_file=target_file,
+                lookup_target=False,
+                log_success=False,
+            )
+            ready_items.append(item)
+            if strm_path:
+                results[result_key] = (strm_path, "")
+                generated += 1
+            else:
+                queued_items.append(item)
+        if organize_enabled:
+            self._scrape_metadata_batch(ready_items, mediainfo, season=season)
+        pending_keys = self._queue_file_finalize_batch(
+            queued_items,
+            mediainfo,
+            subscribe_id=subscribe_id,
+            season=season,
+            sub_key=sub_key,
+            transient_target=transient_target,
+            target_subscribe=target_subscribe,
+        )
+        for item in queued_items:
+            result_key = str(item["result_key"])
+            results[result_key] = (None, pending_keys.get(result_key, ""))
+        if items:
+            logger.debug(
+                f"批量文件终态检查完成：即时生成 STRM {generated} 个，"
+                f"待移动或文件就绪 {len(pending_keys)} 个"
+            )
+        return results
 
     def refresh_media_servers(self) -> Dict[str, Any]:
         return self.media_refresh.refresh_media_servers()

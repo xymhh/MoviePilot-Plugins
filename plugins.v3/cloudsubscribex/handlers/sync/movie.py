@@ -153,7 +153,7 @@ class MovieSyncProcessor(OwnerDelegator):
                     upgrade_target_exists = True
                     existing_dir, existing_name, existing_file = existing_movie
                     if self._strm_generate_enabled:
-                        existing_strm = self._owner.strm_ops._generate_strm(
+                        existing_strm = self._owner._generate_strm(
                             existing_dir,
                             existing_name,
                             target_file=existing_file,
@@ -219,7 +219,7 @@ class MovieSyncProcessor(OwnerDelegator):
                     logger.info(
                         f"目标电影已存在，结束订阅：{cloud_dir.rstrip('/')}/{file_name}"
                     )
-                    self._owner.strm_ops._generate_strm(cloud_dir, file_name)
+                    self._owner._generate_strm(cloud_dir, file_name)
                     self._scrape_metadata(cloud_dir, file_name, mediainfo)
                     if not transient_target:
                         # v1.29.10 热修复（评审 B4）：快路径结算前同样守卫

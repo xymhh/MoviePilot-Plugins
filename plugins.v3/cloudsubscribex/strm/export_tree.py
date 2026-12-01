@@ -3,10 +3,9 @@
 
 已定决策 3：新驱动没有 ``export_directory_tree``；这里复用旧
 ``drive/p115/strm_export.py`` 的 ``P115StrmExport`` 逻辑（只依赖
-``client`` + ``rate_limiter``），``client`` 由壳注入的 ``client_getter``
-提供；不改 driver/p115。``P115StrmExport`` 在首次真正导出时才延迟
-import（它经 ``drive/common`` 拉起 ``core.cloud``，模块级 import 会
-拖慢 strm 包加载并有历史上的导入死锁风险，见 utils/strm_export.py 注释）。
+``client`` + ``rate_limiter``），阶段 C 已把该类物理搬入本模块
+（见下方 ``P115StrmExport``）；``client`` 由壳注入的 ``client_getter``
+提供；不改 driver/p115。
 
 增量流程（旧 ``utils/strm_export.py::rebuild_strm_by_export_tree``，
 直接 import 复用）：
@@ -23,8 +22,10 @@ import（它经 ``drive/common`` 拉起 ``core.cloud``，模块级 import 会
 from __future__ import annotations
 
 import logging
+import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional
 from urllib.parse import parse_qs, urlparse
 
 from ..utils.strm_export import (
@@ -36,6 +37,7 @@ from .scan import DirectoryOpsAdapter, _entry_from_dict
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "P115StrmExport",
     "create_exporter",
     "rebuild_incremental_tree",
     "sweep_orphan_strms",
@@ -45,6 +47,101 @@ __all__ = [
 #: 孤儿清扫安全阀（与旧 ``sweep_orphan_strms`` 默认值一致）。
 ORPHAN_MAX_RATIO = 0.3
 ORPHAN_MIN_SAMPLE = 20
+
+#: 状态轮询间隔（秒）；导出是服务端任务，2 秒轮询足够且温和
+_POLL_INTERVAL = 2.0
+#: 单次导出最长等待（秒）
+_EXPORT_TIMEOUT = 600.0
+#: 115 导出目录树会在网盘根目录留下的文件名后缀
+_STALE_EXPORT_SUFFIX = "_目录树.txt"
+#: 只清理超过该年龄（秒）的残留，避免误删并发任务正在生成的导出文件
+_STALE_EXPORT_MIN_AGE = 1800.0
+
+
+@dataclass(frozen=True)
+class P115StrmExport:
+    """把 115 导出目录树包装成可迭代的路径来源。
+
+    阶段 C：从已删的 ``drive/p115/strm_export.py`` 原样搬入本模块
+    （类体逐字未改，只删了仅供类型提示的 ``drive.common`` 引用）；
+    旧驱动 ``drive/p115/provider.py`` 的 STRM_EXPORT 能力注册仍用它
+    （函数内延迟 import，避免模块级循环）。
+    导出结果**不含 pickcode**，只用于「本地 STRM 与云端路径」的差异比较，
+    真正落盘时仍需对差异所在目录取一次文件列表。
+    """
+
+    manager: Any
+
+    @staticmethod
+    def _cleanup_stale_exports(client: Any, call: Any) -> None:
+        """清理网盘根目录里历史超时任务遗留的导出目录树文件。
+
+        115 的 ``files/export_dir`` 会把结果写成根目录下的
+        ``<目录名><时间戳>_目录树.txt``。正常完成时 ``export_dir_parse_iter(delete=True)``
+        会删掉它，但导出一旦超时，本插件已放弃等待，服务端任务却仍在继续跑，
+        几分钟后才落盘，于是文件永久残留。这里在每次导出前顺手清掉半小时以前的残留。
+        """
+        try:
+            response = call(client.fs_files, {"cid": 0, "show_dir": 0, "limit": 1150})
+            items = (response or {}).get("data") or []
+            now = time.time()
+            stale = []
+            for item in items:
+                name = str(item.get("n") or "")
+                if not name.endswith(_STALE_EXPORT_SUFFIX):
+                    continue
+                modified = float(item.get("te") or item.get("pt") or 0)
+                if modified and now - modified < _STALE_EXPORT_MIN_AGE:
+                    continue
+                file_id = item.get("fid")
+                if file_id:
+                    stale.append(int(file_id))
+            if not stale:
+                return
+            call(client.fs_delete, stale)
+            logger.info(f"115 已清理 {len(stale)} 个残留导出目录树文件（网盘根目录）")
+        except Exception as error:  # noqa: BLE001 - 清理失败不影响主流程
+            logger.warning(f"清理残留导出目录树文件失败（忽略）：{error}")
+
+    def export_directory_tree(
+            self, directory_id: str, *, timeout_seconds: float = _EXPORT_TIMEOUT,
+    ) -> Iterator[str]:
+        from p115client.tool.export_dir import (
+            export_dir_parse_iter,
+            export_dir_start,
+            export_dir_status,
+        )
+
+        client = getattr(self.manager, "client", None)
+        if client is None:
+            raise RuntimeError("115 客户端未初始化，无法导出目录树")
+        limiter = getattr(self.manager, "rate_limiter", None)
+        call = limiter.call if limiter is not None else (lambda func, *args, **kwargs: func(*args, **kwargs))
+
+        self._cleanup_stale_exports(client, call)
+
+        export_id = call(export_dir_start, client, file_ids=str(directory_id))
+        logger.info(f"115 导出目录树已提交：cid={directory_id} 任务={export_id}")
+
+        deadline = time.monotonic() + float(timeout_seconds) if timeout_seconds else None
+        polls = 0
+        while True:
+            status = call(export_dir_status, client, export_id)
+            polls += 1
+            if status.get("file_id"):
+                break
+            if deadline is not None and time.monotonic() > deadline:
+                raise TimeoutError(
+                    f"115 导出目录树超时（{timeout_seconds:.0f}s，轮询 {polls} 次）"
+                )
+            time.sleep(_POLL_INTERVAL)
+
+        logger.info(
+            f"115 导出目录树完成：cid={directory_id} 任务={export_id} 轮询={polls} 次"
+        )
+        yield from export_dir_parse_iter(
+            client, export_id, parse_iter="path", delete=True,
+        )
 
 
 def _capability_value(capability: Any) -> str:
@@ -89,7 +186,7 @@ def create_exporter(
         rate_limiter: Any = None,
         client_getter: Optional[Callable[[], Any]] = None,
 ) -> Any:
-    """用旧 ``P115StrmExport`` 建一个导出目录树器（只依赖 client + rate_limiter）。
+    """用 ``P115StrmExport`` 建一个导出目录树器（只依赖 client + rate_limiter）。
 
     返回对象带 ``export_directory_tree(directory_id, *, timeout_seconds)``。
     ``client`` 为空时返回 None（调用方走降级）。``P115StrmExport`` 本身是
@@ -106,8 +203,6 @@ def create_exporter(
         resolved_client = client
     if resolved_client is None:
         return None
-    from ..drive.p115.strm_export import P115StrmExport
-
     manager = _ExportManager(client=resolved_client, rate_limiter=rate_limiter)
     return P115StrmExport(manager=manager)
 

@@ -605,7 +605,7 @@ class TransferOpsMixin(OwnerDelegator):
         失败”——电影入口靠它区分两种失败）。落盘确认（verify_landed）不在
         这里，在 ``_run_ingest_pipeline`` 的批后统一做。
         """
-        batch_strm_results = self._owner.strm_ops._generate_or_queue_strm_batch(
+        batch_strm_results = self._owner._generate_or_queue_strm_batch(
             [
                 {
                     "result_key": str(item["file"]["id"]),
@@ -994,17 +994,15 @@ class TransferOpsMixin(OwnerDelegator):
         return str(getattr(self, "_p115_transfer_path", "") or "").strip().rstrip("/")
 
     def _organize_service(self):
-        """取整理组件；宿主没接上时返回 None（调用方 fail-open）。"""
+        """取整理服务（阶段 C：壳直接持有的 organize.OrganizeService）；
+        宿主没接上时返回 None（调用方 fail-open）。"""
         plugin = getattr(self._owner, "_plugin", None)
-        getter = getattr(plugin, "_get_component", None) if plugin is not None else None
-        if not callable(getter):
+        if plugin is None:
             return None
         try:
-            from ...core.services.organize import OrganizeService
-
-            return getter(OrganizeService)
+            return getattr(plugin, "_organize_service", None)
         except Exception as error:  # noqa: BLE001 - 取不到按不可用
-            logger.debug(f"取整理组件失败：{error}", exc_info=True)
+            logger.debug(f"取整理服务失败：{error}", exc_info=True)
             return None
 
     def _organize_after_save(

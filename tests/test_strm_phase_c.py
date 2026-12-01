@@ -90,9 +90,9 @@ try:
     load_module(
         "cloudsubscribex.utils.legacy_strm",
         "plugins.v3/cloudsubscribex/utils/legacy_strm.py")
-    load_module(
-        "cloudsubscribex.drive.p115.strm_export",
-        "plugins.v3/cloudsubscribex/drive/p115/strm_export.py")
+    # 阶段 C 集成：P115StrmExport 已从 drive/p115/strm_export.py 物理搬入
+    # strm/export_tree.py（旧文件已删），导出器由 export_tree 自带，不再
+    # 单独加载旧模块；这里断言新位置有该类（create_exporter 用它）。
     load_module(
         "cloudsubscribex.handlers.sync.strm_duplicates",
         "plugins.v3/cloudsubscribex/handlers/sync/strm_duplicates.py")
@@ -541,6 +541,9 @@ class RebuildIncrementalTests(unittest.TestCase):
         self.assertIsNotNone(exporter)
         self.assertTrue(hasattr(exporter, "export_directory_tree"))
         self.assertIs(exporter.manager.client, fake_client)
+        # 阶段 C 集成：P115StrmExport 已搬入 strm/export_tree.py，旧
+        # drive/p115/strm_export.py 已删；导出器就是搬入后的类。
+        self.assertIsInstance(exporter, _EXPORT_TREE.P115StrmExport)
 
 
 class VerifyTests(unittest.TestCase):

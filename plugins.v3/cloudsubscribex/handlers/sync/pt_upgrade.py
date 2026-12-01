@@ -276,7 +276,7 @@ class PtUpgradeService(OwnerDelegator):
                 )
                 return False
             share_url = f"pt://{event_data.get('download_hash')}"
-            _, pending_key = self._owner.strm_ops._generate_or_queue_strm(
+            _, pending_key = self._owner._generate_or_queue_strm(
                 share_url=share_url,
                 cloud_dir=target_dir,
                 file_name=target_name,

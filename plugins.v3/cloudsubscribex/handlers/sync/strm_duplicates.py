@@ -10,8 +10,9 @@
 一份，不是改名留旧文件。
 
 逐条写点的结论（以代码为准）：
-* ``handlers/sync/strm_ops.py::_generate_strm``（:310）是全部实时入库
-  路径的唯一 choke 点（direct-strm、postprocess finalize、movie.py、
+* ``handlers/sync/service.py::SyncHandler._generate_strm``（阶段 C 前在
+  ``handlers/sync/strm_ops.py``，现为薄转发到 ``strm.StrmService.generate_strm``）
+  是全部实时入库路径的唯一 choke 点（direct-strm、postprocess finalize、movie.py、
   retry.py、pt_upgrade.py、transfer_ops 批量都走它）：写成功即返回，
   不检查同目录下是否已有同集 .strm——**这就是根因**。修法：写成功后
   清理同集兄弟 .strm（见 ``cleanup_sibling_strms``），新生成优先。

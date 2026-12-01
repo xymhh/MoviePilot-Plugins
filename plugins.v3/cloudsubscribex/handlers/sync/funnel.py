@@ -1825,22 +1825,15 @@ class FunnelService(OwnerDelegator):
         return summary
 
     def _scan_organize_service(self) -> Any:
-        """取整理台服务（只借识别能力，不走它的移动/生成 STRM 执行路）。"""
+        """取整理服务（阶段 C：壳直接持有的 organize.OrganizeService，
+        只借识别能力，不走它的移动/生成 STRM 执行路）。"""
         plugin = getattr(self._owner, "_plugin", None)
         if plugin is None:
             return None
-        get_component = getattr(plugin, "_get_component", None)
-        if not callable(get_component):
-            return None
         try:
-            from ...core.services.organize import OrganizeService
-        except Exception as error:  # noqa: BLE001 - 懒加载失败按无服务
-            logger.debug(f"漏斗扫描对账加载整理台失败：{error}", exc_info=True)
-            return None
-        try:
-            return get_component(OrganizeService)
+            return getattr(plugin, "_organize_service", None)
         except Exception as error:  # noqa: BLE001 - 取不到按无服务
-            logger.debug(f"漏斗扫描对账取整理台失败：{error}", exc_info=True)
+            logger.debug(f"漏斗扫描对账取整理服务失败：{error}", exc_info=True)
             return None
 
     def _scan_provider(self) -> Any:

@@ -2258,7 +2258,7 @@ class PostprocessService(OwnerDelegator):
                 and dest_name
         ):
             try:
-                strm_path = self._owner.strm_ops._generate_strm(
+                strm_path = self._owner._generate_strm(
                     dest_parent, dest_name
                 )
             except Exception as error:
@@ -2658,7 +2658,7 @@ class PostprocessService(OwnerDelegator):
         self._update_postprocess_progress(
             item, pending_key, "strm", "生成并校验 STRM 文件"
         )
-        strm_path = self._owner.strm_ops._generate_strm(
+        strm_path = self._owner._generate_strm(
             item["cloud_dir"], file_name, target_file=target_file
         )
         if strm_path and not self._strm_file_ready(strm_path):
@@ -3343,7 +3343,7 @@ class PostprocessService(OwnerDelegator):
         )
         strm_path = None
         if self._strm_generate_enabled and self._strm_generator and self._local_resource_path:
-            strm_path = self._owner.strm_ops._generate_strm(
+            strm_path = self._owner._generate_strm(
                 cloud_dir, target_name, target_file=target_file, lookup_target=False
             )
             if strm_path:

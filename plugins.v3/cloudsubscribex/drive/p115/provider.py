@@ -12,7 +12,6 @@ from .files import (
 )
 from .offline import OfflineDownloadService
 from .share import ShareService
-from .strm_export import P115StrmExport
 from ...upload import UploadService
 from ...core.cloud import (
     CloudDriveCapability,
@@ -56,7 +55,13 @@ def create_p115_provider(manager: Any, config: Optional[Any] = None) -> CloudDri
     秒传由驱动内部 ``upload_file`` 流程自己探针；仅剩的读取方
     ``postprocess._supported_hash_algorithms`` 在能力缺失时回落
     ``{"sha1", "md5"}``）。
+
+    阶段 C：P115StrmExport 已从 drive/p115/strm_export.py 搬入
+    strm/export_tree.py；这里函数内延迟 import（strm 包不 import
+    drive 层，无循环；模块级 import 会拖慢驱动加载）。
     """
+    from ...strm.export_tree import P115StrmExport
+
     files = manager._get_component(P115FileService)
     share = manager._get_component(ShareService)
     offline = manager._get_component(OfflineDownloadService)
