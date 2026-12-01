@@ -31,7 +31,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 from test_driver_p115_phase_a import FakeP115Client
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-CORE_ROOT = REPO_ROOT.parent / "moviepilot-core"
+#: moviepilot-core 位置：默认与仓库同级的检出；可用环境变量覆盖。
+#: CI 里没有该检出时测试整体跳过（见 setUpClass），不能让桩泄漏到别的测试。
+_CORE_ENV = os.environ.get("MOVIEPILOT_CORE_PATH")
+CORE_ROOT = Path(_CORE_ENV) if _CORE_ENV else REPO_ROOT.parent / "moviepilot-core"
 CORE_STORAGE_PATH = (
     CORE_ROOT / "app" / "modules" / "filemanager" / "storages" / "__init__.py"
 )
@@ -232,18 +235,9 @@ class TestP115StorageAbstractMethods(unittest.TestCase):
     storage_mod = None
 
     @classmethod
-    def setUpClass(cls):
-        cls._saved_modules = {
-            name: sys.modules.get(name) for name in _TOUCHED_MODULES
-        }
-        _install_core_stubs()
-        _register_stub("app.modules")
-        _register_stub("app.modules.filemanager")
-        cls.real_base = _load_real_storage_base()
-        cls.storage_mod = _load_driver_storage()
-
-    @classmethod
-    def tearDownClass(cls):
+    def _restore_modules(cls):
+        if cls._saved_modules is None:
+            return
         for name in _TOUCHED_MODULES:
             saved = cls._saved_modules.get(name)
             if saved is None:
@@ -253,6 +247,34 @@ class TestP115StorageAbstractMethods(unittest.TestCase):
         cls._saved_modules = None
         cls.real_base = None
         cls.storage_mod = None
+
+    @classmethod
+    def setUpClass(cls):
+        # 先查路径再动 sys.modules：CI 里没有 moviepilot-core 检出，跳过
+        # 整个类。跳过必须发生在装桩之前——setUpClass 抛错时 tearDownClass
+        # 不会执行，装过的桩会泄漏给后面的测试（3.1.3 的 PR #35 在 CI 里
+        # 就是这么把 test_u115cs_upload_progress 拖垮的）。
+        if not CORE_STORAGE_PATH.is_file():
+            raise unittest.SkipTest(
+                f"moviepilot-core 不存在，跳过真实 StorageBase 回归："
+                f"{CORE_STORAGE_PATH}（本地用 MOVIEPILOT_CORE_PATH 指定路径）"
+            )
+        cls._saved_modules = {
+            name: sys.modules.get(name) for name in _TOUCHED_MODULES
+        }
+        try:
+            _install_core_stubs()
+            _register_stub("app.modules")
+            _register_stub("app.modules.filemanager")
+            cls.real_base = _load_real_storage_base()
+            cls.storage_mod = _load_driver_storage()
+        except Exception:
+            cls._restore_modules()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._restore_modules()
 
     def _make_storage(self, client=None):
         return self.storage_mod.P115Storage(client=client)
