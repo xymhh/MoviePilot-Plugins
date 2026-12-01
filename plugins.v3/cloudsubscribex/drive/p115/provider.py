@@ -1,7 +1,7 @@
 """115 网盘能力适配。"""
 
 from dataclasses import dataclass
-from typing import Any, Dict, FrozenSet
+from typing import Any, Dict, FrozenSet, Optional
 
 from .files import (
     P115BatchFileMutation,
@@ -13,7 +13,7 @@ from .files import (
 from .offline import OfflineDownloadService
 from .share import ShareService
 from .strm_export import P115StrmExport
-from .upload import P115UploadService
+from ...upload import UploadService
 from ...core.cloud import (
     CloudDriveCapability,
     CloudDrivePolicy,
@@ -45,12 +45,29 @@ class P115CacheMaintenance:
         return self.manager.clear_cache()
 
 
-def create_p115_provider(manager: Any) -> CloudDriveProvider:
-    """把 P115ClientManager 暴露为其真实具备的分能力服务。"""
+def create_p115_provider(manager: Any, config: Optional[Any] = None) -> CloudDriveProvider:
+    """把 P115ClientManager 暴露为其真实具备的分能力服务。
+
+    LOCAL_UPLOAD 挂新 ``upload.UploadService``（阶段 B）：构造时驱动
+    可能还没建好，``driver_getter`` 懒读插件配置里的 ``_driver_p115``
+    （``config`` 是插件实例 ``__dict__``，壳建好驱动后现读即得），
+    壳 ``_init_driver_p115`` 还会显式 ``bind_driver`` 一次。
+    并发上限懒读 manager 上由壳注入的 ``_cross_transfer_upload_concurrency``。
+    RAPID_UPLOAD 注册行不动（transfer 步骤会拆它）。
+    """
     files = manager._get_component(P115FileService)
     share = manager._get_component(ShareService)
     offline = manager._get_component(OfflineDownloadService)
-    upload = manager._get_component(P115UploadService)
+    upload = UploadService(
+        driver_getter=(
+            (lambda cfg=config: cfg.get("_driver_p115")
+             if isinstance(cfg, dict) else None)
+            if isinstance(config, dict) else None
+        ),
+        concurrency_getter=(
+            lambda: getattr(manager, "_cross_transfer_upload_concurrency", 2)
+        ),
+    )
     directory_reader = P115DirectoryReader(files)
     file_query = P115FileQuery(files)
     file_mutation = P115FileMutation(files)

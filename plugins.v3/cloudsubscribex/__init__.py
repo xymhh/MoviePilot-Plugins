@@ -2391,6 +2391,7 @@ class CloudSubscribeX(_PluginBase):
         if not cookies:
             self._driver_p115 = None
             logger.info("新 115 驱动未启用：未配置 115 Cookie")
+            self._bind_upload_service_driver()
             return
         try:
             from .driver.p115 import create_driver
@@ -2405,6 +2406,30 @@ class CloudSubscribeX(_PluginBase):
         except Exception as error:  # noqa: BLE001 - 驱动失败不得阻塞插件主流程
             self._driver_p115 = None
             logger.error(f"新 115 驱动初始化失败：{error}")
+        self._bind_upload_service_driver()
+
+    def _bind_upload_service_driver(self) -> None:
+        """把新 115 驱动绑到 115 provider 的上传服务上（重构阶段 B）。
+
+        驱动每次重建（初始化 / 保存配置后）都重新绑一次；驱动未就绪
+        时绑 None（解绑旧驱动）。从注册表取原始服务对象（不用
+        ``require`` 的 IO 门代理），绑定失败只记日志，绝不阻塞插件主流程。
+        """
+        registry = getattr(self, "_cloud_drive_registry", None)
+        if registry is None:
+            return
+        try:
+            provider = registry.get("115")
+        except Exception:  # noqa: BLE001 - 115 提供方未注册时跳过
+            return
+        upload = provider.services.get(CloudDriveCapability.LOCAL_UPLOAD)
+        bind = getattr(upload, "bind_driver", None)
+        if not callable(bind):
+            return
+        try:
+            bind(getattr(self, "_driver_p115", None))
+        except Exception as error:  # noqa: BLE001 - 绑定失败不得阻塞主流程
+            logger.warning(f"绑定 115 上传服务驱动失败：{error}")
 
     def _sync_cross_transfer_upload_concurrency(self) -> None:
         """把 115 分片并发度注入 115 客户端管理器。
