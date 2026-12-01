@@ -1,6 +1,6 @@
 """基于 aria2 daemon 的下载服务。
 
-与 :class:`core.transfer.HttpFileDownloadService` 同签名，复用其
+与 :class:`downloader.download.HttpFileDownloadService` 同签名，复用其
 ``_LinkRefresher`` / ``_ProgressGate``；只把"分段拼文件"交给 aria2 进程。
 """
 

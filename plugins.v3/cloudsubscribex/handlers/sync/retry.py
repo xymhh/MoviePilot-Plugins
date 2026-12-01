@@ -620,10 +620,10 @@ class HistoryRetryService(OwnerDelegator):
                 sha1=source_sha1,
                 md5=str(record.get("source_md5") or ""),
             )
-            cache_info = self._cross_transfer_manager.cache_info(
+            cache_info = self._transfer_service.cache_info(
                 source_key, cached_source, verify_checksum=True,
                 target_name=target_name,
-            ) if self._cross_transfer_manager else {}
+            ) if self._transfer_service else {}
             record.update(cache_info)
             # 跨盘重试刷新了源文件缓存信息（id/sha1/md5），同步回索引行，
             # 状态保持原样（失败仍失败、待修复成功仍成功）。
@@ -722,8 +722,8 @@ class HistoryRetryService(OwnerDelegator):
             )
 
         if not success:
-            if cached_source and self._cross_transfer_manager:
-                record.update(self._cross_transfer_manager.cache_info(
+            if cached_source and self._transfer_service:
+                record.update(self._transfer_service.cache_info(
                     str(record.get("source_drive_key") or ""),
                     cached_source,
                     verify_checksum=False,
@@ -775,8 +775,8 @@ class HistoryRetryService(OwnerDelegator):
         record["source_sha1"] = source_sha1
         record["tmdb_id"] = mediainfo.tmdb_id
         record.pop("failure_reason", None)
-        if cached_source and self._cross_transfer_manager:
-            record.update(self._cross_transfer_manager.cache_info(
+        if cached_source and self._transfer_service:
+            record.update(self._transfer_service.cache_info(
                 str(record.get("source_drive_key") or ""),
                 cached_source,
                 verify_checksum=False,

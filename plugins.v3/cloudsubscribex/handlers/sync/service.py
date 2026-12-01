@@ -301,9 +301,9 @@ class SyncHandler:
             "cloud_drive_registry",
             getattr(self._plugin, "_cloud_drive_registry", None) if self._plugin else None
         )
-        self._cross_transfer_manager = get_val(
-            "cross_transfer_manager",
-            getattr(self._plugin, "_cross_transfer_manager", None) if self._plugin else None
+        self._transfer_service = get_val(
+            "transfer_service",
+            getattr(self._plugin, "_transfer_service", None) if self._plugin else None
         )
 
 

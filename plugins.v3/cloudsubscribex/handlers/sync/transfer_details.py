@@ -930,8 +930,8 @@ class TransferDetailsService(OwnerDelegator):
                 "target_drive_key": self._cloud_drive.key,
                 "target_drive_name": self._cloud_drive.name,
             })
-            if self._cross_transfer_manager:
-                item.update(self._cross_transfer_manager.cache_info(
+            if self._transfer_service:
+                item.update(self._transfer_service.cache_info(
                     source_provider.key,
                     source_file,
                     verify_checksum=False,

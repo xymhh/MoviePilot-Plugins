@@ -13,7 +13,7 @@ from app.log import logger
 from ..common import create_directory_cache, normalize_path, safe_int
 from ...core import OwnerDelegator
 from ...core.cloud import CloudFile, DirectoryListing, DirectoryLookup, native_dict
-from ...core.transfer import HttpFileDownloadService
+from ...downloader.download import HttpFileDownloadService
 
 try:
     from p115client.tool.edit import batch_delete, batch_move, makedir, update_name

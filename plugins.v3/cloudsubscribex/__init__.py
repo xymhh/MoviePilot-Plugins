@@ -345,7 +345,7 @@ class CloudSubscribeX(_PluginBase):
 
     # 1.12.20 Phase 1：补齐只做 setattr 挂载的运行期属性（此前仅在方法内
     # 赋值，类上未声明，配置应用前直接读取会走 OwnerDelegator 委托甚至报错）。
-    _cross_transfer_manager: Optional[Any] = None
+    _transfer_service: Optional[Any] = None
     _notify_templates: Dict[str, str] = {}
     _organize_source_path: str = ""
     _organize_max_files: int = 500
@@ -2199,15 +2199,11 @@ class CloudSubscribeX(_PluginBase):
         ).strip().lower()
         # 秒传未命中处理：fallback=回落普通上传（默认）；abort=中止且不真实上传。
         # 非法值一律回退 fallback，保证老行为逐字节不变。
+        # 阶段 B 已废弃：新链路里秒传由驱动内部探针、失败不重试，
+        # 该键只保留读取（不改设置页），不再同步给任何服务。
         self._cross_transfer_rapid_miss_action = (
             rapid_miss_action if rapid_miss_action in {"fallback", "abort"} else "fallback"
         )
-        # 改配置后立即同步到已存在的跨盘任务管理器（旧实现只在 initialize 时传一次，
-        # 导致切到「回落普通上传」后运行期仍是 abort，1.9.76 修复）。
-        manager = getattr(self, "_cross_transfer_manager", None)
-        setter = getattr(manager, "set_rapid_miss_action", None)
-        if callable(setter):
-            setter(self._cross_transfer_rapid_miss_action)
         self._apply_tg_monitor_config(config)
         self._residue_cleanup = bool(
             config.get("cross_transfer_residue_cleanup", True)
@@ -2370,11 +2366,11 @@ class CloudSubscribeX(_PluginBase):
         self._drive_manager.initialize()
         self._cloud_drive_registry = self._drive_manager.registry
         self._cloud_drive = self._drive_manager.active_drive
-        self._cross_transfer_manager = self._drive_manager.cross_transfer_manager
         self._sync_cross_transfer_upload_concurrency()
         self._sync_upload_breaker_config()
         self._register_u115cs_storage()
         self._init_driver_p115()
+        self._init_transfer_service()
 
     def _init_driver_p115(self) -> None:
         """建新 115 驱动（重构阶段 A，driver-p115）并挂到插件上。
@@ -2430,6 +2426,88 @@ class CloudSubscribeX(_PluginBase):
             bind(getattr(self, "_driver_p115", None))
         except Exception as error:  # noqa: BLE001 - 绑定失败不得阻塞主流程
             logger.warning(f"绑定 115 上传服务驱动失败：{error}")
+
+    def _get_115_share_transfer(self) -> Any:
+        """取 115 分享转存服务（供 TransferService 的 115 来源分享链接用）。
+
+        只在接线时读一次注册表；转移路径本身不经过注册表。115 提供方
+        未注册时返回 None，相关任务以明确错误失败。
+        """
+        registry = getattr(self, "_cloud_drive_registry", None)
+        if registry is None:
+            return None
+        try:
+            provider = registry.get("115")
+        except Exception:  # noqa: BLE001 - 115 提供方未注册时返回 None
+            return None
+        try:
+            return provider.services.get(CloudDriveCapability.SHARE_TRANSFER)
+        except Exception:  # noqa: BLE001 - 取服务失败返回 None
+            return None
+
+    def _init_transfer_service(self) -> None:
+        """建跨盘转移服务（重构阶段 B，transfer.TransferService）并挂到插件上。
+
+        驱动用 ``driver_getter`` 懒取（``_driver_p115`` 在
+        ``_init_driver_p115`` 里建好，之后重建驱动也自动跟上，不用重绑）；
+        夸克下载器从注册表取夸克提供方的 ``FILE_DOWNLOAD`` /
+        ``SHARE_TRANSFER`` 能力现组装（夸克未配置时不注册，相关任务以
+        明确错误失败）；转存目录取已配置的 115 转存路径，本地下载目录
+        取 ``cross_transfer_download_path``（空则默认 ``/downloads``）。
+        构造失败只记日志，绝不阻塞插件主流程（旧驱动与下载器不受影响）。
+        每次应用配置（初始化与保存后）都会重建，保证配置变更生效。
+        """
+        try:
+            from .downloader import QuarkDownloader
+            from .transfer import TransferService
+
+            downloaders: Dict[str, Any] = {}
+            registry = getattr(self, "_cloud_drive_registry", None)
+            if registry is not None:
+                try:
+                    quark_provider = registry.get("quark")
+                    quark_files = quark_provider.services.get(
+                        CloudDriveCapability.FILE_DOWNLOAD
+                    )
+                    quark_share = quark_provider.services.get(
+                        CloudDriveCapability.SHARE_TRANSFER
+                    )
+                    if quark_files is not None:
+                        downloaders["quark"] = QuarkDownloader(
+                            quark_files, quark_share,
+                            download_threads=getattr(
+                                self, "_cross_transfer_download_threads", 5
+                            ),
+                        )
+                except Exception as error:  # noqa: BLE001 - 夸克未就绪时跳过
+                    logger.debug(f"夸克下载器未就绪：{error}")
+            self._transfer_service = TransferService(
+                driver_getter=lambda: getattr(self, "_driver_p115", None),
+                downloaders=downloaders,
+                transfer_dir=(
+                    str(getattr(self, "_p115_transfer_path", "") or "").strip()
+                    or "/Alist/影视/moviepilot/转存"
+                ),
+                download_dir=str(
+                    getattr(self, "_cross_transfer_download_path", "") or ""
+                ).strip(),
+                max_concurrent=int(
+                    getattr(self, "_cross_transfer_max_concurrent", 2) or 2
+                ),
+                download_threads=int(
+                    getattr(self, "_cross_transfer_download_threads", 5) or 5
+                ),
+                quota=getattr(self, "_upload_quota", None),
+                on_change=getattr(self, "_mark_runtime_changed", None),
+                organize_enabled_getter=(
+                    lambda: bool(getattr(self, "_organize_after_transfer", True))
+                ),
+                share_transfer_115_getter=self._get_115_share_transfer,
+            )
+            logger.info("跨盘转移服务已就绪（transfer.TransferService）")
+        except Exception as error:  # noqa: BLE001 - 服务失败不得阻塞插件主流程
+            self._transfer_service = None
+            logger.error(f"跨盘转移服务初始化失败：{error}")
 
     def _sync_cross_transfer_upload_concurrency(self) -> None:
         """把 115 分片并发度注入 115 客户端管理器。

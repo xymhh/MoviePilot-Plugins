@@ -30,7 +30,6 @@ from .search import (
 )
 from .drive_manager import CloudDriveManager
 from .definitions import DriverDefinition, FieldSpec, GroupSpec, SearchSourceDefinition
-from .transfer import CrossDriveTransfer, CrossTransferTaskManager, LocalRapidUploadAdapter
 
 __all__ = [
     "render_template",
@@ -64,7 +63,4 @@ __all__ = [
     "normalize_search_candidate",
     "get_component",
     "resolve_component",
-    "CrossDriveTransfer",
-    "LocalRapidUploadAdapter",
-    "CrossTransferTaskManager",
 ]

@@ -622,12 +622,12 @@ class HistoryCleanupService(OwnerDelegator):
         return value.rstrip("/")
 
     def _delete_history_cache(self, record: Dict[str, Any]) -> int:
-        if not self._cross_transfer_manager:
+        if not self._transfer_service:
             return 0
         cache_key = str(record.get("cache_key") or "").strip()
         if not cache_key:
             return 0
-        return self._cross_transfer_manager.delete_cache(cache_key)
+        return self._transfer_service.delete_cache(cache_key)
 
     def _delete_history_linked_files_batch(
             self, records: List[Dict[str, Any]]

@@ -309,6 +309,33 @@ def ensure_package(name: str) -> AutoMockModule:
     return module
 
 
+def install_p115client_stub() -> None:
+    """注册 ``p115client`` 占位模块（测试环境未装真实依赖时用）。
+
+    ``driver/p115/client.py`` 只在顶层 ``from p115client import P115Client``；
+    测试里 115 客户端一律用 ``FakeP115Client`` 替身，真实类只在
+    ``test_dummy_cookie_builds_timeout_client`` 里被空壳构造一次
+    （只存 cookie，不发请求）。真实包已安装时不覆盖。
+    """
+    if "p115client" in sys.modules:
+        return
+    try:
+        import p115client  # noqa: F401
+        return
+    except ImportError:
+        pass
+
+    class P115Client:
+        """占位 115 客户端：只存 cookie，不发任何请求。"""
+
+        def __init__(self, cookies=None, **kwargs):
+            self.cookies = cookies
+
+    stub = types.ModuleType("p115client")
+    stub.P115Client = P115Client
+    sys.modules["p115client"] = stub
+
+
 def install_app_mocks(*extra_packages: str) -> None:
     """注册 ``app.*`` 占位包；``extra_packages`` 可追加项目内的占位包。"""
     for name in ("app", "app.log", "app.schemas", "app.schemas.types"):
@@ -317,6 +344,7 @@ def install_app_mocks(*extra_packages: str) -> None:
         ensure_package(name)
     install_core_failure()
     install_core_state()
+    install_p115client_stub()
 
 
 def install_core_state():

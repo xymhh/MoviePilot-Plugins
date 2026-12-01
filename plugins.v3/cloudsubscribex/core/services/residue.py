@@ -47,13 +47,13 @@ class ResidueService(OwnerDelegator):
         """删除无主的跨盘缓存残留，返回统计。
 
         只删不属于进行中任务的文件：运行中的任务靠
-        ``CrossTransferTaskManager.active_cache_keys()`` 精确保护，
+        ``TransferService.active_cache_keys()`` 精确保护，
         不再依赖修改时间；60 秒宽限只防未知写入竞态。
         真名媒体文件另有独立保留期（默认 24 小时），并叠加漏斗在途行保护。
         """
         active_keys: set = set()
         active_names: set = set()
-        manager = getattr(self, "_cross_transfer_manager", None)
+        manager = getattr(self, "_transfer_service", None)
         getter = getattr(manager, "active_cache_keys", None)
         if callable(getter):
             try:

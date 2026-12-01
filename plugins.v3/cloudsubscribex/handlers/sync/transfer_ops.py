@@ -1191,7 +1191,7 @@ class TransferOpsMixin(OwnerDelegator):
                     )
             required = (
                     (self._cross_transfer_enabled or is_manual_override)
-                    and self._cross_transfer_manager
+                    and self._transfer_service
                     and (
                             cloud_resource
                             or source.supports(CloudDriveCapability.SHARE_TRANSFER)
@@ -1207,8 +1207,8 @@ class TransferOpsMixin(OwnerDelegator):
                 missing = []
                 if not (self._cross_transfer_enabled or is_manual_override):
                     missing.append("跨盘转存未启用")
-                if not self._cross_transfer_manager:
-                    missing.append("跨盘任务管理器未就绪")
+                if not self._transfer_service:
+                    missing.append("跨盘转移服务未就绪")
                 if not (
                     cloud_resource
                     or source.supports(CloudDriveCapability.SHARE_TRANSFER)
@@ -1311,7 +1311,7 @@ class TransferOpsMixin(OwnerDelegator):
                             effective_media[key] = value
                 if not effective_media.get("media_type") and media_type:
                     effective_media["media_type"] = media_type
-                task = self._cross_transfer_manager.create_from_cloud_file(
+                task = self._transfer_service.create_from_cloud_file(
                     source.key, item, self._cloud_drive.key, save_path, target_name,
                     fallback=True,
                     parent_task_id=parent_task_id,
@@ -1320,12 +1320,12 @@ class TransferOpsMixin(OwnerDelegator):
                     # 下方触发 MP 整理，由 MP 把本地文件上传进媒体库。
                     download_only=True,
                 )
-                success = self._cross_transfer_manager.wait(
+                success = self._transfer_service.wait(
                     task["id"], cancel_check=should_stop
                 )
                 completed_task = next(
                     (
-                        value for value in self._cross_transfer_manager.list()
+                        value for value in self._transfer_service.list()
                         if value.get("id") == task["id"]
                     ),
                     {},

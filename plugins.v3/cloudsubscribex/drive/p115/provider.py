@@ -20,7 +20,6 @@ from ...core.cloud import (
     CloudDriveProvider,
     CloudFile,
 )
-from ...core.transfer import LocalRapidUploadAdapter
 
 
 @dataclass(frozen=True)
@@ -53,7 +52,10 @@ def create_p115_provider(manager: Any, config: Optional[Any] = None) -> CloudDri
     （``config`` 是插件实例 ``__dict__``，壳建好驱动后现读即得），
     壳 ``_init_driver_p115`` 还会显式 ``bind_driver`` 一次。
     并发上限懒读 manager 上由壳注入的 ``_cross_transfer_upload_concurrency``。
-    RAPID_UPLOAD 注册行不动（transfer 步骤会拆它）。
+    RAPID_UPLOAD 注册已随阶段 B 拆除（``LocalRapidUploadAdapter`` 已删，
+    秒传由驱动内部 ``upload_file`` 流程自己探针；仅剩的读取方
+    ``postprocess._supported_hash_algorithms`` 在能力缺失时回落
+    ``{"sha1", "md5"}``）。
     """
     files = manager._get_component(P115FileService)
     share = manager._get_component(ShareService)
@@ -92,7 +94,6 @@ def create_p115_provider(manager: Any, config: Optional[Any] = None) -> CloudDri
             CloudDriveCapability.PLAYBACK_REFERENCE: P115PlaybackReference(),
             CloudDriveCapability.OFFLINE_TASKS: offline,
             CloudDriveCapability.LOCAL_UPLOAD: upload,
-            CloudDriveCapability.RAPID_UPLOAD: LocalRapidUploadAdapter(upload, file_query, frozenset({"sha1"})),
             CloudDriveCapability.FILE_DOWNLOAD: file_query,
             CloudDriveCapability.QRCODE_AUTH: manager.__class__,
             CloudDriveCapability.CACHE_MAINTENANCE: cache_maintenance,

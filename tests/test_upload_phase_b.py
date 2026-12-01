@@ -418,8 +418,11 @@ class TestProviderWiring(unittest.TestCase):
         self.assertIn("from ...upload import UploadService", source)
         self.assertIn("CloudDriveCapability.LOCAL_UPLOAD: upload", source)
         self.assertNotIn("P115UploadService", source)
-        # RAPID_UPLOAD 注册行不动（transfer 步骤会拆它）。
-        self.assertIn("LocalRapidUploadAdapter(upload", source)
+        # transfer 步骤已拆 RAPID_UPLOAD 注册行与适配器 import
+        #（LocalRapidUploadAdapter 已删，秒传由驱动内部 upload_file
+        # 流程自己探针；docstring 里保留一句拆除说明）。
+        self.assertNotIn("from ...core.transfer import", source)
+        self.assertNotIn("CloudDriveCapability.RAPID_UPLOAD", source)
 
     def test_old_upload_files_deleted_policy_kept(self):
         base = "plugins.v3/cloudsubscribex/drive/p115"
