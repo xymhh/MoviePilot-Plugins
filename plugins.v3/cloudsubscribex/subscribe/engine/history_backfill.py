@@ -23,7 +23,7 @@ oper/transferhistory.py）：
   ``TransferHistoryOper.stage_insert_if_source_absent`` 并显式 commit
   （该方法不提交），不拼 SQL。
 
-补写点（v1.29.8 阶段 2 已停产）：原先在 handlers/sync/postprocess.py
+补写点（v1.29.8 阶段 2 已停产）：原先在 subscribe/engine/postprocess.py
 ``_commit_single_item``，在详情（detail）建成之后；只在直出 strm 分支写：
 - MP 整理分支不写：item 带 ``mp_organize`` 身份时 MP 自己已写；
 - ``skip_history`` 项不写（already_in_library 等，MP 库里已有该集）；

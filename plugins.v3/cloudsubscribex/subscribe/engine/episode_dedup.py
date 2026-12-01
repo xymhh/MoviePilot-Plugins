@@ -382,7 +382,7 @@ class EpisodeDedupService(OwnerDelegator):
         action: proceed=无现有版本可写；replace=删旧写新；skip=已有更优版本。
 
         v1.29.0：判定委托给统一判定器 ``decide_upgrade``（见
-        ``handlers/sync/upgrade_decision.py``），本方法只负责取数（旧版本
+        ``subscribe/engine/upgrade_decision.py``），本方法只负责取数（旧版本
         最佳评分/体积、模板符合版本名）与动作映射，不再自带判定逻辑。
         注意：模板符合版本名在这里是前置查好的（旧
         ``_keep_template_version`` 只在 skip 时才查；渲染本身是纯本地

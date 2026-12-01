@@ -16,7 +16,7 @@
   限流器保证，本层不另做 sleep；
 - 识别走 ``recognize.py``（复用 ``core/services/media_resolve.py``），
   目标路径走注入的命名服务 ``naming._platform_target``
-  （``handlers/sync/naming.py`` 的 ``SyncNamingService``），都不复制；
+  （``subscribe/engine/naming.py`` 的 ``SyncNamingService``），都不复制；
 - 增量扫描：``state_store`` 里有上次快照、且触发不是手动时，用目录
   ``modify_time`` 跳过未变目录；首次 / 手动跑全量，全量结果同时刷新
   快照（见 ``plan.py``）；

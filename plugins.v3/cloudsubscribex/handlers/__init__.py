@@ -3,9 +3,9 @@
 包含搜索、同步、订阅、API等处理逻辑
 """
 from .notification import MediaServerNotifier, WebhookHandler
-from .search import SearchHandler
+from ..search.service import SearchHandler, SearchService
 from .subscription import SubscribeHandler
-from .sync import SyncHandler
+from ..subscribe.engine import SyncHandler
 
 __all__ = [
     "SearchHandler",

@@ -1,5 +1,8 @@
 """
-搜索处理模块
+搜索服务模块（阶段 D：搜索编排层的新位置）。
+
+SearchService 是多源搜索编排入口（缓存 / 熔断 / 指标 / 积分预算 /
+平台规则过滤）；SearchHandler 是为旧导入名保留的别名。
 """
 import copy
 import hashlib
@@ -16,7 +19,7 @@ from app.schemas import MediaInfo
 from app.schemas.types import MediaType
 
 from .platform_rules import PlatformRuleService
-from ...core import (
+from ..core import (
     SEARCH_CIRCUIT_BREAKER,
     SearchCapability,
     SearchQuery,
@@ -24,18 +27,18 @@ from ...core import (
     format_search_log_prefix,
     resolve_component,
 )
-from ...core.media import tmdb_id_of
-from ...search.dian115 import Dian115SearchService
-from ...search.hdhaven import HDHavenSearchService
-from ...search.hdhive import HDHiveSearchService
-from ...search.http_client import RequestGateCooldown
-from ...search.matching import is_anime_media, positive_ints, unique_texts
-from ...search.mikan.service import filter_fansubs
-from ...search.pansou import PanSouSearchService
-from ...search.registry import create_search_registry
-from ...search.scanner import SearchSourceRegistry
-from ...search.types import normalize_resource_type
-from ...utils.cache import create_platform_ttl_cache
+from ..core.media import tmdb_id_of
+from .dian115 import Dian115SearchService
+from .hdhaven import HDHavenSearchService
+from .hdhive import HDHiveSearchService
+from .http_client import RequestGateCooldown
+from .matching import is_anime_media, positive_ints, unique_texts
+from .mikan.service import filter_fansubs
+from .pansou import PanSouSearchService
+from .registry import create_search_registry
+from .scanner import SearchSourceRegistry
+from .types import normalize_resource_type
+from ..utils.cache import create_platform_ttl_cache
 
 _COMPONENT_TYPES = (
     HDHiveSearchService,
@@ -77,8 +80,8 @@ def _resolve_enabled_source_order(plugin: Any, params: Dict[str, Any]) -> List[s
     ]
 
 
-class SearchHandler:
-    """搜索处理器"""
+class SearchService:
+    """搜索服务：多源搜索编排入口。"""
 
     _TEST_RESULT_LIMIT = 10
 
@@ -199,7 +202,7 @@ class SearchHandler:
         # 懒加载：顶层 import 会把 core.services 包的 __init__ 拉进来，
         # 单测里 core.services 常是只有部分属性的桩，import 即炸；
         # 方法调用时 sys.modules 里已有真实模块。
-        from ...core.services.subscription import is_cloud_upgrade_subscribe
+        from ..core.services.subscription import is_cloud_upgrade_subscribe
 
         return is_cloud_upgrade_subscribe(
             self._enable_cloud_upgrade,
@@ -1325,62 +1328,6 @@ class SearchHandler:
         """HDHive 最新更新时间优先，其余规则作为稳定的次级顺序。"""
         return (-self._resource_timestamp(resource.get("update_time")),)
 
-    def search_resources(
-            self,
-            mediainfo: MediaInfo,
-            media_type: MediaType,
-            season: Optional[int] = None,
-            subscribe: Any = None,
-    ) -> List[Dict]:
-        """
-        统一的资源搜索方法，支持电影和电视剧
-        按优先级尝试所有启用的搜索源，第一个有结果的就返回
-        搜索优先级按已启用来源和用户配置确定
 
-        注意：此方法主要供电影订阅使用。电视剧订阅使用 search_single_source 进行逐源搜索。
-
-        :param mediainfo: 媒体信息
-        :param media_type: 媒体类型（MOVIE 或 TV）
-        :param season: 季号（电视剧必需）
-        :return: 当前同步链可处理的网盘资源列表
-        """
-        sources = self.get_enabled_sources()
-        search_label = self._search_label(mediainfo, media_type, season)
-        if not self.source_concurrency_enabled:
-            for source_index, source in enumerate(sources):
-                results = self.search_single_source(
-                    source=source,
-                    mediainfo=mediainfo,
-                    media_type=media_type,
-                    season=season,
-                    subscribe=subscribe,
-                )
-                if results:
-                    return results
-                remaining = sources[source_index + 1:]
-                if remaining:
-                    logger.debug(
-                        f"[{search_label}][{source.upper()}] 未找到资源，"
-                        f"将回退到 "
-                        f"{'/'.join(item.capitalize() for item in remaining)} 搜索"
-                    )
-            return []
-
-        source_results = self.search_sources(
-            sources=sources,
-            mediainfo=mediainfo,
-            media_type=media_type,
-            season=season,
-            subscribe=subscribe,
-        )
-        for source in sources:
-            results = source_results.get(source) or []
-            if results:
-                logger.debug(
-                    f"[{search_label}][{source.upper()}] 并发搜索完成，"
-                    f"按优先级采用 "
-                    f"{len(results)} 个候选资源"
-                )
-                return results
-
-        return []
+# 兼容旧导入名：旧 SearchHandler 类名。
+SearchHandler = SearchService

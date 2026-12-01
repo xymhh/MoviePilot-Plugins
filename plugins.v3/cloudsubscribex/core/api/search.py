@@ -20,7 +20,7 @@ from ..search import SearchCapability
 from ..cloud import CloudDriveCapability
 from ..config import UIConfig
 from ..media import apply_media_identity, recognize_media, search_medias
-from ...handlers.search import SearchHandler
+from ...search.service import SearchHandler
 from ...search.hdhive import HDHIVE_DETAIL_RESOURCE_TYPES
 from ...search.magnet import parse_size_str
 from ...search.matching import extract_resource_tags

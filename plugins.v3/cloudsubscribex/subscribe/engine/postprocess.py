@@ -20,6 +20,7 @@ from ...core.failure import apply_failure, failure_retryable_of
 from ...search.subs_filter import anime_file_candidates
 from ...utils import MediaFileParser
 from ...utils.strm_deletion_suppression import suppress_deleted_strm_path
+from ..terminal import TerminalQueue
 
 
 class DirectoryFileIndex(dict):
@@ -664,6 +665,15 @@ class PostprocessService(OwnerDelegator):
                 )
         return replaced
 
+    def _terminal_queue_or_none(self) -> Optional[TerminalQueue]:
+        """阶段 D：终态队列（SyncHandler.__init__ 建，经 owner 委托取）。
+
+        未建好（__new__ 构造的测试 handler / 旧调用）返回 None，调用方
+        按旧路走。isinstance 守卫：测试里的 MagicMock 替身不算队列。
+        """
+        queue = getattr(self, "_terminal_queue", None)
+        return queue if isinstance(queue, TerminalQueue) else None
+
     def _prepare_postprocess_context(
             self,
             force: bool = False,
@@ -680,7 +690,13 @@ class PostprocessService(OwnerDelegator):
         ):
             return None
         with self._offline_pending_lock:
-            pending = self._get_data(self._OFFLINE_PENDING_KEY) or {}
+            # 阶段 D：待处理表经 terminal 队列读（状态机 + 终态事件归属）；
+            # 队列未建好时按旧路直接读插件数据。
+            terminal_queue = self._terminal_queue_or_none()
+            if terminal_queue is not None:
+                pending = terminal_queue.load_pending()
+            else:
+                pending = self._get_data(self._OFFLINE_PENDING_KEY) or {}
             if not pending:
                 return None
 
@@ -705,6 +721,10 @@ class PostprocessService(OwnerDelegator):
                 item = pending[key]
                 item["_monitor_token"] = monitor_token
                 item["_monitor_until"] = now + self._OFFLINE_MONITOR_LEASE_SECONDS
+                # 阶段 D：到期即 running 态（pending → running）；终态时
+                # _write_terminal_state 再盖 done/failed。
+                if terminal_queue is not None:
+                    terminal_queue.stamp_running(item)
             self._save_offline_pending(pending)
             pending_snapshot = copy.deepcopy(pending)
 
@@ -1101,6 +1121,15 @@ class PostprocessService(OwnerDelegator):
         """
         if sync_monitor:
             self._sync_finalize_outcome_to_monitor(item, status, reason)
+        # 阶段 D：终态状态机 + 终态完成事件（terminal 模块）。只有真正的
+        # finalize 终态才发事件：用户主动删除/停止（sync_monitor=False）
+        # 不是终态，不发（与 _sync_finalize_outcome_to_monitor 同口径）。
+        if sync_monitor:
+            terminal_queue = self._terminal_queue_or_none()
+            if terminal_queue is not None:
+                terminal_queue.record_terminal_outcome(
+                    item, pending_key, status, reason
+                )
         if status == "成功":
             self._delete_terminal_index_row(item, pending_key)
             self._write_repair_row_if_unlanded(item, pending_key)

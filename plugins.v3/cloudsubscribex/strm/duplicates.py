@@ -1,9 +1,9 @@
 # duplicates.py —— 兄弟去重 + 删除屏蔽登记（复用旧模块，不复制代码）。
 """同集兄弟 STRM 清理与删除屏蔽登记。
 
-``cleanup_sibling_strms`` 的本体在 ``handlers/sync/strm_duplicates.py``
+``cleanup_sibling_strms`` 的本体在 ``subscribe/engine/strm_duplicates.py``
 （阶段 C 集成步骤再决定是否物理迁移），这里延迟 import 后转发：
-``handlers.sync`` 包拉起的依赖链很重（naming / core.media 等），
+``subscribe.engine`` 包拉起的依赖链很重（naming / core.media 等），
 strm 包在模块级 import 它会在插件启动早期付出不必要的加载成本，
 且与旧代码的导入死锁注释（utils/strm_export.py）同理，能晚则晚。
 首次调用失败时按 fail-open 处理（返回 []），清理失败不影响生成主流程。
@@ -46,7 +46,7 @@ def _load_cleanup_fn() -> Optional[Callable[..., List[Path]]]:
     if _cleanup_fn is not None:
         return _cleanup_fn
     try:
-        from ..handlers.sync.strm_duplicates import (
+        from ..subscribe.engine.strm_duplicates import (
             cleanup_sibling_strms as old_cleanup,
         )
     except Exception as error:  # noqa: BLE001 - 旧模块不可用时清理直接跳过

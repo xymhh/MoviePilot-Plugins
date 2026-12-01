@@ -3,7 +3,7 @@
 
 全部方法是实例方法，绝不用类方法装饰器。
 
-旧语义来源（``handlers/sync/strm_ops.py::StrmOpsMixin``，只搬语义不搬类）：
+旧语义来源（旧 ``StrmOpsMixin``，只搬语义不搬类）：
 - ``generate_strm``：旧 ``_generate_strm``——门禁（总开关 / 生成器 /
   本地根）→ 无 ``target_file`` 时 ``find_file`` 定位 → 模板变量不全时
   按最终文件名重查一次 → ``generator.write`` → 兄弟清理 + 删除屏蔽登记。

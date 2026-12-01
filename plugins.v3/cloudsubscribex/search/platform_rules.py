@@ -8,8 +8,8 @@ from app.log import logger
 from app.schemas import MediaInfo, TorrentInfo
 from app.utils.string import StringUtils
 
-from ...core import OwnerDelegator
-from ...search.matching import positive_ints
+from ..core import OwnerDelegator
+from .matching import positive_ints
 
 
 class PlatformRuleService(OwnerDelegator):

@@ -4,7 +4,7 @@
 staticmethod 会丢 self，见 MP 端点分发规则）。
 
 还原端点只接受前端确认后发来的 rid 清单，不接受“全部还原”这种无清单
-操作；还原后服务端逐项重查回收站核对，见 handlers/sync/recyclebin_restore。
+操作；还原后服务端逐项重查回收站核对，见 subscribe/engine/recyclebin_restore。
 """
 
 from typing import Any, Dict

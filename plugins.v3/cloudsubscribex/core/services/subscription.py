@@ -17,8 +17,8 @@ def is_cloud_upgrade_subscribe(
 ) -> bool:
     """判断订阅是否属于插件网盘洗版范围（服务层唯一实现）。
 
-    三处旧定义已收敛到这里（handlers/search/service.py、
-    handlers/sync/service.py、SubscriptionControlService 各自只留一行委托）：
+    三处旧定义已收敛到这里（search/service.py、
+    subscribe/engine/service.py、SubscriptionControlService 各自只留一行委托）：
     搜索/同步处理器认手动洗版快捷方式（subscribe._manual_upgrade 为真时
     直接返回 True）；订阅控制服务不认——其调用方 core/api/sync.py 的
     _manual_upgrade_for_subscribe 明确要求 best_version，调用时传

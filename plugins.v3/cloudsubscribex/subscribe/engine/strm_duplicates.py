@@ -10,8 +10,8 @@
 一份，不是改名留旧文件。
 
 逐条写点的结论（以代码为准）：
-* ``handlers/sync/service.py::SyncHandler._generate_strm``（阶段 C 前在
-  ``handlers/sync/strm_ops.py``，现为薄转发到 ``strm.StrmService.generate_strm``）
+* ``subscribe/engine/service.py::SyncHandler._generate_strm``（阶段 C 前在
+  旧 ``strm_ops.py``，现为薄转发到 ``strm.StrmService.generate_strm``）
   是全部实时入库路径的唯一 choke 点（direct-strm、postprocess finalize、movie.py、
   retry.py、pt_upgrade.py、transfer_ops 批量都走它）：写成功即返回，
   不检查同目录下是否已有同集 .strm——**这就是根因**。修法：写成功后
@@ -149,7 +149,7 @@ def strip_video_suffix(stem: str) -> str:
 def normalize_strm_stem(stem: str) -> str:
     """去标签 + 去视频后缀 + 空白归一，供分组与标题提取用。
 
-    与 ``handlers/sync/naming.py:_TMDB_TAG_RE`` 同口径（``{tmdb-123}`` /
+    与 ``subscribe/engine/naming.py:_TMDB_TAG_RE`` 同口径（``{tmdb-123}`` /
     ``[tmdbid-123]``）；任一处改动须同步（测试校验两者在样例上一致）。
     """
     text = strip_video_suffix(str(stem or ""))

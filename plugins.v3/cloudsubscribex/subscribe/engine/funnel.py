@@ -31,6 +31,7 @@ from app.schemas.types import MediaType
 from ...core import OwnerDelegator
 from ...core.media import list_subscribes_by_tmdb_id, tmdb_id_of
 from ...utils.strm_deletion_suppression import suppress_deleted_strm_path
+from ..terminal import TerminalQueue
 
 #: 漏斗 worker 的调度任务 id（复用离线监控的“有待处理才建 job、
 #: 队列空即停 job”模式，见 core/services/offline.py）。
@@ -833,6 +834,9 @@ class FunnelService(OwnerDelegator):
             # 须把“已在库”终态同步给频道监控（否则 TG 项一直停在入队时标
             # 的 transferred、缺终态戳）。
             self._sync_row_outcome_to_monitor(item, True, reason)
+            # 阶段 D：同上，拦截路的终态也要进终态历史 + 发终态完成事件
+            #（否则漏斗拦截的项在 terminal 里永远查不到终态）。
+            self._emit_terminal_outcome(item, pending_key, "成功", reason)
             logger.info(f"漏斗行 #{row_id} 落盘前实查拦截：{reason}")
             return "done"
         ok, reason, skip = self._trigger_organize(row, item, media)
@@ -840,6 +844,8 @@ class FunnelService(OwnerDelegator):
             self._pop_pending_record(pending_key)
             repo.mark_done(row_id, reason=reason)
             self._sync_row_outcome_to_monitor(item, True, reason)
+            # 阶段 D：跳过路同拦截路，也是终态成功（见上）。
+            self._emit_terminal_outcome(item, pending_key, "成功", reason)
             logger.info(f"漏斗行 #{row_id} 跳过整理：{reason}")
             return "done"
         if not ok:
@@ -1316,6 +1322,24 @@ class FunnelService(OwnerDelegator):
             f"{delay} 秒后重试：{reason}"
         )
         return "failed"
+
+    def _emit_terminal_outcome(
+            self, item: Dict[str, Any], pending_key: str,
+            status: str, reason: str = "",
+    ) -> None:
+        """阶段 D：漏斗终态路（拦截/跳过）补发终态完成事件。
+
+        这两条路不经过 ``PostprocessService._write_terminal_state``，
+        否则终态历史与事件里会漏掉它们。挂起（held）不是终态，不调
+        这里（行自己的 held 状态即终态归属）。队列未建好时静默跳过。
+        """
+        queue = getattr(self, "_terminal_queue", None)
+        if not isinstance(queue, TerminalQueue):
+            return
+        try:
+            queue.record_terminal_outcome(item, pending_key, status, reason)
+        except Exception as error:  # noqa: BLE001 - 事件补发失败不阻塞行终态
+            logger.debug(f"漏斗终态事件补发失败（已忽略）：{error}", exc_info=True)
 
     def _sync_row_outcome_to_monitor(
             self, item: Dict[str, Any], success: bool, reason: str = "",

@@ -76,9 +76,9 @@ from .transfer_details import TransferDetailsService
 from .upgrade import UpgradeService
 from .utils import extract_ed2k_filename, format_episode_ranges
 from ...search.magnet import extract_magnet_hash
-from ..notification import MediaServerNotifier, MediaServerResolver
-from ..search import SearchHandler
-from ..subscription import SubscribeHandler
+from ...handlers.notification import MediaServerNotifier, MediaServerResolver
+from ...search.service import SearchHandler
+from ...handlers.subscription import SubscribeHandler
 from ...core import (
     CloudDriveCapability,
     CloudDriveProvider,
@@ -97,6 +97,7 @@ from ...utils import (
 from ...utils.cache import create_platform_ttl_cache
 from ...utils.path_map import map_local_to_server_path
 from ...utils.strm_deletion_suppression import StrmDeletionSuppression
+from ..terminal import TerminalQueue
 
 # Phase 5（v1.19.0）：显式组合——26 个职责组件以具名服务字段持有。
 # 构造顺序沿用旧 _COMPONENT_TYPES（顺序本身不再有解析语义，删掉
@@ -248,6 +249,14 @@ class SyncHandler:
         self._strm_deletion_suppression = StrmDeletionSuppression(
             ttl_seconds=self._STRM_DELETION_SUPPRESSION_TTL_SECONDS,
             max_entries=self._STRM_DELETION_SUPPRESSION_MAX_ENTRIES,
+        )
+        # 阶段 D：终态 STRM 队列（subscribe/terminal.py）：入队状态机 +
+        # 终态完成事件。get_data/save_data 可能为 None（测试/未就绪），
+        # TerminalQueue 内部容错；_queue_file_finalize_batch 经它持久化。
+        self._terminal_queue = TerminalQueue(
+            get_data=self._get_data,
+            save_data=self._save_data,
+            pending_key=self._OFFLINE_PENDING_KEY,
         )
 
     def _init_host_handles(self, cloud_drive, search_handler, subscribe_handler, chain):
@@ -917,9 +926,9 @@ class SyncHandler:
             skip_history: bool = False,
             mp_organize: Optional[Dict[str, Any]] = None,
     ) -> Tuple[Optional[Path], str]:
-        # 阶段 C：从已删的 handlers/sync/strm_ops.py 原样搬入 SyncHandler；
-        # 待终态队列（_queue_file_finalize）仍留在 SyncHandler（阶段 D 范围），
-        # strm 新服务只提供纯生成 generate_strm。方法体逐字未改，只把
+        # 阶段 C：从已删的旧 strm_ops.py 原样搬入 SyncHandler；
+        # 阶段 D：入队经 subscribe/terminal.py（TerminalQueue），strm 新
+        # 服务只提供纯生成 generate_strm。方法体逐字未改，只把
         # self._generate_strm 的解析目标从 strm_ops 组件换成本类薄转发。
         strm_path = None
         if not staging_dir:
@@ -979,7 +988,7 @@ class SyncHandler:
     ) -> Dict[str, Tuple[Optional[Path], str]]:
         """复用批量重命名缓存生成 STRM，避免逐文件查询115。
 
-        阶段 C：从已删的 handlers/sync/strm_ops.py 原样搬入 SyncHandler
+        阶段 C：从已删的旧 strm_ops.py 原样搬入 SyncHandler
         （见 _generate_or_queue_strm 的注释）。
         """
         results: Dict[str, Tuple[Optional[Path], str]] = {}
@@ -2540,6 +2549,9 @@ class SyncHandler:
         """一次持久化整批未就绪文件，避免逐项读写插件数据。"""
         if not items or not self._get_data:
             return {}
+        # 阶段 D：入队经 terminal 队列持久化（状态机 + 终态事件归属）；
+        # __new__ 构造未跑 __init__ 时 terminal_queue 不存在，按旧路走。
+        terminal_queue = getattr(self, "_terminal_queue", None)
         now = time.time()
         media_data = self._serialize_mediainfo(mediainfo)
         result: Dict[str, str] = {}
@@ -2604,6 +2616,10 @@ class SyncHandler:
                     mp_organize=item.get("mp_organize"),
                     funnel_route=bool(item.get("funnel_route")),
                 )
+                # 阶段 D：入队即显式 pending 态（状态机归 terminal 模块；
+                # 记录拼装仍在 _build_pending_record，业务逻辑不动）。
+                if terminal_queue is not None:
+                    terminal_queue.stamp_pending(pending[pending_key])
                 # v1.29.7 阶段 1：手动提交在 finalize 边界入队整理队列；
                 # 入队失败不挡旧流水线（行缺失时离线监控仍会处理本记录）。
                 # v1.29.10 热修复（B2）：enqueue 冲突返回旧行时绝不能丢弃
@@ -2641,7 +2657,10 @@ class SyncHandler:
                 else:
                     result[str(item["result_key"])] = pending_key
             if result:
-                self._save_offline_pending(pending)
+                if terminal_queue is not None:
+                    terminal_queue.save_pending(pending)
+                else:
+                    self._save_offline_pending(pending)
             pending_count = self.count_offline_monitor_pending(pending)
         self._notify_offline_pending_changed(pending_count)
         return result

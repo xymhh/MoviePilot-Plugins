@@ -1,6 +1,6 @@
 """转存执行（主链路核心）。
 
-从 handlers/sync/service.py 拆出，纯搬家：方法体逐字未改。
+从 subscribe/engine/service.py 拆出，纯搬家：方法体逐字未改。
 校验：scripts/verify_split_equivalence.py --before <拆分前> --after HEAD
 """
 

@@ -434,7 +434,7 @@ class SyncNamingService(OwnerDelegator):
     def _effective_mediainfo(cls, subscribe, mediainfo: MediaInfo) -> MediaInfo:
         """使用订阅卡片的展示信息与平台分类生成整理专用媒体副本。
 
-        薄适配：唯一实现见 ``handlers/sync/utils.py`` 的
+        薄适配：唯一实现见 ``subscribe/engine/utils.py`` 的
         ``resolve_effective_mediainfo``（Phase 3a 第 6 项）。
         """
         from .utils import resolve_effective_mediainfo

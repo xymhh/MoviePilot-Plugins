@@ -94,7 +94,7 @@ class UpgradeService(OwnerDelegator):
 
         v1.29.4 第 3 步：流程本身在
         ``TelevisionSyncProcessor.process_tv_subscribe``
-        （handlers/sync/television.py），这里只做参数组装，不再自有流程。
+        （subscribe/engine/television.py），这里只做参数组装，不再自有流程。
         三种处置（缺集→转存、已有+更优→替换、已有+不更优→跳过）与
         洗版结算（不结算订阅、只更新进度与单集评分）都在统一流水线里按
         plan 分支处理。手动洗版三个入口（订阅手动升级、媒体服务器内容

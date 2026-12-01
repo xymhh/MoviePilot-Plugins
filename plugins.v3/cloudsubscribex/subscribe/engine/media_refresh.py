@@ -1,6 +1,6 @@
 """媒体库刷新与消息通知（旁路能力）。
 
-从 handlers/sync/service.py 拆出（拆分时方法体逐字未改，
+从 subscribe/engine/service.py 拆出（拆分时方法体逐字未改，
 校验：scripts/verify_split_equivalence.py --before <拆分前> --after HEAD）。
 v1.27.0：refresh_media_servers 支持按路径通知 Emby（Media/Updated）。
 """
@@ -11,7 +11,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from app.log import logger
 from app.schemas.types import NotificationType
 
-from ..notification import MediaServerNotifier, MediaServerResolver
+from ...handlers.notification import MediaServerNotifier, MediaServerResolver
 from ...core import OwnerDelegator
 from ...core.bypass_guard import bypass_guard
 
