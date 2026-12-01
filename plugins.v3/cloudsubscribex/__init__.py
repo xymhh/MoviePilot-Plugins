@@ -299,8 +299,6 @@ class CloudSubscribeX(_PluginBase):
     _cross_transfer_upload_breaker_threshold: int = 5
     _cross_transfer_upload_breaker_cooldown_seconds: float = 300.0
     _cross_transfer_rapid_miss_action: str = "abort"
-    # 1.36.0：Lite 模式（只留搜索/转存/签到/榜单，整理交给 P115StrmHelper）。
-    _cs_lite_mode: bool = False
     # 1.35.0：上传到待整理目录后由 CS 自己整理（默认关）。
     _organize_after_upload: bool = False
     _organize_staging_path: str = ""
@@ -919,10 +917,6 @@ class CloudSubscribeX(_PluginBase):
                     logger.warning(f"忽略未知插件配置键：{key}（未进白名单）")
                     continue
                 setattr(self, f"_{key}", val)
-            # 1.36.0：Lite 模式——把整理/STRM/MP 整理/漏斗全部压掉，
-            # 并让 _register_u115cs_storage 不注册存储适配器（避免与
-            # P115StrmHelper 抢「115网盘Plus」存储）。
-            self._apply_lite_mode()
 
             # v1.30.0 阶段 4：funnel_enabled 总闸生效（kill-switch）。
             # 插件实例属性是上面白名单循环写的原始值，各处读到的必须
@@ -1069,35 +1063,6 @@ class CloudSubscribeX(_PluginBase):
 
         # v1.15.0：配置应用完成重登下载器条目（同上）。
         self._ensure_downloader_entry()
-        # 1.36.1：子配置会把 _strm_*/_organize_* 重新写回 True，
-        # 这里在所有 _apply_*_config 之后统一再压一次，服务注册才看得到。
-        self._apply_lite_mode()
-
-    def _apply_lite_mode(self) -> None:
-        """Lite 模式门禁（1.36.0/1.36.1）。
-
-        必须**在全部 _apply_*_config 之后再跑一次**：各子配置读取会把
-        `_strm_*` 等属性重新写回 True（1.36.0 就踩了这个坑——日志里已经
-        打印 Lite，服务注册表里却仍挂着 STRM 增量/全量）。
-        本方法幂等，调用两次无副作用。
-        """
-        if not bool(getattr(self, "_cs_lite_mode", False)):
-            return
-        self._cs_lite_mode = True
-        self._organize_after_upload = False
-        self._organize_after_transfer = False
-        self._mp_organize_after_share_save = False
-        self._strm_generate_enabled = False
-        self._strm_full_scan_enabled = False
-        self._strm_increment_enabled = False
-        self._organize_schedule_enabled = False
-        self._funnel_enabled = False
-        self._funnel_phase1_enabled = False
-        self._funnel_phase2_enabled = False
-        self._funnel_phase3_enabled = False
-        logger.info(
-            "CS Lite 模式：不注册 115网盘CS版 存储，整理/STRM/MP 整理/漏斗全部停用"
-        )
 
     def _strm_scan_time_budget(self) -> int:
         """STRM 全量校准单次时间预算（秒）；读取失败或负数按 0（不限）处理。
@@ -2808,10 +2773,6 @@ class CloudSubscribeX(_PluginBase):
             logger.debug(f"注入 115 上传熔断配置失败：{error}", exc_info=True)
 
     def _register_u115cs_storage(self) -> None:
-        if bool(getattr(self, "_cs_lite_mode", False)):
-            # Lite 模式不注册存储：MP 的存储模块继续用「115网盘Plus」，
-            # 整理由 P115StrmHelper 接管；本插件只负责搜索/转存/签到/榜单。
-            return
         """绑定 115 提供方并把“115网盘CS版”注册进 MP 存储。
 
         插件每次初始化与每次保存配置后都调一次：MP 配置重载会把

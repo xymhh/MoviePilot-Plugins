@@ -111,6 +111,10 @@ def normalize_plugin_config(config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             # 面上现选源目录。
             "organize_source_path",
             "organize_after_transfer",
+            # 阶段 D：Lite 模式已删（后端键 + 前端字段均已移除），旧用户
+            # 配置里残留的 cs_lite_mode 在此静默丢弃，不再进白名单循环
+            # 报“忽略未知插件配置键”警告。
+            "cs_lite_mode",
     ):
         config.pop(deprecated_key, None)
     if "platform_download_policy" in config:
