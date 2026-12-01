@@ -51,6 +51,10 @@
                   <span v-if="activeTab === section.value" class="sidebar-active-pill"></span>
                   <v-icon :icon="section.icon" size="17" class="sidebar-nav-icon" />
                   <span class="sidebar-nav-title">{{ section.title }}</span>
+                  <!-- 3.1.8 计数徽标：该分类下已开启的开关数（0 不显示） -->
+                  <span v-if="(sectionCounts[section.value] || 0) > 0" class="csx-count-badge csx-tabular">
+                    {{ sectionCounts[section.value] }}
+                  </span>
                 </button>
               </div>
             </template>
@@ -77,6 +81,9 @@
                   @click="emit('nav-click', section.value, $event)">
                   <v-icon :icon="section.icon" size="16" class="sidebar-nav-icon" />
                   <span class="sidebar-nav-title">{{ section.title }}</span>
+                  <span v-if="(sectionCounts[section.value] || 0) > 0" class="csx-count-badge csx-tabular">
+                    {{ sectionCounts[section.value] }}
+                  </span>
                 </button>
               </div>
             </template>
@@ -161,6 +168,8 @@ const props = defineProps({
   isMobile: { type: Boolean, default: false },
   mobileGroupName: { type: String, default: "" },
   mobileGroupItems: { type: Array, default: () => [] },
+  // 3.1.8：每 section 已开启的开关数（{ sectionValue: count }），0 不显示。
+  sectionCounts: { type: Object, default: () => ({}) },
   showAdvanced: { type: Boolean, default: false },
   pluginVersion: { type: String, default: "" },
   pluginAuthor: { type: String, default: "" },

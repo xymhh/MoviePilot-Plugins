@@ -1,9 +1,10 @@
 <template>
     <v-dialog :model-value="modelValue" :fullscreen="isMobile" max-width="720" scrollable @update:model-value="emit('update:modelValue', $event)">
-      <v-card>
-        <v-card-title>{{ editing ? "编辑渠道" : "新增渠道" }}</v-card-title>
+      <!-- 3.1.8：只换弹窗壳样式（.csx-sheet 头/体/脚），表单字段不动 -->
+      <v-card class="csx-sheet">
+        <v-card-title class="csx-sheet-head">{{ editing ? "编辑渠道" : "新增渠道" }}</v-card-title>
         <v-card-subtitle>渠道保存后立即生效，参与搜索与监控</v-card-subtitle>
-        <v-card-text>
+        <v-card-text class="csx-sheet-body">
           <v-row dense>
             <v-col cols="12" sm="6">
               <v-text-field v-model="form.name" label="名称" density="compact" variant="outlined" />
@@ -95,10 +96,10 @@
             该搜索渠道没有可配置项，保存后即可参与搜索。
           </v-alert>
         </v-card-text>
-        <v-card-actions>
-          <v-btn variant="text" @click="emit('update:modelValue', false)">取消</v-btn>
+        <v-card-actions class="csx-sheet-foot">
+          <v-btn variant="text" class="csx-btn csx-btn-subtle csx-btn-sm" @click="emit('update:modelValue', false)">取消</v-btn>
           <v-spacer />
-          <v-btn color="primary" :loading="saving" @click="emit('submit')">保存</v-btn>
+          <v-btn color="primary" class="csx-btn csx-btn-primary csx-btn-sm" :loading="saving" @click="emit('submit')">保存</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>

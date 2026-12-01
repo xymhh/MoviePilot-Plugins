@@ -1,6 +1,6 @@
 <template>
-  <div :class="['cloud-app-page', { 'is-host-dialog-page': isHostDialogPage }]">
-    <header class="app-header">
+  <div :class="['cloud-app-page', 'csx-workbench', { 'is-host-dialog-page': isHostDialogPage }]">
+    <header class="app-header csx-window-header">
       <v-btn
         v-if="isHostDialogPage"
         class="close-action"
@@ -10,39 +10,39 @@
         title="返回"
         aria-label="返回"
         @click="closeHostDialog" />
-      <div class="app-identity">
-        <v-avatar color="primary" variant="tonal" size="38">
+      <div class="app-identity csx-window-header-identity">
+        <div class="csx-squircle-icon" aria-hidden="true">
           <v-icon icon="mdi-cloud-sync-outline" size="20" />
-        </v-avatar>
-        <div class="identity-text">
-          <div class="identity-title-row">
-            <h1 class="text-truncate">网盘订阅助手</h1>
+        </div>
+        <div class="identity-text csx-window-header-text">
+          <div class="identity-title-row csx-window-header-title-row">
+            <h1 class="text-truncate csx-window-title">网盘订阅助手</h1>
             <v-chip
               size="x-small"
               variant="tonal"
               color="primary"
-              class="version-chip font-weight-bold ml-1 cursor-pointer"
+              class="version-chip csx-version-chip font-weight-bold ml-1 cursor-pointer"
               title="点击清除缓存并重新拉取最新前端包"
               @click="forceReloadApp">
               v{{ currentVersion }}
             </v-chip>
             <span
-              :class="['status-badge', 'status-badge-clickable', active ? 'status-badge-active' : 'status-badge-idle']"
+              :class="['csx-badge', 'csx-badge-clickable', active ? 'csx-badge-amber' : 'csx-badge-green']"
               :title="active ? '正在同步（点击体检）' : '就绪（点击体检）'"
               role="button"
               tabindex="0"
               @click="doctorVisible = true"
               @keydown.enter.prevent="doctorVisible = true">
-              <span class="status-dot"></span>
+              <span :class="['csx-badge-dot', { 'csx-pulse-dot': active }]"></span>
               <span class="status-text">{{ active ? "同步中" : "就绪" }}</span>
             </span>
           </div>
-          <p class="text-truncate">{{ runtimeSummary }}</p>
+          <p class="text-truncate csx-window-subtitle">{{ runtimeSummary }}</p>
         </div>
       </div>
-      <div class="app-actions">
+      <div class="app-actions csx-window-header-actions">
         <v-btn
-          class="manual-action"
+          class="manual-action csx-btn csx-btn-tonal"
           variant="tonal"
           color="secondary"
           prepend-icon="mdi-link-variant-plus"
@@ -51,7 +51,7 @@
           <span class="action-label">手动添加</span>
         </v-btn>
         <v-btn
-          :class="['sync-action', { 'sync-action-active': active }]"
+          :class="['sync-action', 'csx-btn', { 'sync-action-active': active }, active ? 'csx-btn-danger' : 'csx-btn-primary']"
           :color="active ? 'warning' : 'primary'"
           variant="flat"
           :prepend-icon="active ? 'mdi-stop-circle-outline' : 'mdi-magnify'"
@@ -62,7 +62,7 @@
           <span class="action-label">{{ active ? "停止全部" : immediateSearchLabel }}</span>
         </v-btn>
         <v-btn
-          class="settings-action"
+          class="settings-action csx-btn csx-btn-tonal"
           prepend-icon="mdi-cog-outline"
           variant="tonal"
           color="success"
@@ -75,7 +75,7 @@
           <template #activator="{ props: menuProps }">
             <v-btn
               v-bind="menuProps"
-              class="more-action"
+              class="more-action csx-btn csx-btn-subtle csx-btn-icon"
               variant="tonal"
               color="default"
               icon="mdi-dots-vertical"
@@ -113,30 +113,137 @@
       </div>
     </header>
 
-    <section class="history-workspace" aria-label="失败记录">
-      <HistoryTable
-        :api="api"
-        :items="failures"
-        :page="historyPage.page"
-        :page-size="historyPage.pageSize"
-        :total="historyPage.total"
-        :total-pages="historyPage.totalPages"
-        :loading="loading"
-        :retrying-key="retryingHistoryKey"
-        :deleting-key="deletingHistoryKey"
-        :status-filter="historyStatus"
-        @refresh="loadPage"
-        @query-change="onHistoryQueryChange"
-        @clear="openClearHistory"
-        @retry="confirmRetryHistory"
-        @retry-failed="confirmRetryFailedHistory"
-        @retry-selected="confirmRetrySelectedHistory"
-        @mark-success="confirmMarkHistorySuccess"
-        @delete="confirmDeleteHistory"
-        @delete-records="confirmDeleteRecords"
-        @selection-change="updateHistorySelection"
-        @open-media="openMediaDetail" />
-    </section>
+    <!-- 3.1.8：主体改成 12 列 Bento 网格——运行状态卡（7）+ 失败速览卡（5）
+      → 功能瓷片网格 → 失败记录区（双层卡片，内部仍挂同一个 HistoryTable）。
+      诊断 callout 未做：首页已有数据源（runtime 快照 + page_data）里没有
+      115 登录状态与整理源目录（organize_source_path 已退役），判断不了。 -->
+    <div class="csx-bento-stage csx-workbench-bento">
+      <div class="csx-bezel csx-span-7">
+        <div class="csx-bezel-core">
+          <div class="csx-card-head">
+            <div class="csx-card-head-text">
+              <h2 class="csx-card-title">运行状态</h2>
+              <p class="csx-card-subtitle">订阅搜索与转存的实时运行态</p>
+            </div>
+            <span :class="['csx-badge', active ? 'csx-badge-amber' : 'csx-badge-green']">
+              <span :class="['csx-badge-dot', { 'csx-pulse-dot': active }]"></span>
+              {{ active ? "运行中" : "空闲" }}
+            </span>
+          </div>
+          <div class="csx-card-body">
+            <div class="csx-inset-list">
+              <div class="csx-inset-row">
+                <span class="csx-inset-row-label">当前任务</span>
+                <span class="csx-inset-row-detail text-truncate">{{ runtime.task || "当前没有订阅处理任务" }}</span>
+              </div>
+              <div class="csx-inset-row">
+                <span class="csx-inset-row-label">进行中任务</span>
+                <span class="csx-inset-row-detail"><span class="csx-tabular">{{ stoppableTaskCount }}</span> 个</span>
+              </div>
+              <div v-if="active" class="csx-inset-row">
+                <span class="csx-inset-row-label">同步进度</span>
+                <span class="csx-inset-row-side" style="flex: 1 1 auto; min-width: 120px;">
+                  <span class="csx-progress-track" style="flex: 1 1 auto;">
+                    <span class="csx-progress-fill" :style="{ width: `${runtimeProgressPct}%` }"></span>
+                  </span>
+                  <span class="csx-inset-row-detail csx-tabular">{{ runtimeProgressPct }}%</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="csx-bezel csx-span-5">
+        <div class="csx-bezel-core">
+          <div class="csx-card-head">
+            <div class="csx-card-head-text">
+              <h2 class="csx-card-title">失败记录速览</h2>
+              <p class="csx-card-subtitle">点卡片跳转到下方失败记录</p>
+            </div>
+            <span class="csx-badge csx-badge-red">
+              <span class="csx-tabular">{{ historyPage.total }}</span>&nbsp;条失败
+            </span>
+          </div>
+          <div class="csx-card-body">
+            <button type="button" class="csx-tile" style="flex: 1 1 auto;" @click="scrollToHistory">
+              <span class="csx-tile-icon"><v-icon icon="mdi-alert-circle-outline" size="18" /></span>
+              <span class="csx-tile-title"><span class="csx-tabular">{{ historyPage.total }}</span> 条待处理</span>
+              <span class="csx-tile-subtitle">
+                离线任务{{ offlineSupported ? "已支持" : "未支持" }} · 点此查看失败记录
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="csx-tile-grid">
+        <button type="button" class="csx-tile" @click="openManualDialog()">
+          <span class="csx-tile-icon"><v-icon icon="mdi-link-variant-plus" size="18" /></span>
+          <span class="csx-tile-title">手动添加</span>
+          <span class="csx-tile-subtitle">添加单个分享链接或资源</span>
+        </button>
+        <button
+          type="button"
+          class="csx-tile"
+          :disabled="runtime.status === 'stopping'"
+          @click="active ? confirmStopSync() : openImmediateSearchConfirm()">
+          <span class="csx-tile-icon csx-tile-icon-pink">
+            <v-icon :icon="active ? 'mdi-stop-circle-outline' : 'mdi-magnify'" size="18" />
+          </span>
+          <span class="csx-tile-title">{{ active ? "停止全部" : immediateSearchLabel }}</span>
+          <span class="csx-tile-subtitle">{{ active ? "在安全节点停止当前任务" : "立即搜索全部订阅的缺集" }}</span>
+        </button>
+        <button v-if="offlineSupported" type="button" class="csx-tile" @click="offlineVisible = true">
+          <span class="csx-tile-icon"><v-icon icon="mdi-cloud-download-outline" size="18" /></span>
+          <span class="csx-tile-title">离线任务</span>
+          <span class="csx-tile-subtitle">查看网盘离线下载任务</span>
+        </button>
+        <button type="button" class="csx-tile" @click="cacheVisible = true">
+          <span class="csx-tile-icon"><v-icon icon="mdi-cached" size="18" /></span>
+          <span class="csx-tile-title">清理缓存</span>
+          <span class="csx-tile-subtitle">清理搜索与转存缓存</span>
+        </button>
+      </div>
+
+      <section ref="historySectionRef" class="csx-bezel csx-span-12 csx-history-bezel" aria-label="失败记录">
+        <div class="csx-bezel-core">
+          <div class="csx-card-head">
+            <div class="csx-card-head-text">
+              <h2 class="csx-card-title">失败记录</h2>
+              <p class="csx-card-subtitle">需重试或确认的转存记录，默认只看失败</p>
+            </div>
+            <span class="csx-badge csx-badge-red">
+              <span class="csx-tabular">{{ historyPage.total }}</span>&nbsp;条失败
+            </span>
+          </div>
+          <div class="csx-history-body">
+            <HistoryTable
+              :api="api"
+              :items="failures"
+              :page="historyPage.page"
+              :page-size="historyPage.pageSize"
+              :total="historyPage.total"
+              :total-pages="historyPage.totalPages"
+              :loading="loading"
+              :retrying-key="retryingHistoryKey"
+              :deleting-key="deletingHistoryKey"
+              :status-filter="historyStatus"
+              @refresh="loadPage"
+              @query-change="onHistoryQueryChange"
+              @clear="openClearHistory"
+              @retry="confirmRetryHistory"
+              @retry-failed="confirmRetryFailedHistory"
+              @retry-selected="confirmRetrySelectedHistory"
+              @mark-success="confirmMarkHistorySuccess"
+              @delete="confirmDeleteHistory"
+              @delete-records="confirmDeleteRecords"
+              @selection-change="updateHistorySelection"
+              @open-media="openMediaDetail" />
+          </div>
+        </div>
+      </section>
+    </div>
 
     <OfflineTasksDialog v-if="offlineSupported" v-show="offlineVisible" v-model="offlineVisible" :api="api" :plugin-id="pluginId" />
     <ManualResourceDialog
@@ -463,6 +570,16 @@ function onHistoryQueryChange(query) {
 const stoppableTaskCount = computed(
   () => (runtime.tasks || []).filter((task) => ["queued", "running"].includes(task.status)).length,
 )
+// 3.1.8 Bento 运行状态卡：同步进度（runtime.progress 为 0-100，越界时夹紧）。
+const runtimeProgressPct = computed(() => {
+  const value = Number(runtime.progress || 0)
+  if (!Number.isFinite(value)) return 0
+  return Math.max(0, Math.min(100, Math.round(value)))
+})
+const historySectionRef = ref(null)
+function scrollToHistory() {
+  historySectionRef.value?.scrollIntoView({behavior: "smooth", block: "nearest"})
+}
 const selectedHistoryCount = computed(() => Math.max(0, Number(historySelection.value.groupCount || 0)))
 const immediateSearchLabel = computed(() =>
   selectedHistoryCount.value ? `搜索所选（${selectedHistoryCount.value}）` : "搜索全部",
@@ -774,20 +891,22 @@ async function deleteHistory() {
   display: flex;
   box-sizing: border-box;
   min-width: 0;
-  height: calc(100dvh - 64px);
-  max-height: calc(100dvh - 64px);
+  /* 3.1.8：高度改由外层 .csx-window 定（calc(100dvh - 64px) / 弹窗 100dvh），
+     这里只填满窗壳。 */
+  height: 100%;
+  max-height: 100%;
   min-height: 0;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   overflow: hidden;
-  padding: 16px;
+  padding: 0;
   color: rgb(var(--v-theme-on-background));
 }
 
 /* 宿主全屏弹窗内没有宿主顶栏，按整屏高度铺满，避免底部留出 64px 空白 */
 .cloud-app-page.is-host-dialog-page {
-  height: 100dvh;
-  max-height: 100dvh;
+  height: 100%;
+  max-height: 100%;
 }
 
 .close-action {
@@ -835,62 +954,20 @@ async function deleteHistory() {
 
 .app-identity h1 {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 600;
+  font-size: 1rem;
+  font-weight: 650;
   line-height: 1.3;
   letter-spacing: 0;
   white-space: nowrap;
 }
 
-.status-badge-clickable {
-  cursor: pointer;
-  transition: filter 0.15s ease;
-}
-
-.status-badge-clickable:hover { filter: brightness(1.08); }
-
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 500;
-}
-
-.status-badge-active {
-  background: rgba(var(--v-theme-warning), 0.15);
-  color: rgb(var(--v-theme-warning));
-  border: 1px solid rgba(var(--v-theme-warning), 0.3);
-}
-
-.status-badge-idle {
-  background: rgba(var(--v-theme-success), 0.12);
-  color: rgb(var(--v-theme-success));
-  border: 1px solid rgba(var(--v-theme-success), 0.25);
-}
-
-.status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.status-badge-active .status-dot {
-  animation: pulse-dot 1.5s infinite;
-}
-
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.85); }
-}
+/* 3.1.8：状态徽标改走全局 .csx-badge（六色 pill + 呼吸点），此处只留
+   移动端把徽标收成圆点的规则。 */
 
 .app-identity p {
   margin: 2px 0 0;
   color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 0.875rem;
+  font-size: 0.76rem;
   line-height: 1.4;
 }
 
@@ -923,8 +1000,8 @@ async function deleteHistory() {
 
 @media (max-width: 959px) {
   .cloud-app-page {
-    gap: 12px;
-    padding: 12px;
+    gap: 0;
+    padding: 0;
   }
 
   .app-header {
@@ -966,8 +1043,19 @@ async function deleteHistory() {
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior-y: contain;
-    padding: 10px;
+    padding: 0;
     padding-bottom: 88px !important;
+  }
+
+  /* 移动端整页滚动：Bento 不再锁高，失败记录区给固定最小高度、内部滚动 */
+  .csx-workbench-bento {
+    overflow: visible;
+    grid-template-rows: none;
+    padding: 12px 12px 16px;
+  }
+
+  .csx-history-bezel {
+    min-height: 560px;
   }
 
   /* 弹窗模式下宿主底部导航被弹窗盖住，不再为它预留 88px */
@@ -1008,7 +1096,7 @@ async function deleteHistory() {
     display: none;
   }
 
-  .status-badge {
+  .csx-window-header .csx-badge {
     padding: 3px;
     width: 12px;
     height: 12px;
@@ -1016,7 +1104,7 @@ async function deleteHistory() {
     justify-content: center;
   }
 
-  .status-dot {
+  .csx-window-header .csx-badge-dot {
     width: 6px;
     height: 6px;
     margin: 0;
@@ -1074,19 +1162,30 @@ async function deleteHistory() {
     display: none;
   }
 }
-.history-workspace {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
+/* 3.1.8 Bento 主体：占满顶栏下方剩余高度；三行 auto / auto / 1fr，
+   失败记录区独占剩余空间、内部 HistoryTable 自己滚动。 */
+.csx-workbench-bento {
   flex: 1 1 auto;
-  flex-direction: column;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
+  grid-template-rows: auto auto minmax(0, 1fr);
+  padding: 18px 20px 24px;
 }
 
-.history-workspace :deep(.history-table-root) {
+.csx-history-bezel {
+  min-height: 0;
+}
+
+.csx-history-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.csx-history-body :deep(.history-table-root) {
   flex: 1 1 auto;
   min-height: 0;
 }

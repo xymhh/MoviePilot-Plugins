@@ -1,5 +1,9 @@
 <template>
-        <v-card variant="outlined" class="channel-card">
+        <!-- 3.1.8：卡片改 Bento 式双层结构（外层 .csx-bezel + 内层 .csx-bezel-core，
+          hover 边框变蓝）；卡片内全部字段与操作保留。类型/启用/扫描/命中/
+          异常 chip 改成自研 pill 徽标 .csx-badge（Vuetify 色名 → 六色映射）。 -->
+        <v-card variant="outlined" class="channel-card csx-bezel">
+          <div class="csx-bezel-core">
           <v-card-item class="pb-1">
             <template #prepend>
               <v-checkbox-btn
@@ -13,9 +17,10 @@
               {{ item.name }}
             </v-card-title>
             <template #append>
-              <v-chip size="x-small" :color="typeColor(item.type)" variant="flat">
+              <span :class="['csx-badge', badgeVariant(typeColor(item.type))]">
+                <span class="csx-badge-dot"></span>
                 {{ typeLabel(item.type) }}
-              </v-chip>
+              </span>
             </template>
           </v-card-item>
           <v-card-text class="py-1 channel-body" @click="emit('open-detail', item)">
@@ -24,22 +29,25 @@
           </v-card-text>
           <v-card-text class="py-1">
             <div class="d-flex flex-wrap ga-1">
-              <v-chip size="x-small" :color="item.enabled ? 'success' : 'default'" variant="tonal">
+              <span :class="['csx-badge', item.enabled ? 'csx-badge-green' : 'csx-badge-grey']">
+                <span class="csx-badge-dot"></span>
                 {{ item.enabled ? "已启用" : "已停用" }}
-              </v-chip>
-              <v-chip size="x-small" variant="tonal" prepend-icon="mdi-clock-outline">
+              </span>
+              <span class="csx-badge csx-badge-grey">
+                <v-icon icon="mdi-clock-outline" size="12" />
                 {{ relativeTime(item.stats?.last_scan) }}
-              </v-chip>
-              <v-chip size="x-small" variant="tonal">命中 {{ item.stats?.hits || 0 }}</v-chip>
-              <v-chip
+              </span>
+              <span class="csx-badge csx-badge-pink">
+                命中&nbsp;<span class="csx-tabular">{{ item.stats?.hits || 0 }}</span>
+              </span>
+              <span
                 v-if="item.stats?.last_error"
-                size="x-small"
-                color="error"
-                variant="tonal"
+                class="csx-badge csx-badge-red"
                 :title="item.stats.last_error"
               >
+                <span class="csx-badge-dot"></span>
                 异常
-              </v-chip>
+              </span>
             </div>
           </v-card-text>
           <v-card-actions class="pt-0 channel-actions">
@@ -79,6 +87,7 @@
               @click="emit('delete', item)"
             />
           </v-card-actions>
+          </div>
         </v-card>
 </template>
 
@@ -94,11 +103,23 @@ const props = defineProps({
   relativeTime: { type: Function, required: true },
 })
 const emit = defineEmits(["toggle-select", "set-enabled", "test", "scan", "edit", "delete", "open-detail"])
+
+/** Vuetify 色名 → .csx-badge 六色（typeColor 返回 primary/info/success 等）。 */
+function badgeVariant(color) {
+  const name = String(color || "").toLowerCase()
+  if (name === "success") return "csx-badge-green"
+  if (name === "warning") return "csx-badge-amber"
+  if (name === "error") return "csx-badge-red"
+  if (name === "pink" || name === "secondary") return "csx-badge-pink"
+  if (name === "default" || name === "grey" || name === "disabled") return "csx-badge-grey"
+  return "csx-badge-blue"
+}
 </script>
 
 <style scoped>
 .channel-card {
   min-height: 150px;
+  height: 100%;
 }
 
 .channel-title {
