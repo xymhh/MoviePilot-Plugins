@@ -1,13 +1,10 @@
 <template>
-  <!-- 3.1.5：插件主入口只剩渠道管理——失败记录页已删，
-    主入口改成渲染渠道管理页（与 AppPageChannels 同款内容）。 -->
-  <div class="cloud-channels-page">
-    <ChannelManager :api="api" :plugin-id="pluginId" :active="true" />
-  </div>
+  <!-- v1.23.0：总览模式已删，插件主页直接进失败记录页（默认只看失败）；实现见 PluginWorkbench。 -->
+  <PluginWorkbench :api="api" :plugin-id="pluginId" :nav-key="navKey" :on-close="onClose" />
 </template>
 
 <script setup>
-import ChannelManager from "./dashboard/ChannelManager.vue";
+import PluginWorkbench from "./PluginWorkbench.vue";
 
 const props = defineProps({
   api: { type: [Object, Function], default: () => ({}) },
@@ -19,14 +16,6 @@ const props = defineProps({
 
 const api = props.api;
 const pluginId = props.pluginId;
+const navKey = props.navKey;
+const onClose = props.onClose;
 </script>
-
-<style scoped>
-.cloud-channels-page {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-  overflow-y: auto;
-}
-</style>

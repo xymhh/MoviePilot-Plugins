@@ -3,7 +3,7 @@
     "name": "网盘订阅助手",
     "description": "搜索网盘资源补齐订阅缺失影视，支持跨盘转存、洗版与整理。",
     "labels": "订阅,网盘,转存,搜索,通知,刮削,签到,ed2k,magnet",
-    "version": "3.1.5",
+    "version": "3.1.6",
     "icon": "https://raw.githubusercontent.com/xymhh/MoviePilot-Plugins/main/icons/cloud.png",
     "author": "xymhh",
     "level": 1,
@@ -16,7 +16,8 @@
       "v3.1.2": "修复 3.1.1 真机上报的“不支持的存储类型：115网盘Plus”：get_module 曾只在新 115 驱动就绪（配了 Cookie）时才并入 17 个存储方法，全新安装未配 Cookie时存储方法一个都没声明。现插件常驻一个 P115Storage 实例，17 个存储方法始终声明；驱动建好后把 client/upload_service 换进常驻对象。另 get_file_item_strict在 client 为空时改抛 MP 的 StorageQueryError（原 RuntimeError），与 CS 版适配器约定一致。新增回归单测 tests/test_storage_registration.py（无 Cookie 时 get_module 仍返回 17 个存储方法，改动前失败、改动后通过）。",
       "v3.1.3": "修复 3.1.2 真机安装失败：3.1.2 让插件常驻一个 P115Storage 实例并把它交给 MP 核心整理链，但 P115Storage 继承的 MP StorageBase（ABCMeta）有 16 个抽象方法，P115Storage 只实现了 6 个，构造时直接报 无法实例化抽象类 P115Storage。现补齐缺的 10 个抽象方法，薄封装映射到已有内部方法（list→_list_dir、delete→delete_file、rename→rename_file、download→download_file、upload→upload_file、usage→storage_usage、check→client 存在、init_storage→空实现、link/softlink→返回 False），并在 __init__ 里补调 super().__init__()，StorageBase 的 StorageHelper 随之跑起来。新增回归单测 tests/test_storage_abstract_methods.py，用 moviepilot-core 的真实 StorageBase 断言 P115Storage() 能构造且 10 个方法都在（改动前失败、改动后通过）。",
       "v3.1.4": "与 3.1.3 代码相同，仅修正发版说明后重发。",
-      "v3.1.5": "删除 115网盘CS版存储适配器，导航仅保留渠道管理。"
+      "v3.1.5": "删除 115网盘CS版存储适配器，导航仅保留渠道管理。",
+      "v3.1.6": "修复 3.1.5 清理导致插件主入口变成渠道管理页，恢复插件首页。"
     }
   },
   "CloudSubscribeLite": {
