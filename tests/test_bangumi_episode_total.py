@@ -5,6 +5,7 @@
 只有三重相等（TMDB 已播最大集号 == BGM 正片 eps < BGM 总条目 == 订阅总集数）才修正。
 """
 
+import sys
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -82,7 +83,12 @@ class CorrectBangumiEpisodeTotalTest(unittest.TestCase):
         self.service = SyncMetadataService(owner=MagicMock())
         self.update = MagicMock(return_value=True)
         subscribe_oper_module.SubscribeOper.return_value.update = self.update
-        bangumi_module.BangumiModule.return_value.bangumi_info = MagicMock(
+        # 每次取当前 sys.modules 里的桩：别的测试文件（如订阅路）
+        # import 时会把 app.modules.bangumi 换成新的 AutoMockModule，
+        # 旧 bangumi_module 句柄上的配置就再也够不着被测代码的延迟 import。
+        self.bangumi_module = sys.modules.get(
+            "app.modules.bangumi", bangumi_module)
+        self.bangumi_module.BangumiModule.return_value.bangumi_info = MagicMock(
             return_value={"eps": 12, "total_episodes": 15}
         )
 
@@ -124,11 +130,11 @@ class CorrectBangumiEpisodeTotalTest(unittest.TestCase):
             subscribe, _mediainfo(range(1, 13))
         )
         self.update.assert_not_called()
-        bangumi_module.BangumiModule.return_value.bangumi_info.assert_not_called()
+        self.bangumi_module.BangumiModule.return_value.bangumi_info.assert_not_called()
 
     def test_bgm_main_not_equal_untouched(self):
         """BGM 正片集数与 TMDB 已播最大集号不一致时不动（可能停更/加更）。"""
-        bangumi_module.BangumiModule.return_value.bangumi_info = MagicMock(
+        self.bangumi_module.BangumiModule.return_value.bangumi_info = MagicMock(
             return_value={"eps": 11, "total_episodes": 15}
         )
         subscribe = _subscribe()
@@ -138,7 +144,7 @@ class CorrectBangumiEpisodeTotalTest(unittest.TestCase):
         self.update.assert_not_called()
 
     def test_bgm_api_error_swallowed(self):
-        bangumi_module.BangumiModule.return_value.bangumi_info = MagicMock(
+        self.bangumi_module.BangumiModule.return_value.bangumi_info = MagicMock(
             side_effect=RuntimeError("bangumi down")
         )
         subscribe = _subscribe()

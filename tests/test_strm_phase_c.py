@@ -29,7 +29,7 @@ from plugin_env import (  # noqa: E402
 
 # install_app_mocks 先跑（它依赖 plugin_env 把包路径绑到 plugins.v2）；
 # 之后把 _bind_real_path 置空，再把 v3 包路径显式注册上去，否则
-# _ensure_parents 会把 handlers.sync 等包的 __path__ 绑回 v2。
+# _ensure_parents 会把 subscribe.engine 等包的 __path__ 绑回 v2。
 install_app_mocks(
     "app.core", "app.core.cache", "app.core.context", "app.core.metainfo",
     "app.modules", "app.modules.filemanager",
@@ -47,7 +47,8 @@ try:
         ("cloudsubscribex.drive", "plugins.v3/cloudsubscribex/drive"),
         ("cloudsubscribex.drive.p115", "plugins.v3/cloudsubscribex/drive/p115"),
         ("cloudsubscribex.handlers", "plugins.v3/cloudsubscribex/handlers"),
-        ("cloudsubscribex.handlers.sync", "plugins.v3/cloudsubscribex/handlers/sync"),
+        ("cloudsubscribex.subscribe.engine",
+         "plugins.v3/cloudsubscribex/subscribe/engine"),
         ("cloudsubscribex.strm", "plugins.v3/cloudsubscribex/strm"),
     ]:
         register_package(_name, paths=[_path])
@@ -68,15 +69,15 @@ try:
         spec.loader.exec_module(pkg)
         return pkg
 
-    # 全量进程里先跑的旧测试可能把 handlers.sync.naming 留成桩模块
+    # 全量进程里先跑的旧测试可能把 subscribe.engine.naming 留成桩模块
     # （AutoMockModule）或 v2 模块；v3 strm_duplicates 加载时
     # `from .naming import _TMDB_TAG_RE` 会直接取桩上的 MagicMock，
     # 分组键算不出、兄弟清理静默跳过。这里先把非 v3 的 naming 驱逐，
     # 让真实 v3 模块加载（已绑定的旧引用不受影响）。
-    _naming = sys.modules.get("cloudsubscribex.handlers.sync.naming")
+    _naming = sys.modules.get("cloudsubscribex.subscribe.engine.naming")
     if _naming is not None and "plugins.v3" not in str(
             getattr(_naming, "__file__", "")):
-        sys.modules.pop("cloudsubscribex.handlers.sync.naming", None)
+        sys.modules.pop("cloudsubscribex.subscribe.engine.naming", None)
 
     _UTILS_STRM = load_module(
         "cloudsubscribex.utils.strm", "plugins.v3/cloudsubscribex/utils/strm.py")
@@ -93,9 +94,11 @@ try:
     # 阶段 C 集成：P115StrmExport 已从 drive/p115/strm_export.py 物理搬入
     # strm/export_tree.py（旧文件已删），导出器由 export_tree 自带，不再
     # 单独加载旧模块；这里断言新位置有该类（create_exporter 用它）。
+    # 阶段 D：strm_duplicates 已随订阅引擎搬入 subscribe/engine
+    #（旧 handlers/sync/strm_duplicates.py 已删）。
     load_module(
-        "cloudsubscribex.handlers.sync.strm_duplicates",
-        "plugins.v3/cloudsubscribex/handlers/sync/strm_duplicates.py")
+        "cloudsubscribex.subscribe.engine.strm_duplicates",
+        "plugins.v3/cloudsubscribex/subscribe/engine/strm_duplicates.py")
     # 叶子模块先加载，包 __init__ 后加载：__init__ 里的
     # `from .service import StrmService` 会复用 sys.modules 里已有的
     # 模块对象（否则会再加载一份，出现两个 StrmService 类对象）。
