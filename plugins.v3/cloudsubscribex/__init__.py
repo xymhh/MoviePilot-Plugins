@@ -422,6 +422,9 @@ class CloudSubscribeX(_PluginBase):
     _cloud_drive_registry: Optional[CloudDriveRegistry] = None
     _cloud_drive: Optional[CloudDriveProvider] = None
     _drive_manager: Optional[CloudDriveManager] = None
+    # 新 115 驱动（重构阶段 A，driver-p115）：MP 存储 115网盘Plus +
+    # CSX 内部接口；无 Cookie 时为 None，存储方法不注册。
+    _driver_p115: Optional[Any] = None
 
     # 处理器
     _search_handler: Optional[SearchHandler] = None
@@ -564,6 +567,35 @@ class CloudSubscribeX(_PluginBase):
     @eventmanager.register(ChainEventType.ResourceDownload)
     def on_resource_download(self, event: Event):
         return self._get_component(PluginEventHandler).on_resource_download(event)
+
+    @eventmanager.register(ChainEventType.StorageOperSelection)
+    def storage_oper_selection(self, event: Event):
+        """监听存储选择事件，把新 115 驱动的存储对象交给 MP 核心。
+
+        MP 整理链需要移动/复制时按存储名索要操作对象（P115DiskX 同款
+        机制）；新驱动的存储对象提供 move/copy（与 P115DiskX 的
+        P115API 同签名）。驱动未就绪或索要的不是 115网盘Plus 时不
+        处理，旧存储（115网盘CS版）不受影响。
+        """
+        driver = getattr(self, "_driver_p115", None)
+        if driver is None:
+            return
+        event_data = getattr(event, "event_data", None) if event else None
+        if event_data is None:
+            return
+        storage = getattr(event_data, "storage", None)
+        if storage is None and isinstance(event_data, dict):
+            storage = event_data.get("storage")
+        if str(storage or "") != str(getattr(driver, "disk_name", "") or ""):
+            return
+        storage_oper = getattr(driver, "storage", None)
+        if storage_oper is None:
+            return
+        try:
+            event_data.storage_oper = storage_oper
+        except Exception:  # noqa: BLE001 - 事件对象为 dict 时改键
+            if isinstance(event_data, dict):
+                event_data["storage_oper"] = storage_oper
 
     @eventmanager.register(EventType.TransferComplete)
     def on_transfer_complete(self, event: Event):
@@ -2342,6 +2374,37 @@ class CloudSubscribeX(_PluginBase):
         self._sync_cross_transfer_upload_concurrency()
         self._sync_upload_breaker_config()
         self._register_u115cs_storage()
+        self._init_driver_p115()
+
+    def _init_driver_p115(self) -> None:
+        """建新 115 驱动（重构阶段 A，driver-p115）并挂到插件上。
+
+        Cookie 与旧驱动同一来源（插件配置 ``_cookies``/``cookies``）；
+        代理沿用跨盘上传代理（空=直连，驱动内再回落 MP 全局代理）。
+        无 Cookie 或建驱动失败时 ``_driver_p115`` 置 None，存储方法不
+        注册、旧驱动与下载器不受影响（驱动失败不得阻塞插件主流程）。
+        每次应用配置（初始化与保存后）都会重建，保证配置变更生效。
+        """
+        cookies = str(
+            self.__dict__.get("_cookies") or self.__dict__.get("cookies") or ""
+        ).strip()
+        if not cookies:
+            self._driver_p115 = None
+            logger.info("新 115 驱动未启用：未配置 115 Cookie")
+            return
+        try:
+            from .driver.p115 import create_driver
+
+            self._driver_p115 = create_driver(
+                {
+                    "cookie": cookies,
+                    "proxy": str(self._cross_transfer_upload_proxy or ""),
+                }
+            )
+            logger.info("新 115 驱动已就绪（存储 115网盘Plus）")
+        except Exception as error:  # noqa: BLE001 - 驱动失败不得阻塞插件主流程
+            self._driver_p115 = None
+            logger.error(f"新 115 驱动初始化失败：{error}")
 
     def _sync_cross_transfer_upload_concurrency(self) -> None:
         """把 115 分片并发度注入 115 客户端管理器。
@@ -2703,8 +2766,12 @@ class CloudSubscribeX(_PluginBase):
         调度器根本不调本插件的 list_torrents；这次补上
         search_torrents 与 download，搜索页才能搜到订阅助手的结果，
         点下载后才走本插件自己的转存流程。
+
+        新 115 驱动（重构阶段 A）就绪时再并入它的 17 个存储方法
+        （存储名 115网盘Plus，与下载器方法名无冲突）；驱动未就绪
+        （无 Cookie）时只返回下载器方法，行为与旧版一致。
         """
-        return {
+        modules = {
             "search_torrents": self.search_torrents,
             "download": self.download,
             "list_torrents": self.list_torrents,
@@ -2713,6 +2780,13 @@ class CloudSubscribeX(_PluginBase):
             "stop_torrents": self.stop_torrents,
             "remove_torrents": self.remove_torrents,
         }
+        driver = getattr(self, "_driver_p115", None)
+        if driver is not None:
+            try:
+                modules.update(driver.get_module())
+            except Exception as error:  # noqa: BLE001 - 存储方法合并失败不影响下载器
+                logger.warning(f"新 115 驱动存储方法合并失败：{error}")
+        return modules
 
     def stop_service(self, preserve_subscribe_queue: bool = False):
         """停止服务"""

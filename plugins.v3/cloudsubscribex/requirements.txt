@@ -1,11 +1,13 @@
-# 上限 <0.0.9.7.7：上游 0.0.9.7.7（2026-11-18 发布）在 __init__.py 用了
-# Python 3.13 才有的 Path.is_file(follow_symlinks=...)，而 MP 容器与 CI
-# 都是 Python 3.12，import 即挂（v1.18.1 的 CI 因此红了 14 个模块）；
-# 该版本 metadata 仍写 requires_python>=3.12，pip 不会拦。等上游修好
-# 再放开上限。0.0.9.7.6 已核实不含该调用。
-p115client>=0.0.9.7.2,<0.0.9.7.7
-# 本地文件上传走 oss2 自管分片（p115disk 同款）；缺失时回退 p115oss
-oss2>=2.18.0
+# p115client 上限已去掉：旧 <0.0.9.7.7 是 Python 3.12 时代的限制
+#（0.0.9.7.7 用了 3.13 才有的 Path.is_file(follow_symlinks=...)），
+# MP 3.2.13 起要求 Python >=3.14（容器实为 3.14.7），已无必要；
+# 且新驱动要求 p115client>=0.0.9.7.8.3 的接口，旧上限会把它排除。
+p115client>=0.0.9.7.2
+# oss2 已去掉声明：镜像自带 oss2，但其传递依赖 crcmod 在镜像里被
+# crcmod-plus 替代（只有 crcmod_plus 的发行版元数据），MP 启动检查
+# 按发行版名递归校验时恒判 oss2 不满足，插件会卡在“依赖未就绪”
+#（Lite 3.0.15 同款问题）。新驱动 import oss2 有 try/except 保护，
+# 缺失时走 p115oss 回落；旧代码的 oss2 import 同样有保护。
 torf>=4.3.1
 curl_cffi>=0.15.0
 numpy>=2.0.0
