@@ -1047,15 +1047,12 @@ async function deleteHistory() {
     padding-bottom: 88px !important;
   }
 
-  /* 移动端整页滚动：Bento 不再锁高，失败记录区给固定最小高度、内部滚动 */
+  /* 移动端：Bento 本身就是滚动区（overflow-y: auto，见文件末尾基准规则），
+     这里只收紧内边距；不要再写 overflow / grid-template-rows 覆盖——
+     3.1.8 曾在此写 overflow: visible + grid-template-rows: none，但基准
+     规则在文件更后面、同等特异度下把它覆盖掉，覆盖从未生效过。 */
   .csx-workbench-bento {
-    overflow: visible;
-    grid-template-rows: none;
     padding: 12px 12px 16px;
-  }
-
-  .csx-history-bezel {
-    min-height: 560px;
   }
 
   /* 弹窗模式下宿主底部导航被弹窗盖住，不再为它预留 88px */
@@ -1162,18 +1159,29 @@ async function deleteHistory() {
     display: none;
   }
 }
-/* 3.1.8 Bento 主体：占满顶栏下方剩余高度；三行 auto / auto / 1fr，
-   失败记录区独占剩余空间、内部 HistoryTable 自己滚动。 */
+/* 3.1.9：Bento 是首页主体唯一滚动区（顶栏固定在外层 flex 列里，不跟内容走）。
+   3.1.8 的 overflow: hidden + 三行 auto/auto/minmax(0,1fr) 没有滚动区：
+   视口矮时 1fr 行被压到 0、auto 行溢出被截断；≤960px 卡片摞成 4 行、
+   1fr 落到瓷片行、失败记录行溢出容器——都因 overflow: hidden 而不可达，
+   且 html/body 滚动也被本页全局规则锁住，唯一能滚的是 HistoryTable 内部。
+   改为三行全 auto、内容定高、容器纵向滚动；失败记录区给 560px 最小高度
+   （与移动端一致），HistoryTable 内部滚动仍可用；scrollToHistory 的
+   scrollIntoView 也随之恢复（最近可滚动祖先就是 Bento）。
+   另：CSS 里定义的 .csx-window-body（115STRM 的主体滚动区范式）至今没有
+   组件渲染，滚动职责由 Bento 承担，不另加包裹层。 */
 .csx-workbench-bento {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: hidden;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  grid-template-rows: auto auto auto;
   padding: 18px 20px 24px;
 }
 
 .csx-history-bezel {
-  min-height: 0;
+  min-height: 560px;
 }
 
 .csx-history-body {

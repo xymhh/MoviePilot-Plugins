@@ -30,7 +30,7 @@ import threading
 import time
 import urllib.request
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, ClassVar, Dict, List, Optional, Tuple
 
 from .cache import IdPathCache, ItemIdCache, Sha1Cache
 
@@ -187,6 +187,25 @@ def _split_parent(path: str) -> Tuple[str, str]:
     return parent or "/", name
 
 
+class _U115PlusSchema:
+    """鸭子类型存储 schema：MP 只读 ``.value`` 做匹配。
+
+    MP 的 ``StorageSchema`` 是固定枚举，没有 ``u115plus`` 成员（已删
+    的旧 CS 版适配器同款做法，见 git 历史 drive/p115/storage.py @
+    2d82dbc 的 ``_U115CSSchema``）。value 取 ``"u115plus"`` 而不用
+    ``StorageSchema.U115``：Plus 与系统 115 网盘是两个 115 账号
+    （Plus 用插件自己的 Cookie），``get_config()`` 按 value 查
+    StorageHelper，取 U115 会错读系统 115 的配置；取自有 id 则只会
+    读到 Plus 自己的记录（没有时返回 None，不串号）。
+    """
+
+    value = "u115plus"
+    name = "U115Plus"
+
+    def __repr__(self) -> str:  # pragma: no cover - 调试用
+        return "U115Plus"
+
+
 class P115Storage(_StorageBase):  # type: ignore[misc]
     """115 网盘 MP 存储适配器。
 
@@ -198,6 +217,22 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
     全部方法都是实例方法。同时实现 MP ``StorageBase`` 的 16 个抽象方法
     （MP 核心整理链直接调实例上的方法，不走 ``get_module`` 方法表）。
     """
+
+    # MP StorageBase 的 ClassVar，无默认值：不声明则整理链一碰就报
+    # 'P115Storage' object has no attribute 'schema'（3.1.9 真机事故：
+    # 宝珠 E21–E26 与吞噬星空 E252 在 __resolve_overwrite 调
+    # get_item_strict 时全灭）。枚举里没有 u115plus，见 _U115PlusSchema。
+    schema = _U115PlusSchema()  # type: ignore[assignment]
+    # MP 整理链同存储内移动/复制前调 is_support_transtype 查它；基类
+    # 默认 {} 会让 115→115 的整理报“不支持 move 整理方式”。与
+    # get_module 的 support_transtype 返回一致。
+    transtype: ClassVar[dict[str, str]] = {"move": "移动", "copy": "复制"}
+
+    @property
+    def snapshot_check_folder_modtime(self) -> bool:
+        # 115 子项变化不保证更新祖先目录时间，快照必须继续遍历子目录
+        #（与 MP 自带 u115 相同）。
+        return False
 
     def __init__(
         self,
@@ -542,12 +577,24 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             logger.error("创建目录失败：%s - %s", name, error)
             return None
 
-    def get_folder(self, storage: str, path: Any) -> Optional[Any]:
-        """取目录，不存在时递归创建（fs_makedirs）。"""
+    def get_folder(self, storage_or_path: Any, path: Any = None) -> Optional[Any]:
+        """取目录，不存在时递归创建（fs_makedirs）。
+
+        兼容两种调用：StorageBase 接口 ``get_folder(path)``（MP 整理链
+        用，transhandler 直接传一个路径）与 get_module 方法表
+        ``get_folder(storage, path)``（P115DiskX 旧约定，首参是存储名）。
+        3.1.9 之前这里只认 (storage, path)，整理链调
+        get_folder(parent) 会报 TypeError 缺 path 参数——schema 修好
+        后下一个就会撞上它。
+        """
+        if path is None:
+            storage, path_arg = self.disk_name, storage_or_path
+        else:
+            storage, path_arg = storage_or_path, path
         if not self._check_storage(storage) or self.client is None:
             return None
         with self._folder_lock:
-            path_str = _normalize_path(path)
+            path_str = _normalize_path(path_arg)
             if path_str == "/":
                 return _make_file_item(
                     storage=self.disk_name, fileid="0", path="/", name="",
@@ -651,6 +698,117 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         item = self.get_file_item(storage=storage, path=path)
         return FileItemQueryResult(item=item)
 
+    def get_item_strict(self, path: Any) -> Optional[Any]:
+        """严格查询路径（StorageBase 接口）：确认存在/不存在才返回。
+
+        MP 整理链的覆盖判定（transhandler.__resolve_overwrite 等二十余
+        处）全靠它区分“不存在”和“查不出来”。3.1.9 之前本类没实现它，
+        基类默认实现一抛错就碰 self.schema（本类当时没声明）变成
+        AttributeError，宝珠 E21–E26 与吞噬 E252 全部整理失败。
+
+        实现刻意不走 id/item 缓存（30 分钟 TTL 的陈旧项不能当成“存在”
+        的证据，否则会出现“成功 + 0.00 B”这类目标根本不存在却报成功
+        的假成功）：先用缓存 pid 快查父目录，列举失败或 pid 解析不到
+        时落到从根逐级现场列举——某级确认不存在即返回 None（目标不可
+        能存在，刚建季目录等首次整理就靠这条）；列举本身失败则抛
+        StorageQueryError（MP 安全跳过本次整理）。
+        """
+        if self.client is None:
+            raise StorageQueryError("存储尚未初始化，无法确认文件是否存在")
+        path_str = _normalize_path(path)
+        if path_str == "/":
+            return _make_file_item(
+                storage=self.disk_name, fileid="0", path="/", name="",
+                basename="", type="dir",
+            )
+        parent, name = _split_parent(path_str)
+        # 快路径：解析父目录 id 后现场列父目录。
+        try:
+            pid = self.get_pid_by_path(Path(parent))
+        except Exception as error:
+            raise StorageQueryError(
+                f"【115网盘Plus】严格查询父目录解析失败：{path_str} - {error}"
+            ) from error
+        if pid != -1:
+            parent_item = _make_file_item(
+                storage=self.disk_name, fileid=str(pid),
+                path=parent + "/" if parent != "/" else "/",
+                name=Path(parent).name if parent != "/" else "",
+                basename=Path(parent).name if parent != "/" else "",
+                type="dir",
+            )
+            items = self._list_dir(parent_item)
+            if items is not None:
+                for child in items:
+                    if getattr(child, "name", None) == name:
+                        return child
+                return None
+            # 列举失败：pid 可能陈旧，落到现场逐级核对，不直接认不存在。
+        return self._strict_find_live(parent, name, path_str)
+
+    def _strict_find_live(
+        self, parent: str, name: str, path_str: str
+    ) -> Any | None:
+        """从根逐级现场列举找目标（严格查询的慢路径，不走任何缓存）。"""
+        try:
+            dir_id = 0
+            current = "/"
+            for segment in [s for s in parent.strip("/").split("/") if s]:
+                raw_items = self._list_dir_raw(dir_id)
+                if raw_items is None:
+                    raise StorageQueryError(
+                        f"【115网盘Plus】严格查询未返回完整结果：{path_str}"
+                    )
+                found_id = None
+                for raw in raw_items:
+                    item = self._to_file_item(raw, current)
+                    if (
+                        item is not None
+                        and getattr(item, "name", None) == segment
+                        and getattr(item, "type", None) == "dir"
+                    ):
+                        found_id = getattr(item, "fileid", None)
+                        break
+                if not found_id:
+                    # 某级目录确认不存在 → 目标不可能存在。
+                    return None
+                dir_id = int(found_id)
+                current = current.rstrip("/") + "/" + segment
+            raw_items = self._list_dir_raw(dir_id)
+            if raw_items is None:
+                raise StorageQueryError(
+                    f"【115网盘Plus】严格查询未返回完整结果：{path_str}"
+                )
+            for raw in raw_items:
+                item = self._to_file_item(raw, parent)
+                if item is not None and getattr(item, "name", None) == name:
+                    return item
+            return None
+        except StorageQueryError:
+            raise
+        except Exception as error:
+            raise StorageQueryError(
+                f"【115网盘Plus】严格查询失败：{path_str} - {error}"
+            ) from error
+
+    def list_strict(self, fileitem: Any) -> list[Any]:
+        """严格列举目录（StorageBase 接口）：列举失败时抛错，不认空结果。
+
+        基类默认实现一抛错就碰 self.schema（与 get_item_strict 同病）；
+        快照在 snapshot_strict_query 为真时调它。本类目前
+        snapshot_strict_query 仍为 False（快照走 list），这里是防御性
+        实现，保证任何调用方拿到要么完整列表、要么明确异常。
+        """
+        if self.client is None:
+            raise StorageQueryError("存储尚未初始化，无法确认目录内容")
+        items = self._list_dir(fileitem)
+        if items is None:
+            raise StorageQueryError(
+                "【115网盘Plus】目录查询没有返回完整结果："
+                f"{getattr(fileitem, 'path', '')}"
+            )
+        return items
+
     def get_parent_item(self, fileitem: Any) -> Optional[Any]:
         """取上级目录项。"""
         if getattr(fileitem, "storage", None) != self.disk_name or self.client is None:
@@ -747,7 +905,31 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             logger.error("上传失败：%s - %s", local_path, result.get("error"))
             return None
         self.id_cache.remove(directory=save_path)
-        return self.get_file_item(storage=self.disk_name, path=Path(save_path))
+        # 上传后现场核对：目标必须存在且大小与本地一致。引擎的 _verify
+        # 走带缓存的 get_file_item，陈旧缓存可能把不存在的目标认成存在；
+        # 这里用严格查询（现场列举）再核一次。大小为 0 或对不上时不报
+        # 成功——否则 MP 会记“成功 + 0.00 B”而 115 上根本没文件。
+        try:
+            target = self.get_item_strict(Path(save_path))
+        except StorageQueryError as error:
+            logger.error("上传后校验失败：%s - %s", save_path, error)
+            return None
+        if target is None:
+            logger.error("上传后目标文件不存在：%s", save_path)
+            return None
+        try:
+            local_size = local_path.stat().st_size
+        except OSError:
+            local_size = 0
+        if local_size > 0:
+            target_size = getattr(target, "size", None)
+            if target_size is None or int(target_size) != int(local_size):
+                logger.error(
+                    "上传后大小不一致：%s 本地 %s，远端 %s",
+                    save_path, local_size, target_size,
+                )
+                return None
+        return target
 
     def delete_file(self, fileitem: Any) -> Optional[bool]:
         """删文件或目录（进回收站）；失败时返回 False。"""
@@ -904,8 +1086,19 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             logger.warning("获取存储用量失败：%s", error)
             return None
 
-    def support_transtype(self, storage: str) -> Optional[Dict[str, str]]:
-        """声明支持的整理方式：移动 / 复制。"""
+    def support_transtype(
+        self, storage: str | None = None
+    ) -> dict[str, str] | None:
+        """声明支持的整理方式：移动 / 复制。
+
+        兼容两种调用：StorageBase 接口 ``support_transtype()``（MP 核心
+        module.py 的整理方式校验与查询用，无参）与 get_module 方法表
+        ``support_transtype(storage)``（P115DiskX 旧约定，首参是存储名）。
+        3.1.9 之前这里只认一参，MP 核心无参调会报 TypeError——与
+        get_folder 同病，schema 修好后整理链走到 module.py 就会撞上它。
+        """
+        if storage is None:
+            return dict(self.transtype)
         if not self._check_storage(storage) or self.client is None:
             return None
         return {"move": "移动", "copy": "复制"}
@@ -1060,8 +1253,24 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
                         })
                 except Exception:  # noqa: BLE001
                     pass
-            new_item = self.get_file_item(storage=self.disk_name, path=Path(new_path))
+            # 现场核对（不用 get_file_item：上面刚写过缓存，那条路查缓存
+            # 等于自己证明自己）。目标不存在、或大小与源对不上时不报成功。
+            try:
+                new_item = self.get_item_strict(Path(new_path))
+            except StorageQueryError:
+                return False
             if not new_item:
+                return False
+            source_size = getattr(fileitem, "size", None)
+            target_size = getattr(new_item, "size", None)
+            if (
+                source_size is not None and target_size is not None
+                and int(source_size) != int(target_size)
+            ):
+                logger.error(
+                    "移动后大小不一致：%s 源 %s，目标 %s",
+                    new_path, source_size, target_size,
+                )
                 return False
             if getattr(new_item, "name", None) != new_name and not self.rename_file(new_item, new_name):
                 return False
@@ -1095,6 +1304,19 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             new_item = self._find_new_item(target_dir, known_ids, fileitem)
             if not new_item:
                 logger.error("复制后未找到新增对象：%s", getattr(fileitem, "path", ""))
+                return False
+            # _find_new_item 会退到同名/唯一候选匹配，大小不对也可能认成
+            # 成功；这里再按大小核一次，对不上不报成功。
+            source_size = getattr(fileitem, "size", None)
+            target_size = getattr(new_item, "size", None)
+            if (
+                source_size is not None and target_size is not None
+                and int(source_size) != int(target_size)
+            ):
+                logger.error(
+                    "复制后大小不一致：%s 源 %s，目标 %s",
+                    getattr(fileitem, "path", ""), source_size, target_size,
+                )
                 return False
             if getattr(new_item, "name", None) != new_name and not self.rename_file(new_item, new_name):
                 return False
