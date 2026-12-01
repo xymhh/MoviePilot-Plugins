@@ -131,10 +131,14 @@ class TestChannelsStandalonePage(unittest.TestCase):
         # 3.1.6：插件主入口（AppPage.vue）恢复为失败记录页
         # （PluginWorkbench），不再直接渲染渠道管理页；“不再保留
         # channels 标签”仍成立——主入口本身就不是渠道页。
+        # 3.1.7：主入口按 navKey 分流——缺省进首页，navKey=channels 时
+        # 才渲染 ChannelManager（宿主回退到 AppPage 时渠道路由靠它）。
         source = _read("frontend/cloudsubscribex/src/components/AppPage.vue")
         self.assertNotIn('value="channels"', source)
         self.assertIn("PluginWorkbench", source)
-        self.assertNotIn("ChannelManager", source)
+        self.assertIn("ChannelManager", source)
+        self.assertRegex(source, r'''<ChannelManager\s+v-if="navKey === 'channels'"''')
+        self.assertRegex(source, r"<PluginWorkbench\s+v-else")
         self.assertNotIn("channels-pane", source)
 
     def test_channel_manager_component_kept(self):

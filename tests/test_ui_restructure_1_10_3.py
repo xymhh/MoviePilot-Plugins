@@ -127,9 +127,13 @@ class TestWorkbenchThinShells(unittest.TestCase):
     def test_app_page_is_workbench_shell(self):
         # 3.1.6：插件主页直接进失败记录页（PluginWorkbench 薄壳），
         # 不再是渠道管理页，不再传 mode。
+        # 3.1.7：主入口按 navKey 分流——缺省进首页，navKey=channels 时
+        # 才渲染 ChannelManager（宿主回退到 AppPage 时渠道路由靠它）。
         source = _read("frontend/cloudsubscribex/src/components/AppPage.vue")
         self.assertIn("PluginWorkbench", source)
-        self.assertNotIn("ChannelManager", source)
+        self.assertIn("ChannelManager", source)
+        self.assertRegex(source, r'''<ChannelManager\s+v-if="navKey === 'channels'"''')
+        self.assertRegex(source, r"<PluginWorkbench\s+v-else")
         self.assertNotIn("mode=", source)
         self.assertNotIn("<v-tab", source)
         self.assertNotIn("MediaHub", source)
