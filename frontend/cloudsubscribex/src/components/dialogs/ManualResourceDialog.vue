@@ -172,8 +172,9 @@ import {useDisplay} from "vuetify";
 import DirectoryDialog from "./DirectoryDialog.vue";
 
 // v1.23.0：只留“粘贴分享链接 → sync/manual/resolve → 提交”；TMDB 搜索、
-// 订阅选择、媒体洗版（media/servers + media/content 浏览）已删，洗版入口
-// 本就无人调用（PluginWorkbench 只以 links 模式打开本弹窗）。
+// 订阅选择、媒体洗版（media/servers + media/content 浏览）已删。
+// 3.1.5：本弹窗已无人挂载（原唯一调用方 PluginWorkbench 已删），
+// 文件保留待后续清理，不再引用已删页面。
 // 零/多候选时允许用户在弹窗内手动指定影片或点选候选（不另开搜索页）。
 const props = defineProps({
   modelValue: Boolean,

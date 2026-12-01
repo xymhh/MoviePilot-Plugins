@@ -74,12 +74,12 @@ class WizardRemovedTest(unittest.TestCase):
 
     def test_doctor_endpoint_still_used_by_doctor_dialog(self):
         # 后端 plugin/CloudSubscribeX/doctor 端点不动：插件体检弹窗仍在用它。
+        # 3.1.5：原唯一挂载方 PluginWorkbench 已删，体检弹窗文件保留待
+        # 后续清理；只断言弹窗本身仍调 doctor 端点。
         dialog = _read(
             "frontend/cloudsubscribex/src/components/dialogs/DoctorDialog.vue"
         )
         self.assertIn("plugin/${props.pluginId}/doctor", dialog)
-        workbench = _read("frontend/cloudsubscribex/src/components/PluginWorkbench.vue")
-        self.assertIn("<DoctorDialog", workbench)
 
 
 class CommonSectionTest(unittest.TestCase):

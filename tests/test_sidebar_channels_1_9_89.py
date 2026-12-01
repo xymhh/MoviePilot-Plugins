@@ -128,9 +128,12 @@ class TestChannelsStandalonePage(unittest.TestCase):
         self.assertNotIn("v-tab", source)
 
     def test_app_page_has_no_channels_tab_left(self):
+        # 3.1.5：插件主入口（AppPage.vue）改成直接渲染渠道管理页，
+        # 与 AppPageChannels 同款；“不再保留 channels 标签”仍成立——
+        # 只是主入口本身就是渠道管理，不再是带标签的插件页。
         source = _read("frontend/cloudsubscribex/src/components/AppPage.vue")
         self.assertNotIn('value="channels"', source)
-        self.assertNotIn("ChannelManager", source)
+        self.assertIn("ChannelManager", source)
         self.assertNotIn("channels-pane", source)
 
     def test_channel_manager_component_kept(self):

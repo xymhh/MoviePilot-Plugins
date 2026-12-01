@@ -7,6 +7,9 @@
 - 签到状态（CheckinDashboard）从渠道页删掉，不新建导航——MP 首页
   checkin widget（Dashboard.vue）已有一处，删了是去重不是丢功能；
 - TgMonitor 内部的“登录 Telegram”与“转存到订阅”已是 v-dialog，不用再动。
+
+3.1.5：频道监控页已删（导航只留渠道管理），本文件的页面壳测试随之
+删除；导航声明的断言（TestTgMonitorNav）仍测 v2 注册表，不动。
 """
 
 from __future__ import annotations
@@ -100,27 +103,8 @@ class TestTgMonitorNav(unittest.TestCase):
 
 
 class TestTgMonitorPageShell(unittest.TestCase):
-    def test_app_page_tg_monitor_is_tg_monitor_shell(self):
-        self.assertTrue(
-            _exists(
-                "frontend/cloudsubscribex/src/components/AppPageTgMonitor.vue"
-            )
-        )
-        source = _read(
-            "frontend/cloudsubscribex/src/components/AppPageTgMonitor.vue"
-        )
-        self.assertIn("TgMonitor", source)
-        self.assertIn('navKey: { type: String, default: "tg-monitor" }', source)
-        self.assertNotIn("ChannelManager", source)
-        self.assertNotIn("CheckinDashboard", source)
-        self.assertNotIn("<v-tab", source)
-
-    def test_vite_exposes_tg_monitor_page(self):
-        vite = _read("frontend/cloudsubscribex/vite.config.js")
-        self.assertIn(
-            '"./AppPageTgMonitor": "./src/components/AppPageTgMonitor.vue"',
-            vite,
-        )
+    # 3.1.5：频道监控页（AppPageTgMonitor.vue + TgMonitor.vue）已删，
+    # 页面壳与 vite 暴露断言随之删除；只留仍成立的渠道页与首页断言。
 
     def test_channels_page_is_channel_manager_only(self):
         source = _read(
@@ -133,13 +117,9 @@ class TestTgMonitorPageShell(unittest.TestCase):
 
     def test_checkin_dashboard_kept_on_homepage_only(self):
         # 签到只留 MP 首页 checkin widget：Dashboard.vue 仍渲染它，
-        # 渠道页与监控页都不再挂它。
+        # 渠道页不再挂它（3.1.5：频道监控页已删，不再断言监控页）。
         dashboard = _read("frontend/cloudsubscribex/src/components/Dashboard.vue")
         self.assertIn("CheckinDashboard", dashboard)
-        monitor = _read(
-            "frontend/cloudsubscribex/src/components/AppPageTgMonitor.vue"
-        )
-        self.assertNotIn("CheckinDashboard", monitor)
 
 
 if __name__ == "__main__":

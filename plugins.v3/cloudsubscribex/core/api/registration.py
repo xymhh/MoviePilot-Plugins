@@ -94,6 +94,8 @@ class MoviePilotRegistration(OwnerDelegator):
                 "auth": "bear",
                 "summary": "获取仪表盘与侧栏页面聚合状态",
             },
+            # 3.1.5 保留：前端失败记录页已删，但仓库根 cli.py 的
+            # history/progress 命令仍调它（无其他前端调用方）。
             {
                 "path": "/page_data",
                 "endpoint": self.api_vue_page_data,
@@ -305,6 +307,9 @@ class MoviePilotRegistration(OwnerDelegator):
                 "auth": "bear",
                 "summary": "查看统一任务中心（历史聚合）",
             },
+            # 3.1.5 保留：前端失败记录页已删，但仓库根 cli.py 的
+            # sync pause 命令调 POST 写端；GET 读端是同一开关的读口，
+            # 与 /tasks 聚合里的 paused 快照同源，留作诊断入口。
             {
                 "path": "/sync/pause",
                 "endpoint": self.api_vue_sync_pause,
@@ -369,49 +374,6 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "立即扫描一个 TG 频道",
             },
             {
-                "path": "/tg/status",
-                "endpoint": self.api_vue_tg_status,
-                "methods": ["GET"],
-                "auth": "bear",
-                "summary": "TG 频道监控状态",
-            },
-            {
-                "path": "/tg/items",
-                "endpoint": self.api_vue_tg_items,
-                "methods": ["GET"],
-                "auth": "bear",
-                "summary": "TG 频道抓取到的资源",
-            },
-            {
-                "path": "/tg/scan",
-                "endpoint": self.api_vue_tg_scan,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "立即扫描 TG 频道",
-            },
-            {
-                "path": "/tg/ignore",
-                "endpoint": self.api_vue_tg_ignore,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "忽略 TG 资源",
-            },
-            {
-                "path": "/tg/delete",
-                "endpoint": self.api_vue_tg_delete,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "删除 TG 资源记录",
-            },
-            {
-                "path": "/tg/subscribes",
-                "endpoint": self.api_vue_tg_subscribes,
-                "methods": ["GET"],
-                "auth": "bear",
-                "summary": "目标订阅列表",
-            },
-            # v1.29.7 阶段 1：整理队列（漏斗）接口。
-            {
                 "path": "/organize/staging",
                 "endpoint": self.api_vue_organize_staging,
                 "methods": ["POST"],
@@ -470,179 +432,6 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "清理源目录下的空子目录",
             },
             {
-                "path": "/funnel/rows",
-                "endpoint": self.api_vue_funnel_rows,
-                "methods": ["GET"],
-                "auth": "bear",
-                "summary": "整理队列列表（待处理/处理中/已挂起）",
-            },
-            {
-                "path": "/funnel/status",
-                "endpoint": self.api_vue_funnel_status,
-                "methods": ["GET"],
-                "auth": "bear",
-                "summary": "整理队列状态与 worker 运行状态",
-            },
-            {
-                "path": "/funnel/run",
-                "endpoint": self.api_vue_funnel_run,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "立即整理一轮",
-            },
-            {
-                "path": "/funnel/stop",
-                "endpoint": self.api_vue_funnel_stop,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "停止整理队列",
-            },
-            {
-                "path": "/funnel/requeue",
-                "endpoint": self.api_vue_funnel_requeue,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "把挂起/失败行放回队列",
-            },
-            {
-                "path": "/funnel/delete",
-                "endpoint": self.api_vue_funnel_delete,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "删除整理队列行（pending 记录与网盘文件均保留）",
-            },
-            {
-                "path": "/funnel/delete-old-version",
-                "endpoint": self.api_vue_funnel_delete_old_version,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "人工删旧版：删除挂起/失败行 replaced_from 里的旧文件",
-            },
-            {
-                "path": "/funnel/rounds",
-                "endpoint": self.api_vue_funnel_rounds,
-                "methods": ["GET"],
-                "auth": "bear",
-                "summary": "漏斗轮次历史（最近 20 轮，worker + 扫描轮次）",
-            },
-            {
-                "path": "/funnel/scan",
-                "endpoint": self.api_vue_funnel_scan,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "手动触发一次扫描对账（默认 dry-run，只分类记日志）",
-            },
-            {
-                "path": "/funnel/claim",
-                "endpoint": self.api_vue_funnel_claim,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "挂起行人工认领：指定剧集/TMDB 后重新入队",
-            },
-            {
-                "path": "/funnel/delete-orphan",
-                "endpoint": self.api_vue_funnel_delete_orphan,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "人工删孤儿文件：删除挂起行落盘后拦截留下的 .mkv 连带 .strm",
-            },
-            # v1.31.0 重复扫描：递归走 .strm 根目录（只读本地文件），
-            # 按集分组 → 按 115 列表核对视频大小 → 人工确认后删除。
-            {
-                "path": "/duplicates/scan",
-                "endpoint": self.api_vue_duplicates_scan,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "重复扫描：递归 .strm 根目录，列出同集多份 .strm 的组",
-            },
-            {
-                "path": "/duplicates/enrich",
-                "endpoint": self.api_vue_duplicates_enrich,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "重复扫描核对：按 115 列表取各份视频实际大小，给留大建议",
-            },
-            {
-                "path": "/duplicates/delete",
-                "endpoint": self.api_vue_duplicates_delete,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "重复扫描删除：按用户确认删一组重复（视频 + STRM + NFO）",
-            },
-            {
-                "path": "/duplicates/delete-batch",
-                "endpoint": self.api_vue_duplicates_delete_batch,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "重复扫描批量删除：逐组复用单组删除校验，一键删全部同视频组",
-            },
-            {
-                "path": "/duplicates/save-state",
-                "endpoint": self.api_vue_duplicates_save_state,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "重复扫描状态保存：扫描结果 + 核对进度 + 保留选择落库",
-            },
-            {
-                "path": "/duplicates/load-state",
-                "endpoint": self.api_vue_duplicates_load_state,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "重复扫描状态读取：离开页面回来恢复上次扫描结果",
-            },
-            # v1.31.6 回收站恢复：2026-11-23 批量删除误删的 115 视频
-            # （48 个文件 + 32 个目录）从回收站还原。先列窗口内候选给用户
-            # 确认，再只还原确认过的 rid，逐项重查回收站核对。
-            {
-                "path": "/recyclebin/list",
-                "endpoint": self.api_vue_recyclebin_list,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "回收站恢复：按删除时间窗口列出可还原的回收站记录",
-            },
-            {
-                "path": "/recyclebin/revert",
-                "endpoint": self.api_vue_recyclebin_revert,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "回收站恢复：只还原前端确认过的 rid 清单，逐项核对",
-            },
-            {
-                "path": "/tg/transfer",
-                "endpoint": self.api_vue_tg_transfer,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "手动转存频道监控条目（单条或多条，入转存队列）",
-            },
-            {
-                "path": "/tg/retry_failed",
-                "endpoint": self.api_vue_tg_retry_failed,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "重试失败的 TG 转存任务",
-            },
-            {
-                "path": "/tg/login/start",
-                "endpoint": self.api_vue_tg_login_start,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "TG 登录-发送验证码",
-            },
-            {
-                "path": "/tg/login/code",
-                "endpoint": self.api_vue_tg_login_code,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "TG 登录-验证码/两步密码",
-            },
-            {
-                "path": "/tg/logout",
-                "endpoint": self.api_vue_tg_logout,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "退出 TG 登录",
-            },
-            {
                 "path": "/runtime/stream",
                 "endpoint": self.api_vue_runtime_stream,
                 "methods": ["GET"],
@@ -695,27 +484,6 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "重试当前网盘离线下载或文件后处理任务",
             },
             {
-                "path": "/history/clear",
-                "endpoint": self.api_vue_clear_history,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "清空失败记录",
-            },
-            {
-                "path": "/history/delete",
-                "endpoint": self.api_vue_delete_history,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "删除单条失败记录",
-            },
-            {
-                "path": "/history/delete_batch",
-                "endpoint": self.api_vue_delete_history_batch,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "批量删除失败记录",
-            },
-            {
                 "path": "/history/upgrade",
                 "endpoint": self.api_vue_upgrade_history,
                 "methods": ["POST"],
@@ -735,27 +503,6 @@ class MoviePilotRegistration(OwnerDelegator):
                 "methods": ["GET"],
                 "auth": "bear",
                 "summary": "搜索路径符合插件配置的媒体服务器内容",
-            },
-            {
-                "path": "/history/retry",
-                "endpoint": self.api_vue_retry_history,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "重试单条失败转存记录",
-            },
-            {
-                "path": "/history/retry_batch",
-                "endpoint": self.api_vue_retry_history_batch,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "批量重试失败转存记录",
-            },
-            {
-                "path": "/history/mark_success",
-                "endpoint": self.api_vue_mark_history_success,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "批量把待修复失败记录标记为成功",
             },
             {
                 "path": "/cache/clear",
@@ -886,6 +633,8 @@ class MoviePilotRegistration(OwnerDelegator):
         # 只留在配置页（organize 分组，高级设置里），整理台随导航一起删除。
         # 1.13.2：渠道页拆三导航——频道监控（TgMonitor）从渠道页独立出来，
         # 渠道页只留 ChannelManager；签到不新增导航（主页 checkin widget 已有）。
+        # 3.1.5：导航只留渠道管理——频道监控、失败记录、整理队列、重复扫描
+        # 四个入口与对应页面一并删除（用户定夺：UI 只留渠道管理）。
         return [
             {
                 "nav_key": "channels",
@@ -894,40 +643,6 @@ class MoviePilotRegistration(OwnerDelegator):
                 "section": "system",
                 "permission": "manage",
                 "order": 30,
-            },
-            {
-                "nav_key": "tg-monitor",
-                "title": "频道监控",
-                "icon": "mdi-telegram",
-                "section": "system",
-                "permission": "manage",
-                "order": 31,
-            },
-            {
-                "nav_key": "history",
-                "title": "失败记录",
-                "icon": "mdi-clipboard-text-clock-outline",
-                "section": "system",
-                "permission": "manage",
-                "order": 32,
-            },
-            # v1.29.7 阶段 1：整理队列（网盘整理漏斗）独立成主侧栏导航。
-            {
-                "nav_key": "funnel",
-                "title": "整理队列",
-                "icon": "mdi-filter-check-outline",
-                "section": "system",
-                "permission": "manage",
-                "order": 33,
-            },
-            # v1.31.0：重复扫描（同集多份 .strm）独立成主侧栏导航。
-            {
-                "nav_key": "duplicates",
-                "title": "重复扫描",
-                "icon": "mdi-content-duplicate",
-                "section": "system",
-                "permission": "manage",
-                "order": 34,
             },
         ]
 

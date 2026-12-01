@@ -120,40 +120,19 @@ class TestSidebarNavRestructure(unittest.TestCase):
 
 
 class TestWorkbenchThinShells(unittest.TestCase):
-    def test_workbench_is_the_only_implementation(self):
-        source = _read(
-            "frontend/cloudsubscribex/src/components/PluginWorkbench.vue"
-        )
-        # v1.23.0：总览已删，只剩失败记录整表；统计卡片与转存动态不再挂载。
-        self.assertIn("HistoryTable", source)
-        self.assertNotIn("StatsGrid", source)
-        self.assertNotIn("MediaHub", source)
-        self.assertNotIn("<v-tab", source)
-        self.assertNotIn("TgMonitor", source)
-        self.assertNotIn("OrganizePanel", source)
-        # mode prop 已删（v-model 里的 "mode" 子串不算）。
-        self.assertNotIn("props.mode", source)
-        self.assertNotIn("mode: {", source)
-        self.assertNotIn('mode="', source)
-        self.assertNotIn("overviewGroups", source)
-        self.assertNotIn("overviewFilter", source)
+    # 3.1.5：PluginWorkbench.vue（失败记录页）已删，主入口改成渠道管理页；
+    # 工作台实现断言与 AppPageHistory 壳断言随之删除。
 
-    def test_app_page_is_history_shell(self):
-        # v1.23.0：插件主页直接进失败记录页，不再是总览壳，不再传 mode。
+    def test_app_page_is_channels_shell(self):
+        # 3.1.5：插件主页直接进渠道管理页（与 AppPageChannels 同款内容），
+        # 不再是失败记录壳，不再传 mode。
         source = _read("frontend/cloudsubscribex/src/components/AppPage.vue")
-        self.assertIn("PluginWorkbench", source)
+        self.assertIn("ChannelManager", source)
+        self.assertNotIn("PluginWorkbench", source)
         self.assertNotIn("mode=", source)
         self.assertNotIn("<v-tab", source)
         self.assertNotIn("MediaHub", source)
         self.assertNotIn("HistoryTable", source)
-
-    def test_app_history_is_history_shell(self):
-        source = _read(
-            "frontend/cloudsubscribex/src/components/AppPageHistory.vue"
-        )
-        self.assertIn("PluginWorkbench", source)
-        self.assertNotIn("mode=", source)
-        self.assertNotIn("<v-tab", source)
 
     def test_organize_page_and_panel_deleted(self):
         # 1.10.4：网盘整理不新增导航，整理台随导航一起删除。
@@ -182,10 +161,15 @@ class TestWorkbenchThinShells(unittest.TestCase):
 
     def test_vite_exposes_new_pages_not_resource(self):
         vite = _read("frontend/cloudsubscribex/vite.config.js")
-        self.assertIn(
-            '"./AppPageHistory": "./src/components/AppPageHistory.vue"',
-            vite,
-        )
+        # 3.1.5：失败记录 / 频道监控 / 整理队列 / 重复扫描四个页面已删，
+        # 联邦不再暴露它们；只留 Page/Config/Dashboard/AppPage/AppPageChannels。
+        for gone in (
+            "AppPageHistory",
+            "AppPageTgMonitor",
+            "AppPageFunnel",
+            "AppPageDuplicates",
+        ):
+            self.assertNotIn(gone, vite)
         # 1.10.4：网盘整理导航已撤，联邦不再暴露 AppPageOrganize。
         self.assertNotIn("AppPageOrganize", vite)
         self.assertNotIn("AppPageResource", vite)

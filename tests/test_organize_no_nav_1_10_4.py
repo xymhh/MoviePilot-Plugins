@@ -52,10 +52,8 @@ class TestOrganizeNoNav(unittest.TestCase):
     def test_vite_does_not_expose_organize_page(self):
         vite = _read("frontend/cloudsubscribex/vite.config.js")
         self.assertNotIn("AppPageOrganize", vite)
-        self.assertIn(
-            '"./AppPageHistory": "./src/components/AppPageHistory.vue"',
-            vite,
-        )
+        # 3.1.5：失败记录页也已删，联邦不再暴露 AppPageHistory。
+        self.assertNotIn("AppPageHistory", vite)
 
 
 class TestOrganizeSettingsStayInConfig(unittest.TestCase):
