@@ -10,7 +10,7 @@ from ..delegation import OwnerDelegator
 
 class TgMonitorApi(OwnerDelegator):
     def _monitor(self):
-        from ..tg_monitor import get_channel_monitor
+        from ...tg.monitor import get_channel_monitor
         return get_channel_monitor(self._owner)
 
     @staticmethod

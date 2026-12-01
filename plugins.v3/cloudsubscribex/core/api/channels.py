@@ -10,7 +10,7 @@ from typing import Any, Dict, Optional
 from app.log import logger
 from app.schemas.types import MediaType
 
-from ..channels import TG_CHANNEL_TYPE, ChannelStore
+from ...tg.channels import TG_CHANNEL_TYPE, ChannelStore
 from ..delegation import OwnerDelegator
 from ...search.scanner import SearchSourceRegistry
 
@@ -270,7 +270,7 @@ class ChannelsApi(OwnerDelegator):
         if not target:
             return {"success": False, "message": "渠道缺少频道标识"}
         try:
-            from ..tg_monitor import get_channel_monitor
+            from ...tg.monitor import get_channel_monitor
 
             monitor = get_channel_monitor(self._owner)
             result = monitor.scan(trigger="手动", channels=[target])

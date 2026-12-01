@@ -14,11 +14,11 @@ import pytz
 from app.core.config import settings
 from app.log import logger
 
-from .. import OwnerDelegator, render_template, resolve_template
-from ..bypass_guard import bypass_guard
-from ..checkin_manager import get_checkin_definitions
-from ..definitions import CheckinDefinition
-from ..search import SearchCapability
+from ..core import OwnerDelegator, render_template, resolve_template
+from ..core.bypass_guard import bypass_guard
+from .registry import get_checkin_definitions
+from ..core.definitions import CheckinDefinition
+from ..core.search import SearchCapability
 
 
 class CheckinService(OwnerDelegator):
@@ -69,13 +69,13 @@ class CheckinService(OwnerDelegator):
             executed_at = timezone.localize(executed_at)
         return executed_at.astimezone(timezone)
 
-    @classmethod
-    def _record_date_key(cls, record: Dict[str, Any]) -> str:
+    @staticmethod
+    def _record_date_key(record: Dict[str, Any]) -> str:
         value = str(record.get("executed_at") or "").strip()
         if not value:
             return ""
         try:
-            return cls._parse_executed_at(record).strftime("%Y-%m-%d")
+            return CheckinService._parse_executed_at(record).strftime("%Y-%m-%d")
         except ValueError:
             return value[:10]
 
@@ -86,9 +86,8 @@ class CheckinService(OwnerDelegator):
         except (TypeError, ValueError):
             return 0
 
-    @classmethod
+    @staticmethod
     def _calculate_signin_days(
-            cls,
             history: List[Dict[str, Any]],
             current_date_key: str = "",
             current_success: bool = False,
@@ -100,9 +99,9 @@ class CheckinService(OwnerDelegator):
         if provider_def and not getattr(provider_def, "track_days", True):
             return None
         signed_dates = {
-            cls._record_date_key(item)
+            CheckinService._record_date_key(item)
             for item in (history or [])
-            if item.get("success") and cls._record_date_key(item)
+            if item.get("success") and CheckinService._record_date_key(item)
         }
         if current_success and current_date_key:
             signed_dates.add(current_date_key)
@@ -209,7 +208,7 @@ class CheckinService(OwnerDelegator):
         if provider.drive_key:
             return
         try:
-            from ..api.page import clear_ui_options_cache
+            from ..core.api.page import clear_ui_options_cache
         except Exception as error:  # pragma: no cover - 宿主环境缺失时降级
             logger.debug(f"加载 UI 选项缓存清理入口失败：{error}")
             return
@@ -245,14 +244,14 @@ class CheckinService(OwnerDelegator):
         value = str(provider or "").strip().lower()
         return "" if value in {"all", "全部"} else value
 
-    @classmethod
-    def _normalize_history(cls, stored: Any) -> List[Dict[str, Any]]:
+    @staticmethod
+    def _normalize_history(stored: Any) -> List[Dict[str, Any]]:
         """裁剪到窗口上限并丢弃非法条目，避免脏数据影响统计。"""
         if not isinstance(stored, list):
             return []
         return [
             copy.deepcopy(item)
-            for item in stored[-cls._HISTORY_LIMIT:]
+            for item in stored[-CheckinService._HISTORY_LIMIT:]
             if isinstance(item, dict)
         ]
 
@@ -329,12 +328,12 @@ class CheckinService(OwnerDelegator):
             ],
         }
 
-    @classmethod
-    def _public_record(cls, record: Dict[str, Any]) -> Dict[str, Any]:
+    @staticmethod
+    def _public_record(record: Dict[str, Any]) -> Dict[str, Any]:
         """移除验证码、HTTP 与错误码等仅供内部诊断的字段。"""
         return {
             key: copy.deepcopy(record.get(key))
-            for key in cls._PUBLIC_FIELDS
+            for key in CheckinService._PUBLIC_FIELDS
         }
 
     def list_checkin_details(

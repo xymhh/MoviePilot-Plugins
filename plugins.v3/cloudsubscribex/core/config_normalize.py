@@ -11,7 +11,7 @@
   ``UIConfig.normalize_config`` 与
   ``UIConfig.normalize_auto_subscribe_dates`` 都调它；
 * ``normalize_channel_rules``：渠道规则校验/归一化，住在
-  ``core/tg_monitor.py``（与 TG 监控状态耦合，不适合搬到这里）。
+  ``tg/monitor.py``（与 TG 监控状态耦合，不适合搬到这里）。
 """
 
 from __future__ import annotations

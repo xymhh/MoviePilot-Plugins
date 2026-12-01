@@ -28,8 +28,8 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from app.log import logger
 
 from ..search.types import TYPE_HOSTS
-from .tg_match import match_item, parse_message_episode_scope
-from .tg_quality import normalize_quality_preferences, parse_quality
+from ..core.tg_match import match_item, parse_message_episode_scope
+from ..core.tg_quality import normalize_quality_preferences, parse_quality
 
 try:  # Telethon 是可选的：未安装时插件其余功能照常工作
     from telethon import TelegramClient
@@ -593,7 +593,7 @@ class _MonitorStore:
                 store = self._owner._get_data_store()
             except Exception:  # noqa: BLE001 - 单测替身只有 get_data_path
                 try:
-                    from .storage import CloudSubscribeDataStore
+                    from ..core.storage import CloudSubscribeDataStore
 
                     store = CloudSubscribeDataStore(self._owner)
                 except Exception:  # noqa: BLE001
@@ -1064,18 +1064,18 @@ class TgChannelMonitor:
                 return candidate
         return f"{head}缺 {miss}"[:24] + "…"
 
-    @classmethod
-    def _shorten_skip_reason(cls, text: str) -> str:
+    @staticmethod
+    def _shorten_skip_reason(text: str) -> str:
         """把长原因压成「定性词 · 证据」的短句（≤26 字），历史长文案也一并兼容。"""
         raw = str(text or "").strip()
         if raw.startswith("未转存："):
             raw = raw[len("未转存："):].strip()
         if not raw:
             return "无可用资源"
-        episode = cls._EPISODE_MISS_RE.search(raw)
+        episode = TgChannelMonitor._EPISODE_MISS_RE.search(raw)
         if episode:
-            return cls._format_episode_miss(episode.group(2), episode.group(3))
-        for pattern, template in cls._SHORT_REASON_RULES:
+            return TgChannelMonitor._format_episode_miss(episode.group(2), episode.group(3))
+        for pattern, template in TgChannelMonitor._SHORT_REASON_RULES:
             match = pattern.search(raw)
             if match:
                 try:
@@ -2090,8 +2090,8 @@ class TgChannelMonitor:
         else:
             target.pop("target_episodes", None)
 
-    @classmethod
-    def _merge_item_into(cls, target: Dict[str, Any], item: Dict[str, Any]) -> None:
+    @staticmethod
+    def _merge_item_into(target: Dict[str, Any], item: Dict[str, Any]) -> None:
         """把 item 的链接、目标集、优先级合并进同订阅同季的 target。"""
         current = target.get("target_episodes")
         incoming = (item or {}).get("target_episodes")
@@ -2101,7 +2101,7 @@ class TgChannelMonitor:
         )
         if same_scope:
             # 同一集的两个来源：只留画质更好的那条，避免同一集被转两遍
-            if cls._candidate_quality_score(item) > cls._candidate_quality_score(target):
+            if TgChannelMonitor._candidate_quality_score(item) > TgChannelMonitor._candidate_quality_score(target):
                 target["links"] = list((item or {}).get("links") or [])[:MAX_ITEM_LINKS]
                 if item.get("title"):
                     target["title"] = item.get("title")
@@ -2109,10 +2109,10 @@ class TgChannelMonitor:
                     target["quality"] = item.get("quality")
                 target["replaced_by"] = str(item.get("id") or "")
         else:
-            cls._merge_links(target, item)
-            cls._merge_target_episodes(target, item)
-        if cls._queue_priority(item) < cls._queue_priority(target):
-            target["queue_priority"] = cls._queue_priority(item)
+            TgChannelMonitor._merge_links(target, item)
+            TgChannelMonitor._merge_target_episodes(target, item)
+        if TgChannelMonitor._queue_priority(item) < TgChannelMonitor._queue_priority(target):
+            target["queue_priority"] = TgChannelMonitor._queue_priority(item)
             target["queue_priority_reason"] = str(
                 (item or {}).get("queue_priority_reason") or ""
             )[:300]
@@ -2403,7 +2403,7 @@ class TgChannelMonitor:
         items = self._store.load(ITEMS_KEY, []) or []
         # 1.7.114：热升级后「调用方新、执行层旧」会在 sync 层留痕，界面提示重启。
         try:
-            from .services.sync import sync_signature_mismatch
+            from ..core.services.sync import sync_signature_mismatch
             mismatch = sync_signature_mismatch()
         except Exception as error:  # noqa: BLE001 - 状态接口不能因为导入失败挂掉
             logger.debug(f"读取同步签名状态失败：{error}")

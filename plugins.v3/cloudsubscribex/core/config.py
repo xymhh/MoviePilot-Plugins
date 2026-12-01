@@ -170,7 +170,7 @@ PLUGIN_CONFIG_EXTRA_KEYS: frozenset[str] = frozenset({
 })
 
 #: 签到动态键后缀：各渠道的 {provider}_checkin_enabled / {provider}_checkin_mode
-#: 由签到契约在运行期按渠道生成（见 core/checkin_manager.py），无法静态枚举。
+#: 由签到契约在运行期按渠道生成（见 checkin/registry.py），无法静态枚举。
 PLUGIN_CONFIG_KEY_SUFFIXES: tuple[str, ...] = ("_checkin_enabled", "_checkin_mode")
 
 
@@ -521,10 +521,14 @@ class UIConfig:
 
         # 3. 扫描签到提供方声明的契约与字段默认值
         try:
-            from .checkin_manager import get_checkin_definitions
+            from ..checkin.registry import get_checkin_definitions
             for defn in get_checkin_definitions().values():
                 if defn.key:
-                    defaults.setdefault(f"{defn.key}_checkin_enabled", False)
+                    # 产品文档 §4.10：115 / 夸克 / HDHive 默认开，其余 5 个默认关。
+                    defaults.setdefault(
+                        f"{defn.key}_checkin_enabled",
+                        defn.key in {"p115", "quark", "hdhive"},
+                    )
                     if getattr(defn, "modes", None):
                         defaults.setdefault(f"{defn.key}_checkin_mode", defn.modes[0] if defn.modes else "normal")
                 if defn.group and defn.group.fields:

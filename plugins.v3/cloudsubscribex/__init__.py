@@ -68,7 +68,8 @@ from .core.api import (
     RecyclebinRestoreApi,
     StrmDuplicatesApi,
 )
-from .core.channels import ChannelStore
+from .checkin.service import CheckinService
+from .tg.channels import ChannelStore
 from .core.config_normalize import normalize_plugin_config
 from .core.scheduler import SchedulerRegistry
 from .core.hook import MessageRoutingHook, PluginEventHandler, SubscriptionSearchHook
@@ -76,7 +77,6 @@ from .core.legacy_migration import LegacyIdMigrator
 from .core.media_scope import configure_media_path_ignores
 from .core.services import (
     SubscriptionControlService,
-    CheckinService,
     CacheWatchService,
     OfflineTaskService,
     PlatformIntegrationService,
@@ -1008,7 +1008,7 @@ class CloudSubscribeX(_PluginBase):
             "funnel_enabled", "funnel_phase1_enabled",
         }
         try:
-            from .core.checkin_manager import get_checkin_definitions
+            from .checkin.registry import get_checkin_definitions
             for defn in get_checkin_definitions().values():
                 service_config_keys.add(f"{defn.key}_checkin_enabled")
                 service_config_keys.add(f"{defn.key}_checkin_mode")
@@ -1630,7 +1630,7 @@ class CloudSubscribeX(_PluginBase):
         rules = cfg.get("tg_channel_rules", []) or []
         channels = self._split_multiline(cfg.get("tg_channels", ""))
         if not rules and channels:
-            from .core.tg_monitor import migrate_legacy_channel_rules
+            from .tg.monitor import migrate_legacy_channel_rules
 
             try:
                 scan_limit = int(cfg.get("tg_monitor_scan_limit", 20) or 20)
@@ -1792,7 +1792,7 @@ class CloudSubscribeX(_PluginBase):
         # 1.6.64 前的「全局频道 + 全局关键词」：一次性展开成逐频道规则并写回配置，
         # 之后只保留 tg_channel_rules 一个来源（旧键读一次即清空，避免两套配置互相覆盖）。
         if not self._tg_channel_rules and self._tg_channels:
-            from .core.tg_monitor import migrate_legacy_channel_rules
+            from .tg.monitor import migrate_legacy_channel_rules
             migrated_rules = migrate_legacy_channel_rules(
                 [],
                 channels=self._tg_channels,
@@ -1852,7 +1852,7 @@ class CloudSubscribeX(_PluginBase):
         # 一次性迁移），只是作为迁移来源；运行态一律以渠道库为准。
         self._tg_channel_rules = self._tg_channel_rules_from_store()
         try:
-            from .core.tg_monitor import get_channel_monitor
+            from .tg.monitor import get_channel_monitor
             monitor = get_channel_monitor(self)
             monitor.configure(
                 enabled=self._tg_monitor_enabled,

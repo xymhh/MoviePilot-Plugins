@@ -80,7 +80,7 @@ def _normalize_config(
     """
     config = copy.deepcopy(raw) if isinstance(raw, dict) else {}
     if channel_type == TG_CHANNEL_TYPE:
-        from .tg_monitor import normalize_channel_rules
+        from .monitor import normalize_channel_rules
 
         rules = normalize_channel_rules([{
             "channel": config.get("channel", ""),
@@ -364,7 +364,7 @@ class ChannelStore:
                     "priority": -10 * (position + 1),
                     "config": self._initial_search_config(old, definition),
                 }))
-            from .tg_monitor import normalize_channel_rules
+            from .monitor import normalize_channel_rules
 
             rules = normalize_channel_rules(old.get("tg_channel_rules", []))
             for index, rule in enumerate(rules):

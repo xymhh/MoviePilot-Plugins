@@ -235,7 +235,7 @@ class PageApi(OwnerDelegator):
             return copy.deepcopy(cached)
 
         if normalized_scope == "checkin":
-            from ..checkin_manager import get_checkin_schemas
+            from ...checkin.registry import get_checkin_schemas
             result = {
                 "success": True,
                 "data": {
@@ -315,7 +315,7 @@ class PageApi(OwnerDelegator):
                 if self._cloud_drive_registry else []
             )
             if normalized_scope == "base":
-                from ..checkin_manager import get_checkin_schemas
+                from ...checkin.registry import get_checkin_schemas
                 provider_map = {p.key: p for p in providers}
                 cloud_drives = []
                 for def_cls in DriverRegistry.get_definitions():
