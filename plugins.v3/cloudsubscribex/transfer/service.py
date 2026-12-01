@@ -638,10 +638,24 @@ class TransferService:
         file_md5 = ""
         if isinstance(result_file, dict):
             file_id = str(result_file.get("id") or "")
-            try:
-                file_size = int(result_file.get("size") or total)
-            except (TypeError, ValueError):
+            # 注意：不能写 int(result_file.get("size") or total)——明确
+            # 的 0 会被 or 吞成 total，0 字节的假成功就这么漏过去了。
+            raw_size = result_file.get("size")
+            if raw_size is None or raw_size == "":
                 file_size = total
+            else:
+                try:
+                    file_size = int(raw_size)
+                except (TypeError, ValueError):
+                    file_size = total
+            if file_size <= 0:
+                # 0 字节的目标文件不是一次成功的转存：旧代码把 0 回落成
+                # 预期大小 total 后照常记成功，界面上就会出现“成功 +
+                # 0.00 B”而 115 上根本没文件的假成功。这里直接失败，让
+                # 任务重试而不是记一条假成功。
+                raise RuntimeError(
+                    f"目标文件大小为 0，疑似转存失败：{target_name}"
+                )
             file_sha1 = str(result_file.get("sha1") or "")
             file_md5 = str(result_file.get("md5") or "")
         result_name = str(
@@ -887,12 +901,14 @@ class TransferService:
         except (TypeError, ValueError):
             uploaded_bytes = size
         result_file = provider.find_file(target_path, name)
-        if not isinstance(result_file, dict):
-            result_file = {
-                "id": result.get("file_id") or "", "name": name,
-                "size": size, "sha1": str(info.get("sha1") or ""),
-                "md5": str(info.get("md5") or ""),
-            }
+        if result_file is None:
+            # find_file 只返回 dict 或 None（见 provider.find_file 签名），
+            # 这里用 is None 而不用 isinstance 检查——与 _run_115_source
+            # 的旧写法等价，且不触发 TRY004。
+            # 上传引擎已报成功却找不到目标文件时，不许用预期大小拼一条
+            # 假结果记成功（旧代码就是这么造出“成功 + 预期大小”的假成功）：
+            # 直接失败，让任务重试；重传走秒传，不会重复传数据。
+            raise RuntimeError(f"上传后未找到目标文件：{name}")
         self._success_result(
             task_id, "rapid" if result.get("reused") else "upload",
             f"已秒传到 115 转存目录：{name}" if result.get("reused")

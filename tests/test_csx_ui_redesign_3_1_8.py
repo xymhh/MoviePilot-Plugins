@@ -71,7 +71,7 @@ class ThemeSystemTests(unittest.TestCase):
     def test_theme_css_has_no_vuetify_selectors(self):
         # 联邦构建的 PostCSS vuetify-filter 会剔除一切 .v- / .mdi- 选择器；
         # 先去掉块注释再逐行查选择器。
-        code = re.sub(r"/\*.*?\*/", "", THEME_CSS, flags=re.S)
+        code = re.sub(r"/\*.*?\*/", "", THEME_CSS, flags=re.DOTALL)
         for line in code.splitlines():
             self.assertNotRegex(
                 line, r"(?<![\w-])\.(v|mdi)-", f"设计系统 CSS 不得含 .v-/.mdi- 选择器：{line}"
@@ -186,18 +186,19 @@ class ConfigPageTests(unittest.TestCase):
 
 
 class VersionTests(unittest.TestCase):
-    def test_version_3_1_8_consistent(self):
+    # 3.1.9：滚动修复升版，断言随之翻转（原 test_version_3_1_8_consistent）。
+    def test_version_3_1_9_consistent(self):
         with open(
             os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"),
             encoding="utf-8",
         ) as handle:
             version_py = handle.read()
-        self.assertIn('VERSION = "3.1.8"', version_py)
+        self.assertIn('VERSION = "3.1.9"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.1.8")
-        notes = entry["history"]["v3.1.8"]
+        self.assertEqual(entry["version"], "3.1.9")
+        notes = entry["history"]["v3.1.9"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$(")
 
 
