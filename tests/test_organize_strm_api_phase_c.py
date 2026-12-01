@@ -84,7 +84,7 @@ NEW_ENDPOINTS = [
 PHASE_E_ENDPOINTS = [
     ("GET", "/telemetry/status", "api_telemetry_status"),
 ]
-EXPECTED_TOTAL_ENTRIES = 107  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条。
+EXPECTED_TOTAL_ENTRIES = 71  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条 − 3.1.5 删 36 条。
 
 # 阶段 C 新增配置键及 UI 默认值（产品文档 §4.5/§4.6）。
 NEW_CONFIG_DEFAULTS = {

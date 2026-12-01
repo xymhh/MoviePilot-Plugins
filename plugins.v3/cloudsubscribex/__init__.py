@@ -66,10 +66,6 @@ from .core.api import (
     RuntimeApi,
     SearchApi,
     SyncApi,
-    TgMonitorApi,
-    FunnelApi,
-    RecyclebinRestoreApi,
-    StrmDuplicatesApi,
 )
 from .emby.redirect import RedirectApi
 from .checkin.service import CheckinService
@@ -125,10 +121,6 @@ _COMPONENT_TYPES = (
     QRCodeService,
     RedirectApi,
     DuplicateApi,
-    TgMonitorApi,
-    FunnelApi,
-    RecyclebinRestoreApi,
-    StrmDuplicatesApi,
     MessageRoutingHook,
     PluginEventHandler,
     MoviePilotRegistration,
@@ -592,7 +584,7 @@ class CloudSubscribeX(_PluginBase):
         MP 整理链需要移动/复制时按存储名索要操作对象（P115DiskX 同款
         机制）；新驱动的存储对象提供 move/copy（与 P115DiskX 的
         P115API 同签名）。驱动未就绪或索要的不是 115网盘Plus 时不
-        处理，旧存储（115网盘CS版）不受影响。
+        处理。
         """
         driver = getattr(self, "_driver_p115", None)
         if driver is None:
@@ -680,6 +672,8 @@ class CloudSubscribeX(_PluginBase):
         self.__dict__["_job_registry"] = SchedulerRegistry()
         # 初始化独立数据库并修复历史分组键。
         self._get_data_store().initialize()
+        # 3.1.5：删掉已下线的 115网盘CS版存储记录（见 _remove_u115cs_storage_record）。
+        self._remove_u115cs_storage_record()
         self._apply_plugin_config(config, reset_runtime=True)
         self._ensure_notify_template_defaults(config)
         # 内置 Emby 302 反代：开关关闭时不建线程、不占端口。
@@ -691,6 +685,43 @@ class CloudSubscribeX(_PluginBase):
             logger.error(f"Emby 302 反代初始化失败：{error}")
         # 在下载管理页登记独立标签，任务进度改走下载页展示。
         self._ensure_downloader_entry()
+
+    def _remove_u115cs_storage_record(self) -> None:
+        """删掉持久化里残留的“115网盘CS版”存储记录（3.1.5）。
+
+        适配器已删，但 MP 系统配置里仍可能留着一条
+        ``{type: "u115cs", name: "115网盘CS版", ...}`` 的存储记录；
+        留着它会在存储列表里继续显示，点管理/用量还会弹“不支持的
+        存储类型”。MP 核心没有删存储记录的方法，这里在启动时把这
+        条过滤掉、其余原样写回（115网盘Plus 那条必须保留）。幂等：
+        没有这条记录时不写回；全程 try/except，绝不阻塞插件加载。
+        注意：MP 不清理内存里的 ``_storage_schemas``，旧类要到 MP
+        重启才消失，升级后建议重启 MP 一次。
+        """
+        try:
+            storages_key = getattr(SystemConfigKey, "Storages", None)
+            systemconfig = getattr(self, "systemconfig", None)
+            if storages_key is None or systemconfig is None:
+                return
+            current = systemconfig.get(storages_key) or []
+            if not isinstance(current, list):
+                return
+            kept = [
+                item
+                for item in current
+                if not (
+                    isinstance(item, dict)
+                    and str(item.get("type") or "") == "u115cs"
+                )
+            ]
+            if len(kept) == len(current):
+                return
+            systemconfig.set(storages_key, kept)
+            logger.info(
+                f"已清理残留的 115网盘CS版存储记录（{len(current) - len(kept)} 条）"
+            )
+        except Exception as error:  # noqa: BLE001 - 清理失败不得阻塞加载
+            logger.warning(f"清理残留的 115网盘CS版存储记录失败：{error}")
 
     def _ensure_notify_template_defaults(self, config: Optional[dict]) -> None:
         """把缺失的通知模板默认值写回配置。
@@ -963,7 +994,7 @@ class CloudSubscribeX(_PluginBase):
         self._bind_organize_trigger()
         if self._sync_handler:
             # 1.12.14/1.12.15：清理插件以前写进 MP 整理历史的镜像记录
-            # （PanSou → 115网盘CS版、复制等），幂等、每次启动都跑。
+            # （PanSou → 115网盘、复制等），幂等、每次启动都跑。
             # v1.28.1 例外（用户 2026-11-20 定方向 A）：直出 strm 时插件
             # 经 MP 官方外部登记映射补写一行（origin="external"、
             # downloader 为空、src 为真实 115 路径），清理的两个条件都
@@ -2291,7 +2322,6 @@ class CloudSubscribeX(_PluginBase):
             breaker_cooldown = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_breaker_cooldown_seconds"]["default"]
         self._cross_transfer_upload_breaker_cooldown_seconds = max(5.0, min(breaker_cooldown, 3600.0))
         self._sync_upload_breaker_config()
-        self._register_u115cs_storage()
 
         rapid_miss_action = str(
             config.get("cross_transfer_rapid_miss_action", "abort") or "abort"
@@ -2494,7 +2524,6 @@ class CloudSubscribeX(_PluginBase):
         self._cloud_drive = self._drive_manager.active_drive
         self._sync_cross_transfer_upload_concurrency()
         self._sync_upload_breaker_config()
-        self._register_u115cs_storage()
         self._init_driver_p115()
         self._init_transfer_service()
 
@@ -2845,33 +2874,6 @@ class CloudSubscribeX(_PluginBase):
                 )
             except Exception as error:  # noqa: BLE001 - 注入失败不影响主流程
                 logger.debug(f"注入新驱动熔断配置失败：{error}", exc_info=True)
-
-    def _register_u115cs_storage(self) -> None:
-        """绑定 115 提供方并把“115网盘CS版”注册进 MP 存储。
-
-        插件每次初始化与每次保存配置后都调一次：MP 配置重载会把
-        FileManagerModule 的实例列表换成新列表，抹掉本次注册，重调一次
-        才能恢复。注册失败只记日志，绝不阻塞插件加载。
-        """
-        try:
-            from .drive.p115.storage import (
-                bind_u115cs_provider,
-                register_u115cs_storage,
-            )
-        except Exception as error:  # noqa: BLE001 - 注册失败不得阻塞加载
-            logger.error(f"115网盘CS版存储注册失败：无法导入适配器：{error}")
-            return
-        registry = self.__dict__.get("_cloud_drive_registry")
-        if registry is not None:
-            try:
-                bind_u115cs_provider(registry.get("115"))
-            except Exception as error:  # noqa: BLE001 - 无 115 提供方时不注册
-                logger.error(f"115网盘CS版存储注册失败：未取到 115 提供方：{error}")
-                return
-        try:
-            register_u115cs_storage()
-        except Exception as error:  # noqa: BLE001 - 注册失败不得阻塞加载
-            logger.error(f"115网盘CS版存储注册失败：{error}")
 
     def register_provider(self, key: str) -> bool:
         """根据网盘标识动态注册驱动。"""

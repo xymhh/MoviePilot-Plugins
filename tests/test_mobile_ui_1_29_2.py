@@ -4,6 +4,10 @@
 核实过代码——其中多项此前已是响应式（历史卡片列表、配置弹窗全屏、
 频道监控统计 2 列、渠道栅格、主页按钮图标化、“更多工具” bottom end），
 本文件锁定本次真正改动的 7 处 + 4 处已有响应式行为不回归。
+
+3.1.5：失败记录页（HistoryTable.vue / PluginWorkbench.vue）与频道监控页
+（TgMonitor.vue）已删，相关断言随之删除；只留仍挂载的配置侧栏、
+渠道卡片、配置分区断言。
 """
 
 from __future__ import annotations
@@ -20,48 +24,11 @@ def _read(relpath: str) -> str:
         return handle.read()
 
 
-HISTORY = _read(os.path.join("components", "dashboard", "HistoryTable.vue"))
 SIDEBAR = _read(os.path.join("components", "config", "ConfigSidebar.vue"))
-TG_MONITOR = _read(os.path.join("components", "dashboard", "TgMonitor.vue"))
 CHANNEL_CARD = _read(
     os.path.join("components", "dashboard", "channel", "ChannelCard.vue")
 )
-WORKBENCH = _read(os.path.join("components", "PluginWorkbench.vue"))
 CONFIG_SECTION = _read(os.path.join("components", "config", "ConfigSection.vue"))
-
-
-class HistorySizeColumnTests(unittest.TestCase):
-    """大小列：桌面表格此前没有 file_size 插槽，直接渲染原始字节数。"""
-
-    def test_desktop_table_has_file_size_slot_using_format_size(self):
-        self.assertIn('#item.file_size="{ item }"', HISTORY)
-        self.assertIn("{{ formatSize(item.file_size) }}", HISTORY)
-
-    def test_mobile_card_still_uses_format_size(self):
-        self.assertIn("{{ formatSize(record.file_size) }}", HISTORY)
-
-
-class HistoryResourceTypeTests(unittest.TestCase):
-    """类型列：重试索引行没有 resource_type 字段，但有等价的 source_drive_key。"""
-
-    def test_resource_type_falls_back_to_source_drive_key(self):
-        self.assertIn("record?.source_drive_key", HISTORY)
-        self.assertIn("record?.resource_type || record?.source_drive_key", HISTORY)
-
-
-class HistoryMobileLayoutTests(unittest.TestCase):
-    """历史页手机布局：工具栏换行、卡片标题可收缩。"""
-
-    def test_toolbar_head_wraps(self):
-        head = HISTORY.split(".history-toolbar-head {", 1)[1].split("}", 1)[0]
-        self.assertIn("flex-wrap: wrap", head)
-
-    def test_mobile_media_title_can_shrink(self):
-        title = HISTORY.split(".history-mobile-media-title {", 1)[1].split("}", 1)[0]
-        self.assertIn("min-width: 0", title)
-
-    def test_mobile_status_chip_does_not_shrink(self):
-        self.assertIn('class="flex-shrink-0"', HISTORY)
 
 
 class ConfigSidebarLabelTests(unittest.TestCase):
@@ -76,16 +43,6 @@ class ConfigSidebarLabelTests(unittest.TestCase):
         self.assertIn("white-space: nowrap", toggle)
 
 
-class TgMonitorGroupTitleTests(unittest.TestCase):
-    """频道监控分组头：标题在 flex 行里可收缩、超长截断。"""
-
-    def test_group_title_can_shrink_with_ellipsis(self):
-        title = TG_MONITOR.split(".tg-group-title {", 1)[1].split("}", 1)[0]
-        self.assertIn("min-width: 0", title)
-        self.assertIn("text-overflow: ellipsis", title)
-        self.assertIn("white-space: nowrap", title)
-
-
 class ChannelCardTouchTargetTests(unittest.TestCase):
     """渠道卡片底部图标按钮触摸目标不小于 44px。"""
 
@@ -98,15 +55,6 @@ class ChannelCardTouchTargetTests(unittest.TestCase):
 
 class AlreadyResponsiveRegressionTests(unittest.TestCase):
     """此前已是响应式的行为不回归（桌面推断时误以为缺失的几项）。"""
-
-    def test_config_dialog_is_fullscreen_on_mobile(self):
-        self.assertIn(':fullscreen="isMobile"', WORKBENCH)
-
-    def test_tg_stats_two_columns_on_small_screens(self):
-        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", TG_MONITOR)
-
-    def test_history_has_mobile_card_list(self):
-        self.assertIn('class="history-mobile-list"', HISTORY)
 
     def test_config_fields_full_width_on_xs(self):
         self.assertIn(':cols="12"', CONFIG_SECTION)

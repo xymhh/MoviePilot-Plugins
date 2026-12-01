@@ -6,11 +6,12 @@ v1.23.0（§11 前端收敛第 1 项）：总览模式已删——插件主页�
 筛选 chip（× 清除）经 query-change 回写 historyStatus。用户 2026-11-18
 定夺：MediaHub.vue / MediaDrawer.vue / StatsGrid.vue 三个孤儿文件随
 v1.23.0 一并删除（抽屉的重试/删除本就是 HistoryTable 的行操作）。
-本文件只守删完之后仍成立的契约：首屏默认失败筛选、筛选 chip 同步。
+
+3.1.5：失败记录页（PluginWorkbench.vue / HistoryTable.vue）已删，
+本文件的页面断言随之删除；只留孤儿文件删除的断言。
 """
 
 import os
-import re
 import unittest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,60 +20,6 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def _read(rel_path: str) -> str:
     with open(os.path.join(REPO_ROOT, rel_path), encoding="utf-8") as f:
         return f.read()
-
-
-class TestHistoryServerSideFilter(unittest.TestCase):
-    def test_history_mount_queries_failed_on_server(self):
-        source = _read(
-            "frontend/cloudsubscribex/src/components/PluginWorkbench.vue"
-        )
-        mounted = re.search(
-            r"onMounted\(\(\) => \{(.*?)\n\}\)",
-            source,
-            re.S,
-        )
-        self.assertIsNotNone(mounted)
-        body = mounted.group(1)
-        self.assertIn('updateHistoryQuery({status: "失败", page: 1})', body)
-        # v1.23.0：总览已删，首屏不再拉 history/summary（统计卡片已删），
-        # 也不再按 mode 分支。
-        self.assertNotIn("loadSummary", body)
-        self.assertNotIn("props.mode", body)
-
-    def test_overview_mode_deleted(self):
-        source = _read(
-            "frontend/cloudsubscribex/src/components/PluginWorkbench.vue"
-        )
-        for gone in (
-            "handleStatSelect",
-            "overviewFilter",
-            "overviewGroups",
-            "overviewEmptyTitle",
-            "overviewEmptyHint",
-            "overviewListTitle",
-            "StatsGrid",
-            "MediaHub",
-        ):
-            self.assertNotIn(gone, source)
-        self.assertNotIn("props.mode", source)
-
-    def test_status_chip_syncs_on_query_change(self):
-        # 统计卡片删掉后，HistoryTable 的筛选 chip（× 清除筛选）是唯一
-        # 的筛选入口；query-change 回来时必须同步 historyStatus，否则
-        # chip 上仍显示旧筛选。
-        source = _read(
-            "frontend/cloudsubscribex/src/components/PluginWorkbench.vue"
-        )
-        self.assertIn('@query-change="onHistoryQueryChange"', source)
-        handler = re.search(
-            r"function onHistoryQueryChange\(query\) \{(.*?)\n\}",
-            source,
-            re.S,
-        )
-        self.assertIsNotNone(handler)
-        body = handler.group(1)
-        self.assertIn("historyStatus.value", body)
-        self.assertIn("updateHistoryQuery", body)
 
 
 class TestDeletedOrphanFiles(unittest.TestCase):

@@ -14,10 +14,6 @@ from .registration import MoviePilotRegistration
 from .runtime import RuntimeApi
 from .search import SearchApi
 from .sync import SyncApi
-from .tg import TgMonitorApi
-from .funnel import FunnelApi
-from .recyclebin_restore import RecyclebinRestoreApi
-from .strm_duplicates import StrmDuplicatesApi
 
 __all__ = [
     "AccountApi",
@@ -34,8 +30,4 @@ __all__ = [
     "RuntimeApi",
     "SearchApi",
     "SyncApi",
-    "TgMonitorApi",
-    "FunnelApi",
-    "RecyclebinRestoreApi",
-    "StrmDuplicatesApi",
 ]

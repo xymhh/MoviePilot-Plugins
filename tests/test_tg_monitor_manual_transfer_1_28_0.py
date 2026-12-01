@@ -312,51 +312,5 @@ class ApiRegistrationStaticTest(unittest.TestCase):
         self.assertIn('"endpoint": self.api_vue_tg_transfer', registration)
 
 
-class FrontendWiringTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.monitor = _read(DASHBOARD, "TgMonitor.vue")
-        cls.detail = _read(DASHBOARD, "TgItemDetail.vue")
-
-    def test_can_transfer_matches_backend_statuses(self):
-        self.assertIn(
-            'const MANUAL_TRANSFER_STATUSES = ["new", "pending", "skipped", "failed", "ignored"]',
-            self.monitor,
-        )
-        backend = _read(ROOT, "plugins.v2", "cloudsubscribex", "core", "tg_monitor.py")
-        self.assertIn(
-            'MANUAL_TRANSFER_STATUSES = frozenset({"new", "pending", "skipped", "failed", "ignored"})',
-            backend,
-        )
-        self.assertIn("function transferBlockReason(item)", self.monitor)
-
-    def test_skipped_group_rows_have_transfer_and_detail(self):
-        group = self.monitor[self.monitor.index('class="tg-group-body"'):self.monitor.index('class="tg-radar-stream')]
-        self.assertIn('@click="toggleDetail(item.id)"', group)
-        self.assertIn('@click.stop="openTransfer(item)"', group)
-        self.assertIn("<TgItemDetail", group)
-        self.assertIn("selectGroup(group)", group)
-
-    def test_list_rows_use_shared_detail(self):
-        stream = self.monitor[self.monitor.index('class="tg-radar-stream'):]
-        self.assertIn("<TgItemDetail", stream)
-        self.assertIn(':loading="isBusy(item)"', stream)
-        self.assertIn('import TgItemDetail from "./TgItemDetail.vue"', self.monitor)
-
-    def test_transfer_posts_ids_and_polls(self):
-        self.assertIn("plugin/${props.pluginId}/tg/transfer", self.monitor)
-        self.assertIn("{ ids: wanted }", self.monitor)
-        self.assertIn("startWatching(", self.monitor)
-        self.assertIn("function announceOutcome(rows)", self.monitor)
-        self.assertIn("transferSelected", self.monitor)
-        self.assertIn("stopWatching()", self.monitor)
-
-    def test_detail_shows_full_context(self):
-        for text in ("复制链接", "打开链接", "TG 原消息", "匹配订阅", "消息时间", "原因", "频道"):
-            self.assertIn(text, self.detail)
-        self.assertIn("$emit('transfer', item)", self.detail)
-        self.assertIn("$emit('copy', link)", self.detail)
-
-
 if __name__ == "__main__":
     unittest.main()

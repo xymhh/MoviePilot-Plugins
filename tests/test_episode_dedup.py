@@ -551,24 +551,6 @@ class EpisodeDedupSkipStatusContractTests(unittest.TestCase):
         self.assertIn('== "处理中"', summary)
         self.assertNotIn('"跳过"', summary)
 
-    def test_frontend_supports_skipped_status(self):
-        """19. v1.13.3：瘦页用单个 status 字符串过滤（失败 / 成功=
-        待修复 / 处理中 / "" 全部），不再有多选；可删除判定只排除
-        处理中行；「跳过」只剩 status.js 里的展示映射（旧记录文案），
-        不再是可筛选的行状态。
-        """
-        status_js = self._read("frontend/cloudsubscribex/src/utils/status.js")
-        self.assertIn("跳过: STATUS.SKIPPED", status_js)
-        self.assertIn('[STATUS.SKIPPED]: ["跳过"]', status_js)
-        table = self._read("frontend/cloudsubscribex/src/components/dashboard/HistoryTable.vue")
-        self.assertIn('statusFilter: {type: String, default: ""}', table)
-        self.assertIn("canDeleteRecord", table)
-        self.assertIn('!== "处理中"', table)
-        workbench = self._read("frontend/cloudsubscribex/src/components/PluginWorkbench.vue")
-        self.assertIn('const historyStatus = ref("失败")', workbench)
-        # v1.23.0：总览模式已删，overviewGroups（group.pending_count 等
-        # 分组计数）随之删除；失败记录页仍默认只看失败。
-
     def test_frontend_status_map_covers_history_statuses(self):
         """20. 统一状态表必须覆盖后端全部历史状态词，漏一个就会显示成原始值。"""
         status_js = self._read("frontend/cloudsubscribex/src/utils/status.js")

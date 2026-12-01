@@ -38,8 +38,8 @@ oper/transferhistory.py）：
 字段全部取真实值，不编造 MP 整理链才有的字段：
 - src：115 内实际文件路径（cloud_dir + file_name，/Alist/... 风格，
   与 MP 自己写的同类行一致）；src_storage="local"（MP 对这些 /Alist/...
-  路径就这么写；若写 u115cs，MP 日后整理同一文件时会因 (src,
-  src_storage) 不同而多写一行）。
+  路径就这么写；src_storage 必须与 MP 自己写的同类行一致，否则 MP
+  日后整理同一文件时会因 (src, src_storage) 不同而多写一行）。
 - dest：实际生成的 .strm 路径；dest_storage="local"。
 - 集数/大小/时间/标题/年份/类别/海报：用详情与后处理项的真实值。
 - mode=None（没有 MP 转移模式）、downloader=None（无下载器参与——

@@ -1,7 +1,7 @@
 """v1.25.0 Issue B1/B2/B3：频道监控加载态 + 统计卡 + 渠道卡片摘要。
 
-TgMonitor.vue 只做静态断言（与 test_frontend_split_1_24_0.py 同款做法；
-行为由 vite 构建 + 全量套件兜底）。
+3.1.5：频道监控页（TgMonitor.vue）已删，B1/B2/B3 的静态断言随之删除；
+只留渠道卡片摘要 channelLine 的测试。
 
 channelLine 是纯函数：从 ChannelManager.vue 里把它与三个辅助函数
 抽出来，在 node 里真跑四类输入（布尔/对象/正则/长串）断言输出。
@@ -13,10 +13,6 @@ import tempfile
 import unittest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TG_MONITOR = os.path.join(
-    REPO_ROOT, "frontend", "cloudsubscribex", "src",
-    "components", "dashboard", "TgMonitor.vue",
-)
 CHANNEL_MANAGER = os.path.join(
     REPO_ROOT, "frontend", "cloudsubscribex", "src",
     "components", "dashboard", "ChannelManager.vue",
@@ -26,46 +22,6 @@ CHANNEL_MANAGER = os.path.join(
 def _read(path):
     with open(path, encoding="utf-8") as handle:
         return handle.read()
-
-
-class TgMonitorLoadingTests(unittest.TestCase):
-    def test_initial_loading_state_exists(self):
-        """B1：首次加载状态存在，默认 true，只覆盖首次加载。"""
-        source = _read(TG_MONITOR)
-        self.assertIn("const initialLoading = ref(true)", source)
-
-    def test_loading_hides_not_enabled_hint_and_zero_cards(self):
-        """B1：加载中不显示未启用提示与统计卡，显示骨架占位。"""
-        source = _read(TG_MONITOR)
-        self.assertIn('v-if="!status.enabled && !initialLoading"', source)
-        self.assertIn('<v-skeleton-loader v-if="initialLoading"', source)
-        self.assertIn('<div v-if="!initialLoading" class="tg-stats', source)
-
-    def test_loading_badge(self):
-        """B1：加载中徽标显示“加载中”，不是默认的“未启用”。"""
-        source = _read(TG_MONITOR)
-        self.assertIn('initialLoading ? "加载中"', source)
-        self.assertIn(".status-badge-loading", source)
-
-    def test_loading_failure_exits_loading(self):
-        """B1：加载失败也要退出加载态（finally 置 false，refreshAll 吞异常）。"""
-        source = _read(TG_MONITOR)
-        self.assertIn("initialLoading.value = false", source)
-        self.assertIn("} finally {", source)
-
-    def test_ignored_and_in_flight_cards(self):
-        """B3：统计卡含已忽略与进行中两张，口径与 FILTERS / 后端状态一致。"""
-        source = _read(TG_MONITOR)
-        self.assertIn('"ignored", title: "已忽略", tone: "muted"', source)
-        self.assertIn('i.status === "ignored"', source)
-        self.assertIn('"in-flight",', source)
-        self.assertIn('["transferring", "processing"].includes(i.status)', source)
-        self.assertIn('{ value: "in-flight", title: "进行中"', source)
-
-    def test_failed_counted_in_todo_note(self):
-        """B3：统计卡下方注明“失败已计入待处理”。"""
-        source = _read(TG_MONITOR)
-        self.assertIn("失败已计入待处理", source)
 
 
 def _extract_channel_line(source):
