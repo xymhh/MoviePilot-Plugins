@@ -5,12 +5,11 @@
 发送侧不动：各业务模块的 ``post_message`` 调用点与
 ``subscribe/engine/notify.py`` 的 ``SyncNotificationService`` 保持原样。
 
-模板是懒加载的：``notify/__init__`` 顶层只 import 不依赖 jinja2 的
-Webhook，这样 ``from ..notify.webhook import ...``（如 handlers 包）
-不会把 jinja2 模板依赖带进不需要它的导入链。
+模板与 Webhook 都是懒加载的：``notify/__init__`` 顶层不 import 任何
+子模块，这样 ``from ..notify.templates import ...``（如插件壳）不会把
+jinja2 模板依赖带进不需要它的导入链，``from ..notify.webhook import ...``
+（如 handlers 包）也不会把 ``app.utils.http`` 带进来。两边都按需取。
 """
-
-from .webhook import WebhookHandler
 
 __all__ = [
     "DEFAULT_TEMPLATES",
@@ -26,8 +25,13 @@ __all__ = [
 
 
 def __getattr__(name: str):
-    """模板相关名字按需从 :mod:`notify.templates` 取（需要 jinja2）。"""
-    if name in __all__ and name != "WebhookHandler":
+    """模板相关名字按需从 :mod:`notify.templates` 取（需要 jinja2）；
+    ``WebhookHandler`` 按需从 :mod:`notify.webhook` 取（需要 ``app.utils``）。"""
+    if name in __all__:
+        if name == "WebhookHandler":
+            from .webhook import WebhookHandler
+
+            return WebhookHandler
         from . import templates as _templates
 
         return getattr(_templates, name)
