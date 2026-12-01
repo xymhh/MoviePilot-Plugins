@@ -194,7 +194,9 @@ class ChannelManagerSplitTest(unittest.TestCase):
 
     def test_card_child_owns_card_actions(self):
         card = _channel_child("ChannelCard.vue")
-        self.assertIn('class="channel-card"', card)
+        # 3.1.8 UI 重设计：卡片加 .csx-bezel 双层结构（外层 bezel + 内层
+        # .csx-bezel-core），class 不再是单独的 channel-card。
+        self.assertIn('class="channel-card csx-bezel"', card)
         for event in (
             "toggle-select",
             "set-enabled",

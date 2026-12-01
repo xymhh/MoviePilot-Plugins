@@ -1,27 +1,24 @@
 <template>
   <div class="channel-manager">
-    <v-row dense class="mb-2">
-      <v-col cols="6" sm="3">
-        <v-chip size="small" variant="tonal" color="primary" prepend-icon="mdi-rss">
-          渠道 {{ summary.total }}
-        </v-chip>
-      </v-col>
-      <v-col cols="6" sm="3">
-        <v-chip size="small" variant="tonal" color="success" prepend-icon="mdi-check-circle">
-          启用 {{ summary.enabled }}
-        </v-chip>
-      </v-col>
-      <v-col cols="6" sm="3">
-        <v-chip size="small" variant="tonal" prepend-icon="mdi-magnify">
-          搜索 {{ summary.search_enabled }}/{{ summary.search_total }}
-        </v-chip>
-      </v-col>
-      <v-col cols="6" sm="3">
-        <v-chip size="small" variant="tonal" prepend-icon="mdi-telegram">
-          TG 频道 {{ summary.tg_enabled }}/{{ summary.tg_total }}
-        </v-chip>
-      </v-col>
-    </v-row>
+    <!-- 3.1.8：统计区 4 个 v-chip 改成自研 pill 徽标 .csx-badge（数字等宽），口径不变 -->
+    <div class="csx-stats-row">
+      <span class="csx-badge csx-badge-blue">
+        <span class="csx-badge-dot"></span>
+        渠道&nbsp;<span class="csx-tabular">{{ summary.total }}</span>
+      </span>
+      <span class="csx-badge csx-badge-green">
+        <span class="csx-badge-dot"></span>
+        启用&nbsp;<span class="csx-tabular">{{ summary.enabled }}</span>
+      </span>
+      <span class="csx-badge csx-badge-grey">
+        <span class="csx-badge-dot"></span>
+        搜索&nbsp;<span class="csx-tabular">{{ summary.search_enabled }}/{{ summary.search_total }}</span>
+      </span>
+      <span class="csx-badge csx-badge-pink">
+        <span class="csx-badge-dot"></span>
+        TG 频道&nbsp;<span class="csx-tabular">{{ summary.tg_enabled }}/{{ summary.tg_total }}</span>
+      </span>
+    </div>
 
     <v-row dense align="center" class="mb-2">
       <v-col cols="12" md="6">
@@ -42,7 +39,7 @@
             <v-btn value="enabled" size="small">已启用</v-btn>
             <v-btn value="disabled" size="small">已停用</v-btn>
           </v-btn-toggle>
-          <v-btn color="primary" size="small" prepend-icon="mdi-plus" @click="openCreate">
+          <v-btn color="primary" size="small" prepend-icon="mdi-plus" class="csx-btn csx-btn-primary csx-btn-sm" @click="openCreate">
             新增
           </v-btn>
         </div>
@@ -50,18 +47,18 @@
     </v-row>
 
     <v-expand-transition>
-      <v-card v-if="selected.size" variant="tonal" color="primary" class="mb-2 pa-2">
+      <v-card v-if="selected.size" variant="tonal" color="primary" class="mb-2 pa-2 csx-bulk-bar">
         <div class="d-flex align-center flex-wrap ga-2">
           <span class="text-caption">已选 {{ selected.size }} 项</span>
           <v-spacer />
-          <v-btn size="small" variant="text" @click="bulkToggle(true)">启用</v-btn>
-          <v-btn size="small" variant="text" @click="bulkToggle(false)">停用</v-btn>
-          <v-btn size="small" variant="text" @click="selected.clear()">清空</v-btn>
+          <v-btn size="small" variant="text" class="csx-btn csx-btn-subtle csx-btn-sm" @click="bulkToggle(true)">启用</v-btn>
+          <v-btn size="small" variant="text" class="csx-btn csx-btn-subtle csx-btn-sm" @click="bulkToggle(false)">停用</v-btn>
+          <v-btn size="small" variant="text" class="csx-btn csx-btn-ghost csx-btn-sm" @click="selected.clear()">清空</v-btn>
         </div>
       </v-card>
     </v-expand-transition>
 
-    <v-row v-if="filtered.length" dense>
+    <v-row v-if="filtered.length" dense class="csx-channel-grid">
       <v-col v-for="item in filtered" :key="item.id" cols="12" sm="6" md="4" lg="3">
         <ChannelCard
           :item="item"
@@ -81,13 +78,17 @@
           @open-detail="openDetail" />
       </v-col>
     </v-row>
-    <v-card v-else variant="tonal" class="pa-6 text-center">
-      <v-icon icon="mdi-rss" size="40" class="mb-2" />
-      <div class="text-body-2 mb-3">
+    <!-- 3.1.8：空状态改三段式（大图标半透明 + 主文案 + 副文案） -->
+    <div v-else class="csx-empty">
+      <v-icon icon="mdi-rss" size="40" class="csx-empty-icon" />
+      <div class="csx-empty-title">
         {{ channels.length ? "没有匹配的渠道" : "还没有渠道，先新增一个" }}
       </div>
-      <v-btn color="primary" size="small" prepend-icon="mdi-plus" @click="openCreate">新增渠道</v-btn>
-    </v-card>
+      <div class="csx-empty-subtitle">
+        {{ channels.length ? "换个关键词或清除筛选再试一次" : "新增搜索渠道或 TG 频道后，这里会列出可订阅的资源入口" }}
+      </div>
+      <v-btn color="primary" size="small" prepend-icon="mdi-plus" class="csx-btn csx-btn-primary csx-btn-sm mt-2" @click="openCreate">新增渠道</v-btn>
+    </div>
 
     <ChannelDetailDrawer
       v-if="detail"
@@ -121,13 +122,13 @@
       @notify="notify" />
 
     <v-dialog v-model="deleteVisible" max-width="420">
-      <v-card>
-        <v-card-title>删除渠道</v-card-title>
-        <v-card-text>确认删除「{{ deleting?.name }}」？删除后不再参与搜索与监控。</v-card-text>
-        <v-card-actions>
-          <v-btn variant="text" @click="deleteVisible = false">取消</v-btn>
+      <v-card class="csx-sheet">
+        <v-card-title class="csx-sheet-head">删除渠道</v-card-title>
+        <v-card-text class="csx-sheet-body">确认删除「{{ deleting?.name }}」？删除后不再参与搜索与监控。</v-card-text>
+        <v-card-actions class="csx-sheet-foot">
+          <v-btn variant="text" class="csx-btn csx-btn-subtle csx-btn-sm" @click="deleteVisible = false">取消</v-btn>
           <v-spacer />
-          <v-btn color="error" :loading="deletingLoading" @click="confirmDelete">删除</v-btn>
+          <v-btn color="error" class="csx-btn csx-btn-danger csx-btn-sm" :loading="deletingLoading" @click="confirmDelete">删除</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -911,8 +912,13 @@ onUnmounted(() => {
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  padding: 12px;
+  padding: 18px 20px 24px;
   overflow-y: auto;
+}
+
+/* 3.1.8：批量操作条只换壳样式（圆角 14px + 发丝边框），按钮与逻辑不动 */
+.csx-bulk-bar {
+  border-radius: 14px !important;
 }
 
 .channel-toolbar {
@@ -926,6 +932,10 @@ onUnmounted(() => {
 @media (max-width: 599px) {
   .channel-toolbar {
     justify-content: space-between;
+  }
+
+  .channel-manager {
+    padding: 12px 12px 16px;
   }
 }
 

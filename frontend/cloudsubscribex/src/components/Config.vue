@@ -1,6 +1,8 @@
 <template>
-  <div class="cloud-subscribe-config">
-    <v-card flat class="border rounded-lg config-shell">
+  <!-- 3.1.8：根节点挂 csx-sheet-root（设置页以 v-dialog attach="body" 传送到
+    body 之外，不在 .csx-page-host 内；主题变量由 html[data-csx-theme] 接管）。 -->
+  <div class="cloud-subscribe-config csx-sheet-root">
+    <v-card flat class="border rounded-lg config-shell csx-sheet">
       <div class="config-layout">
         <!-- 左侧通顶侧边栏：融合品牌标题，结构化层级与精致底座 -->
     <ConfigSidebar
@@ -9,6 +11,7 @@
       :is-mobile="isMobile"
       :mobile-group-name="mobileGroupName"
       :mobile-group-items="mobileGroupItems"
+      :section-counts="sectionSwitchCounts"
       v-model:show-advanced="showAdvanced"
       :plugin-version="pluginVersion"
       :plugin-author="pluginAuthor"
@@ -35,6 +38,25 @@
               <span>{{ currentSectionTitle }}</span>
             </div>
             <div class="config-header-actions">
+              <!-- 3.1.8 脏态徽标：有未保存修改琥珀 / 已同步蓝；dirty 才显示还原更改 -->
+              <span v-if="isDirty" class="csx-badge csx-badge-amber">
+                <span class="csx-badge-dot"></span>
+                有未保存修改
+              </span>
+              <span v-else class="csx-badge csx-badge-blue">
+                <span class="csx-badge-dot"></span>
+                已同步
+              </span>
+              <v-btn
+                v-if="isDirty"
+                class="config-header-btn csx-btn csx-btn-subtle csx-btn-sm"
+                variant="text"
+                size="small"
+                prepend-icon="mdi-restore"
+                title="放弃未保存的修改，回到上次保存的状态"
+                @click="restoreConfig">
+                还原更改
+              </v-btn>
               <v-btn
                 v-if="showSwitch"
                 class="config-header-btn"
@@ -60,6 +82,7 @@
           <!-- v1.29.5：设置搜索（仅搜静态 227 项，按 label / key / hint 匹配；有查询时替代下方分组视图） -->
           <div class="config-search-bar">
             <v-text-field
+              ref="searchInputRef"
               v-model="searchQuery"
               density="compact"
               variant="outlined"
@@ -141,8 +164,9 @@
             </transition>
           </div>
 
-          <!-- 底部操作栏 -->
-          <footer class="config-actions">
+          <!-- 底部操作栏：3.1.8 改毛玻璃 Dock 样式；保存流程、loading、
+            进度条、snackbar 全部不动。没有全量同步入口，不加。 -->
+          <footer class="config-actions csx-window-footer">
             <v-progress-linear v-if="saving" class="save-progress" color="primary" indeterminate />
             <v-slide-y-transition>
               <div v-if="saving" class="save-state" aria-live="polite">
@@ -153,7 +177,7 @@
             <div class="actions-spacer"></div>
             <v-btn
               color="primary"
-              class="save-config-button"
+              class="save-config-button csx-btn csx-btn-primary"
               variant="flat"
               elevation="1"
               prepend-icon="mdi-content-save-check-outline"
@@ -234,6 +258,9 @@
 <script setup>
 import {computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {useDisplay} from "vuetify";
+// 3.1.8：见 AppPage.vue——设计系统 CSS 由联邦暴露入口自己 import
+//（设置页以 v-dialog 传送到 body，宿主也可能直接加载 ./Config）。
+import "../styles/csx-theme.css";
 import ConfigSection from "./config/ConfigSection.vue";
 import ConfigSidebar from "./config/ConfigSidebar.vue";
 import ConfigSourceTestDialog from "./config/ConfigSourceTestDialog.vue";
@@ -383,6 +410,28 @@ const isMobile = computed(() => (display?.smAndDown?.value ?? false) || (typeof 
 const config = reactive(JSON.parse(JSON.stringify(props.initialConfig || {})))
 const activeTab = ref("common")
 
+// 3.1.8 脏检查（原先没有 dirty 逻辑，顶栏徽标与“还原更改”都是新增）：
+// 快照 = 打开时的配置 JSON，与当前 config 逐字比对。
+const savedSnapshot = ref(JSON.stringify(JSON.parse(JSON.stringify(props.initialConfig || {}))))
+const isDirty = computed(() => {
+  try {
+    return JSON.stringify(config) !== savedSnapshot.value
+  } catch {
+    return false
+  }
+})
+function takeSnapshot() {
+  try {
+    savedSnapshot.value = JSON.stringify(config)
+  } catch {}
+}
+/** 放弃未保存的修改，回到上次保存（或打开时）的状态。 */
+function restoreConfig() {
+  try {
+    Object.assign(config, JSON.parse(savedSnapshot.value))
+  } catch {}
+}
+
 // v1.29.5：高级折叠改为字段级（本地记忆开关）；只影响分组浏览视图的
 // 字段展示，不影响保存、常用设置取字段与搜索。
 const SHOW_ADVANCED_KEY = "csx-config-show-advanced";
@@ -514,6 +563,22 @@ const sections = computed(() =>
     section.value === "common" ? section : filterAdvancedFields(section),
   ),
 )
+
+// 3.1.8 侧栏计数徽标：每 section 下已开启的开关数（type === "switch" 且
+// 当前值为真），用已有配置数据实时计算；常用设置显示其 20 项里的已开数。
+const sectionSwitchCounts = computed(() => {
+  const counts = {}
+  for (const section of sections.value || []) {
+    let count = 0
+    for (const group of section.groups || []) {
+      for (const field of group.fields || []) {
+        if (field?.type === "switch" && field?.key && config[field.key]) count += 1
+      }
+    }
+    counts[section.value] = count
+  }
+  return counts
+})
 
 // v1.29.5：设置搜索（Config 页顶部输入框；仅搜静态 227 项，按 label /
 // key / hint 匹配，命中字段按所属任务组展示；搜索时替代当前分组视图）。
@@ -1327,6 +1392,8 @@ async function save() {
     if (savedConfig && typeof savedConfig === "object") {
       Object.assign(config, JSON.parse(JSON.stringify(savedConfig)))
     }
+    // 3.1.8：保存成功后刷新脏检查快照，顶栏徽标回到“已同步”。
+    takeSnapshot()
     await reloadVisibleOptionScopes()
     notify(response.message || "配置已保存")
     return true
@@ -1558,8 +1625,26 @@ async function testAutoSubscribe(provider) {
   }
 }
 
+const searchInputRef = ref(null)
+// 3.1.8 快捷键：⌘S / Ctrl+S 保存（与底部 Dock 按钮同效），⌘K / Ctrl+K
+// 聚焦设置搜索。只在设置页挂载期间生效。
+function handleConfigShortcuts(event) {
+  if (!event || !(event.metaKey || event.ctrlKey)) return
+  const key = String(event.key || "").toLowerCase()
+  if (key === "s") {
+    event.preventDefault()
+    void save()
+  } else if (key === "k") {
+    event.preventDefault()
+    try {
+      searchInputRef.value?.focus?.()
+    } catch {}
+  }
+}
+
 onMounted(async () => {
   window.addEventListener("message", handleHdhiveOAuthMessage)
+  window.addEventListener("keydown", handleConfigShortcuts)
   emit("layout", { maxWidth: "62rem" })
   try {
     await Promise.all([loadOptions("base"), loadOptions("search")]);
@@ -1581,6 +1666,7 @@ watch(activeTab, (tab) => {
 onBeforeUnmount(() => {
   previewRequestId += 1
   window.removeEventListener("message", handleHdhiveOAuthMessage)
+  window.removeEventListener("keydown", handleConfigShortcuts)
   if (hdhiveOauthWindow && !hdhiveOauthWindow.closed) hdhiveOauthWindow.close()
 })
 
@@ -1610,6 +1696,8 @@ watch(
   (value) => {
     Object.assign(config, JSON.parse(JSON.stringify(value || {})));
     normalizeAutoSubscribeYears(config);
+    // 3.1.8：外部重设配置后刷新脏检查快照。
+    takeSnapshot();
   },
   { deep: true },
 )
