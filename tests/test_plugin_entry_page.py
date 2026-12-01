@@ -5,18 +5,25 @@
 composables/usePageData.js，以及后端 runtime.py 里 6 个 history 处理器
 与 registration.py 里 6 条 /history/* 路由。3.1.6 把它们恢复回来。
 
-本文件只做源码级断言（不加载插件本体）：
+3.1.7：渠道路由回归——宿主按 nav_key 先试 ./AppPage{Channels} 再回退
+./AppPage；真机上回退到 AppPage 时 AppPage 不分流，渠道路由也显示首页。
+修复：AppPage.vue 按 navKey 分流（channels → ChannelManager，
+其余 → PluginWorkbench），与 ./AppPageChannels 暴露并存。本文件只做
+源码级断言（不加载插件本体）：
 
-1. 主入口 AppPage.vue import 并渲染 PluginWorkbench，且不含 ChannelManager；
+1. 主入口 AppPage.vue 默认渲染 PluginWorkbench，navKey=channels 时
+   渲染 ChannelManager（3.1.6 的“不含 ChannelManager”断言已随之翻转）；
 2. PluginWorkbench.vue、HistoryTable.vue、usePageData.js 三个文件存在，
    且 PluginWorkbench 仍挂载 HistoryTable 并用 useHistoryPageData；
 3. v3 registration.py 里 6 条 /history/* 路由在册（路径 + 方法 + 处理器
    与恢复前一致），v3 runtime.py 里 6 个处理器与 _retry_index_record_ids
    在册；
-4. 导航仍只留 channels：已删的 AppPageHistory.vue 不复活。
+4. 导航仍只留 channels：已删的 AppPageHistory.vue 不复活；
+5. 渠道路由：vite 仍暴露 ./AppPageChannels，AppPageChannels.vue 仍渲染
+   ChannelManager。
 
-本测试在 3.1.5 代码上必须失败（主入口是渠道页、文件与路由缺失），
-3.1.6 恢复后通过。
+本测试在 3.1.6 代码上必须失败（AppPage 不按 navKey 分流），
+3.1.7 修复后通过。
 """
 
 from __future__ import annotations
@@ -28,6 +35,8 @@ import unittest
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 APP_PAGE = "frontend/cloudsubscribex/src/components/AppPage.vue"
+APP_PAGE_CHANNELS = "frontend/cloudsubscribex/src/components/AppPageChannels.vue"
+VITE_CONFIG = "frontend/cloudsubscribex/vite.config.js"
 WORKBENCH = "frontend/cloudsubscribex/src/components/PluginWorkbench.vue"
 HISTORY_TABLE = "frontend/cloudsubscribex/src/components/dashboard/HistoryTable.vue"
 PAGE_DATA = "frontend/cloudsubscribex/src/composables/usePageData.js"
@@ -65,16 +74,31 @@ def _exists(rel_path: str) -> bool:
 
 
 class TestPluginEntryPage(unittest.TestCase):
-    def test_app_page_renders_workbench_not_channels(self):
+    def test_app_page_renders_workbench_by_default_channels_by_nav_key(self):
+        # 3.1.7：主入口按 navKey 分流——缺省/main 进失败记录首页，
+        # navKey=channels 进渠道管理；3.1.6 的“不含 ChannelManager”已翻转。
         source = _read(APP_PAGE)
         self.assertIn(
             'import PluginWorkbench from "./PluginWorkbench.vue"',
             source,
             "主入口 AppPage.vue 应 import PluginWorkbench",
         )
+        self.assertIn(
+            'import ChannelManager from "./dashboard/ChannelManager.vue"',
+            source,
+            "主入口 AppPage.vue 应 import ChannelManager 用于 navKey 分流",
+        )
         self.assertIn("<PluginWorkbench", source, "主入口应渲染 PluginWorkbench")
-        self.assertNotIn(
-            "ChannelManager", source, "主入口不应再直接渲染渠道管理页"
+        self.assertIn("<ChannelManager", source, "主入口应渲染 ChannelManager")
+        self.assertRegex(
+            source,
+            r'''<ChannelManager\s+v-if="navKey === 'channels'"''',
+            "ChannelManager 必须只在 navKey=channels 时渲染",
+        )
+        self.assertRegex(
+            source,
+            r"<PluginWorkbench\s+v-else",
+            "PluginWorkbench 必须是 navKey 非 channels 时的默认分支",
         )
 
     def test_workbench_and_history_files_exist(self):
@@ -122,6 +146,39 @@ class TestPluginEntryPage(unittest.TestCase):
         self.assertFalse(
             _exists(APP_PAGE_HISTORY),
             "已删的 history 导航包装页 AppPageHistory.vue 不应恢复",
+        )
+
+
+class TestChannelsRoute(unittest.TestCase):
+    """3.1.7：渠道路由回归——#/plugin-app/CloudSubscribeX/channels 应进
+    渠道列表，而非插件首页。宿主按 nav_key 先试 ./AppPageChannels 再回退
+    ./AppPage；两条路都必须指向 ChannelManager。"""
+
+    def test_vite_exposes_app_page_channels(self):
+        vite = _read(VITE_CONFIG)
+        self.assertIn(
+            '"./AppPageChannels": "./src/components/AppPageChannels.vue"',
+            vite,
+            "vite 必须暴露 ./AppPageChannels，宿主才有优先加载的目标",
+        )
+
+    def test_app_page_channels_renders_channel_manager(self):
+        source = _read(APP_PAGE_CHANNELS)
+        self.assertIn("ChannelManager", source)
+        self.assertIn(':active="true"', source)
+
+    def test_app_page_fallback_routes_channels_by_nav_key(self):
+        # 宿主回退到 AppPage 时，AppPage 必须按 navKey 分流到渠道管理。
+        source = _read(APP_PAGE)
+        self.assertRegex(
+            source,
+            r'''<ChannelManager\s+v-if="navKey === 'channels'"''',
+            "回退到 AppPage 时 navKey=channels 必须渲染 ChannelManager",
+        )
+        self.assertRegex(
+            source,
+            r"<PluginWorkbench\s+v-else",
+            "回退到 AppPage 时非 channels 必须渲染 PluginWorkbench 首页",
         )
 
 
