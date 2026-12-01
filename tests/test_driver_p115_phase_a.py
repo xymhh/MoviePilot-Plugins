@@ -813,14 +813,29 @@ class TestShellWiring(unittest.TestCase):
             "storage_manage", "list_files", "support_transtype",
         ):
             self.assertIn(name, modules)
-        self.assertEqual(len(modules), 10)
+        # 3.1.2：存储方法始终来自常驻存储对象的 17 个，不再读 driver.get_module()。
+        self.assertEqual(len(modules), 24)
+        for name in (
+            "storage_manage", "list_files", "any_files", "download_file",
+            "upload_file", "delete_file", "rename_file", "get_file_item",
+            "get_file_item_strict", "get_parent_item", "snapshot_storage",
+            "storage_usage", "support_transtype", "create_folder",
+            "get_folder", "exists", "get_item",
+        ):
+            self.assertIs(
+                getattr(modules[name], "__self__", None),
+                plugin._get_p115_storage(),
+                f"{name} 应绑定到常驻存储对象",
+            )
 
-    def test_get_module_without_driver_is_downloader_only(self):
+    def test_get_module_without_driver_still_registers_storage(self):
+        # 3.1.2：无 Cookie（驱动未就绪）时 17 个存储方法仍声明，
+        # 否则 MP 存储设置页报“不支持的存储类型：115网盘Plus”。
         plugin = self._bare_plugin()
         plugin._driver_p115 = None
         modules = plugin.get_module()
-        self.assertEqual(len(modules), 7)
-        self.assertNotIn("list_files", modules)
+        self.assertEqual(len(modules), 24)
+        self.assertIn("list_files", modules)
 
     def test_storage_oper_selection_hands_driver_storage(self):
         plugin = self._bare_plugin()
