@@ -299,6 +299,7 @@ class CloudSubscribeX(_PluginBase):
     _cross_transfer_aria2_disk_cache: str = "32M"
     _cross_transfer_direct_stream: bool = True
     _cross_transfer_upload_concurrency: int = 2
+    _cross_transfer_upload_partsize_mb: int = 64
     # 115 上传熔断器配置（Phase 3b-10）：连续失败几次后打开、冷却多久。
     _cross_transfer_upload_breaker_threshold: int = 5
     _cross_transfer_upload_breaker_cooldown_seconds: float = 300.0
@@ -2252,6 +2253,17 @@ class CloudSubscribeX(_PluginBase):
         # 0 表示关闭 115 分片并发上传（回退顺序上传），上限 16。
         self._cross_transfer_upload_concurrency = max(0, min(upload_concurrency, 16))
         self._sync_cross_transfer_upload_concurrency()
+        # 115 上传分片大小（MB）：驱动 partsize_mb，非法值回落表默认值。
+        try:
+            partsize_mb = int(
+                config.get(
+                    "cross_transfer_upload_partsize_mb",
+                    CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"],
+                )
+            )
+        except (TypeError, ValueError):
+            partsize_mb = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"]
+        self._cross_transfer_upload_partsize_mb = max(5, min(partsize_mb, 512))
         # 115 上传熔断器配置（Phase 3b-10）：阈值/冷却，非法值回落表默认值。
         try:
             breaker_threshold = int(
@@ -2505,6 +2517,13 @@ class CloudSubscribeX(_PluginBase):
                 {
                     "cookie": cookies,
                     "proxy": str(self._cross_transfer_upload_proxy or ""),
+                    # 上传/熔断参数：与旧驱动共用同一套 cross_transfer_upload_* 配置键
+                    #（阈值 5 / 冷却 300 秒 / 分片 64MB / 并发 2 均为表默认值）；
+                    # 每次应用配置都会重建驱动，改配置即生效。
+                    "breaker_threshold": int(self._cross_transfer_upload_breaker_threshold),
+                    "breaker_cooldown_seconds": float(self._cross_transfer_upload_breaker_cooldown_seconds),
+                    "partsize_mb": int(self._cross_transfer_upload_partsize_mb),
+                    "upload_concurrency": int(self._cross_transfer_upload_concurrency),
                 }
             )
             logger.info("新 115 驱动已就绪（存储 115网盘Plus）")
@@ -2761,20 +2780,31 @@ class CloudSubscribeX(_PluginBase):
             logger.debug(f"注入 115 上传并发度失败：{error}", exc_info=True)
 
     def _sync_upload_breaker_config(self) -> None:
-        """把 115 上传熔断器阈值/冷却注入 115 客户端管理器。
+        """把 115 上传熔断器阈值/冷却注入 115 客户端管理器与新驱动。
 
         与并发度注入同一路子：上传组件每次用熔断器时从 manager 属性现读，
         改配置即生效；注入失败时组件用默认值（阈值 5、冷却 300 秒）。
+        新驱动除创建时透传外，这里也调 breaker_configure() 热更新，
+        覆盖驱动已建好但尚未重建的窗口。
         """
         manager = getattr(self, "_drive_manager", None)
         client = manager.get_client("115") if manager else None
-        if not client:
-            return
-        try:
-            client._upload_breaker_threshold = self._cross_transfer_upload_breaker_threshold
-            client._upload_breaker_cooldown_seconds = self._cross_transfer_upload_breaker_cooldown_seconds
-        except Exception as error:  # noqa: BLE001 - 注入失败不影响主流程
-            logger.debug(f"注入 115 上传熔断配置失败：{error}", exc_info=True)
+        if client is not None:
+            try:
+                client._upload_breaker_threshold = self._cross_transfer_upload_breaker_threshold
+                client._upload_breaker_cooldown_seconds = self._cross_transfer_upload_breaker_cooldown_seconds
+            except Exception as error:  # noqa: BLE001 - 注入失败不影响主流程
+                logger.debug(f"注入 115 上传熔断配置失败：{error}", exc_info=True)
+        driver = getattr(self, "_driver_p115", None)
+        configure = getattr(driver, "breaker_configure", None)
+        if callable(configure):
+            try:
+                configure(
+                    failure_threshold=int(self._cross_transfer_upload_breaker_threshold),
+                    cooldown_seconds=float(self._cross_transfer_upload_breaker_cooldown_seconds),
+                )
+            except Exception as error:  # noqa: BLE001 - 注入失败不影响主流程
+                logger.debug(f"注入新驱动熔断配置失败：{error}", exc_info=True)
 
     def _register_u115cs_storage(self) -> None:
         """绑定 115 提供方并把“115网盘CS版”注册进 MP 存储。

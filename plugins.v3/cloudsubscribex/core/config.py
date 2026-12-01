@@ -20,7 +20,7 @@ from ..notify.templates import DEFAULT_TEMPLATES
 DEFAULT_AUTO_SUBSCRIBE_USERNAME = "网盘订阅助手"
 
 
-#: 并发与冷却集中参数表（1.12.20 Phase 1）：七个值是唯一事实来源。
+#: 并发与冷却集中参数表（1.12.20 Phase 1）：各值是唯一事实来源。
 #: UIConfig.get_default_config() 与各 _apply_*_config 的兜底默认值都从这里取；
 #: 数值一个都不许擅自改（改值要同步改这里与线上配置说明）。
 #: kind: "risk" = 风控约束（防网盘封控/限流）, "speed" = 速度目标（提速）。
@@ -33,6 +33,11 @@ CONCURRENCY_AND_COOLDOWN_PARAMS: Dict[str, Dict[str, Any]] = {
             "0=单流顺序（最稳），>0 并发分片，上限 16；"
             "计划 §14：先从 2 起步实测，不要直接拉满"
         ),
+    },
+    "cross_transfer_upload_partsize_mb": {
+        "default": 64,
+        "kind": "speed",
+        "note": "115 上传分片大小（MB）：5–512，越大建连次数越少，失败重传代价越大",
     },
     "cross_transfer_upload_breaker_threshold": {
         "default": 5,
@@ -382,6 +387,7 @@ class UIConfig:
             "cross_transfer_aria2_disk_cache": "32M",
             "cross_transfer_direct_stream": True,
             "cross_transfer_upload_concurrency": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_concurrency"]["default"],
+            "cross_transfer_upload_partsize_mb": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"],
             "cross_transfer_upload_breaker_threshold": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_breaker_threshold"]["default"],
             "cross_transfer_upload_breaker_cooldown_seconds": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_breaker_cooldown_seconds"]["default"],
             "cross_transfer_rapid_miss_action": "abort",

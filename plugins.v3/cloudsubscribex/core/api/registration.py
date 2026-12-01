@@ -29,7 +29,8 @@ from ..agent import (
     CloudSubscribeSyncTool,
 )
 from ..config import UIConfig
-from .emby_proxy import emby_proxy_status, restart_emby_proxy
+from ...emby.proxy import emby_proxy_status, restart_emby_proxy
+from ...telemetry import get_telemetry_status
 
 
 class _WorkflowActionHandler(dict):
@@ -785,6 +786,13 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "重启 Emby 302 反代",
             },
             {
+                "path": "/telemetry/status",
+                "endpoint": self.api_telemetry_status,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "可观测状态：上传计量快照 + 115 熔断器状态（只读，前端暂不接）",
+            },
+            {
                 "path": "/strm/full_scan",
                 "endpoint": self.api_vue_strm_full_scan,
                 "methods": ["POST"],
@@ -828,6 +836,12 @@ class MoviePilotRegistration(OwnerDelegator):
     def api_emby_proxy_restart(self) -> Dict[str, Any]:
         """停再起自带反代；配置关闭时只停不起。"""
         return restart_emby_proxy(self._owner)
+
+    def api_telemetry_status(self) -> Dict[str, Any]:
+        """返回上传计量快照与 115 熔断器状态（只读；驱动未建时熔断为 unknown）。"""
+        driver = getattr(self._owner, "_driver_p115", None)
+        breaker = getattr(driver, "breaker", None) if driver is not None else None
+        return get_telemetry_status(breaker=breaker)
 
     def get_dashboard_meta(self) -> List[Dict[str, str]]:
         if not self._enabled:

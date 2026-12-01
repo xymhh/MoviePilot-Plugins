@@ -8,6 +8,7 @@
 转存执行由重试单测覆盖），本文件钉死页 ↔ 索引 ↔ 重试入口的接线。
 """
 
+import importlib.util
 import os
 import sys
 import tempfile
@@ -285,6 +286,12 @@ class SlimHistoryPageRetryE2ETests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # 本用例要真实 alembic 做数据库迁移（manager.py 顶层 import
+        # alembic）；oss2-venv 里没有，CI（requirements.txt）里有。
+        # 缺依赖时跳过而不是报错——与基线（模块 import 失败）同属
+        # “环境缺依赖跑不起来”，不算回归。
+        if importlib.util.find_spec("alembic") is None:
+            raise unittest.SkipTest("缺少 alembic（数据库迁移依赖），本环境跳过")
         _load_db_modules()
 
     def setUp(self):

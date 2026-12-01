@@ -79,7 +79,12 @@ NEW_ENDPOINTS = [
     ("POST", "/organize/cleanup", "api_vue_organize_cleanup"),
     ("POST", "/strm/increment", "api_vue_strm_increment"),
 ]
-EXPECTED_TOTAL_ENTRIES = 106  # 旧 99 条 + 阶段 C 7 条。
+# 阶段 E 新增的 1 个端点（方法，路径，handler 名）：只读可观测状态，
+# 前端暂不接，供设置页/日志查看熔断开/关与上次触发时间。
+PHASE_E_ENDPOINTS = [
+    ("GET", "/telemetry/status", "api_telemetry_status"),
+]
+EXPECTED_TOTAL_ENTRIES = 107  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条。
 
 # 阶段 C 新增配置键及 UI 默认值（产品文档 §4.5/§4.6）。
 NEW_CONFIG_DEFAULTS = {
@@ -279,7 +284,13 @@ def _load_v3_plugin_module():
         "apscheduler.triggers.combining", "pytz",
         "fastapi",
         "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.utils",
-        "cloudsubscribex.utils.notify_template",
+        # 阶段 E：通知模板搬进 notify/（旧 utils.notify_template 已删）；
+        # 真实模块要 jinja2（oss2-venv 里没有），webhook 还要
+        # app.utils.http——与旧桩同款，用桩顶替：DEFAULT_TEMPLATES 取到
+        # 的是 MagicMock，** 解包按空映射处理。
+        "cloudsubscribex.notify",
+        "cloudsubscribex.notify.templates",
+        "cloudsubscribex.notify.webhook",
         "cloudsubscribex.core.aria2", "cloudsubscribex.core.api",
         "cloudsubscribex.core.hook", "cloudsubscribex.core.legacy_migration",
         "cloudsubscribex.core.media_scope", "cloudsubscribex.core.services",
@@ -419,16 +430,14 @@ def _load_runtime_and_registration():
         "cloudsubscribex.core.api.runtime",
         "plugins.v3/cloudsubscribex/core/api/runtime.py",
     )
-    # MoviePilotRegistration 的 agent 工具与 emby_proxy 预先打桩。
+    # MoviePilotRegistration 的 agent 工具预先打桩。
     register_module(
         "cloudsubscribex.core.agent",
         **{name: type(name, (), {}) for name in _AGENT_TOOL_NAMES},
     )
-    register_module(
-        "cloudsubscribex.core.api.emby_proxy",
-        emby_proxy_status=lambda: {"success": True},
-        restart_emby_proxy=lambda: {"success": True},
-    )
+    # 阶段 E：emby_proxy 已搬进 emby/proxy.py、telemetry 在 telemetry/，
+    # 两者顶层都只有标准库 + app.log（uvicorn 是函数内 import），
+    # registration.py 直接走真实加载，不再打桩（旧 core.api.emby_proxy 桩已删）。
     _STATE["registration"] = load_module(
         "cloudsubscribex.core.api.registration",
         "plugins.v3/cloudsubscribex/core/api/registration.py",
@@ -640,6 +649,18 @@ class RegistrationAstTests(unittest.TestCase):
             self.assertEqual(auth, "bear", f"{method} {path} 应为 bear 鉴权")
             self.assertEqual(found_handler, handler, f"{method} {path} handler 应为 {handler}")
 
+    def test_phase_e_telemetry_endpoint_present_with_bear_auth(self):
+        entries = _parse_api_entries()
+        by_path = {}
+        for methods, path, auth, handler in entries:
+            for method in methods:
+                by_path[(method, path)] = (auth, handler)
+        for method, path, handler in PHASE_E_ENDPOINTS:
+            self.assertIn((method, path), by_path, f"缺失阶段 E 端点 {method} {path}")
+            auth, found_handler = by_path[(method, path)]
+            self.assertEqual(auth, "bear", f"{method} {path} 应为 bear 鉴权")
+            self.assertEqual(found_handler, handler, f"{method} {path} handler 应为 {handler}")
+
     def test_no_duplicate_path_method(self):
         entries = _parse_api_entries()
         seen = {}
@@ -653,7 +674,7 @@ class RegistrationAstTests(unittest.TestCase):
         entries = _parse_api_entries()
         self.assertEqual(
             len(entries), EXPECTED_TOTAL_ENTRIES,
-            f"注册表应为 {EXPECTED_TOTAL_ENTRIES} 条（99 + 7），实得 {len(entries)}",
+            f"注册表应为 {EXPECTED_TOTAL_ENTRIES} 条（99 + 7 + 1），实得 {len(entries)}",
         )
 
     def test_every_handler_is_defined(self):
