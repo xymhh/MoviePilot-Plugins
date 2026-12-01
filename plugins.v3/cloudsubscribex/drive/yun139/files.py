@@ -12,7 +12,7 @@ from ..common import (
     create_directory_path_cache,
 )
 from ...core.cloud import CloudFile, DirectoryListing
-from ...core.transfer import HttpFileDownloadService
+from ...downloader.download import HttpFileDownloadService
 
 ROOT_ID = "/"
 LIST_PAGE_SIZE = 100

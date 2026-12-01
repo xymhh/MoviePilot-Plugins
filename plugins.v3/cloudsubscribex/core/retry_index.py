@@ -11,7 +11,7 @@ history 表本身在 v1.13.2 才删，本版两边并行跑：重试入口先查
 Phase 4 第 1 项：索引的终态写入只允许三处——① finalize 终态
 （PostprocessService._write_terminal_state）、② 同步结果落盘
 （SyncHandler.persist_sync_results）、③ 重试执行
-（handlers/sync/retry.py 的 _upsert_retry_index_row /
+（subscribe/engine/retry.py 的 _upsert_retry_index_row /
 _delete_retry_index_row）；其余代码（尤其是
 _reconcile_pending_state）只读不写，不要再加第四处。
 """
@@ -155,7 +155,7 @@ def record_to_index_row(
 
 
 def retry_state_of(record: Mapping[str, Any]) -> Tuple[bool, str]:
-    """一条索引行是否可重试（v1.13.3：原 handlers/sync/retry.py 的
+    """一条索引行是否可重试（v1.13.3：原 subscribe/engine/retry.py 的
     _history_retry_state，移到这里供失败页展示与重试入口共用同一规则）。"""
     from .failure import (
         KIND_FILE_MISSING,

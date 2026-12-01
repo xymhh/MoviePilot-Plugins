@@ -6,12 +6,24 @@ import {fileURLToPath} from "node:url";
 import fs from "node:fs";
 
 const currentDir = fileURLToPath(new URL(".", import.meta.url));
-const outputDir = resolve(currentDir, "../../plugins.v2/cloudsubscribex/dist/assets");
-let pluginVersion = "1.9.36";
+const outputDir = resolve(currentDir, "../../plugins.v3/cloudsubscribex/dist/assets");
+// 版本唯一事实来源：plugins.v3/cloudsubscribex/version.py（VERSION = "3.0.0"），
+// 其次仓库根 package.v3.json 的 CloudSubscribeX.version。
+let pluginVersion = "3.0.0";
 try {
-    const pkgV2 = JSON.parse(fs.readFileSync(resolve(currentDir, "../../package.v2.json"), "utf-8"));
-    pluginVersion = pkgV2?.CloudSubscribeX?.version || pluginVersion;
-} catch {}
+    const versionPy = fs.readFileSync(
+        resolve(currentDir, "../../plugins.v3/cloudsubscribex/version.py"),
+        "utf-8",
+    );
+    const match = versionPy.match(/^VERSION\s*=\s*["']([^"']+)["']/m);
+    if (match?.[1]) pluginVersion = match[1];
+    else throw new Error("VERSION not found in version.py");
+} catch {
+    try {
+        const pkgV3 = JSON.parse(fs.readFileSync(resolve(currentDir, "../../package.v3.json"), "utf-8"));
+        pluginVersion = pkgV3?.CloudSubscribeX?.version || pluginVersion;
+    } catch {}
+}
 
 export default defineConfig({
     base: "./",

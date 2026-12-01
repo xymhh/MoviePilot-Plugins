@@ -15,7 +15,7 @@ from ..common import (
     safe_int,
 )
 from ...core.cloud import CloudFile
-from ...core.transfer import HttpFileDownloadService
+from ...downloader.download import HttpFileDownloadService
 
 
 def list_data(client: Any, response: Any) -> list:

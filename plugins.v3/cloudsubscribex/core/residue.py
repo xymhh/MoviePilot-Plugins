@@ -151,9 +151,8 @@ def scan_residue(
 ) -> Dict[str, object]:
     """扫描并删除残留，返回统计（不抛异常，单个文件失败记入 errors）。
 
-    ``active_keys``：进行中任务持有的缓存组键
-    （``cloud-transfer-<32 位 hash>``，见
-    ``CrossTransferTaskManager.active_cache_keys``），整组跳过；
+    ``active_keys``：进行中任务持有的本地在途文件路径（见
+    ``transfer.TransferService.active_cache_keys``），整组跳过；
     1.10.0 起残留清理靠它精确保护在途文件，不再只依赖修改时间。
     旧版 ``.meta.json`` / ``.parts.json`` 伴随文件直接删（新版不再写，
     见到的都是旧 litter），不进分组、不看保留期。

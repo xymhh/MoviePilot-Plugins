@@ -883,7 +883,7 @@ class SyncRuntimeService(OwnerDelegator):
     def _serialize_runtime_tasks(self) -> List[Dict[str, Any]]:
         """合并订阅任务与其跨盘子任务，避免同一操作重复展示。"""
         tasks = self._serialize_sync_tasks()
-        transfer_manager = getattr(self, "_cross_transfer_manager", None)
+        transfer_manager = getattr(self, "_transfer_service", None)
         if not transfer_manager:
             return tasks
         # Phase 4：_MP_ORGANIZING 内存登记表已删。下载页的“MP 整理中”态
@@ -1057,7 +1057,7 @@ class SyncRuntimeService(OwnerDelegator):
 
     def api_stop_sync(self) -> dict:
         self.cancel_pending_subscribe_searches()
-        transfer_manager = getattr(self, "_cross_transfer_manager", None)
+        transfer_manager = getattr(self, "_transfer_service", None)
         if transfer_manager:
             for task in transfer_manager.list(active_only=True):
                 transfer_manager.cancel(str(task.get("id") or ""))
@@ -1119,7 +1119,7 @@ class SyncRuntimeService(OwnerDelegator):
         with self._sync_tasks_lock:
             task = self._sync_tasks.get(task_id)
             if not task:
-                transfer_manager = getattr(self, "_cross_transfer_manager", None)
+                transfer_manager = getattr(self, "_transfer_service", None)
                 if transfer_manager and transfer_manager.cancel(task_id):
                     return {"success": True, "message": "已发送跨盘任务取消请求"}
                 return {"success": False, "message": "订阅任务不存在"}
@@ -1156,7 +1156,7 @@ class SyncRuntimeService(OwnerDelegator):
 
         self._mark_runtime_changed()
 
-        transfer_manager = getattr(self, "_cross_transfer_manager", None)
+        transfer_manager = getattr(self, "_transfer_service", None)
         if transfer_manager:
             transfer_manager.cancel_parent(task_id)
 

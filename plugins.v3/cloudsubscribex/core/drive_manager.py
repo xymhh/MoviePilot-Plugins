@@ -9,7 +9,6 @@ from .cloud import (
     CloudDriveProvider,
     CloudDriveRegistry,
 )
-from .transfer import CrossTransferTaskManager
 from ..drive.scanner import DriverRegistry
 from ..search.types import normalize_resource_type
 
@@ -23,42 +22,20 @@ class CloudDriveManager:
         self.active_drive: Optional[CloudDriveProvider] = None
         self._clients: Dict[str, Any] = {}
         self._qrcode_services: Dict[str, Any] = {}
-        self.cross_transfer_manager: Optional[CrossTransferTaskManager] = None
 
     def initialize(self) -> None:
-        """初始化全部网盘驱动与跨盘任务管理器。"""
+        """初始化全部网盘驱动。
+
+        跨盘任务管理器已随阶段 B 拆除（``core/transfer.py`` 已删）：
+        转移编排改由插件壳构造的 ``transfer.TransferService`` 负责，
+        本管理器只管驱动注册与凭据同步。
+        """
         self.registry = CloudDriveRegistry()
         self._clients.clear()
 
         # 遍历所有已扫描的自包含驱动定义进行初始化
         for def_cls in DriverRegistry.get_definitions():
             self.register_provider(def_cls.id)
-
-        self.cross_transfer_manager = CrossTransferTaskManager(
-            self.registry.get,
-            download_path=getattr(self._plugin, "_cross_transfer_download_path", ""),
-            download_threads=getattr(self._plugin, "_cross_transfer_download_threads", 5),
-            max_concurrent=getattr(self._plugin, "_cross_transfer_max_concurrent", 2),
-            direct_stream=getattr(self._plugin, "_cross_transfer_direct_stream", True),
-            rapid_miss_action=getattr(
-                self._plugin, "_cross_transfer_rapid_miss_action", "abort"
-            ),
-            quota=getattr(self._plugin, "_upload_quota", None),
-            on_change=getattr(self._plugin, "_mark_runtime_changed", None),
-            hash_cache_get=getattr(
-                self._plugin, "get_cached_source_sha1", None
-            ),
-            hash_cache_put=getattr(
-                self._plugin, "put_cached_source_sha1", None
-            ),
-            # 秒传未命中负缓存：同一 (目标盘, SHA1) 24h 内不再下载重试
-            miss_cache_get=getattr(
-                self._plugin, "get_cached_rapid_miss", None
-            ),
-            miss_cache_put=getattr(
-                self._plugin, "put_cached_rapid_miss", None
-            ),
-        )
 
         cloud_key = getattr(self._plugin, "_cloud_drive_key", "115")
         try:

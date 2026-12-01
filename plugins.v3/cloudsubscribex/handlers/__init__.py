@@ -2,10 +2,11 @@
 处理器模块
 包含搜索、同步、订阅、API等处理逻辑
 """
-from .notification import MediaServerNotifier, WebhookHandler
-from .search import SearchHandler
+from ..notify.webhook import WebhookHandler  # noqa: F401 - 不经 notify/__init__，避免拉入 jinja2 模板依赖
+from ..search.service import SearchHandler, SearchService
+from ..subscribe.engine.media_server import MediaServerNotifier
 from .subscription import SubscribeHandler
-from .sync import SyncHandler
+from ..subscribe.engine import SyncHandler
 
 __all__ = [
     "SearchHandler",

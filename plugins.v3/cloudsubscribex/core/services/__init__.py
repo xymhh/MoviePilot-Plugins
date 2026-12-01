@@ -1,11 +1,10 @@
 """插件业务服务。"""
 
-from .checkin import CheckinService
+from ..checkin.service import CheckinService
 from .cache_watch import CacheWatchService
 from .discovery import Candidate, SubmitResult, submit_candidate
 from .mp_organize_tracker import MpOrganizeTracker
 from .offline import OfflineTaskService
-from .organize import OrganizeService
 from .platform import PlatformIntegrationService
 from .residue import ResidueService
 from .runtime import SyncRuntimeService, sync_lock
@@ -23,7 +22,6 @@ __all__ = [
     "OfflineTaskService",
     "PlatformIntegrationService",
     "CheckinService",
-    "OrganizeService",
     "ResidueService",
     "CacheWatchService",
     "SkipStatsCollector",

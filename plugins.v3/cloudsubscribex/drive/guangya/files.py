@@ -11,7 +11,7 @@ from app.log import logger
 
 from ..common import CloudDriveFileServiceBase, create_directory_cache, safe_int
 from ...core.cloud import CloudFile
-from ...core.transfer import HttpFileDownloadService
+from ...downloader.download import HttpFileDownloadService
 
 
 def cloud_file(item: Any) -> Optional[CloudFile]:

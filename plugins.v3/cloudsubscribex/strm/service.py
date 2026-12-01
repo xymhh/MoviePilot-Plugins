@@ -1,0 +1,597 @@
+# service.py —— StrmService：STRM 生成 / 全量 / 增量 / 校验 / 分享 / 迁移。
+"""新 STRM 服务：plain 类，依赖构造注入，不挂插件实例、不用 OwnerDelegator。
+
+全部方法是实例方法，绝不用类方法装饰器。
+
+旧语义来源（旧 ``StrmOpsMixin``，只搬语义不搬类）：
+- ``generate_strm``：旧 ``_generate_strm``——门禁（总开关 / 生成器 /
+  本地根）→ 无 ``target_file`` 时 ``find_file`` 定位 → 模板变量不全时
+  按最终文件名重查一次 → ``generator.write`` → 兄弟清理 + 删除屏蔽登记。
+- ``rebuild_full``：旧 ``rebuild_strm_files``（去掉 ``bypass_guard`` 包装：
+  旁路守卫是 SyncHandler 侧的调用策略，壳在调用处保留即可，见接线契约）。
+- ``rebuild_incremental``：旧 ``rebuild_strm_increment_by_tree``，含
+  ``sweep_orphan_strms``；导出失败时降级逐目录遍历（旧壳语义）。
+- ``verify``：旧实现无独立入口；由增量比对逻辑派生——导出树（或递归
+  列目录）vs 本地 ``.strm`` 集合，缺失/孤儿/无效只报数不写盘。
+- ``generate_share_strm`` / ``clean_share_strm`` / ``migrate_legacy_strm``：
+  旧 ``StrmOpsMixin`` 其余方法，语义不变。
+- 不提供 ``generate_or_queue_strm(_batch)``：待终态队列
+  （``_queue_file_finalize``）留在 SyncHandler（阶段 D 范围）；调用方
+  （transfer_ops / movie / postprocess / retry / pt_upgrade）生成失败时
+  自行入队，strm 只提供纯生成 ``generate_strm``。
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterable, List, Optional
+
+from ..utils.legacy_strm import iter_strm_files, migrate_strm_content
+from .duplicates import cleanup_sibling_strms, note_strm_deleted
+from .export_tree import rebuild_incremental_tree, verify_strm_tree
+from .generator import (
+    StrmGenerator,
+    StrmTemplateError,
+    plan_share_strm_files,
+    reference_values_from_dict,
+    template_values_complete,
+)
+from .scan import rebuild_full_tree
+
+logger = logging.getLogger(__name__)
+
+__all__ = ["StrmService"]
+
+#: 全量预算默认值（产品文档 §4.6：全量默认关、手动触发；预算做成配置键
+#: ``strm_full_scan_budget``，默认 900 秒——配置键本身由集成步骤新增，
+#: 壳把读到的值传给 ``rebuild_full(time_budget_seconds=…)``）。
+DEFAULT_FULL_SCAN_BUDGET_SECONDS = 900
+#: 增量默认超时（旧 ``rebuild_strm_increment_by_tree`` 默认值）。
+DEFAULT_INCREMENT_TIMEOUT_SECONDS = 600.0
+
+_EMPTY_STATS: Dict[str, int] = {
+    "directories": 0, "files": 0, "created": 0,
+    "updated": 0, "skipped": 0, "errors": 0,
+}
+_EMPTY_INCREMENT_STATS: Dict[str, int] = dict(
+    _EMPTY_STATS, **{"exported": 0, "orphans": 0},
+)
+
+
+class StrmService:
+    """新 STRM 服务：plain 类，依赖构造注入。"""
+
+    def __init__(
+            self,
+            driver: Any = None,
+            *,
+            driver_getter: Optional[Callable[[], Any]] = None,
+            generator: Any = None,
+            local_root: str = "",
+            cloud_root: str = "/",
+            video_extensions: Iterable[str] = (".mkv", ".mp4", ".avi", ".iso"),
+            reference_values: Optional[Callable[[Any], Dict[str, str]]] = None,
+            state_store: Any = None,
+            media_refresh: Any = None,
+            on_strm_deleted: Optional[Callable[[Path], None]] = None,
+            share_service: Any = None,
+            client_getter: Optional[Callable[[], Any]] = None,
+            enabled: bool = True,
+            required_template_variables: Iterable[str] = ("pickcode",),
+            exporter: Any = None,
+            cleanup_fn: Optional[Callable[..., List[Path]]] = None,
+            full_scan_interval_seconds: float = 1.0,
+    ) -> None:
+        self._driver = driver
+        self._driver_getter = driver_getter
+        self._generator = generator
+        self._local_root = str(local_root or "")
+        self._cloud_root = str(cloud_root or "/")
+        self._video_extensions = tuple(
+            str(ext or "").strip().lower()
+            for ext in video_extensions
+            if str(ext or "").strip()
+        )
+        # 模板变量来源：默认 dict → {pickcode, …} 适配（已定决策 2）；
+        # 壳也可注入旧 _playback_reference.reference_values 同款可调用对象。
+        self._reference_values = reference_values or reference_values_from_dict
+        self._state_store = state_store
+        self._media_refresh = media_refresh
+        self._on_strm_deleted = on_strm_deleted
+        self._share_service = share_service
+        self._client_getter = client_getter
+        self._enabled = bool(enabled)
+        self._required_template_variables = tuple(required_template_variables)
+        self._exporter = exporter
+        self._cleanup_fn = cleanup_fn
+        #: 全量遍历的目录间 pacing（秒）：旧 ``_rebuild_strm_files_impl`` 传 1.0；
+        #: 小目录单页返回时不经过账号级限流器，全量扫描必须自己减速。
+        self._full_scan_interval_seconds = float(full_scan_interval_seconds or 0)
+
+    # -- 内部解析 --
+
+    def _resolve_driver(self) -> Any:
+        """取驱动（构造注入优先，``driver_getter`` 懒取次之）。"""
+        if self._driver_getter is not None:
+            try:
+                driver = self._driver_getter()
+            except Exception as error:  # noqa: BLE001 - 取驱动失败按未就绪走
+                logger.debug(f"STRM：取驱动失败：{error}")
+                return None
+            if driver is not None:
+                return driver
+        return self._driver
+
+    def _provider(self) -> Any:
+        """驱动 → 业务接口：``P115Driver.provider``，或本身已是 provider。"""
+        driver = self._resolve_driver()
+        if driver is None:
+            return None
+        provider = getattr(driver, "provider", None)
+        if provider is not None:
+            return provider
+        return driver
+
+    def _client(self) -> Any:
+        """取 115 客户端（供导出目录树用；壳注入的 ``client_getter`` 优先）。"""
+        if self._client_getter is not None:
+            try:
+                client = self._client_getter()
+            except Exception as error:  # noqa: BLE001
+                logger.debug(f"STRM：取 115 客户端失败：{error}")
+                client = None
+            if client is not None:
+                return client
+        driver = self._resolve_driver()
+        if driver is not None:
+            client = getattr(driver, "client", None)
+            if client is not None:
+                return client
+        provider = self._provider()
+        if provider is not None:
+            return getattr(provider, "client", None)
+        return None
+
+    def _rate_limiter(self) -> Any:
+        driver = self._resolve_driver()
+        if driver is not None:
+            limiter = getattr(driver, "rate_limiter", None)
+            if limiter is not None:
+                return limiter
+        provider = self._provider()
+        if provider is not None:
+            return getattr(provider, "rate_limiter", None)
+        return None
+
+    def _is_enabled(self) -> bool:
+        return bool(self._enabled) and self._generator is not None and bool(self._local_root)
+
+    def _find_file(self, provider: Any, cloud_dir: str, file_name: str) -> Any:
+        """按路径 + 文件名定位目标文件（新驱动 dict 形态）。"""
+        find_file = getattr(provider, "find_file", None)
+        if callable(find_file):
+            try:
+                found = find_file(cloud_dir, file_name)
+            except Exception as error:  # noqa: BLE001 - 查找失败按未就绪走
+                logger.debug(f"STRM 目标文件查找失败：{cloud_dir}/{file_name}：{error}")
+                return None
+            if found is not None:
+                return found
+            return None
+        # 提供方无 find_file 时退回列父目录按名匹配。
+        try:
+            resolved = provider.resolve_directory(cloud_dir)
+        except Exception as error:  # noqa: BLE001
+            logger.debug(f"STRM 目标目录解析失败：{cloud_dir}：{error}")
+            return None
+        dir_id = resolved.get("dir_id") if isinstance(resolved, dict) else getattr(
+            resolved, "directory_id", None
+        )
+        if dir_id is None:
+            return None
+        try:
+            items = provider.list_directory(dir_id) or []
+        except Exception as error:  # noqa: BLE001
+            logger.debug(f"STRM 目标目录列举失败：{cloud_dir}：{error}")
+            return None
+        for item in items:
+            name = item.get("name") if isinstance(item, dict) else getattr(item, "name", "")
+            if str(name or "").strip() == file_name:
+                return item
+        return None
+
+    def _refresh_strm_target_file(
+            self, provider: Any, cloud_dir: str, file_name: str,
+    ) -> Any:
+        """按最终文件名重新定位目标文件（取目录清单里的完整模板变量）。"""
+        if provider is None:
+            return None
+        try:
+            return self._find_file(provider, cloud_dir, file_name)
+        except Exception as error:  # noqa: BLE001 - 刷新失败不阻塞 STRM 生成
+            logger.debug(f"STRM 目标文件刷新失败：{error}", exc_info=True)
+            return None
+
+    def _refresh_media_servers(
+            self, paths: List[Path], update_type: str,
+    ) -> Dict[str, Any]:
+        """按路径通知媒体服务器（分享 STRM / 迁移路径用）；未注入时跳过。"""
+        if not paths or self._media_refresh is None:
+            return {}
+        refresh = getattr(self._media_refresh, "refresh_media_servers", None)
+        if not callable(refresh):
+            return {}
+        try:
+            return dict(refresh(paths=paths, update_type=update_type) or {})
+        except Exception as error:  # noqa: BLE001 - 刷新失败不影响主流程
+            logger.warning(f"媒体服务器刷新失败（{update_type}）：{error}")
+            return {}
+
+    # -- 单文件生成 --
+
+    def generate_strm(
+            self,
+            cloud_dir: str,
+            file_name: str,
+            target_file: Any = None,
+            lookup_target: bool = True,
+            log_success: bool = True,
+    ) -> Optional[Path]:
+        """使用网盘提供方的播放引用值生成 STRM（旧 ``_generate_strm`` 语义）。
+
+        ``target_file`` 为新驱动的 dict 形态；未给且 ``lookup_target`` 时
+        经驱动 ``find_file`` 定位。生成后做兄弟清理（``cleanup_sibling_strms``），
+        被清掉的旧兄弟经 ``on_strm_deleted`` 登记屏蔽。
+        生成失败（未就绪 / 模板变量不全 / 写盘失败）返回 None，不抛错。
+        """
+        if not self._enabled:
+            return None
+        if self._generator is None:
+            return None
+        if not self._local_root:
+            logger.warning("已启用 STRM 直接生成，但未配置本地/挂载媒体根路径")
+            return None
+        provider = self._provider()
+        if target_file is None and lookup_target:
+            if provider is None:
+                return None
+            target_file = self._find_file(provider, cloud_dir, file_name)
+        if target_file is None:
+            if log_success:
+                logger.debug(
+                    f"网盘目标文件尚未就绪，暂不生成 STRM："
+                    f"{str(cloud_dir).rstrip('/')}/{file_name}"
+                )
+            return None
+        template_values = self._reference_values(target_file) or {}
+        if not template_values_complete(template_values, self._required_template_variables):
+            # 磁力路径：matched 文件来自 move 接口返回，模板变量里没有
+            # pickcode 等（2026-11-18 秒速 5 厘米实测）；按最终文件名
+            # 重新定位一次——目录清单里的文件带完整模板变量。
+            # 刷新失败或仍不完整时走原来的路（write 会报模板错并记日志）。
+            refreshed = self._refresh_strm_target_file(provider, cloud_dir, file_name)
+            if refreshed is not None:
+                refreshed_values = self._reference_values(refreshed) or {}
+                if template_values_complete(refreshed_values, self._required_template_variables):
+                    target_file = refreshed
+                    template_values = refreshed_values
+        try:
+            strm_path, content = self._generator.write(
+                local_root=self._local_root,
+                cloud_root=self._cloud_root,
+                cloud_dir=cloud_dir,
+                file_name=file_name,
+                template_values=template_values,
+            )
+            if log_success:
+                logger.debug(f"STRM 已生成：{strm_path} -> {content}")
+            # v1.31.0 根因修复：新生成后按“集”清理同目录旧兄弟 .strm
+            # （+ 同主干 .nfo），只删本地指针文件，不动网盘视频；
+            # 清理失败不影响本次生成。被清掉的旧兄弟同样登记屏蔽。
+            cleanup = self._cleanup_fn or cleanup_sibling_strms
+            try:
+                deleted = cleanup(strm_path.parent, strm_path) or []
+                for sibling in deleted:
+                    note_strm_deleted(sibling, self._on_strm_deleted)
+            except Exception as error:  # noqa: BLE001 - 清理失败不影响生成
+                logger.warning(f"清理同集旧 STRM 失败：{strm_path}，{error}")
+            return strm_path
+        except (OSError, StrmTemplateError) as error:
+            logger.error(f"生成 STRM 失败：{file_name}，原因：{error}")
+            return None
+
+    # -- 全量 / 增量 / 校验 --
+
+    def rebuild_full(
+            self,
+            overwrite: bool = False,
+            time_budget_seconds: float = 0.0,
+            state_store: Any = None,
+    ) -> Dict[str, int]:
+        """STRM 全量重建：按目录 CID 遍历媒体库补齐（旧 ``rebuild_strm_files``）。
+
+        ``time_budget_seconds > 0`` 时到点即保存断点退出（``interrupted=1``），
+        下次运行从断点续扫；``state_store`` 默认取构造注入的。全量不清理
+        孤儿 STRM。未启用/无生成器/无本地根/驱动未就绪时返回全 0 统计。
+        """
+        if not self._is_enabled():
+            return dict(_EMPTY_STATS)
+        provider = self._provider()
+        if provider is None:
+            return dict(_EMPTY_STATS)
+        return rebuild_full_tree(
+            provider=provider,
+            generator=self._generator,
+            local_root=self._local_root,
+            cloud_root=self._cloud_root,
+            video_extensions=self._video_extensions,
+            reference_values=self._reference_values,
+            overwrite=overwrite,
+            interval_seconds=self._full_scan_interval_seconds,
+            time_budget_seconds=time_budget_seconds,
+            state_store=state_store if state_store is not None else self._state_store,
+            progress=lambda stats: logger.info(
+                f"STRM 全量校准进度：目录 {stats['directories']}，"
+                f"文件 {stats['files']}，新增 {stats['created']}，"
+                f"更新 {stats['updated']}"
+            ),
+        )
+
+    def rebuild_incremental(
+            self, timeout_seconds: float = DEFAULT_INCREMENT_TIMEOUT_SECONDS,
+    ) -> Dict[str, int]:
+        """STRM 增量：导出目录树比对补缺失 + 孤儿清扫（旧 ``rebuild_strm_increment_by_tree``）。
+
+        导出失败/无导出能力时降级为逐目录遍历（返回含 ``fallback_to_scan=1``）。
+        未启用/无生成器/无本地根/驱动未就绪时返回全 0 统计。
+        """
+        if not self._is_enabled():
+            return dict(_EMPTY_INCREMENT_STATS)
+        provider = self._provider()
+        if provider is None:
+            return dict(_EMPTY_INCREMENT_STATS)
+        return rebuild_incremental_tree(
+            provider=provider,
+            generator=self._generator,
+            local_root=self._local_root,
+            cloud_root=self._cloud_root,
+            video_extensions=self._video_extensions,
+            reference_values=self._reference_values,
+            timeout_seconds=timeout_seconds,
+            exporter=self._exporter,
+            client=self._client(),
+            rate_limiter=self._rate_limiter(),
+            client_getter=self._client_getter,
+            progress=lambda stats: logger.info(
+                f"STRM 增量进度：新增 {stats['created']}，"
+                f"已检查 {stats['files']} 个视频"
+            ),
+            on_strm_deleted=(
+                (lambda path: note_strm_deleted(path, self._on_strm_deleted))
+                if self._on_strm_deleted is not None else None
+            ),
+        )
+
+    def verify(
+            self, timeout_seconds: float = DEFAULT_INCREMENT_TIMEOUT_SECONDS,
+    ) -> Dict[str, int]:
+        """校验 STRM 有效性（只校验不写，旧实现无独立入口，由增量比对派生）。
+
+        导出树（或递归列目录）vs 本地 ``.strm`` 集合：``missing`` 是云端有、
+        本地缺的；``orphans`` 是本地有、云端已无的；``invalid`` 是内容读不到
+        pickcode/分享 id 的；``guard_blocked=1`` 表示孤儿比例超 30% 且
+        样本 ≥20（此时孤儿数仅供参考，不应直接批量删除）。
+        """
+        if not self._is_enabled():
+            return {
+                "checked": 0, "files": 0, "missing": 0, "orphans": 0,
+                "invalid": 0, "guard_blocked": 0, "errors": 1,
+            }
+        provider = self._provider()
+        if provider is None:
+            return {
+                "checked": 0, "files": 0, "missing": 0, "orphans": 0,
+                "invalid": 0, "guard_blocked": 0, "errors": 1,
+            }
+        return verify_strm_tree(
+            provider=provider,
+            generator=self._generator,
+            local_root=self._local_root,
+            cloud_root=self._cloud_root,
+            video_extensions=self._video_extensions,
+            exporter=self._exporter,
+            client=self._client(),
+            rate_limiter=self._rate_limiter(),
+            client_getter=self._client_getter,
+            timeout_seconds=timeout_seconds,
+        )
+
+    # -- 分享 / 迁移 --
+
+    def generate_share_strm(
+            self,
+            share_url: str,
+            save_path: str = "",
+            overwrite: bool = False,
+    ) -> Dict[str, Any]:
+        """把 115 分享内的视频直接生成 STRM（不转存，不占网盘空间）。
+
+        旧 ``StrmOpsMixin.generate_share_strm`` 语义：STRM 内容指向本插件
+        ``/redirect`` 端点（分享参数 ``share_code / receive_code / id``）；
+        写完按 Created/Modified 通知媒体服务器。
+        """
+        share_service = self._share_service
+        if share_service is None or not hasattr(share_service, "resolve_share_download_link"):
+            raise RuntimeError("当前网盘不支持分享 STRM")
+        if self._generator is None:
+            raise RuntimeError("STRM 生成未启用，请先在设置中开启并配置基础地址")
+        share_url = str(share_url or "").strip()
+        if not share_url:
+            raise ValueError("请填写 115 分享链接（含提取码）")
+        info = share_service.extract_share_info(share_url)
+        share_code = str(info.get("share_code") or "")
+        receive_code = str(info.get("receive_code") or "")
+        if not share_code or not receive_code:
+            raise ValueError("分享链接解析失败，请确认链接与提取码完整")
+        root = str(save_path or self._local_root or "").strip()
+        if not root:
+            raise ValueError("未配置本地资源目录，请指定 save_path")
+        files = share_service.list_share_files(share_url, max_depth=10) or []
+        base_url = str(getattr(self._generator, "base_url", "") or "").rstrip("/")
+        planned, skipped = plan_share_strm_files(
+            root, files, base_url, share_code, receive_code,
+        )
+        target_root = Path(root)
+        created = updated = 0
+        sample: List[Dict[str, Any]] = []
+        created_paths: List[Path] = []
+        updated_paths: List[Path] = []
+        for target, content in planned:
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                existed = target.exists()
+                if existed and not overwrite:
+                    skipped += 1
+                    continue
+                target.write_text(content, encoding="utf-8")
+            except OSError as error:
+                logger.warning(f"分享 STRM 写入失败：{target}（{error}）")
+                skipped += 1
+                continue
+            if existed:
+                updated += 1
+                updated_paths.append(target)
+            else:
+                created += 1
+                created_paths.append(target)
+            if len(sample) < 3:
+                sample.append({"path": str(target), "content": content})
+        refreshed: Dict[str, Any] = {}
+        if created_paths:
+            refreshed = self._refresh_media_servers(created_paths, "Created")
+        if updated_paths:
+            refreshed = self._refresh_media_servers(updated_paths, "Modified") or refreshed
+        logger.info(
+            f"分享 STRM 生成完成：{share_code} 新增 {created} / 更新 {updated} "
+            f"/ 跳过 {skipped}，目录={root}，媒体库刷新={refreshed or '未触发'}"
+        )
+        return {
+            "share_code": share_code,
+            "receive_code": receive_code,
+            "path": str(target_root),
+            "created": created,
+            "updated": updated,
+            "skipped": skipped,
+            "sample": sample,
+            "media_refresh": refreshed,
+        }
+
+    def clean_share_strm(
+            self,
+            share_url: str,
+            save_path: str = "",
+    ) -> Dict[str, Any]:
+        """删除某个分享链接生成的 STRM（只删 .strm，不碰原片与目录）。
+
+        旧 ``StrmOpsMixin.clean_share_strm`` 语义：删后逐条登记删除屏蔽
+        （防 Emby 深度删除连锁），并通知媒体服务器 Deleted。
+        """
+        share_service = self._share_service
+        if share_service is None or not hasattr(share_service, "resolve_share_download_link"):
+            raise RuntimeError("当前网盘不支持分享 STRM")
+        share_url = str(share_url or "").strip()
+        if not share_url:
+            raise ValueError("请填写 115 分享链接（含提取码）")
+        info = share_service.extract_share_info(share_url)
+        share_code = str(info.get("share_code") or "")
+        receive_code = str(info.get("receive_code") or "")
+        if not share_code or not receive_code:
+            raise ValueError("分享链接解析失败，请确认链接与提取码完整")
+        root = str(save_path or self._local_root or "").strip()
+        if not root:
+            raise ValueError("未配置本地资源目录，请指定 save_path")
+        files = share_service.list_share_files(share_url, max_depth=10) or []
+        planned, _skipped = plan_share_strm_files(
+            root, files, "http://placeholder.invalid", share_code, receive_code,
+        )
+        removed = missing = 0
+        removed_paths: List[Path] = []
+        for target, _content in planned:
+            try:
+                if target.exists():
+                    target.unlink()
+                    note_strm_deleted(target, self._on_strm_deleted)
+                    removed += 1
+                    removed_paths.append(target)
+                else:
+                    missing += 1
+            except OSError as error:
+                logger.warning(f"分享 STRM 删除失败：{target}（{error}）")
+        refreshed = (
+            self._refresh_media_servers(removed_paths, "Deleted")
+            if removed_paths else {}
+        )
+        logger.info(
+            f"分享 STRM 清理完成：{share_code} 删除 {removed} / 不存在 {missing}，"
+            f"目录={root}，媒体库刷新={refreshed or '未触发'}"
+        )
+        return {
+            "share_code": share_code,
+            "path": str(Path(root)),
+            "removed": removed,
+            "missing": missing,
+            "media_refresh": refreshed,
+        }
+
+    def migrate_legacy_strm(
+            self, root: str = "", dry_run: bool = False,
+    ) -> Dict[str, Any]:
+        """把 P115StrmHelper 生成的 STRM 改写成本插件端点（保留查询参数）。
+
+        旧 ``StrmOpsMixin.migrate_legacy_strm`` 语义：只换 URL 前缀
+        （``P115StrmHelper/redirect_url`` → ``CloudSubscribeX/redirect``）；
+        改写过的按 Modified 通知媒体服务器。
+        """
+        target_root = str(root or self._local_root or "").strip()
+        if not target_root:
+            raise ValueError("未配置本地资源目录，请指定 root")
+        scanned = migrated = skipped = failed = 0
+        migrated_paths: List[Path] = []
+        for path in iter_strm_files(target_root):
+            scanned += 1
+            try:
+                content = path.read_text(encoding="utf-8", errors="ignore")
+            except OSError as error:
+                failed += 1
+                logger.warning(f"读取 STRM 失败：{path}（{error}）")
+                continue
+            new_content = migrate_strm_content(content)
+            if new_content is None:
+                skipped += 1
+                continue
+            if not dry_run:
+                try:
+                    path.write_text(new_content, encoding="utf-8")
+                except OSError as error:
+                    failed += 1
+                    logger.warning(f"改写 STRM 失败：{path}（{error}）")
+                    continue
+            migrated += 1
+            migrated_paths.append(path)
+        refreshed = {} if (dry_run or not migrated_paths) else (
+            self._refresh_media_servers(migrated_paths, "Modified")
+        )
+        logger.info(
+            f"旧 STRM 迁移完成：{'预演' if dry_run else '执行'} 扫描 {scanned} / "
+            f"改写 {migrated} / 跳过 {skipped} / 失败 {failed}，目录={target_root}"
+        )
+        return {
+            "path": str(Path(target_root)),
+            "scanned": scanned,
+            "migrated": migrated,
+            "skipped": skipped,
+            "failed": failed,
+            "dry_run": dry_run,
+            "media_refresh": refreshed,
+        }

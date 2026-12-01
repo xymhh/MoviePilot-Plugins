@@ -15,12 +15,12 @@ from app.schemas.types import MediaType
 
 from .config_normalize import clamp_auto_subscribe_dates
 from .media import tmdb_id_of
-from ..utils.notify_template import DEFAULT_TEMPLATES
+from ..notify.templates import DEFAULT_TEMPLATES
 
 DEFAULT_AUTO_SUBSCRIBE_USERNAME = "网盘订阅助手"
 
 
-#: 并发与冷却集中参数表（1.12.20 Phase 1）：七个值是唯一事实来源。
+#: 并发与冷却集中参数表（1.12.20 Phase 1）：各值是唯一事实来源。
 #: UIConfig.get_default_config() 与各 _apply_*_config 的兜底默认值都从这里取；
 #: 数值一个都不许擅自改（改值要同步改这里与线上配置说明）。
 #: kind: "risk" = 风控约束（防网盘封控/限流）, "speed" = 速度目标（提速）。
@@ -33,6 +33,11 @@ CONCURRENCY_AND_COOLDOWN_PARAMS: Dict[str, Dict[str, Any]] = {
             "0=单流顺序（最稳），>0 并发分片，上限 16；"
             "计划 §14：先从 2 起步实测，不要直接拉满"
         ),
+    },
+    "cross_transfer_upload_partsize_mb": {
+        "default": 64,
+        "kind": "speed",
+        "note": "115 上传分片大小（MB）：5–512，越大建连次数越少，失败重传代价越大",
     },
     "cross_transfer_upload_breaker_threshold": {
         "default": 5,
@@ -170,7 +175,7 @@ PLUGIN_CONFIG_EXTRA_KEYS: frozenset[str] = frozenset({
 })
 
 #: 签到动态键后缀：各渠道的 {provider}_checkin_enabled / {provider}_checkin_mode
-#: 由签到契约在运行期按渠道生成（见 core/checkin_manager.py），无法静态枚举。
+#: 由签到契约在运行期按渠道生成（见 checkin/registry.py），无法静态枚举。
 PLUGIN_CONFIG_KEY_SUFFIXES: tuple[str, ...] = ("_checkin_enabled", "_checkin_mode")
 
 
@@ -287,12 +292,18 @@ class UIConfig:
             ],
             # 写盘类副作用一律默认关：避免新装即与 P115StrmHelper 等外部工具双写，
             # 也避免未填播放地址前缀时写出坏链接。
-            "strm_generate_enabled": False,
+            # 阶段 C（产品文档 §4.6）：增量同步开——生成总开关与增量开关默认开，
+            # 全量同步关（手动）。_apply_sync_config 的 get 默认值与这里保持一致，
+            # 此前三处 True/False 打架是旧坑。
+            "strm_generate_enabled": True,
             "strm_full_scan_enabled": False,
             "strm_full_scan_overwrite": False,
-            "strm_increment_enabled": False,
+            "strm_increment_enabled": True,
             "strm_increment_minutes": 10,
             "strm_increment_budget": 180,
+            # 阶段 C：STRM 全量校准单次时间预算（秒），0=不限；此前是
+            # __init__.py:332 的类属性 _strm_full_scan_budget（900），现做成配置键。
+            "strm_full_scan_budget": 900,
             # v1.30.0 阶段 4：organize_source_path 已退役（整理台源目录改
             # 为手动现选），不再是配置键；旧值由 normalize_plugin_config 静默丢弃。
             "organize_max_files": 500,
@@ -303,6 +314,13 @@ class UIConfig:
             "organize_schedule_cron": "0 4 * * *",
             "organize_schedule_auto_execute": True,
             "organize_schedule_notify": True,
+            # 阶段 C：单次整理上限做成配置项（产品文档 §4.5：500 组/1000 目录/
+            # 深度 8，数字可改）；增量扫描开关与整理完顺手生成 STRM 开关默认开。
+            "organize_max_groups": 500,
+            "organize_max_dirs": 1000,
+            "organize_batch_size": 100,
+            "organize_increment_enabled": True,
+            "organize_generate_strm": True,
             "nfo_scrape_enabled": False,
             "image_scrape_enabled": False,
             # 只填「主机:端口」；端点由 TEMPLATE 补齐（内置 302 反代）。
@@ -369,6 +387,7 @@ class UIConfig:
             "cross_transfer_aria2_disk_cache": "32M",
             "cross_transfer_direct_stream": True,
             "cross_transfer_upload_concurrency": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_concurrency"]["default"],
+            "cross_transfer_upload_partsize_mb": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"],
             "cross_transfer_upload_breaker_threshold": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_breaker_threshold"]["default"],
             "cross_transfer_upload_breaker_cooldown_seconds": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_breaker_cooldown_seconds"]["default"],
             "cross_transfer_rapid_miss_action": "abort",
@@ -396,10 +415,6 @@ class UIConfig:
             # 记录；队列行保留在 DB，开关再开时继续处理，不丢。
             # 开 = 行为与此前一致（阶段 1 为总闸，阶段 2/3 各自生效）。
             "funnel_enabled": True,
-            # 1.36.0：Lite 模式——只保留「搜索渠道+跨盘转存 / 签到 / 榜单订阅」。
-            # 开 = 不注册「115网盘CS版」存储、不触发 MP 整理、不生成 STRM、
-            # 不起整理漏斗（把整理交给 P115StrmHelper，避免两边抢存储）。
-            "cs_lite_mode": False,
             # 1.33.0：同集去重时间窗（小时）。终态 done 会释放入队去重键，
             # 同一集换个来源就能再入队并真实转存（实测一小时内传了三次）；
             # 这里把「最近 N 小时已入库」也算成去重条件，0 = 关闭。
@@ -512,10 +527,14 @@ class UIConfig:
 
         # 3. 扫描签到提供方声明的契约与字段默认值
         try:
-            from .checkin_manager import get_checkin_definitions
+            from ..checkin.registry import get_checkin_definitions
             for defn in get_checkin_definitions().values():
                 if defn.key:
-                    defaults.setdefault(f"{defn.key}_checkin_enabled", False)
+                    # 产品文档 §4.10：115 / 夸克 / HDHive 默认开，其余 5 个默认关。
+                    defaults.setdefault(
+                        f"{defn.key}_checkin_enabled",
+                        defn.key in {"p115", "quark", "hdhive"},
+                    )
                     if getattr(defn, "modes", None):
                         defaults.setdefault(f"{defn.key}_checkin_mode", defn.modes[0] if defn.modes else "normal")
                 if defn.group and defn.group.fields:

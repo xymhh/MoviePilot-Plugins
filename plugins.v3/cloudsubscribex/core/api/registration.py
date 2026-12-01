@@ -29,7 +29,8 @@ from ..agent import (
     CloudSubscribeSyncTool,
 )
 from ..config import UIConfig
-from .emby_proxy import emby_proxy_status, restart_emby_proxy
+from ...emby.proxy import emby_proxy_status, restart_emby_proxy
+from ...telemetry import get_telemetry_status
 
 
 class _WorkflowActionHandler(dict):
@@ -424,6 +425,50 @@ class MoviePilotRegistration(OwnerDelegator):
                 "auth": "bear",
                 "summary": "待整理目录整理进度",
             },
+            # 阶段 C：整理台 API（扫描/执行/状态/停止/历史/清理；前端页面是
+            # 阶段 E，本版只留后端接口供手动调用与后续前端接入）。
+            {
+                "path": "/organize/scan",
+                "endpoint": self.api_vue_organize_scan,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "手动整理扫描（source_path 为空时取待整理目录）",
+            },
+            {
+                "path": "/organize/execute",
+                "endpoint": self.api_vue_organize_execute,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "执行已就绪的整理分组（keys 为空时执行全部）",
+            },
+            {
+                "path": "/organize/status",
+                "endpoint": self.api_vue_organize_status,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "整理状态与最近历史",
+            },
+            {
+                "path": "/organize/stop",
+                "endpoint": self.api_vue_organize_stop,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "停止在途的整理扫描/执行",
+            },
+            {
+                "path": "/organize/history",
+                "endpoint": self.api_vue_organize_history,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "最近 20 条整理历史",
+            },
+            {
+                "path": "/organize/cleanup",
+                "endpoint": self.api_vue_organize_cleanup,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "清理源目录下的空子目录",
+            },
             {
                 "path": "/funnel/rows",
                 "endpoint": self.api_vue_funnel_rows,
@@ -741,11 +786,25 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "重启 Emby 302 反代",
             },
             {
+                "path": "/telemetry/status",
+                "endpoint": self.api_telemetry_status,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "可观测状态：上传计量快照 + 115 熔断器状态（只读，前端暂不接）",
+            },
+            {
                 "path": "/strm/full_scan",
                 "endpoint": self.api_vue_strm_full_scan,
                 "methods": ["POST"],
                 "auth": "bear",
                 "summary": "按目录 CID 全量校准 STRM",
+            },
+            {
+                "path": "/strm/increment",
+                "endpoint": self.api_vue_strm_increment,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "手动触发 STRM 增量补齐（后台线程执行）",
             },
             {
                 "path": "/residue/cleanup",
@@ -777,6 +836,12 @@ class MoviePilotRegistration(OwnerDelegator):
     def api_emby_proxy_restart(self) -> Dict[str, Any]:
         """停再起自带反代；配置关闭时只停不起。"""
         return restart_emby_proxy(self._owner)
+
+    def api_telemetry_status(self) -> Dict[str, Any]:
+        """返回上传计量快照与 115 熔断器状态（只读；驱动未建时熔断为 unknown）。"""
+        driver = getattr(self._owner, "_driver_p115", None)
+        breaker = getattr(driver, "breaker", None) if driver is not None else None
+        return get_telemetry_status(breaker=breaker)
 
     def get_dashboard_meta(self) -> List[Dict[str, str]]:
         if not self._enabled:
@@ -1089,18 +1154,11 @@ class MoviePilotRegistration(OwnerDelegator):
             })
         if bool(getattr(self, "_organize_schedule_enabled", False)):
             cron = str(getattr(self, "_organize_schedule_cron", "") or "")
-            # v1.30.0 阶段 4：04:00 定时任务改为漏斗扫描对账触发器
-            #（设计 §12 修订范围）。organize_source_path 已退役，注册
-            # 条件改读漏斗总闸 + 阶段 1：漏斗开时 04:00 跑 dry-run 扫描
-            # 对账；漏斗关时不注册（旧整理台定时扫描随源目录退役而停用，
-            # 手动整理仍可在整理台页面上现选源目录）。
-            funnel_live = bool(
-                getattr(self, "_funnel_enabled", True)
-                and getattr(self, "_funnel_phase1_enabled", False)
-            )
-            if not funnel_live:
-                logger.info("04:00 扫描对账任务未注册：漏斗未启用")
-            elif not self._cron_is_valid(cron):
+            # 阶段 C：04:00 定时任务恢复成真正的整理定时（见
+            # _run_scheduled_organize_scan：先跑整理扫描，漏斗开时再跑
+            # dry-run 对账）。注册条件只读整理定时开关 + cron 合法性，
+            # 不再以漏斗总闸/阶段 1 为门禁（漏斗关时只跑整理，不跳过）。
+            if not self._cron_is_valid(cron):
                 logger.warning(f"整理台定时任务 Cron 无效：{cron}，未注册")
             else:
                 services.append({

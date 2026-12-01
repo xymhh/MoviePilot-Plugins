@@ -214,4 +214,4 @@ class P115DriverDefinition(DriverDefinition):
     ) -> Any:
         if not client:
             return None
-        return create_p115_provider(client)
+        return create_p115_provider(client, config)

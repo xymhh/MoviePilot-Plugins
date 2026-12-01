@@ -5,9 +5,7 @@ from dataclasses import dataclass
 from .client import Yun139Client
 from .files import Yun139FileService
 from .share import Yun139ShareService
-from .upload import Yun139UploadService
 from ...core.cloud import CloudDriveCapability, CloudDrivePolicy, CloudDriveProvider
-from ...core.transfer import LocalRapidUploadAdapter
 
 
 @dataclass
@@ -20,8 +18,7 @@ class Yun139Drive:
 
 def create_yun139_provider(drive: Yun139Drive) -> CloudDriveProvider:
     files = Yun139FileService(drive.client)
-    upload = Yun139UploadService(drive.client, files)
-    share = Yun139ShareService(drive.client, files, upload)
+    share = Yun139ShareService(drive.client, files)
     return CloudDriveProvider(
         key="yun139",
         name="移动云盘",
@@ -36,10 +33,6 @@ def create_yun139_provider(drive: Yun139Drive) -> CloudDriveProvider:
             CloudDriveCapability.FILE_MUTATION: files,
             CloudDriveCapability.BATCH_FILE_MUTATION: files,
             CloudDriveCapability.SHARE_TRANSFER: share,
-            CloudDriveCapability.LOCAL_UPLOAD: upload,
-            CloudDriveCapability.RAPID_UPLOAD: LocalRapidUploadAdapter(
-                upload, files, frozenset({"sha256"})
-            ),
             CloudDriveCapability.FILE_DOWNLOAD: files,
         },
         policy=CloudDrivePolicy(

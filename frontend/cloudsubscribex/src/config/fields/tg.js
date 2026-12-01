@@ -70,15 +70,6 @@ export function createTgMonitorSection() {
             cols: 6,
             show: enabled("tg_monitor_enabled"),
           },
-          {
-            key: "tg_monitor_keep_unmatched",
-            label: "未命中订阅的消息也入池",
-            type: "switch",
-            default: false,
-            hint: "关闭：只保留命中订阅的消息；打开：没匹配上订阅的分享也存进列表，可在页面手动挑选转存",
-            cols: 6,
-            show: enabled("tg_monitor_enabled"),
-          },
         ],
       },
       {

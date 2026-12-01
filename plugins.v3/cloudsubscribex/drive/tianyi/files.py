@@ -14,7 +14,7 @@ from ..common import (
     resolve_directory_path,
 )
 from ...core.cloud import CloudFile, DirectoryListing, DirectoryLookup
-from ...core.transfer import HttpFileDownloadService
+from ...downloader.download import HttpFileDownloadService
 
 
 class TianyiFileService(CloudDriveFileServiceBase):

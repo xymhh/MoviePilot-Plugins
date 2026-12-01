@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from .client import AliPanClient
 from .files import AliPanFileService
 from .share import AliPanShareService
-from .upload import AliPanUploadService
 from ...core.cloud import CloudDriveCapability, CloudDrivePolicy, CloudDriveProvider
 
 
@@ -19,7 +18,6 @@ class AliPanDrive:
 
 def create_alipan_provider(drive: AliPanDrive) -> CloudDriveProvider:
     files = AliPanFileService(drive.client)
-    upload = AliPanUploadService(drive.client, files)
     share = AliPanShareService(drive.client, files)
     return CloudDriveProvider(
         key="alipan", name="阿里云盘", config_prefix="alipan",
@@ -32,7 +30,6 @@ def create_alipan_provider(drive: AliPanDrive) -> CloudDriveProvider:
             CloudDriveCapability.FILE_QUERY: files,
             CloudDriveCapability.FILE_MUTATION: files,
             CloudDriveCapability.BATCH_FILE_MUTATION: files,
-            CloudDriveCapability.LOCAL_UPLOAD: upload,
             CloudDriveCapability.FILE_DOWNLOAD: files,
             CloudDriveCapability.QRCODE_AUTH: drive.client,
         },

@@ -16,7 +16,6 @@ from app.log import logger
 from .files import P115FileService
 from .offline import OfflineDownloadService
 from .share import ShareService
-from .upload import P115UploadService
 from .upload_policy import UPLOAD_DATA_PUT_MIN_INTERVAL
 from ..common import DriveRateLimiter, create_directory_path_cache
 from ...core import get_component, resolve_component
@@ -81,13 +80,14 @@ class P115ClientWithTimeout(P115Client if PAVAILABLE else object):
             self._apply_upload_proxies(proxies)
 
     def _apply_upload_proxies(self, proxies: Dict[str, str]) -> None:
-        """记录上传代理；真正的注入在 OSS 数据面（见 upload_proxy.py，1.9.78）。
+        """记录上传代理；真正的注入在 OSS 数据面（阶段 B 起由 driver-p115
+        的上传引擎负责，见 driver/p115/engine.py）。
 
         1.9.75/1.9.76 试图包装 p115client 的 request 层，真机核实无效：
         `ClientRequestMixin.request` 内部用模块级 `urllib3_future_request.request`，
         `p115oss` 的 OSS 请求同样自己 import，两者都不经过实例方法。
         因此这里只保留连接池可写时的兼容设置，不再打「已生效」的假日志；
-        真实生效点由 `P115UploadService._oss_proxy_kwargs()` 显式传 session。
+        真实生效点在驱动的上传引擎里（代理只走 OSS 数据面，API 直连）。
         """
         for attr in ("session", "client", "_session", "http"):
             session = getattr(self, attr, None)
@@ -140,7 +140,7 @@ class P115ClientWithTimeout(P115Client if PAVAILABLE else object):
 
 
 _COMPONENT_TYPES = (
-    ShareService, OfflineDownloadService, P115FileService, P115UploadService
+    ShareService, OfflineDownloadService, P115FileService
 )
 
 
@@ -410,14 +410,14 @@ class P115ClientManager:
 
     @staticmethod
     def _record_control_call(func: Callable) -> None:
-        """控制面调用计量（core/telemetry.py，1.12.17 风控面观测）。
+        """控制面调用计量（telemetry/meter.py，1.12.17 风控面观测）。
 
         调用前记一次（含失败的尝试——风控看的是发出去的量）。计量
         是观测手段：解析失败（测试替身环境）时静默跳过，绝不能影响
         调用本身。
         """
         try:
-            from ...core.telemetry import api_meter
+            from ...telemetry import api_meter
         except Exception:
             return
         name = getattr(func, "__name__", "") or "unknown"

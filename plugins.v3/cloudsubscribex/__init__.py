@@ -29,9 +29,13 @@ from app.schemas.types import (
 from apscheduler.triggers.cron import CronTrigger
 
 from .version import VERSION
-from .utils.notify_template import (
+from .notify.templates import (
     DEFAULT_TEMPLATES,
+    LEGACY_DEFAULT_TEMPLATES,
+    TEMPLATE_VARIABLES,
     apply_runtime_updates,
+    render_template,
+    resolve_template,
     upgrade_legacy_templates,
 )
 from .core import (
@@ -59,7 +63,6 @@ from .core.api import (
     MediaLibraryApi,
     PageApi,
     QRCodeService,
-    RedirectApi,
     RuntimeApi,
     SearchApi,
     SyncApi,
@@ -68,7 +71,9 @@ from .core.api import (
     RecyclebinRestoreApi,
     StrmDuplicatesApi,
 )
-from .core.channels import ChannelStore
+from .emby.redirect import RedirectApi
+from .checkin.service import CheckinService
+from .tg.channels import ChannelStore
 from .core.config_normalize import normalize_plugin_config
 from .core.scheduler import SchedulerRegistry
 from .core.hook import MessageRoutingHook, PluginEventHandler, SubscriptionSearchHook
@@ -76,10 +81,8 @@ from .core.legacy_migration import LegacyIdMigrator
 from .core.media_scope import configure_media_path_ignores
 from .core.services import (
     SubscriptionControlService,
-    CheckinService,
     CacheWatchService,
     OfflineTaskService,
-    OrganizeService,
     PlatformIntegrationService,
     ResidueService,
     SubscriptionScoringService,
@@ -137,7 +140,6 @@ _COMPONENT_TYPES = (
     SubscriptionSearchHook,
     PlatformIntegrationService,
     CheckinService,
-    OrganizeService,
     ResidueService,
     CacheWatchService,
     AutoSubscribeService,
@@ -297,12 +299,11 @@ class CloudSubscribeX(_PluginBase):
     _cross_transfer_aria2_disk_cache: str = "32M"
     _cross_transfer_direct_stream: bool = True
     _cross_transfer_upload_concurrency: int = 2
+    _cross_transfer_upload_partsize_mb: int = 64
     # 115 上传熔断器配置（Phase 3b-10）：连续失败几次后打开、冷却多久。
     _cross_transfer_upload_breaker_threshold: int = 5
     _cross_transfer_upload_breaker_cooldown_seconds: float = 300.0
     _cross_transfer_rapid_miss_action: str = "abort"
-    # 1.36.0：Lite 模式（只留搜索/转存/签到/榜单，整理交给 P115StrmHelper）。
-    _cs_lite_mode: bool = False
     # 1.35.0：上传到待整理目录后由 CS 自己整理（默认关）。
     _organize_after_upload: bool = False
     _organize_staging_path: str = ""
@@ -328,8 +329,8 @@ class CloudSubscribeX(_PluginBase):
     # 跨盘缓存残留清理：启动时一次孤儿清理 + 手动按钮（1.10.0 起任务结束
     # 即删临时文件，不再保留缓存、定时清理与磁盘压力清理）
     _residue_cleanup: bool = True
-    #: STRM 全量校准单次时间预算（秒），0 表示不限；到达上限后断点续扫。
-    _strm_full_scan_budget: int = 900
+    # 阶段 C：STRM 全量校准单次时间预算（秒）做成配置键 strm_full_scan_budget
+    #（默认 900），此前这里的类属性已删；_strm_scan_time_budget 读实例属性。
     _subscription_concurrency: int = 2
     _batch_size: int = 20
     _batch_interval: float = 3
@@ -345,7 +346,11 @@ class CloudSubscribeX(_PluginBase):
 
     # 1.12.20 Phase 1：补齐只做 setattr 挂载的运行期属性（此前仅在方法内
     # 赋值，类上未声明，配置应用前直接读取会走 OwnerDelegator 委托甚至报错）。
-    _cross_transfer_manager: Optional[Any] = None
+    _transfer_service: Optional[Any] = None
+    #: 阶段 C：STRM / 整理服务由壳直接持有（plain 类，不走 _COMPONENT_TYPES，
+    #: 与 _transfer_service 同款）；每次应用配置时重建。
+    _strm_service: Optional[Any] = None
+    _organize_service: Optional[Any] = None
     _notify_templates: Dict[str, str] = {}
     _organize_source_path: str = ""
     _organize_max_files: int = 500
@@ -356,6 +361,12 @@ class CloudSubscribeX(_PluginBase):
     _organize_schedule_cron: str = "0 4 * * *"
     _organize_schedule_auto_execute: bool = True
     _organize_schedule_notify: bool = True
+    #: 阶段 C：单次整理上限（配置键，见 core/config.py）。
+    _organize_max_groups: int = 500
+    _organize_max_dirs: int = 1000
+    _organize_batch_size: int = 100
+    _organize_increment_enabled: bool = True
+    _organize_generate_strm: bool = True
     _strm_scan_lock: Optional[Any] = None
     _subscribe_search_recent: Dict[str, Any] = {}
 
@@ -377,7 +388,8 @@ class CloudSubscribeX(_PluginBase):
     _type_folder_enabled: bool = False
     _type_folder_movie: str = "电影"
     _type_folder_tv: str = "剧集"
-    _strm_generate_enabled: bool = False
+    # 阶段 C（产品文档 §4.6）：生成总开关与增量开关默认开，与 config.py 一致。
+    _strm_generate_enabled: bool = True
     _nfo_scrape_enabled: bool = False
     _image_scrape_enabled: bool = False
     _strm_base_url: str = ""
@@ -387,7 +399,7 @@ class CloudSubscribeX(_PluginBase):
     )
     _strm_full_scan_enabled: bool = False
     _strm_full_scan_overwrite: bool = False
-    _strm_increment_enabled: bool = False
+    _strm_increment_enabled: bool = True
     _strm_increment_minutes: int = 10
     _strm_increment_budget: int = 180
     _media_server_refresh_enabled: bool = False
@@ -422,6 +434,9 @@ class CloudSubscribeX(_PluginBase):
     _cloud_drive_registry: Optional[CloudDriveRegistry] = None
     _cloud_drive: Optional[CloudDriveProvider] = None
     _drive_manager: Optional[CloudDriveManager] = None
+    # 新 115 驱动（重构阶段 A，driver-p115）：MP 存储 115网盘Plus +
+    # CSX 内部接口；无 Cookie 时为 None，存储方法不注册。
+    _driver_p115: Optional[Any] = None
 
     # 处理器
     _search_handler: Optional[SearchHandler] = None
@@ -565,6 +580,35 @@ class CloudSubscribeX(_PluginBase):
     def on_resource_download(self, event: Event):
         return self._get_component(PluginEventHandler).on_resource_download(event)
 
+    @eventmanager.register(ChainEventType.StorageOperSelection)
+    def storage_oper_selection(self, event: Event):
+        """监听存储选择事件，把新 115 驱动的存储对象交给 MP 核心。
+
+        MP 整理链需要移动/复制时按存储名索要操作对象（P115DiskX 同款
+        机制）；新驱动的存储对象提供 move/copy（与 P115DiskX 的
+        P115API 同签名）。驱动未就绪或索要的不是 115网盘Plus 时不
+        处理，旧存储（115网盘CS版）不受影响。
+        """
+        driver = getattr(self, "_driver_p115", None)
+        if driver is None:
+            return
+        event_data = getattr(event, "event_data", None) if event else None
+        if event_data is None:
+            return
+        storage = getattr(event_data, "storage", None)
+        if storage is None and isinstance(event_data, dict):
+            storage = event_data.get("storage")
+        if str(storage or "") != str(getattr(driver, "disk_name", "") or ""):
+            return
+        storage_oper = getattr(driver, "storage", None)
+        if storage_oper is None:
+            return
+        try:
+            event_data.storage_oper = storage_oper
+        except Exception:  # noqa: BLE001 - 事件对象为 dict 时改键
+            if isinstance(event_data, dict):
+                event_data["storage_oper"] = storage_oper
+
     @eventmanager.register(EventType.TransferComplete)
     def on_transfer_complete(self, event: Event):
         return self._get_component(PluginEventHandler).on_transfer_complete(event)
@@ -635,7 +679,7 @@ class CloudSubscribeX(_PluginBase):
         self._ensure_notify_template_defaults(config)
         # 内置 Emby 302 反代：开关关闭时不建线程、不占端口。
         try:
-            from .core.api.emby_proxy import start_emby_proxy
+            from .emby.proxy import start_emby_proxy
 
             start_emby_proxy(self)
         except Exception as error:  # noqa: BLE001 - 反代失败不得影响插件主流程
@@ -878,10 +922,6 @@ class CloudSubscribeX(_PluginBase):
                     logger.warning(f"忽略未知插件配置键：{key}（未进白名单）")
                     continue
                 setattr(self, f"_{key}", val)
-            # 1.36.0：Lite 模式——把整理/STRM/MP 整理/漏斗全部压掉，
-            # 并让 _register_u115cs_storage 不注册存储适配器（避免与
-            # P115StrmHelper 抢「115网盘Plus」存储）。
-            self._apply_lite_mode()
 
             # v1.30.0 阶段 4：funnel_enabled 总闸生效（kill-switch）。
             # 插件实例属性是上面白名单循环写的原始值，各处读到的必须
@@ -911,6 +951,11 @@ class CloudSubscribeX(_PluginBase):
         # 初始化客户端/handlers
         self._init_clients()
         self._init_handlers()
+        # 阶段 C：STRM / 整理服务（每次应用配置时重建，与驱动/转移同款）；
+        # organize 依赖 strm，strm 先建；建好后把整理触发绑到转移服务上。
+        self._init_strm_service()
+        self._init_organize_service()
+        self._bind_organize_trigger()
         if self._sync_handler:
             # 1.12.14/1.12.15：清理插件以前写进 MP 整理历史的镜像记录
             # （PanSou → 115网盘CS版、复制等），幂等、每次启动都跑。
@@ -968,7 +1013,7 @@ class CloudSubscribeX(_PluginBase):
             "funnel_enabled", "funnel_phase1_enabled",
         }
         try:
-            from .core.checkin_manager import get_checkin_definitions
+            from .checkin.registry import get_checkin_definitions
             for defn in get_checkin_definitions().values():
                 service_config_keys.add(f"{defn.key}_checkin_enabled")
                 service_config_keys.add(f"{defn.key}_checkin_mode")
@@ -1000,7 +1045,7 @@ class CloudSubscribeX(_PluginBase):
         # 配置保存可能改了开关/端口：apply 末尾同步一次代理运行态
         # （stop_service 在重载开头已经停过，这里按新配置重新决定起不起）。
         try:
-            from .core.api.emby_proxy import start_emby_proxy
+            from .emby.proxy import start_emby_proxy
 
             start_emby_proxy(self)
         except Exception as error:  # noqa: BLE001 - 反代失败不得影响插件主流程
@@ -1023,40 +1068,15 @@ class CloudSubscribeX(_PluginBase):
 
         # v1.15.0：配置应用完成重登下载器条目（同上）。
         self._ensure_downloader_entry()
-        # 1.36.1：子配置会把 _strm_*/_organize_* 重新写回 True，
-        # 这里在所有 _apply_*_config 之后统一再压一次，服务注册才看得到。
-        self._apply_lite_mode()
-
-    def _apply_lite_mode(self) -> None:
-        """Lite 模式门禁（1.36.0/1.36.1）。
-
-        必须**在全部 _apply_*_config 之后再跑一次**：各子配置读取会把
-        `_strm_*` 等属性重新写回 True（1.36.0 就踩了这个坑——日志里已经
-        打印 Lite，服务注册表里却仍挂着 STRM 增量/全量）。
-        本方法幂等，调用两次无副作用。
-        """
-        if not bool(getattr(self, "_cs_lite_mode", False)):
-            return
-        self._cs_lite_mode = True
-        self._organize_after_upload = False
-        self._organize_after_transfer = False
-        self._mp_organize_after_share_save = False
-        self._strm_generate_enabled = False
-        self._strm_full_scan_enabled = False
-        self._strm_increment_enabled = False
-        self._organize_schedule_enabled = False
-        self._funnel_enabled = False
-        self._funnel_phase1_enabled = False
-        self._funnel_phase2_enabled = False
-        self._funnel_phase3_enabled = False
-        logger.info(
-            "CS Lite 模式：不注册 115网盘CS版 存储，整理/STRM/MP 整理/漏斗全部停用"
-        )
 
     def _strm_scan_time_budget(self) -> int:
-        """STRM 全量校准单次时间预算（秒）；读取失败或负数按 0（不限）处理。"""
+        """STRM 全量校准单次时间预算（秒）；读取失败或负数按 0（不限）处理。
+
+        阶段 C：预算是配置键 ``strm_full_scan_budget``（默认 900），类属性已删；
+        配置尚未应用时用 900 兜底（与配置默认值一致）。
+        """
         try:
-            return max(0, int(getattr(self, "_strm_full_scan_budget", 0) or 0))
+            return max(0, int(getattr(self, "_strm_full_scan_budget", 900) or 0))
         except (TypeError, ValueError):
             return 0
 
@@ -1088,11 +1108,11 @@ class CloudSubscribeX(_PluginBase):
             self, share_url: str, save_path: str = "", overwrite: bool = False,
     ) -> dict:
         """为 115 分享直接生成 STRM（不转存）。"""
-        sync_handler, unavailable = self._require_sync_handler("generate_share_strm",)
-        if unavailable:
-            return unavailable
+        service = getattr(self, "_strm_service", None)
+        if service is None:
+            return {"success": False, "message": "STRM 服务未就绪"}
         try:
-            data = sync_handler.generate_share_strm(
+            data = service.generate_share_strm(
                 share_url, save_path=save_path, overwrite=overwrite,
             )
         except Exception as error:  # noqa: BLE001 - 统一回给前端
@@ -1109,11 +1129,11 @@ class CloudSubscribeX(_PluginBase):
 
     def clean_share_strm(self, share_url: str, save_path: str = "") -> dict:
         """删除某个分享链接生成的 STRM。"""
-        sync_handler, unavailable = self._require_sync_handler("clean_share_strm",)
-        if unavailable:
-            return unavailable
+        service = getattr(self, "_strm_service", None)
+        if service is None:
+            return {"success": False, "message": "STRM 服务未就绪"}
         try:
-            data = sync_handler.clean_share_strm(share_url, save_path=save_path)
+            data = service.clean_share_strm(share_url, save_path=save_path)
         except Exception as error:  # noqa: BLE001
             logger.error(f"分享 STRM 清理失败：{error}")
             return {"success": False, "message": str(error)}
@@ -1143,11 +1163,11 @@ class CloudSubscribeX(_PluginBase):
 
     def migrate_legacy_strm(self, root: str = "", dry_run: bool = False) -> dict:
         """把 P115StrmHelper 生成的 STRM 改写成本插件端点。"""
-        sync_handler, unavailable = self._require_sync_handler("migrate_legacy_strm",)
-        if unavailable:
-            return unavailable
+        service = getattr(self, "_strm_service", None)
+        if service is None:
+            return {"success": False, "message": "STRM 服务未就绪"}
         try:
-            data = sync_handler.migrate_legacy_strm(root=root, dry_run=dry_run)
+            data = service.migrate_legacy_strm(root=root, dry_run=dry_run)
         except Exception as error:  # noqa: BLE001
             logger.error(f"旧 STRM 迁移失败：{error}")
             return {"success": False, "message": str(error)}
@@ -1209,10 +1229,14 @@ class CloudSubscribeX(_PluginBase):
         )
 
     def run_strm_full_scan(self, reason: str = "手动") -> dict:
-        """后台按目录 CID 全量遍历媒体库，补齐/校准 STRM。"""
-        sync_handler, unavailable = self._require_sync_handler("rebuild_strm_files")
-        if unavailable:
-            return unavailable
+        """后台按目录 CID 全量遍历媒体库，补齐/校准 STRM。
+
+        阶段 C：改调壳持有的 ``strm.StrmService.rebuild_full``（断点续扫、
+        预算仍在服务内）；``_strm_scan_lock`` 互斥与 interrupted 日志保留。
+        """
+        service = getattr(self, "_strm_service", None)
+        if service is None:
+            return {"success": False, "message": "STRM 服务未就绪"}
         lock = self.__dict__.get("_strm_scan_lock")
         if lock is None:
             lock = Lock()
@@ -1229,7 +1253,7 @@ class CloudSubscribeX(_PluginBase):
 
         def _run():
             try:
-                stats = sync_handler.rebuild_strm_files(
+                stats = service.rebuild_full(
                     overwrite=overwrite,
                     time_budget_seconds=budget,
                     state_store=state_store,
@@ -1260,12 +1284,12 @@ class CloudSubscribeX(_PluginBase):
 
         与全量共用同一把扫描锁，避免两条链路同时写同一目录；
         不写断点文件，保证不会污染全量校准的续扫进度。
+        阶段 C：改调壳持有的 ``strm.StrmService.rebuild_incremental``，
+        导出失败降级逐目录遍历已在服务内，壳里不再重复降级。
         """
-        sync_handler, unavailable = self._require_sync_handler(
-            "rebuild_strm_files", "rebuild_strm_increment_by_tree",
-        )
-        if unavailable:
-            return unavailable
+        service = getattr(self, "_strm_service", None)
+        if service is None:
+            return {"success": False, "message": "STRM 服务未就绪"}
         lock = self.__dict__.get("_strm_scan_lock")
         if lock is None:
             lock = Lock()
@@ -1278,22 +1302,9 @@ class CloudSubscribeX(_PluginBase):
 
         def _run():
             try:
-                stats = None
-                if getattr(sync_handler, "_cloud_drive", None) is not None:
-                    provider = sync_handler._cloud_drive
-                    if provider.supports(CloudDriveCapability.STRM_EXPORT):
-                        stats = sync_handler.rebuild_strm_increment_by_tree(
-                            timeout_seconds=max(60.0, float(budget)),
-                        )
-                if stats is None or stats.get("errors"):
-                    # 网盘不支持导出目录树 / 导出失败 → 退回逐目录遍历
-                    if stats and stats.get("errors"):
-                        logger.warning("STRM 增量：导出目录树失败，改用逐目录遍历兜底")
-                    stats = sync_handler.rebuild_strm_files(
-                        overwrite=False,
-                        time_budget_seconds=budget,
-                        state_store=None,
-                    )
+                stats = service.rebuild_incremental(
+                    timeout_seconds=max(60.0, float(budget)),
+                )
                 created = int(stats.get("created") or 0)
                 errors = int(stats.get("errors") or 0)
                 if created or errors:
@@ -1316,26 +1327,42 @@ class CloudSubscribeX(_PluginBase):
         return {"success": True, "message": "已开始后台增量补齐"}
 
     def _run_scheduled_organize_scan(self) -> Any:
-        """04:00 定时扫描：v1.30.0 阶段 4 改为漏斗扫描对账触发器。
+        """04:00 定时整理（阶段 C 恢复）。
 
-        漏斗开（总闸 + 阶段 1）时跑 dry-run 扫描对账：只分类记日志，
-        不入队、不删文件（接管留给以后一版）。漏斗关时保留旧整理台
-        定时扫描行为（源目录取退役前的配置值，配置已废弃故恒为空，
-        此时直接返回不跑，避免空目录扫描）。
+        先跑整理扫描：源目录取待整理目录（空则回退 115 转存目录），扫完按
+        ``organize_schedule_auto_execute`` 决定是否立即执行，触发标记为
+        “定时”（增量扫描只在非手动触发时生效，见 organize 服务）。
+        漏斗开启（总闸 + 阶段 1）时再跑一次漏斗 dry-run 扫描对账（只分类
+        记日志，不入队、不删文件）；漏斗关闭时只跑整理，不再直接跳过。
         """
-        if getattr(self, "_funnel_phase1_enabled", False):
-            if self._sync_handler is None:
-                return {"success": False, "message": "同步处理器未初始化"}
-            return self._sync_handler.funnel_run_scan_dry_run(trigger="定时")
-        source_path = str(getattr(self, "_organize_source_path", "") or "").strip()
-        if not source_path:
-            logger.info("04:00 整理扫描跳过：漏斗未启用且未配置整理台源目录")
-            return {"success": True, "message": "漏斗未启用，跳过整理扫描"}
-        return self.start_scan(
-            source_path=source_path,
-            auto_execute=self._organize_schedule_auto_execute,
+        service = getattr(self, "_organize_service", None)
+        if service is None:
+            return {"success": False, "message": "整理服务未就绪"}
+        root = str(
+            self._organize_staging_path or self._p115_transfer_path or ""
+        ).strip().rstrip("/")
+        if not root:
+            logger.info("04:00 整理扫描跳过：未配置待整理目录")
+            return {"success": False, "message": "待整理目录未配置"}
+        result = service.start_scan(
+            source_path=root,
+            auto_execute=bool(self._organize_schedule_auto_execute),
             trigger="定时",
         )
+        if getattr(self, "_funnel_phase1_enabled", False):
+            if self._sync_handler is None:
+                logger.warning("04:00 漏斗扫描对账跳过：同步处理器未初始化")
+            else:
+                try:
+                    dry_run = self._sync_handler.funnel_run_scan_dry_run(
+                        trigger="定时",
+                    )
+                    if isinstance(result, dict):
+                        result = dict(result)
+                        result["funnel_dry_run"] = dry_run
+                except Exception as error:  # noqa: BLE001 - 对账失败不影响整理结论
+                    logger.warning(f"04:00 漏斗扫描对账失败（不影响整理）：{error}")
+        return result
 
     def _run_scheduled_task(self, task: str) -> Any:
         """MP 调度的插件维护任务唯一入口（get_service 声明的 func）。
@@ -1417,7 +1444,9 @@ class CloudSubscribeX(_PluginBase):
         ).strip().rstrip("/")
         if not root:
             return {"success": False, "message": "待整理目录未配置"}
-        service = self._get_component(OrganizeService)
+        service = getattr(self, "_organize_service", None)
+        if service is None:
+            return {"success": False, "message": "整理服务未就绪"}
         result = service.start_scan(
             source_path=root,
             auto_execute=bool(execute),
@@ -1433,8 +1462,94 @@ class CloudSubscribeX(_PluginBase):
 
     def organize_staging_status(self) -> Dict[str, Any]:
         """查看转存目录整理进度（1.35.4）。"""
-        service = self._get_component(OrganizeService)
+        service = getattr(self, "_organize_service", None)
+        if service is None:
+            return {"success": False, "message": "整理服务未就绪"}
         return service.status()
+
+    def _organize_service_or_unavailable(self) -> Tuple[Any, Optional[Dict[str, Any]]]:
+        """取整理服务；未就绪时返回 (None, 失败结果)，供整理台 API 复用。"""
+        service = getattr(self, "_organize_service", None)
+        if service is None:
+            return None, {"success": False, "message": "整理服务未就绪"}
+        return service, None
+
+    def organize_scan(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """整理台 API：手动扫描（阶段 C）。
+
+        ``source_path`` 为空时取待整理目录（空则回退 115 转存目录）；
+        ``auto_execute`` 为真时扫完立即执行；触发标记为“手动”（跑全量）。
+        """
+        service, unavailable = self._organize_service_or_unavailable()
+        if unavailable:
+            return unavailable
+        payload = payload or {}
+        root = str(
+            payload.get("source_path")
+            or self._organize_staging_path
+            or self._p115_transfer_path
+            or ""
+        ).strip().rstrip("/")
+        try:
+            max_files = int(payload.get("max_files") or 0)
+        except (TypeError, ValueError):
+            max_files = 0
+        include_subtitles = payload.get("include_subtitles")
+        return service.start_scan(
+            source_path=root,
+            max_files=max_files,
+            include_subtitles=(
+                None if include_subtitles is None else bool(include_subtitles)
+            ),
+            auto_execute=bool(payload.get("auto_execute")),
+            trigger="手动",
+        )
+
+    def organize_execute(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """整理台 API：执行已就绪的分组（阶段 C）。"""
+        service, unavailable = self._organize_service_or_unavailable()
+        if unavailable:
+            return unavailable
+        payload = payload or {}
+        keys = payload.get("keys")
+        if keys is not None and not isinstance(keys, (list, tuple)):
+            keys = [keys]
+        return service.execute(keys=keys, trigger="手动")
+
+    def organize_status(self) -> Dict[str, Any]:
+        """整理台 API：整理状态与最近历史（阶段 C）。"""
+        service, unavailable = self._organize_service_or_unavailable()
+        if unavailable:
+            return unavailable
+        return service.status()
+
+    def organize_stop(self) -> Dict[str, Any]:
+        """整理台 API：停止在途的整理扫描/执行（阶段 C）。"""
+        service, unavailable = self._organize_service_or_unavailable()
+        if unavailable:
+            return unavailable
+        return service.stop()
+
+    def organize_history(self) -> Dict[str, Any]:
+        """整理台 API：最近 20 条整理历史（阶段 C）。"""
+        service, unavailable = self._organize_service_or_unavailable()
+        if unavailable:
+            return unavailable
+        return service.history()
+
+    def organize_cleanup(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """整理台 API：清理源目录下的空子目录（阶段 C）。"""
+        service, unavailable = self._organize_service_or_unavailable()
+        if unavailable:
+            return unavailable
+        payload = payload or {}
+        root = str(
+            payload.get("source_path")
+            or self._organize_staging_path
+            or self._p115_transfer_path
+            or ""
+        ).strip().rstrip("/")
+        return service.cleanup_empty_dirs(root)
 
     def _run_cache_watch(self) -> Any:
         """缓存目录与磁盘水位巡检（1.32.0，MP 每 6 小时调一次）。"""
@@ -1520,7 +1635,7 @@ class CloudSubscribeX(_PluginBase):
         rules = cfg.get("tg_channel_rules", []) or []
         channels = self._split_multiline(cfg.get("tg_channels", ""))
         if not rules and channels:
-            from .core.tg_monitor import migrate_legacy_channel_rules
+            from .tg.monitor import migrate_legacy_channel_rules
 
             try:
                 scan_limit = int(cfg.get("tg_monitor_scan_limit", 20) or 20)
@@ -1682,7 +1797,7 @@ class CloudSubscribeX(_PluginBase):
         # 1.6.64 前的「全局频道 + 全局关键词」：一次性展开成逐频道规则并写回配置，
         # 之后只保留 tg_channel_rules 一个来源（旧键读一次即清空，避免两套配置互相覆盖）。
         if not self._tg_channel_rules and self._tg_channels:
-            from .core.tg_monitor import migrate_legacy_channel_rules
+            from .tg.monitor import migrate_legacy_channel_rules
             migrated_rules = migrate_legacy_channel_rules(
                 [],
                 channels=self._tg_channels,
@@ -1742,7 +1857,7 @@ class CloudSubscribeX(_PluginBase):
         # 一次性迁移），只是作为迁移来源；运行态一律以渠道库为准。
         self._tg_channel_rules = self._tg_channel_rules_from_store()
         try:
-            from .core.tg_monitor import get_channel_monitor
+            from .tg.monitor import get_channel_monitor
             monitor = get_channel_monitor(self)
             monitor.configure(
                 enabled=self._tg_monitor_enabled,
@@ -2138,6 +2253,17 @@ class CloudSubscribeX(_PluginBase):
         # 0 表示关闭 115 分片并发上传（回退顺序上传），上限 16。
         self._cross_transfer_upload_concurrency = max(0, min(upload_concurrency, 16))
         self._sync_cross_transfer_upload_concurrency()
+        # 115 上传分片大小（MB）：驱动 partsize_mb，非法值回落表默认值。
+        try:
+            partsize_mb = int(
+                config.get(
+                    "cross_transfer_upload_partsize_mb",
+                    CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"],
+                )
+            )
+        except (TypeError, ValueError):
+            partsize_mb = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"]
+        self._cross_transfer_upload_partsize_mb = max(5, min(partsize_mb, 512))
         # 115 上传熔断器配置（Phase 3b-10）：阈值/冷却，非法值回落表默认值。
         try:
             breaker_threshold = int(
@@ -2167,15 +2293,11 @@ class CloudSubscribeX(_PluginBase):
         ).strip().lower()
         # 秒传未命中处理：fallback=回落普通上传（默认）；abort=中止且不真实上传。
         # 非法值一律回退 fallback，保证老行为逐字节不变。
+        # 阶段 B 已废弃：新链路里秒传由驱动内部探针、失败不重试，
+        # 该键只保留读取（不改设置页），不再同步给任何服务。
         self._cross_transfer_rapid_miss_action = (
             rapid_miss_action if rapid_miss_action in {"fallback", "abort"} else "fallback"
         )
-        # 改配置后立即同步到已存在的跨盘任务管理器（旧实现只在 initialize 时传一次，
-        # 导致切到「回落普通上传」后运行期仍是 abort，1.9.76 修复）。
-        manager = getattr(self, "_cross_transfer_manager", None)
-        setter = getattr(manager, "set_rapid_miss_action", None)
-        if callable(setter):
-            setter(self._cross_transfer_rapid_miss_action)
         self._apply_tg_monitor_config(config)
         self._residue_cleanup = bool(
             config.get("cross_transfer_residue_cleanup", True)
@@ -2249,7 +2371,7 @@ class CloudSubscribeX(_PluginBase):
         self._anime_pack_preferred = bool(config.get("anime_pack_preferred", True))
         self._offline_timeout = max(10, min(int(config.get("offline_timeout", 30) or 30), 1440))
         self._strm_generate_enabled = bool(config.get("strm_generate_enabled", True))
-        self._strm_full_scan_enabled = bool(config.get("strm_full_scan_enabled", True))
+        self._strm_full_scan_enabled = bool(config.get("strm_full_scan_enabled", False))
         self._strm_full_scan_overwrite = bool(config.get("strm_full_scan_overwrite", False))
         self._strm_increment_enabled = bool(config.get("strm_increment_enabled", True))
         try:
@@ -2264,6 +2386,14 @@ class CloudSubscribeX(_PluginBase):
             )
         except (TypeError, ValueError):
             self._strm_increment_budget = 180
+        # 阶段 C：全量预算做成配置键 strm_full_scan_budget（默认 900 秒，
+        # 0=不限；此前是类属性，现由配置落库）。
+        try:
+            self._strm_full_scan_budget = max(
+                0, int(config.get("strm_full_scan_budget", 900) or 0)
+            )
+        except (TypeError, ValueError):
+            self._strm_full_scan_budget = 900
         # v1.30.0 阶段 4：organize_source_path 已退役（整理台源目录改
         # 为手动现选，旧值由 normalize 静默丢弃）；类默认值 "" 保持行为不变。
         try:
@@ -2282,6 +2412,25 @@ class CloudSubscribeX(_PluginBase):
         self._organize_schedule_cron = str(config.get("organize_schedule_cron", "0 4 * * *") or "0 4 * * *")
         self._organize_schedule_auto_execute = bool(config.get("organize_schedule_auto_execute", True))
         self._organize_schedule_notify = bool(config.get("organize_schedule_notify", True))
+        # 阶段 C：单次整理上限做成配置项（默认 500 组/1000 目录/每批 100，
+        # 增量扫描与整理完生成 STRM 默认开；读配置即生效，经 config_getter 现读）。
+        try:
+            organize_max_groups = int(config.get("organize_max_groups", 500) or 500)
+        except (TypeError, ValueError):
+            organize_max_groups = 500
+        self._organize_max_groups = max(1, organize_max_groups)
+        try:
+            organize_max_dirs = int(config.get("organize_max_dirs", 1000) or 1000)
+        except (TypeError, ValueError):
+            organize_max_dirs = 1000
+        self._organize_max_dirs = max(1, organize_max_dirs)
+        try:
+            organize_batch_size = int(config.get("organize_batch_size", 100) or 100)
+        except (TypeError, ValueError):
+            organize_batch_size = 100
+        self._organize_batch_size = max(1, organize_batch_size)
+        self._organize_increment_enabled = bool(config.get("organize_increment_enabled", True))
+        self._organize_generate_strm = bool(config.get("organize_generate_strm", True))
         self._nfo_scrape_enabled = bool(config.get("nfo_scrape_enabled", False))
         self._image_scrape_enabled = bool(config.get("image_scrape_enabled", False))
         self._strm_base_url = str(config.get("strm_base_url", "")).strip().rstrip("/")
@@ -2338,10 +2487,282 @@ class CloudSubscribeX(_PluginBase):
         self._drive_manager.initialize()
         self._cloud_drive_registry = self._drive_manager.registry
         self._cloud_drive = self._drive_manager.active_drive
-        self._cross_transfer_manager = self._drive_manager.cross_transfer_manager
         self._sync_cross_transfer_upload_concurrency()
         self._sync_upload_breaker_config()
         self._register_u115cs_storage()
+        self._init_driver_p115()
+        self._init_transfer_service()
+
+    def _init_driver_p115(self) -> None:
+        """建新 115 驱动（重构阶段 A，driver-p115）并挂到插件上。
+
+        Cookie 与旧驱动同一来源（插件配置 ``_cookies``/``cookies``）；
+        代理沿用跨盘上传代理（空=直连，驱动内再回落 MP 全局代理）。
+        无 Cookie 或建驱动失败时 ``_driver_p115`` 置 None，存储方法不
+        注册、旧驱动与下载器不受影响（驱动失败不得阻塞插件主流程）。
+        每次应用配置（初始化与保存后）都会重建，保证配置变更生效。
+        """
+        cookies = str(
+            self.__dict__.get("_cookies") or self.__dict__.get("cookies") or ""
+        ).strip()
+        if not cookies:
+            self._driver_p115 = None
+            logger.info("新 115 驱动未启用：未配置 115 Cookie")
+            self._bind_upload_service_driver()
+            return
+        try:
+            from .driver.p115 import create_driver
+
+            self._driver_p115 = create_driver(
+                {
+                    "cookie": cookies,
+                    "proxy": str(self._cross_transfer_upload_proxy or ""),
+                    # 上传/熔断参数：与旧驱动共用同一套 cross_transfer_upload_* 配置键
+                    #（阈值 5 / 冷却 300 秒 / 分片 64MB / 并发 2 均为表默认值）；
+                    # 每次应用配置都会重建驱动，改配置即生效。
+                    "breaker_threshold": int(self._cross_transfer_upload_breaker_threshold),
+                    "breaker_cooldown_seconds": float(self._cross_transfer_upload_breaker_cooldown_seconds),
+                    "partsize_mb": int(self._cross_transfer_upload_partsize_mb),
+                    "upload_concurrency": int(self._cross_transfer_upload_concurrency),
+                }
+            )
+            logger.info("新 115 驱动已就绪（存储 115网盘Plus）")
+        except Exception as error:  # noqa: BLE001 - 驱动失败不得阻塞插件主流程
+            self._driver_p115 = None
+            logger.error(f"新 115 驱动初始化失败：{error}")
+        self._bind_upload_service_driver()
+
+    def _bind_upload_service_driver(self) -> None:
+        """把新 115 驱动绑到 115 provider 的上传服务上（重构阶段 B）。
+
+        驱动每次重建（初始化 / 保存配置后）都重新绑一次；驱动未就绪
+        时绑 None（解绑旧驱动）。从注册表取原始服务对象（不用
+        ``require`` 的 IO 门代理），绑定失败只记日志，绝不阻塞插件主流程。
+        """
+        registry = getattr(self, "_cloud_drive_registry", None)
+        if registry is None:
+            return
+        try:
+            provider = registry.get("115")
+        except Exception:  # noqa: BLE001 - 115 提供方未注册时跳过
+            return
+        upload = provider.services.get(CloudDriveCapability.LOCAL_UPLOAD)
+        bind = getattr(upload, "bind_driver", None)
+        if not callable(bind):
+            return
+        try:
+            bind(getattr(self, "_driver_p115", None))
+        except Exception as error:  # noqa: BLE001 - 绑定失败不得阻塞主流程
+            logger.warning(f"绑定 115 上传服务驱动失败：{error}")
+
+    def _get_115_share_transfer(self) -> Any:
+        """取 115 分享转存服务（供 TransferService 的 115 来源分享链接用）。
+
+        只在接线时读一次注册表；转移路径本身不经过注册表。115 提供方
+        未注册时返回 None，相关任务以明确错误失败。
+        """
+        registry = getattr(self, "_cloud_drive_registry", None)
+        if registry is None:
+            return None
+        try:
+            provider = registry.get("115")
+        except Exception:  # noqa: BLE001 - 115 提供方未注册时返回 None
+            return None
+        try:
+            return provider.services.get(CloudDriveCapability.SHARE_TRANSFER)
+        except Exception:  # noqa: BLE001 - 取服务失败返回 None
+            return None
+
+    def _init_transfer_service(self) -> None:
+        """建跨盘转移服务（重构阶段 B，transfer.TransferService）并挂到插件上。
+
+        驱动用 ``driver_getter`` 懒取（``_driver_p115`` 在
+        ``_init_driver_p115`` 里建好，之后重建驱动也自动跟上，不用重绑）；
+        夸克下载器从注册表取夸克提供方的 ``FILE_DOWNLOAD`` /
+        ``SHARE_TRANSFER`` 能力现组装（夸克未配置时不注册，相关任务以
+        明确错误失败）；转存目录取已配置的 115 转存路径，本地下载目录
+        取 ``cross_transfer_download_path``（空则默认 ``/downloads``）。
+        构造失败只记日志，绝不阻塞插件主流程（旧驱动与下载器不受影响）。
+        每次应用配置（初始化与保存后）都会重建，保证配置变更生效。
+        """
+        try:
+            from .downloader import QuarkDownloader
+            from .transfer import TransferService
+
+            downloaders: Dict[str, Any] = {}
+            registry = getattr(self, "_cloud_drive_registry", None)
+            if registry is not None:
+                try:
+                    quark_provider = registry.get("quark")
+                    quark_files = quark_provider.services.get(
+                        CloudDriveCapability.FILE_DOWNLOAD
+                    )
+                    quark_share = quark_provider.services.get(
+                        CloudDriveCapability.SHARE_TRANSFER
+                    )
+                    if quark_files is not None:
+                        downloaders["quark"] = QuarkDownloader(
+                            quark_files, quark_share,
+                            download_threads=getattr(
+                                self, "_cross_transfer_download_threads", 5
+                            ),
+                        )
+                except Exception as error:  # noqa: BLE001 - 夸克未就绪时跳过
+                    logger.debug(f"夸克下载器未就绪：{error}")
+            self._transfer_service = TransferService(
+                driver_getter=lambda: getattr(self, "_driver_p115", None),
+                downloaders=downloaders,
+                transfer_dir=(
+                    str(getattr(self, "_p115_transfer_path", "") or "").strip()
+                    or "/Alist/影视/moviepilot/转存"
+                ),
+                download_dir=str(
+                    getattr(self, "_cross_transfer_download_path", "") or ""
+                ).strip(),
+                max_concurrent=int(
+                    getattr(self, "_cross_transfer_max_concurrent", 2) or 2
+                ),
+                download_threads=int(
+                    getattr(self, "_cross_transfer_download_threads", 5) or 5
+                ),
+                quota=getattr(self, "_upload_quota", None),
+                on_change=getattr(self, "_mark_runtime_changed", None),
+                organize_enabled_getter=(
+                    lambda: bool(getattr(self, "_organize_after_transfer", True))
+                ),
+                share_transfer_115_getter=self._get_115_share_transfer,
+            )
+            logger.info("跨盘转移服务已就绪（transfer.TransferService）")
+        except Exception as error:  # noqa: BLE001 - 服务失败不得阻塞插件主流程
+            self._transfer_service = None
+            logger.error(f"跨盘转移服务初始化失败：{error}")
+
+    def _init_strm_service(self) -> None:
+        """建 STRM 服务（重构阶段 C，strm.StrmService）并挂到插件上。
+
+        驱动用 ``driver_getter`` 懒取（``_driver_p115`` 重建后自动跟上）；
+        生成器按当前 ``strm_base_url`` / ``strm_url_template`` 现建，
+        基础地址未填或模板无效时生成器为 None（服务内各方法返回空统计，
+        不阻塞插件主流程）；模板变量固定 ``pickcode``（已定决策 2）。
+        总开关读 ``_strm_generate_enabled``（默认开，产品文档 §4.6），
+        服务每次应用配置时重建，保证配置变更生效。
+        构造失败只记日志，绝不阻塞插件主流程。
+        """
+        try:
+            from .strm import StrmService, create_generator
+
+            generator = None
+            try:
+                template = str(getattr(self, "_strm_url_template", "") or "").strip()
+                generator = create_generator(
+                    str(getattr(self, "_strm_base_url", "") or ""),
+                    template or None,
+                    provider_variables=("pickcode",),
+                )
+            except Exception as error:  # noqa: BLE001 - 生成器无效时 STRM 停用
+                logger.warning(f"STRM 生成器初始化失败（STRM 生成停用）：{error}")
+                generator = None
+            sync_handler = getattr(self, "_sync_handler", None)
+            try:
+                state_store = self._get_data_store()
+            except Exception:  # noqa: BLE001 - 私有库未就绪时断点续扫停用
+                state_store = None
+            self._strm_service = StrmService(
+                driver_getter=lambda: getattr(self, "_driver_p115", None),
+                generator=generator,
+                local_root=str(getattr(self, "_local_resource_path", "") or ""),
+                cloud_root=str(
+                    getattr(sync_handler, "_CLOUD_MEDIA_ROOT", "")
+                    or getattr(self, "_p115_media_path", "")
+                    or "/"
+                ),
+                video_extensions=tuple(getattr(self, "_video_extensions", (".mkv", ".mp4", ".avi", ".iso"))),
+                state_store=state_store,
+                media_refresh=getattr(sync_handler, "media_refresh", None),
+                on_strm_deleted=(
+                    getattr(sync_handler, "suppress_strm_deletion", None)
+                    if sync_handler is not None else None
+                ),
+                share_service=(
+                    getattr(sync_handler, "_share_transfer", None)
+                    if sync_handler is not None else None
+                ),
+                client_getter=lambda: (
+                    self._drive_manager.get_client("115")
+                    if getattr(self, "_drive_manager", None) else None
+                ),
+                enabled=bool(getattr(self, "_strm_generate_enabled", True)),
+            )
+            logger.info("STRM 服务已就绪（strm.StrmService）")
+        except Exception as error:  # noqa: BLE001 - 服务失败不得阻塞插件主流程
+            self._strm_service = None
+            logger.error(f"STRM 服务初始化失败：{error}")
+
+    def _init_organize_service(self) -> None:
+        """建整理服务（重构阶段 C，organize.OrganizeService）并挂到插件上。
+
+        必须在 ``_init_strm_service`` 之后调用（整理完顺手生成的 STRM 走
+        已建好的 ``_strm_service``）；识别走 SyncHandler 的命名服务与
+        ``_recognize_media_once``（带缓存 + 并发去重），识别链取
+        SyncHandler 的 ``_chain``；配置经 ``config_getter`` 现读
+        （改配置即生效）；增量快照落私有库 ``runtime_store("organize")``。
+        构造失败只记日志，绝不阻塞插件主流程。
+        """
+        try:
+            from .organize import OrganizeService
+
+            sync_handler = getattr(self, "_sync_handler", None)
+            try:
+                state_store = self._get_data_store().runtime_store("organize")
+            except Exception:  # noqa: BLE001 - 私有库未就绪时增量扫描退回全量
+                state_store = None
+            self._organize_service = OrganizeService(
+                driver_getter=lambda: getattr(self, "_driver_p115", None),
+                naming=getattr(sync_handler, "naming", None),
+                recognizer=getattr(sync_handler, "_recognize_media_once", None),
+                chain=getattr(sync_handler, "_chain", None),
+                media_root=str(getattr(self, "_p115_media_path", "") or "/"),
+                strm_service=getattr(self, "_strm_service", None),
+                config_getter=lambda key, default: getattr(self, f"_{key}", default),
+                state_store=state_store,
+                on_change=getattr(self, "_mark_runtime_changed", None),
+                notify=self._notify_organize_finished,
+            )
+            logger.info("整理服务已就绪（organize.OrganizeService）")
+        except Exception as error:  # noqa: BLE001 - 服务失败不得阻塞插件主流程
+            self._organize_service = None
+            logger.error(f"整理服务初始化失败：{error}")
+
+    def _notify_organize_finished(self, title: str, text: str) -> None:
+        """整理完成通知（新 OrganizeService 的 notify 回调）。
+
+        服务只在触发含“定时”时回调这里；开关 ``_organize_schedule_notify``
+        关时不发。新服务回调只带标题 + 已拼好的兜底文案（源目录/分组/
+        成功/跳过/失败/清理数都已在文案里），模板变量在新边界上拿不到，
+        这里直接发兜底文案，不再套 notify_template_organize 模板。
+        """
+        if not bool(getattr(self, "_organize_schedule_notify", True)):
+            return
+        try:
+            self.post_message(title=title, text=text)
+        except Exception as error:  # noqa: BLE001 - 通知失败不影响整理结论
+            logger.debug(f"整理完成通知发送失败：{error}", exc_info=True)
+
+    def _bind_organize_trigger(self) -> None:
+        """把整理服务绑到转移服务的转存后整理触发上（60 秒防抖已在钩子内）。
+
+        转移服务建在 ``_init_clients``、整理服务建在 ``_init_handlers`` 之后，
+        两边都就绪才能绑；任一边缺失时保持默认空操作（转存不受影响）。
+        每次应用配置时重建后都要重新绑一次。
+        """
+        transfer_service = getattr(self, "_transfer_service", None)
+        organize_service = getattr(self, "_organize_service", None)
+        if transfer_service is None or organize_service is None:
+            return
+        try:
+            transfer_service.bind_trigger(organize_service)
+        except Exception as error:  # noqa: BLE001 - 绑定失败不影响转存
+            logger.warning(f"绑定转存后整理触发失败：{error}")
 
     def _sync_cross_transfer_upload_concurrency(self) -> None:
         """把 115 分片并发度注入 115 客户端管理器。
@@ -2359,26 +2780,33 @@ class CloudSubscribeX(_PluginBase):
             logger.debug(f"注入 115 上传并发度失败：{error}", exc_info=True)
 
     def _sync_upload_breaker_config(self) -> None:
-        """把 115 上传熔断器阈值/冷却注入 115 客户端管理器。
+        """把 115 上传熔断器阈值/冷却注入 115 客户端管理器与新驱动。
 
         与并发度注入同一路子：上传组件每次用熔断器时从 manager 属性现读，
         改配置即生效；注入失败时组件用默认值（阈值 5、冷却 300 秒）。
+        新驱动除创建时透传外，这里也调 breaker_configure() 热更新，
+        覆盖驱动已建好但尚未重建的窗口。
         """
         manager = getattr(self, "_drive_manager", None)
         client = manager.get_client("115") if manager else None
-        if not client:
-            return
-        try:
-            client._upload_breaker_threshold = self._cross_transfer_upload_breaker_threshold
-            client._upload_breaker_cooldown_seconds = self._cross_transfer_upload_breaker_cooldown_seconds
-        except Exception as error:  # noqa: BLE001 - 注入失败不影响主流程
-            logger.debug(f"注入 115 上传熔断配置失败：{error}", exc_info=True)
+        if client is not None:
+            try:
+                client._upload_breaker_threshold = self._cross_transfer_upload_breaker_threshold
+                client._upload_breaker_cooldown_seconds = self._cross_transfer_upload_breaker_cooldown_seconds
+            except Exception as error:  # noqa: BLE001 - 注入失败不影响主流程
+                logger.debug(f"注入 115 上传熔断配置失败：{error}", exc_info=True)
+        driver = getattr(self, "_driver_p115", None)
+        configure = getattr(driver, "breaker_configure", None)
+        if callable(configure):
+            try:
+                configure(
+                    failure_threshold=int(self._cross_transfer_upload_breaker_threshold),
+                    cooldown_seconds=float(self._cross_transfer_upload_breaker_cooldown_seconds),
+                )
+            except Exception as error:  # noqa: BLE001 - 注入失败不影响主流程
+                logger.debug(f"注入新驱动熔断配置失败：{error}", exc_info=True)
 
     def _register_u115cs_storage(self) -> None:
-        if bool(getattr(self, "_cs_lite_mode", False)):
-            # Lite 模式不注册存储：MP 的存储模块继续用「115网盘Plus」，
-            # 整理由 P115StrmHelper 接管；本插件只负责搜索/转存/签到/榜单。
-            return
         """绑定 115 提供方并把“115网盘CS版”注册进 MP 存储。
 
         插件每次初始化与每次保存配置后都调一次：MP 配置重载会把
@@ -2703,8 +3131,12 @@ class CloudSubscribeX(_PluginBase):
         调度器根本不调本插件的 list_torrents；这次补上
         search_torrents 与 download，搜索页才能搜到订阅助手的结果，
         点下载后才走本插件自己的转存流程。
+
+        新 115 驱动（重构阶段 A）就绪时再并入它的 17 个存储方法
+        （存储名 115网盘Plus，与下载器方法名无冲突）；驱动未就绪
+        （无 Cookie）时只返回下载器方法，行为与旧版一致。
         """
-        return {
+        modules = {
             "search_torrents": self.search_torrents,
             "download": self.download,
             "list_torrents": self.list_torrents,
@@ -2713,11 +3145,18 @@ class CloudSubscribeX(_PluginBase):
             "stop_torrents": self.stop_torrents,
             "remove_torrents": self.remove_torrents,
         }
+        driver = getattr(self, "_driver_p115", None)
+        if driver is not None:
+            try:
+                modules.update(driver.get_module())
+            except Exception as error:  # noqa: BLE001 - 存储方法合并失败不影响下载器
+                logger.warning(f"新 115 驱动存储方法合并失败：{error}")
+        return modules
 
     def stop_service(self, preserve_subscribe_queue: bool = False):
         """停止服务"""
         try:
-            from .core.api.emby_proxy import stop_emby_proxy
+            from .emby.proxy import stop_emby_proxy
 
             stop_emby_proxy(self)
         except Exception as error:  # noqa: BLE001 - 反代停止失败不得阻塞插件卸载
@@ -2734,6 +3173,13 @@ class CloudSubscribeX(_PluginBase):
                 executor.shutdown(wait=False, cancel_futures=True)
         if self._stop_event:
             self._stop_event.set()
+        # 阶段 C：显式停整理服务在途的扫描/执行线程（strm 无后台线程，不用停）。
+        try:
+            organize_service = getattr(self, "_organize_service", None)
+            if organize_service is not None:
+                organize_service.stop()
+        except Exception as error:  # noqa: BLE001 - 停整理失败不得阻塞卸载
+            logger.debug(f"停止整理服务失败：{error}", exc_info=True)
         if self._sync_tasks_lock is not None:
             with self._sync_tasks_lock:
                 for task in self._sync_tasks.values():
