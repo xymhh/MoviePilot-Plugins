@@ -195,7 +195,8 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
     ``upload_file`` 用）；缓存与限流器来自基础层。未注入 ``client`` 时
     所有方法返回失败值（``get_file_item_strict`` 除外：无法确认状态时
     抛错，MP 会安全跳过本次整理，而不是把“查不出来”当成“不存在”）。
-    全部方法都是实例方法。
+    全部方法都是实例方法。同时实现 MP ``StorageBase`` 的 16 个抽象方法
+    （MP 核心整理链直接调实例上的方法，不走 ``get_module`` 方法表）。
     """
 
     def __init__(
@@ -209,6 +210,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         upload_service: Any = None,
         download_user_agent: str = "Mozilla/5.0",
     ) -> None:
+        super().__init__()
         self.client = client
         self.disk_name = disk_name or DISK_NAME
         self.id_cache = id_cache or IdPathCache()
@@ -945,6 +947,56 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             pass
         logger.info("缓存已清理：%s", counts)
         return counts
+
+    # -- StorageBase 抽象方法：MP 核心整理链直接调实例上的方法 --
+
+    def init_storage(self) -> None:
+        """初始化存储连接：客户端由驱动注入，这里无事可做。
+
+        MP 核心在构造存储实例后调它（``set_config`` 也会调）；115 的
+        client 由 P115Driver 组装时注入，不在这里建。
+        """
+
+    def check(self) -> bool:
+        """存储是否可用：client 已注入即认为可用。"""
+        return self.client is not None
+
+    def list(self, fileitem: Any) -> list[Any]:
+        """列目录（StorageBase 签名）：查不到时返回空列表。"""
+        result = self._list_dir(fileitem)
+        return result if result is not None else []
+
+    def delete(self, fileitem: Any) -> bool:
+        """删文件或目录（StorageBase 签名）。"""
+        result = self.delete_file(fileitem)
+        return bool(result)
+
+    def rename(self, fileitem: Any, name: str) -> bool:
+        """改名（StorageBase 签名）。"""
+        result = self.rename_file(fileitem, name)
+        return bool(result)
+
+    def download(self, fileitem: Any, path: Any = None) -> Path | None:
+        """115 → 本地（StorageBase 签名）。"""
+        return self.download_file(fileitem, path)
+
+    def upload(
+        self, fileitem: Any, path: Any, new_name: str | None = None
+    ) -> Any | None:
+        """本地 → 115（StorageBase 签名）。"""
+        return self.upload_file(fileitem, path, new_name)
+
+    def link(self, fileitem: Any, target_file: Any) -> bool:
+        """115 不支持硬链接。"""
+        return False
+
+    def softlink(self, fileitem: Any, target_file: Any) -> bool:
+        """115 不支持符号链接。"""
+        return False
+
+    def usage(self) -> Any | None:
+        """存储用量（StorageBase 签名，不带 storage 参数）。"""
+        return self.storage_usage(self.disk_name)
 
     # -- move / copy：驱动 API 对象上的方法，不进 get_module --
 
