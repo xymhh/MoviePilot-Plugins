@@ -429,6 +429,82 @@ class RuntimeApi(OwnerDelegator):
         except Exception as error:  # noqa: BLE001 - 取状态异常返回失败
             return {"success": False, "message": f"读取整理状态失败：{error}"}
 
+    def api_vue_organize_scan(
+            self, payload: Optional[Dict[str, Any]] = None
+    ) -> dict:
+        """整理台 API：手动整理扫描（阶段 C；前端页面是阶段 E）。
+
+        payload：source_path（空=待整理目录）、auto_execute、max_files、
+        include_subtitles。整理服务未就绪时返回失败，不抛错。
+        """
+        try:
+            result = self._owner.organize_scan(payload or {})
+        except Exception as error:  # noqa: BLE001 - 整理异常返回失败
+            return {"success": False, "message": f"整理扫描失败：{error}"}
+        return result if isinstance(result, dict) else {"success": False, "message": "整理未返回结果"}
+
+    def api_vue_organize_execute(
+            self, payload: Optional[Dict[str, Any]] = None
+    ) -> dict:
+        """整理台 API：执行已就绪的整理分组（阶段 C）。"""
+        try:
+            result = self._owner.organize_execute(payload or {})
+        except Exception as error:  # noqa: BLE001 - 整理异常返回失败
+            return {"success": False, "message": f"整理执行失败：{error}"}
+        return result if isinstance(result, dict) else {"success": False, "message": "整理未返回结果"}
+
+    def api_vue_organize_status(
+            self, payload: Optional[Dict[str, Any]] = None
+    ) -> dict:
+        """整理台 API：整理状态与最近历史（阶段 C）。"""
+        del payload
+        try:
+            return self._owner.organize_status()
+        except Exception as error:  # noqa: BLE001 - 取状态异常返回失败
+            return {"success": False, "message": f"读取整理状态失败：{error}"}
+
+    def api_vue_organize_stop(
+            self, payload: Optional[Dict[str, Any]] = None
+    ) -> dict:
+        """整理台 API：停止在途的整理扫描/执行（阶段 C）。"""
+        del payload
+        try:
+            result = self._owner.organize_stop()
+        except Exception as error:  # noqa: BLE001 - 停止异常返回失败
+            return {"success": False, "message": f"停止整理失败：{error}"}
+        return result if isinstance(result, dict) else {"success": False, "message": "整理未返回结果"}
+
+    def api_vue_organize_history(
+            self, payload: Optional[Dict[str, Any]] = None
+    ) -> dict:
+        """整理台 API：最近 20 条整理历史（阶段 C）。"""
+        del payload
+        try:
+            return self._owner.organize_history()
+        except Exception as error:  # noqa: BLE001 - 取历史异常返回失败
+            return {"success": False, "message": f"读取整理历史失败：{error}"}
+
+    def api_vue_organize_cleanup(
+            self, payload: Optional[Dict[str, Any]] = None
+    ) -> dict:
+        """整理台 API：清理源目录下的空子目录（阶段 C）。"""
+        try:
+            result = self._owner.organize_cleanup(payload or {})
+        except Exception as error:  # noqa: BLE001 - 清理异常返回失败
+            return {"success": False, "message": f"清理空目录失败：{error}"}
+        return result if isinstance(result, dict) else {"success": False, "message": "整理未返回结果"}
+
+    def api_vue_strm_increment(
+            self, payload: Optional[Dict[str, Any]] = None
+    ) -> dict:
+        """手动触发 STRM 增量补齐（阶段 C；后台线程执行）。"""
+        del payload
+        result = self._owner.run_strm_increment("手动")
+        return {
+            "success": bool(result.get("success")),
+            "message": str(result.get("message") or ""),
+        }
+
     def api_vue_cleanup_residue(
             self, payload: Optional[Dict[str, Any]] = None
     ) -> dict:

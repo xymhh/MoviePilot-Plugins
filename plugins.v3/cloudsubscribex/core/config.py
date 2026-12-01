@@ -287,12 +287,18 @@ class UIConfig:
             ],
             # 写盘类副作用一律默认关：避免新装即与 P115StrmHelper 等外部工具双写，
             # 也避免未填播放地址前缀时写出坏链接。
-            "strm_generate_enabled": False,
+            # 阶段 C（产品文档 §4.6）：增量同步开——生成总开关与增量开关默认开，
+            # 全量同步关（手动）。_apply_sync_config 的 get 默认值与这里保持一致，
+            # 此前三处 True/False 打架是旧坑。
+            "strm_generate_enabled": True,
             "strm_full_scan_enabled": False,
             "strm_full_scan_overwrite": False,
-            "strm_increment_enabled": False,
+            "strm_increment_enabled": True,
             "strm_increment_minutes": 10,
             "strm_increment_budget": 180,
+            # 阶段 C：STRM 全量校准单次时间预算（秒），0=不限；此前是
+            # __init__.py:332 的类属性 _strm_full_scan_budget（900），现做成配置键。
+            "strm_full_scan_budget": 900,
             # v1.30.0 阶段 4：organize_source_path 已退役（整理台源目录改
             # 为手动现选），不再是配置键；旧值由 normalize_plugin_config 静默丢弃。
             "organize_max_files": 500,
@@ -303,6 +309,13 @@ class UIConfig:
             "organize_schedule_cron": "0 4 * * *",
             "organize_schedule_auto_execute": True,
             "organize_schedule_notify": True,
+            # 阶段 C：单次整理上限做成配置项（产品文档 §4.5：500 组/1000 目录/
+            # 深度 8，数字可改）；增量扫描开关与整理完顺手生成 STRM 开关默认开。
+            "organize_max_groups": 500,
+            "organize_max_dirs": 1000,
+            "organize_batch_size": 100,
+            "organize_increment_enabled": True,
+            "organize_generate_strm": True,
             "nfo_scrape_enabled": False,
             "image_scrape_enabled": False,
             # 只填「主机:端口」；端点由 TEMPLATE 补齐（内置 302 反代）。
