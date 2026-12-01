@@ -29,9 +29,13 @@ from app.schemas.types import (
 from apscheduler.triggers.cron import CronTrigger
 
 from .version import VERSION
-from .utils.notify_template import (
+from .notify.templates import (
     DEFAULT_TEMPLATES,
+    LEGACY_DEFAULT_TEMPLATES,
+    TEMPLATE_VARIABLES,
     apply_runtime_updates,
+    render_template,
+    resolve_template,
     upgrade_legacy_templates,
 )
 from .core import (
@@ -59,7 +63,6 @@ from .core.api import (
     MediaLibraryApi,
     PageApi,
     QRCodeService,
-    RedirectApi,
     RuntimeApi,
     SearchApi,
     SyncApi,
@@ -68,6 +71,7 @@ from .core.api import (
     RecyclebinRestoreApi,
     StrmDuplicatesApi,
 )
+from .emby.redirect import RedirectApi
 from .checkin.service import CheckinService
 from .tg.channels import ChannelStore
 from .core.config_normalize import normalize_plugin_config
@@ -674,7 +678,7 @@ class CloudSubscribeX(_PluginBase):
         self._ensure_notify_template_defaults(config)
         # 内置 Emby 302 反代：开关关闭时不建线程、不占端口。
         try:
-            from .core.api.emby_proxy import start_emby_proxy
+            from .emby.proxy import start_emby_proxy
 
             start_emby_proxy(self)
         except Exception as error:  # noqa: BLE001 - 反代失败不得影响插件主流程
@@ -1040,7 +1044,7 @@ class CloudSubscribeX(_PluginBase):
         # 配置保存可能改了开关/端口：apply 末尾同步一次代理运行态
         # （stop_service 在重载开头已经停过，这里按新配置重新决定起不起）。
         try:
-            from .core.api.emby_proxy import start_emby_proxy
+            from .emby.proxy import start_emby_proxy
 
             start_emby_proxy(self)
         except Exception as error:  # noqa: BLE001 - 反代失败不得影响插件主流程
@@ -3122,7 +3126,7 @@ class CloudSubscribeX(_PluginBase):
     def stop_service(self, preserve_subscribe_queue: bool = False):
         """停止服务"""
         try:
-            from .core.api.emby_proxy import stop_emby_proxy
+            from .emby.proxy import stop_emby_proxy
 
             stop_emby_proxy(self)
         except Exception as error:  # noqa: BLE001 - 反代停止失败不得阻塞插件卸载

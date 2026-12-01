@@ -34,6 +34,22 @@ from .retry import UPLOAD_RETRY_POLICY, retry_delay, is_rate_limit_error
 
 logger = logging.getLogger(__name__)
 
+
+def _record_meter(key: str, bytes_: int = 0) -> None:
+    """记一笔 telemetry（阶段 E 接线：新驱动接 ``api_meter``）。
+
+    计量是观测手段：telemetry 不可用（测试替身环境）或记录失败时
+    静默跳过，绝不能影响上传本身。
+    """
+    try:
+        from ...telemetry import api_meter
+    except Exception:  # noqa: BLE001 - 计量缺失不影响上传
+        return
+    try:
+        api_meter.record(key, bytes_=bytes_)
+    except Exception:  # noqa: BLE001
+        pass
+
 #: 校验失败后的整文件重传次数（含首次，共 2 次；避免大文件无上限重传）。
 VERIFY_RETRY_ATTEMPTS = 2
 
@@ -101,7 +117,12 @@ class UploadService:
     # -- 内部工具 --
 
     def _paced_call(self, func: Callable, *args: Any, **kwargs: Any) -> Any:
-        """控制面 API 调用前过共享串行门控（有 limiter 时）。"""
+        """控制面 API 调用前过共享串行门控（有 limiter 时）。
+
+        调用前记一次 ``control:<op>``（含失败的尝试——风控看的是
+        发出去的量；与旧驱动 ``drive/p115/client.py`` 的口径一致）。
+        """
+        _record_meter(f"control:{getattr(func, '__name__', '') or 'unknown'}")
         limiter = self.rate_limiter
         if limiter is not None:
             acquire = getattr(limiter, "acquire", None)
@@ -234,6 +255,8 @@ class UploadService:
                 return resp
             except Exception as error:  # noqa: BLE001 - 按表重试
                 last_error = error
+                if is_rate_limit_error(error):
+                    _record_meter("upload:429")
                 if (
                     not sig_invalid_handled
                     and isinstance(last_resp, dict)
@@ -282,9 +305,11 @@ class UploadService:
                 local_path=None,
             )
         except Exception as error:  # noqa: BLE001 - 探针失败即未命中
+            _record_meter("rapid:miss")
             return {"reused": False, "file_id": None, "init_resp": None,
                     "error": str(error)}
         reused = bool(init_resp.get("reuse"))
+        _record_meter("rapid:hit" if reused else "rapid:miss")
         return {"reused": reused, "file_id": None, "init_resp": init_resp,
                 "error": None}
 
@@ -393,6 +418,8 @@ class UploadService:
             init_resp = None
         if init_resp is not None and init_resp.get("reuse"):
             logger.info("秒传成功：%s（零数据传输）", filename)
+            _record_meter("rapid:hit")
+            _record_meter("upload:success", bytes_=0)
             self._clear_target_cache(save_path)
             if self.breaker is not None:
                 self.breaker.record_success()
@@ -401,6 +428,7 @@ class UploadService:
                 "engine": "rapid", "verified": True,
             })
             return result
+        _record_meter("rapid:miss")
         if breaker_open:
             remaining = 0.0
             if self.breaker is not None:
@@ -443,6 +471,7 @@ class UploadService:
                 self._clear_target_cache(save_path)
                 if self.breaker is not None:
                     self.breaker.record_success()
+                _record_meter("upload:success", bytes_=0)
                 result.update({
                     "success": True, "reused": True, "bytes_uploaded": 0,
                     "verified": True,
@@ -454,6 +483,7 @@ class UploadService:
                 self._clear_target_cache(save_path)
                 if self.breaker is not None:
                     self.breaker.record_success()
+                _record_meter("upload:success", bytes_=file_size)
                 result.update({
                     "success": True,
                     "file_id": verify.get("file_id"),
@@ -472,6 +502,7 @@ class UploadService:
         # ⑥ 记账：终态失败。
         result["error"] = last_error or "上传失败（未知原因）"
         self.last_error = result["error"]
+        _record_meter("upload:failure")
         if self.breaker is not None:
             self.breaker.record_failure()
         return result

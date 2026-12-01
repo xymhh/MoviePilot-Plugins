@@ -18,8 +18,8 @@ from app.schemas import MediaInfo, RefreshMediaItem
 from app.schemas.types import MediaType
 from app.utils.http import RequestUtils
 
-from ...utils.path_map import map_local_to_server_path
 from .emby_path_update import emby_path_updater
+from .mediainfo import EmbyMediainfoTrigger, emby_refresh_connection
 
 try:
     from ...core.media_scope import is_ignored_media_path
@@ -314,16 +314,9 @@ class MediaServerNotifier:
 
     _BATCH_WINDOW_SECONDS = 2
     _REFRESH_TIMEOUT_SECONDS = 60
-    _MEDIAINFO_TIMER_LIMIT = 256
     _EMBY_REFRESH_DEDUPE_SECONDS = 15
     _EMBY_REFRESH_RETRY_DELAYS = (0, 1, 2)
     _EMBY_RETRY_STATUS_CODES = {500, 502, 503, 504}
-    #: 媒体信息提取任务名（Emby「计划任务」里神医助手注册的任务）。
-    #: 直接触发该任务比自己拼 PlaybackInfo 更可靠：实测 PlaybackInfo
-    #: 返回 200 但 MediaStreams 仍为 0，只有神医任务会真正 ffprobe。
-    _MEDIAINFO_TASK_NAME = "Extract MediaInfo"
-    #: 同一媒体服务器触发该任务的冷却时间（秒），避免成批剧集反复触发全库任务
-    _MEDIAINFO_TASK_COOLDOWN = 300.0
 
     def __init__(
             self,
@@ -351,8 +344,9 @@ class MediaServerNotifier:
             thread_name_prefix="cloudsubscribe-media-refresh",
         )
         self._emby_refresh_recent: Dict[str, float] = {}
-        self._mediainfo_timers: Dict[str, Timer] = {}
-        self._mediainfo_task_recent: Dict[str, float] = {}
+        #: Emby 媒体信息提取（神医计划任务触发）由 mediainfo 模块负责，
+        #: 本 notifier 只在媒体库刷新后调度它。
+        self._mediainfo = EmbyMediainfoTrigger(path_mappings=path_mappings)
 
     def begin_task_batch(self) -> bool:
         """记录任务批次；通知仍按延迟窗口独立提交。"""
@@ -593,7 +587,7 @@ class MediaServerNotifier:
                         f"媒体库通知：{name} 已刷新，启动 Emby 神医媒体信息提取"
                     )
                     for path in mediainfo_paths:
-                        self._schedule_emby_mediainfo(name, path, attempt=1)
+                        self._mediainfo.schedule(name, path, attempt=1)
                 elif self.emby_mediainfo_enabled:
                     logger.debug(
                         f"媒体库通知：{name} 已刷新；该媒体库不支持 Emby 神医媒体信息提取"
@@ -617,10 +611,7 @@ class MediaServerNotifier:
             entries = list(self._pending.values()) if flush else []
             self._pending.clear()
             self._emby_refresh_recent.clear()
-            mediainfo_timers = list(self._mediainfo_timers.values())
-            self._mediainfo_timers.clear()
-        for mediainfo_timer in mediainfo_timers:
-            mediainfo_timer.cancel()
+        self._mediainfo.close()
         if entries:
             try:
                 self._batch_executor.submit(self._submit_final_batch, entries)
@@ -635,35 +626,6 @@ class MediaServerNotifier:
             self._submit_batch(entries)
         finally:
             self._refresh_executor.shutdown(wait=False, cancel_futures=True)
-
-    @classmethod
-    def _emby_connection(cls, name: str):
-        service = MediaServerHelper().get_service(name=name, type_filter="emby")
-        if not service or service.instance.is_inactive():
-            return None
-        connection = cls._emby_refresh_connection(service)
-        user_id = str(service.instance.get_user() or "").strip()
-        if not connection or not user_id:
-            return None
-        host, api_key = connection
-        return host, api_key, user_id
-
-    @staticmethod
-    def _emby_refresh_connection(service: Any):
-        """读取 Emby 刷新所需连接信息，不依赖用户 ID。"""
-        config = service.config.config or {}
-        instance = service.instance
-        host = str(
-            config.get("host") or getattr(instance, "_host", "") or ""
-        ).strip().rstrip("/")
-        api_key = str(
-            config.get("apikey") or getattr(instance, "_apikey", "") or ""
-        ).strip()
-        if not host or not api_key:
-            return None
-        if not host.startswith(("http://", "https://")):
-            host = f"http://{host}"
-        return host, api_key
 
     def _find_emby_item_id(
             self,
@@ -718,9 +680,8 @@ class MediaServerNotifier:
 
         return None
 
-    @classmethod
     def _send_emby_action(
-            cls,
+            self,
             host: str,
             api_key: str,
             item_id: str,
@@ -780,7 +741,7 @@ class MediaServerNotifier:
             entries: List[Dict[str, Any]],
     ) -> bool:
         """精简直达：直接联动删除或局部单项刷新 Emby 媒体项目，杜绝全库扫描。"""
-        connection = self._emby_refresh_connection(service)
+        connection = emby_refresh_connection(service)
         if not connection:
             logger.warning(f"Emby 刷新配置无效：{name}")
             return False
@@ -926,7 +887,7 @@ class MediaServerNotifier:
         插件里所有“按路径通知 Emby”都走这里：入库通知器与 STRM/分享刷新。
         返回 ok / unsupported / failed（给了 fallback 时为 fallback_ok / fallback_failed）。
         """
-        connection = cls._emby_refresh_connection(service)
+        connection = emby_refresh_connection(service)
         if not connection:
             return "unsupported"
         host, api_key = connection
@@ -938,193 +899,6 @@ class MediaServerNotifier:
             fallback=fallback,
         )
 
-    def _schedule_emby_mediainfo(
-            self, name: str, path: Path, attempt: int
-    ) -> None:
-        key = f"{name}\0{path.as_posix()}"
-
-        def trigger() -> None:
-            with self._batch_lock:
-                self._mediainfo_timers.pop(key, None)
-                if self._closed:
-                    return
-            self._trigger_emby_mediainfo(name, path, attempt)
-
-        timer = Timer(
-            10 if attempt == 1 else 15,
-            trigger,
-        )
-        timer.daemon = True
-        with self._batch_lock:
-            if self._closed:
-                return
-            previous = self._mediainfo_timers.get(key)
-            if previous:
-                previous.cancel()
-            elif len(self._mediainfo_timers) >= self._MEDIAINFO_TIMER_LIMIT:
-                oldest_key = next(iter(self._mediainfo_timers))
-                self._mediainfo_timers.pop(oldest_key).cancel()
-                logger.warning(
-                    "Emby 媒体信息提取等待队列已达上限，已丢弃最早任务"
-                )
-            self._mediainfo_timers[key] = timer
-            timer.start()
-
     def map_to_server_path(self, path: Path | str) -> str:
         """把 MP 侧本地路径翻译成媒体服务器侧路径。"""
-        return map_local_to_server_path(path, self.path_mappings)
-
-    @staticmethod
-    def _emby_request(
-            url: str,
-            params: Dict[str, Any],
-            method: str = "get",
-            timeout: int = 15,
-    ) -> Tuple[Optional[Any], Optional[str]]:
-        """请求 Emby，返回 ``(response, 错误描述)``。
-
-        ``RequestUtils.get_res/post_res`` 在连接异常时返回 ``None``，
-        旧代码直接 ``with`` 它，抛出的 ``TypeError: 'NoneType' object does
-        not support the context manager protocol`` 会把真实原因吞掉。
-        这里统一用 ``raise_exception=True`` 并原样带出异常类型与消息。
-        """
-        try:
-            return RequestUtils(timeout=timeout).request(
-                method=method,
-                url=url,
-                params=params,
-                raise_exception=True,
-            ), None
-        except Exception as error:  # noqa: BLE001 - 诊断信息需要原样保留
-            return None, f"{type(error).__name__}: {error}"
-
-    def _trigger_mediainfo_task(self, name: str, host: str, api_key: str) -> bool:
-        """触发媒体服务器上的媒体信息提取任务（神医助手注册的计划任务）。"""
-        now = time.time()
-        with self._batch_lock:
-            last = self._mediainfo_task_recent.get(name, 0.0)
-            if now - last < self._MEDIAINFO_TASK_COOLDOWN:
-                return False
-
-        response, error = self._emby_request(
-            f"{host}/emby/ScheduledTasks", {"api_key": api_key},
-        )
-        status_text = f"状态码 {getattr(response, 'status_code', None)}"
-        if error or response is None or getattr(response, "status_code", None) != 200:
-            logger.warning(
-                f"Emby 计划任务查询失败，跳过媒体信息提取：{name}，"
-                f"原因：{error or status_text}"
-            )
-            return False
-        try:
-            tasks = response.json() or []
-        except Exception as error:  # noqa: BLE001 - 响应非 JSON 时给出原始错误
-            logger.warning(f"Emby 计划任务响应解析失败：{name}，原因：{error}")
-            return False
-
-        wanted = self._MEDIAINFO_TASK_NAME.strip().lower()
-        target = next(
-            (
-                task for task in tasks
-                if str(task.get("Name") or "").strip().lower() == wanted
-            ),
-            None,
-        )
-        if not target:
-            logger.warning(
-                f"未找到媒体信息提取任务（{self._MEDIAINFO_TASK_NAME}），"
-                f"跳过触发：{name}"
-            )
-            return False
-
-        task_id = target.get("Id")
-        state = str(target.get("State") or "").strip().lower()
-        if state in {"running", "cancelling"}:
-            with self._batch_lock:
-                self._mediainfo_task_recent[name] = now
-            logger.debug(f"媒体信息提取任务正在运行，无需重复触发：{name}")
-            return True
-        if not task_id:
-            logger.warning(f"媒体信息提取任务缺少 Id，跳过触发：{name}")
-            return False
-
-        response, error = self._emby_request(
-            f"{host}/emby/ScheduledTasks/Running/{task_id}",
-            {"api_key": api_key},
-            method="post",
-            timeout=20,
-        )
-        status_code = getattr(response, "status_code", None)
-        if error or status_code not in (200, 204):
-            logger.warning(
-                f"媒体信息提取任务触发失败：{name}，"
-                f"原因：{error or f'状态码 {status_code}'}"
-            )
-            return False
-        with self._batch_lock:
-            self._mediainfo_task_recent[name] = now
-        return True
-
-    def _trigger_emby_mediainfo(
-            self, name: str, path: Path, attempt: int
-    ) -> None:
-        connection = self._emby_connection(name)
-        if not connection:
-            logger.warning(f"Emby 媒体信息提取配置无效或服务未连接：{name}")
-            return
-        host, api_key, _user_id = connection
-        file_path = self.map_to_server_path(path)
-        response, error = self._emby_request(
-            f"{host}/emby/Items",
-            {
-                "Path": file_path,
-                "Recursive": "true",
-                "Fields": "Path",
-                "IncludeItemTypes": "Movie,Episode,Folder,Series",
-                "api_key": api_key,
-            },
-        )
-        if error or response is None:
-            logger.warning(
-                f"Emby 媒体信息提取请求失败：{name} - {file_path}，原因：{error or '无响应'}"
-            )
-            if attempt < 4:
-                self._schedule_emby_mediainfo(name, path, attempt + 1)
-            return
-        status_code = getattr(response, "status_code", None)
-        if status_code != 200:
-            logger.warning(
-                f"Emby 媒体信息提取查询失败：{name} - {file_path}，状态码：{status_code}"
-            )
-            if attempt < 4:
-                self._schedule_emby_mediainfo(name, path, attempt + 1)
-            return
-        try:
-            items = (response.json() or {}).get("Items", [])
-        except Exception as parse_error:  # noqa: BLE001 - 响应非 JSON 时给出原始错误
-            logger.warning(
-                f"Emby 媒体信息提取响应解析失败：{name} - {file_path}，原因：{parse_error}"
-            )
-            return
-
-        item_id = next(
-            (
-                item.get("Id")
-                for item in items
-                if str(item.get("Path") or "").replace("\\", "/")
-                   == file_path
-            ),
-            None,
-        )
-        if not item_id:
-            if attempt < 4:
-                self._schedule_emby_mediainfo(name, path, attempt + 1)
-            else:
-                logger.warning(
-                    f"Emby 入库后仍未找到媒体项，跳过媒体信息提取：{name} - {file_path}"
-                    f"（本地路径 {path.as_posix()}；检查媒体服务器路径映射）"
-                )
-            return
-
-        if self._trigger_mediainfo_task(name, host, api_key):
-            logger.info(f"已触发 Emby 媒体信息提取任务：{name} <- {file_path}")
+        return self._mediainfo.map_to_server_path(path)

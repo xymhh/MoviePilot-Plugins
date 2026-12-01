@@ -239,9 +239,14 @@ class P115Driver:
         return self.storage.clear_cache()
 
     def breaker_state(self) -> Dict[str, Any]:
-        """熔断器状态：``{state, cooldown_remaining}``。"""
+        """熔断器状态：``{state, open, cooldown_remaining, last_opened_at}``。
+
+        ``last_opened_at`` 是上次触发熔断的 wall-clock 时间戳（秒），
+        从未触发过为 None；与 ``telemetry.breaker_status`` 的字段对齐。
+        """
         state = "unknown"
         remaining = 0.0
+        last_opened_at = None
         try:
             state = self.breaker.state()
         except Exception:  # noqa: BLE001
@@ -250,7 +255,18 @@ class P115Driver:
             remaining = float(self.breaker.cooldown_remaining())
         except Exception:  # noqa: BLE001
             pass
-        return {"state": state, "cooldown_remaining": remaining}
+        getter = getattr(self.breaker, "last_opened_at", None)
+        if callable(getter):
+            try:
+                last_opened_at = getter()
+            except Exception:  # noqa: BLE001
+                pass
+        return {
+            "state": state,
+            "open": state == "open",
+            "cooldown_remaining": remaining,
+            "last_opened_at": last_opened_at,
+        }
 
     def breaker_configure(
         self, failure_threshold: Optional[int] = None,

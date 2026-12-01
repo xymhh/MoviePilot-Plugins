@@ -1177,7 +1177,7 @@ class PostprocessService(OwnerDelegator):
         if plugin is None:
             return
         try:
-            from ...core.tg_monitor import get_channel_monitor
+            from ...tg.monitor import get_channel_monitor
 
             monitor = get_channel_monitor(plugin)
             monitor.apply_finalize_outcome(
@@ -1567,7 +1567,7 @@ class PostprocessService(OwnerDelegator):
         计量是观测手段：telemetry 解析失败时静默跳过，绝不能影响结算。
         """
         try:
-            from ...core.telemetry import api_meter, format_snapshot
+            from ...telemetry import api_meter, format_snapshot
         except Exception:
             return
         try:

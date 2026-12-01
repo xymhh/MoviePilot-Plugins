@@ -11,7 +11,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from app.log import logger
 from app.schemas.types import NotificationType
 
-from ...handlers.notification import MediaServerNotifier, MediaServerResolver
+from .media_server import MediaServerNotifier, MediaServerResolver
 from ...core import OwnerDelegator
 from ...core.bypass_guard import bypass_guard
 

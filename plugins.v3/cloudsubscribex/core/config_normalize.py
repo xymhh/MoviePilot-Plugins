@@ -115,6 +115,10 @@ def normalize_plugin_config(config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             # 配置里残留的 cs_lite_mode 在此静默丢弃，不再进白名单循环
             # 报“忽略未知插件配置键”警告。
             "cs_lite_mode",
+            # 阶段 E：整理通知模板已删（后端 DEFAULT_TEMPLATES 不再含
+            # notify_template_organize，无消费方），旧配置残留键在此
+            # 静默丢弃，不再写回、也不进运行期 _notify_templates。
+            "notify_template_organize",
     ):
         config.pop(deprecated_key, None)
     if "platform_download_policy" in config:

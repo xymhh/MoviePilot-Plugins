@@ -30,6 +30,22 @@ from .retry import UPLOAD_RETRY_POLICY, retry_delay, is_rate_limit_error
 
 logger = logging.getLogger(__name__)
 
+
+def _record_meter(key: str, bytes_: int = 0) -> None:
+    """记一笔 telemetry（阶段 E 接线：新驱动接 ``api_meter``）。
+
+    计量是观测手段：telemetry 不可用（测试替身环境）或记录失败时
+    静默跳过，绝不能影响上传本身。
+    """
+    try:
+        from ...telemetry import api_meter
+    except Exception:  # noqa: BLE001 - 计量缺失不影响上传
+        return
+    try:
+        api_meter.record(key, bytes_=bytes_)
+    except Exception:  # noqa: BLE001
+        pass
+
 #: OSS 分片数上限（115/OSS 限制）。
 MAX_PARTS = 10000
 #: 单分片下限 5MB。
@@ -235,6 +251,8 @@ def upload_via_p115oss(
         raise
     except Exception as error:  # noqa: BLE001 - 原错交给调用方决定回落
         logger.warning("p115oss 上传失败：%s - %s", local_path, error)
+        if is_rate_limit_error(error):
+            _record_meter("upload:429")
         raise
     if progress_callback is not None:
         try:
@@ -243,6 +261,7 @@ def upload_via_p115oss(
             pass
     reused = bool(isinstance(response, dict) and response.get("reuse"))
     logger.info("上传成功（p115oss）：%s（秒传=%s）", filename, reused)
+    _record_meter("p115oss:file", bytes_=0 if reused else file_size)
     return {
         "success": True,
         "engine": "p115oss",
@@ -489,6 +508,7 @@ def upload_via_oss2(
                         data=SizedFileAdapter(fileobj, size),
                     )
                     _release_part_connection(result)
+                _record_meter("oss2:part", bytes_=size)
                 with progress_lock:
                     uploaded["bytes"] += size
                     _report_progress()
@@ -499,6 +519,8 @@ def upload_via_oss2(
                         pass
                 return (number, result.etag)
             except Exception as error:  # noqa: BLE001 - 按表重试 / Token 刷新
+                if is_rate_limit_error(error):
+                    _record_meter("upload:429")
                 if is_token_expired_error(error) and attempt < attempts:
                     logger.warning(
                         "Token 过期（分片 %d），刷新后重试：%s", number, error
@@ -636,6 +658,8 @@ def _init_upload_with_retry(
             return resp
         except Exception as error:  # noqa: BLE001 - 按表重试
             last_error = error
+            if is_rate_limit_error(error):
+                _record_meter("upload:429")
             # sig invalid 藏在响应体里：状态为该值时删 p115client 缓存的
             # userkey_stable_points.json 后再试一次（不计入普通重试语义，
             # 但仍占一次 attempt，避免无上限循环）。

@@ -15,7 +15,7 @@ from app.schemas.types import MediaType
 
 from .config_normalize import clamp_auto_subscribe_dates
 from .media import tmdb_id_of
-from ..utils.notify_template import DEFAULT_TEMPLATES
+from ..notify.templates import DEFAULT_TEMPLATES
 
 DEFAULT_AUTO_SUBSCRIBE_USERNAME = "网盘订阅助手"
 

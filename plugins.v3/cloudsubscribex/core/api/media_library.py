@@ -15,7 +15,7 @@ except ImportError:
 from app.log import logger
 from sqlalchemy import func
 
-from ...utils.notify_template import render_template, resolve_template
+from ...notify.templates import render_template, resolve_template
 from ...utils.strm_deletion_suppression import is_deleted_strm_suppressed
 from ..delegation import OwnerDelegator
 from ...utils.deep_delete_dedupe import DeepDeleteDeduplicator

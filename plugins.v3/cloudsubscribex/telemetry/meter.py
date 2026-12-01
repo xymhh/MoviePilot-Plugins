@@ -23,7 +23,8 @@
 from __future__ import annotations
 
 import threading
-from typing import Dict
+import time
+from typing import Any, Dict, Optional
 
 
 class ApiCallMeter:
@@ -61,3 +62,66 @@ def format_snapshot(snapshot: Dict[str, Dict[str, int]]) -> str:
 
 
 api_meter = ApiCallMeter()
+
+
+def breaker_status(breaker: Any) -> Dict[str, Any]:
+    """熔断器状态查询（供设置页 / 日志查看）。
+
+    ``breaker`` 是 ``driver.p115.ratelimit.CircuitBreaker``（或任何提供
+    ``state()`` / ``cooldown_remaining()`` / ``last_opened_at()`` 的
+    同款对象）；传 ``None`` 表示驱动未建好，返回 ``unknown`` 状态。
+    返回 ``{state, open, cooldown_remaining, last_opened_at,
+    last_opened_ago}``：``state`` 为 closed / open / half_open /
+    unknown；``last_opened_at`` 是上次打开（触发熔断）的 wall-clock
+    时间戳（秒，从未打开过为 None）。
+    """
+    if breaker is None:
+        return {
+            "state": "unknown",
+            "open": False,
+            "cooldown_remaining": 0.0,
+            "last_opened_at": None,
+            "last_opened_ago": None,
+        }
+    try:
+        state = str(breaker.state())
+    except Exception:  # noqa: BLE001 - 状态读不到不影响调用方
+        state = "unknown"
+    try:
+        remaining = float(breaker.cooldown_remaining())
+    except Exception:  # noqa: BLE001
+        remaining = 0.0
+    last_opened_at: Optional[float] = None
+    last_opened_ago: Optional[float] = None
+    getter = getattr(breaker, "last_opened_at", None)
+    if callable(getter):
+        try:
+            value = getter()
+            if value is not None:
+                last_opened_at = float(value)
+                last_opened_ago = max(0.0, time.time() - last_opened_at)
+        except Exception:  # noqa: BLE001
+            pass
+    return {
+        "state": state,
+        "open": state == "open",
+        "cooldown_remaining": max(0.0, remaining),
+        "last_opened_at": last_opened_at,
+        "last_opened_ago": last_opened_ago,
+    }
+
+
+def get_telemetry_status(
+    breaker: Any = None, meter: Optional[ApiCallMeter] = None,
+) -> Dict[str, Any]:
+    """一次取全量可观测状态：计量快照 + 熔断状态。"""
+    active = meter if meter is not None else api_meter
+    try:
+        counters = active.snapshot()
+    except Exception:  # noqa: BLE001
+        counters = {}
+    return {
+        "meter": counters,
+        "meter_text": format_snapshot(counters),
+        "breaker": breaker_status(breaker),
+    }

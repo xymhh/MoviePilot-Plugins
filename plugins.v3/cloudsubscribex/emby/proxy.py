@@ -1,7 +1,8 @@
 """CloudSubscribeX 内置的 Emby 302 反向代理。
 
 独立端口起一个 uvicorn 线程：播放请求命中 STRM 时 302 到 115 CDN，其余请求
-透传给 Emby。换链复用 :mod:`core.api.redirect` 的 6 小时缓存与限流，不另写一套
+透传给 Emby。换链复用 :mod:`emby.redirect` 的 45 分钟缓存（115 直链实测
+寿命 ≤70 分钟，6 小时缓存会让 ffprobe 拿到失效链接），不另写一套
 115 直链逻辑。代理失败一律回落透传，最坏等于没装。
 """
 
@@ -14,7 +15,7 @@ from typing import Any, Dict, Mapping, Optional
 
 from app.log import logger
 
-from .emby_proxy_rules import (
+from .rules import (
     INDEX_REDIRECT,
     PLAYBACK_INFO,
     STREAM_CHUNK_SIZE,
@@ -319,7 +320,7 @@ class EmbyProxyService:
         if provider is None:
             return False
         try:
-            from ..cloud import CloudDriveCapability
+            from ..core.cloud import CloudDriveCapability
 
             provider.require(CloudDriveCapability.FILE_DOWNLOAD)
             return True

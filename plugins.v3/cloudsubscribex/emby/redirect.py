@@ -5,6 +5,7 @@ STRM 文件里只保存 ``pickcode``（115 直链约 12h 过期，不能落盘�
 但直接复用 CS 自己的网盘客户端，无需外部直链服务。
 """
 
+import threading
 import time
 from typing import Any, Dict, Optional, Tuple
 
@@ -12,8 +13,8 @@ from app.log import logger
 from fastapi import Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from ..cloud import CloudDriveCapability, CloudFile
-from ..delegation import OwnerDelegator
+from ..core.cloud import CloudDriveCapability, CloudFile
+from ..core.delegation import OwnerDelegator
 
 #: pickcode 固定 17 位字母数字（115）
 _PICKCODE_LENGTH = 17
@@ -30,30 +31,35 @@ _CACHE_MAX_ENTRIES = 512
 class RedirectApi(OwnerDelegator):
     """把 STRM 中的 pickcode 换成直链并 302 到网盘 CDN。"""
 
+    #: pickcode/分享换链缓存（类级共享：每次请求都新建 RedirectApi
+    #: 实例，缓存必须跨实例共享才有意义）。uvicorn 线程与 MP 线程会
+    #: 并发访问，读写一律经 ``_cache_lock``。
     _link_cache: Dict[str, Tuple[str, float]] = {}
+    _cache_lock = threading.Lock()
 
     # ------------------------------------------------------------------ 缓存
-    @classmethod
-    def _cache_get(cls, key: str) -> Optional[str]:
-        entry = cls._link_cache.get(key)
-        if not entry:
-            return None
-        url, expires_at = entry
-        if expires_at <= time.time():
-            cls._link_cache.pop(key, None)
-            return None
-        return url
+    def _cache_get(self, key: str) -> Optional[str]:
+        with type(self)._cache_lock:
+            entry = type(self)._link_cache.get(key)
+            if not entry:
+                return None
+            url, expires_at = entry
+            if expires_at <= time.time():
+                type(self)._link_cache.pop(key, None)
+                return None
+            return url
 
-    @classmethod
-    def _cache_put(cls, key: str, url: str) -> None:
-        if len(cls._link_cache) >= _CACHE_MAX_ENTRIES:
-            now = time.time()
-            expired = [k for k, (_, exp) in cls._link_cache.items() if exp <= now]
-            for item in expired[: _CACHE_MAX_ENTRIES // 4]:
-                cls._link_cache.pop(item, None)
-            while len(cls._link_cache) >= _CACHE_MAX_ENTRIES:
-                cls._link_cache.pop(next(iter(cls._link_cache)), None)
-        cls._link_cache[key] = (url, time.time() + _CACHE_TTL_SECONDS)
+    def _cache_put(self, key: str, url: str) -> None:
+        with type(self)._cache_lock:
+            cache = type(self)._link_cache
+            if len(cache) >= _CACHE_MAX_ENTRIES:
+                now = time.time()
+                expired = [k for k, (_, exp) in cache.items() if exp <= now]
+                for item in expired[: _CACHE_MAX_ENTRIES // 4]:
+                    cache.pop(item, None)
+                while len(cache) >= _CACHE_MAX_ENTRIES:
+                    cache.pop(next(iter(cache)), None)
+            cache[key] = (url, time.time() + _CACHE_TTL_SECONDS)
 
     # ------------------------------------------------------------------ 换链
     def _resolve_link(

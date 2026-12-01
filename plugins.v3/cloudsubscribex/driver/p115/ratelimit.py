@@ -131,6 +131,8 @@ class CircuitBreaker:
         self._failures = 0
         self._open_until = 0.0
         self._half_open = False
+        #: 上次打开（触发熔断）的 wall-clock 时间戳（秒），从未打开过为 None。
+        self._last_opened_at: Optional[float] = None
 
     def configure(
         self,
@@ -179,8 +181,17 @@ class CircuitBreaker:
         with self._lock:
             self._failures += 1
             if self._failures >= self._failure_threshold:
+                if self._open_until <= time.monotonic():
+                    # 本次才由关闭转为打开：记下触发时间（已打开时重复
+                    # 失败不再刷新，保留首次触发时间供状态查询）。
+                    self._last_opened_at = time.time()
                 self._open_until = time.monotonic() + self._cooldown_seconds
                 self._half_open = False
+
+    def last_opened_at(self) -> Optional[float]:
+        """上次触发熔断的 wall-clock 时间戳（秒），从未触发过为 None。"""
+        with self._lock:
+            return self._last_opened_at
 
     def cooldown_remaining(self) -> float:
         """熔断剩余冷却秒数（未打开时为 0）。"""

@@ -25,6 +25,22 @@ from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
+
+def _record_meter(key: str, bytes_: int = 0) -> None:
+    """记一笔 telemetry（阶段 E 接线：新驱动接 ``api_meter``）。
+
+    计量是观测手段：telemetry 不可用（测试替身环境）或记录失败时
+    静默跳过，绝不能影响调用本身。
+    """
+    try:
+        from ...telemetry import api_meter
+    except Exception:  # noqa: BLE001 - 计量缺失不影响调用
+        return
+    try:
+        api_meter.record(key, bytes_=bytes_)
+    except Exception:  # noqa: BLE001
+        pass
+
 #: 批量变更（BATCH_FILE_MUTATION）每批上限。
 BATCH_SIZE = 100
 #: 移动后轮询确认：最多次数与间隔（秒）。
@@ -80,7 +96,11 @@ class P115Provider:
     # -- 内部工具 --
 
     def _paced_call(self, func: Any, *args: Any, **kwargs: Any) -> Any:
-        """控制面 API 调用前过共享串行门控（有 limiter 时）。"""
+        """控制面 API 调用前过共享串行门控（有 limiter 时）。
+
+        调用前记一次 ``control:<op>``（与旧驱动口径一致）。
+        """
+        _record_meter(f"control:{getattr(func, '__name__', '') or 'unknown'}")
         limiter = self.rate_limiter
         if limiter is not None:
             acquire = getattr(limiter, "acquire", None)
@@ -195,8 +215,10 @@ class P115Provider:
             )
             self._check_response(resp)
         except Exception as error:  # noqa: BLE001 - 探针失败即未命中
+            _record_meter("rapid:miss")
             return {"reused": False, "file_id": None, "init_resp": None,
                     "error": str(error)}
+        _record_meter("rapid:hit" if resp.get("reuse") else "rapid:miss")
         return {"reused": bool(resp.get("reuse")), "file_id": None,
                 "init_resp": resp, "error": None}
 

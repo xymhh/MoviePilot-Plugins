@@ -9,7 +9,7 @@ from .duplicate import DuplicateApi
 from .media_library import MediaLibraryApi
 from .page import PageApi
 from .qrcode import QRCodeService
-from .redirect import RedirectApi
+from ...emby.redirect import RedirectApi
 from .registration import MoviePilotRegistration
 from .runtime import RuntimeApi
 from .search import SearchApi

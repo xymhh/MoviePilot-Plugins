@@ -76,7 +76,7 @@ from .transfer_details import TransferDetailsService
 from .upgrade import UpgradeService
 from .utils import extract_ed2k_filename, format_episode_ranges
 from ...search.magnet import extract_magnet_hash
-from ...handlers.notification import MediaServerNotifier, MediaServerResolver
+from .media_server import MediaServerNotifier, MediaServerResolver
 from ...search.service import SearchHandler
 from ...handlers.subscription import SubscribeHandler
 from ...core import (

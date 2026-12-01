@@ -1359,7 +1359,7 @@ class FunnelService(OwnerDelegator):
         if plugin is None:
             return
         try:
-            from ...core.tg_monitor import get_channel_monitor
+            from ...tg.monitor import get_channel_monitor
 
             monitor = get_channel_monitor(plugin)
             monitor.apply_finalize_outcome(

@@ -1,7 +1,12 @@
-"""通知模板渲染。
+"""通知模板渲染（``notify/`` 包内）。
 
 把通知文案从硬编码字符串改成用户可在 UI 编辑的 Jinja2 模板：
 模板为空或渲染失败时一律回退到调用方给的原始文案，保证通知永远发得出去。
+
+只保留有后端消费的模板键（洗版 / 签到 / 深度删除）。``notify_template_organize``
+无后端消费（整理完成直接发兜底文案，不套模板，见 organize/service.py 注释），
+``notify_template_transfer`` / ``notify_template_cross_transfer`` 只有前端字段、
+后端无键无消费——这三个键的默认写回已在阶段 E 删除，不要再写回。
 """
 
 from datetime import datetime
@@ -26,16 +31,6 @@ DEFAULT_TEMPLATES: Dict[str, str] = {
         "\n"
         "{% for line in lines %}· {{ line }}\n"
         "{% endfor %}\n"
-        "🕐 {{ time }}"
-    ),
-    "notify_template_organize": (
-        "🗂️ 115 网盘整理完成\n"
-        "\n"
-        "📁 {{ source }}\n"
-        "🧩 分组 {{ groups }}｜可执行 {{ ready }}\n"
-        "✅ 成功 {{ done }}｜⏭️ 跳过 {{ skipped }}｜❌ 失败 {{ failed }}"
-        "{% if removed_dirs %}\n🧹 清理空目录 {{ removed_dirs }} 个{% endif %}\n"
-        "\n"
         "🕐 {{ time }}"
     ),
     "notify_template_delete": (
@@ -74,7 +69,7 @@ LEGACY_DEFAULT_TEMPLATES: Dict[str, List[str]] = {
             "{% if total_size %} · 合计 {{ total_size }}{% endif %}\n"
             "\n"
             "{% for label in labels %}{{ label }}\n"
-            "{% endfor %}"
+            "{% endfor %}\n"
             "🕐 {{ time }}"
         ),
     ],
@@ -92,27 +87,6 @@ LEGACY_DEFAULT_TEMPLATES: Dict[str, List[str]] = {
             "\n"
             "{% for line in lines %}· {{ line }}\n"
             "{% endfor %}"
-            "🕐 {{ time }}"
-        ),
-    ],
-    "notify_template_organize": [
-        (
-            "🗂 115 网盘整理完成\n"
-            "\n"
-            "📁 源目录：{{ source }}\n"
-            "📊 分组 {{ groups }} · 可执行 {{ ready }}\n"
-            "✅ 成功 {{ done }} · ⏭ 跳过 {{ skipped }} · ❌ 失败 {{ failed }}"
-            "{% if removed_dirs %}\n🧹 清理空目录 {{ removed_dirs }} 个{% endif %}\n"
-            "\n"
-            "🕐 {{ time }}"
-        ),
-        (
-            "🗂️ 115 网盘整理完成\n"
-            "\n"
-            "📁 {{ source }}\n"
-            "🧩 分组 {{ groups }}｜可执行 {{ ready }}\n"
-            "✅ 成功 {{ done }}｜⏭️ 跳过 {{ skipped }}｜❌ 失败 {{ failed }}"
-            "{% if removed_dirs %}\n🧹 清理空目录 {{ removed_dirs }} 个{% endif %}\n"
             "\n"
             "🕐 {{ time }}"
         ),
@@ -150,7 +124,6 @@ TEMPLATE_VARIABLES: Dict[str, str] = {
         "（标题 + 类型 + 大小 + 来源）/ labels 每项单行描述（旧排版用）/ items 明细列表 / time 时间"
     ),
     "notify_template_checkin": "provider 网盘名 / success 是否成功 / lines 结果行 / time 时间",
-    "notify_template_organize": "source 源目录 / groups 分组数 / ready 可执行数 / done 成功数 / skipped 跳过数 / failed 失败数 / removed_dirs 清理空目录数 / time 时间",
     "notify_template_delete": (
         "titles 媒体名列表 / lines 结果行（网盘目录、网盘文件、本地 STRM、跳过）"
         " / message 单行摘要（旧排版用）/ paths 目标路径 / result 明细字典 / time 时间"
@@ -206,13 +179,14 @@ def upgrade_legacy_templates(config: Mapping[str, Any]) -> Dict[str, str]:
             continue
         normalized_default = _normalize(default)
         for legacy in LEGACY_DEFAULT_TEMPLATES.get(key, []):
-            # 两代默认值相同（如 organize/delete 本版未改）时不必回写
+            # 两代默认值相同（如 delete 本版未改）时不必回写
             if _normalize(legacy) == normalized_default:
                 continue
             if _normalize(stored) == _normalize(legacy):
                 updated[key] = default
                 break
     return updated
+
 
 def apply_runtime_updates(state: Any, updates: Mapping[str, str]) -> int:
     """把模板更新同步进运行期状态字典，返回实际改写的键数。

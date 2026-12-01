@@ -410,14 +410,14 @@ class P115ClientManager:
 
     @staticmethod
     def _record_control_call(func: Callable) -> None:
-        """控制面调用计量（core/telemetry.py，1.12.17 风控面观测）。
+        """控制面调用计量（telemetry/meter.py，1.12.17 风控面观测）。
 
         调用前记一次（含失败的尝试——风控看的是发出去的量）。计量
         是观测手段：解析失败（测试替身环境）时静默跳过，绝不能影响
         调用本身。
         """
         try:
-            from ...core.telemetry import api_meter
+            from ...telemetry import api_meter
         except Exception:
             return
         name = getattr(func, "__name__", "") or "unknown"
