@@ -5,9 +5,7 @@ from dataclasses import dataclass
 from .client import TianyiClient
 from .files import TianyiFileService
 from .share import TianyiShareService
-from .upload import TianyiUploadService
 from ...core.cloud import CloudDriveCapability, CloudDrivePolicy, CloudDriveProvider
-from ...core.transfer import LocalRapidUploadAdapter
 
 
 @dataclass
@@ -20,7 +18,6 @@ class TianyiDrive:
 
 def create_tianyi_provider(drive: TianyiDrive) -> CloudDriveProvider:
     files = TianyiFileService(drive.client)
-    upload = TianyiUploadService(drive.client, files)
     share = TianyiShareService(drive.client, files)
     return CloudDriveProvider(
         key="tianyi",
@@ -36,8 +33,6 @@ def create_tianyi_provider(drive: TianyiDrive) -> CloudDriveProvider:
             CloudDriveCapability.FILE_MUTATION: files,
             CloudDriveCapability.BATCH_FILE_MUTATION: files,
             CloudDriveCapability.SHARE_TRANSFER: share,
-            CloudDriveCapability.LOCAL_UPLOAD: upload,
-            CloudDriveCapability.RAPID_UPLOAD: LocalRapidUploadAdapter(upload, files, frozenset({"md5"})),
             CloudDriveCapability.FILE_DOWNLOAD: files,
         },
         policy=CloudDrivePolicy(

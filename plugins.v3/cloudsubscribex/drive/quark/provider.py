@@ -8,14 +8,12 @@ from typing import Dict, FrozenSet
 from .client import QuarkClient
 from .files import QuarkFileService
 from .share import QuarkShareService
-from .upload import QuarkUploadService
 from ...core.cloud import (
     CloudDriveCapability,
     CloudDrivePolicy,
     CloudDriveProvider,
     CloudFile,
 )
-from ...core.transfer import LocalRapidUploadAdapter
 
 
 @dataclass
@@ -40,7 +38,6 @@ class QuarkPlaybackReference:
 def create_quark_provider(drive: QuarkDrive) -> CloudDriveProvider:
     files = QuarkFileService(drive.client, drive.page_size)
     share = QuarkShareService(drive.client, files)
-    upload = QuarkUploadService(drive.client, files)
     playback_reference = QuarkPlaybackReference()
 
     return CloudDriveProvider(
@@ -57,8 +54,6 @@ def create_quark_provider(drive: QuarkDrive) -> CloudDriveProvider:
             CloudDriveCapability.FILE_MUTATION: files,
             CloudDriveCapability.BATCH_FILE_MUTATION: files,
             CloudDriveCapability.PLAYBACK_REFERENCE: playback_reference,
-            CloudDriveCapability.LOCAL_UPLOAD: upload,
-            CloudDriveCapability.RAPID_UPLOAD: LocalRapidUploadAdapter(upload, files, frozenset({"md5"})),
             CloudDriveCapability.FILE_DOWNLOAD: files,
             CloudDriveCapability.QRCODE_AUTH: QuarkClient,
         },

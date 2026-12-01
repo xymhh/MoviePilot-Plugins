@@ -6,10 +6,7 @@ import base64
 import json
 import re
 import secrets
-import shutil
-import tempfile
 import time
-from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import quote, unquote
 
@@ -19,7 +16,6 @@ from app.log import logger
 from .client import Yun139ApiError
 from ..common import safe_int
 from ...core.cloud import CloudFile, ShareLinkStatus
-from ...core.transfer import HttpFileDownloadService
 
 SHARE_BASE_URL = "https://share-kd-njs.yun.139.com/yun-share"
 SHARE_LIST_PATH = "/richlifeApp/devapp/IOutLink/getOutLinkInfoV6"
@@ -43,10 +39,9 @@ _PASSWORD_PATTERNS = (
 class Yun139ShareService:
     """封装移动云盘分享接口、文件遍历与转存。"""
 
-    def __init__(self, client: Any, files: Any, upload: Any):
+    def __init__(self, client: Any, files: Any):
         self.client = client
         self.files = files
-        self.upload = upload
         #: 分享节点 → 名称/大小，转存时用于兜底命名与进度展示。
         self._node_info: Dict[str, Dict[str, Any]] = {}
         #: 最近一次列表接口返回的分享名（条目里不带该字段）。
@@ -370,55 +365,6 @@ class Yun139ShareService:
                 return url
         raise Yun139ApiError("移动云盘分享文件未返回下载地址")
 
-    def _download_to_local(
-            self, item: CloudFile, target: Path, stop_requested=None
-    ) -> Path:
-        link_id, password, node_id = self.decode_node_id(item.id)
-        url = self._resolve_download_url(link_id, password, node_id)
-        headers = {
-            "User-Agent": self.client.USER_AGENT,
-            "Referer": self.client.WEB_ORIGIN + "/",
-            "Origin": self.client.WEB_ORIGIN,
-        }
-        return HttpFileDownloadService(
-            lambda _: (url, headers),
-        ).download_file(item, str(target), stop_requested=stop_requested)
-
-    def _save_share_file(
-            self,
-            file_id: str,
-            save_path: str,
-            target_name: str = "",
-            stop_requested=None,
-    ) -> bool:
-        """把一个分享文件转存到本盘：下载到本地临时文件后上传。"""
-        known = self._node_info.get(str(file_id), {})
-        name = str(target_name or known.get("name") or "").strip()
-        item = CloudFile(
-            str(file_id),
-            name or "share-file",
-            False,
-            size=safe_int(known.get("size")),
-        )
-        workdir = Path(tempfile.mkdtemp(prefix="yun139-share-"))
-        try:
-            local_path = self._download_to_local(
-                item, workdir / (name or "share-file"), stop_requested
-            )
-            uploaded = self.upload.upload_file(
-                str(local_path), save_path, name or Path(local_path).name
-            )
-            if not uploaded:
-                logger.warning(
-                    f"移动云盘分享转存上传失败：{name or file_id} -> {save_path}"
-                )
-            return bool(uploaded)
-        except Exception as error:
-            logger.warning(f"移动云盘分享转存失败：{name or file_id}：{error}")
-            return False
-        finally:
-            shutil.rmtree(workdir, ignore_errors=True)
-
     def transfer_share(self, share_url: str, save_path: str) -> bool:
         """把分享中的全部文件转存到本盘对应目录结构下。"""
         files = self.list_share_files(share_url)
@@ -440,13 +386,20 @@ class Yun139ShareService:
             self, share_url: str, file_id: str, save_path: str,
             target_name: str = "", **kwargs: Any,
     ) -> bool:
-        """转存单个分享文件；已存在同名文件时视为成功。"""
+        """转存单个分享文件；已存在同名文件时视为成功。
+
+        移动云盘上传已随阶段 B 移除：本盘不再作为转存目标，
+        分享文件不再经“下载到本地再上传到本盘”转存，
+        仅保留“目标目录已存在同名文件视为成功”的幂等复核。
+        """
         node_id = str(file_id or "").strip()
         if not node_id:
             return False
-        success = self._save_share_file(
-            node_id, save_path, target_name, kwargs.get("stop_requested")
+        logger.warning(
+            "移动云盘分享转存已停用（上传实现已移除），请改走 115 目标盘："
+            f"{node_id} -> {save_path}"
         )
+        success = False
         if success:
             return True
         name = str(target_name or self._node_info.get(node_id, {}).get("name") or "")
