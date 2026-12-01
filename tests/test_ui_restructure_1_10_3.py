@@ -120,15 +120,16 @@ class TestSidebarNavRestructure(unittest.TestCase):
 
 
 class TestWorkbenchThinShells(unittest.TestCase):
-    # 3.1.5：PluginWorkbench.vue（失败记录页）已删，主入口改成渠道管理页；
-    # 工作台实现断言与 AppPageHistory 壳断言随之删除。
+    # 3.1.5 曾把 PluginWorkbench.vue（失败记录页）删掉、主入口改成渠道管理页；
+    # 3.1.6 恢复：主入口重新进失败记录页（见 tests/test_plugin_entry_page.py），
+    # AppPageHistory 壳仍不恢复（导航只留 channels）。
 
-    def test_app_page_is_channels_shell(self):
-        # 3.1.5：插件主页直接进渠道管理页（与 AppPageChannels 同款内容），
-        # 不再是失败记录壳，不再传 mode。
+    def test_app_page_is_workbench_shell(self):
+        # 3.1.6：插件主页直接进失败记录页（PluginWorkbench 薄壳），
+        # 不再是渠道管理页，不再传 mode。
         source = _read("frontend/cloudsubscribex/src/components/AppPage.vue")
-        self.assertIn("ChannelManager", source)
-        self.assertNotIn("PluginWorkbench", source)
+        self.assertIn("PluginWorkbench", source)
+        self.assertNotIn("ChannelManager", source)
         self.assertNotIn("mode=", source)
         self.assertNotIn("<v-tab", source)
         self.assertNotIn("MediaHub", source)

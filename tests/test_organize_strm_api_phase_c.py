@@ -5,8 +5,8 @@
 1. **AST 注册表检查**（不加载插件）：解析 v3 ``core/api/registration.py``
    的 ``get_api()``，每条 endpoint 的 handler 名在 v3 代码里有对应的实例方
    法定义（首参 ``self``、无 ``@classmethod``/``@staticmethod``）；7 条新端
-   点存在（POST + ``auth: bear``）；无重复 ``(path, method)``；总数 106 条
-   （99 + 7）。
+   点存在（POST + ``auth: bear``）；无重复 ``(path, method)``；总数 77 条
+   （99 + 7 + 1 − 3.1.5 删 36 + 3.1.6 恢复 6）。
 2. **动态 ``get_api()``**：真实 ``MoviePilotRegistration`` + 选择性假宿主
    （7 个新 handler 名解析到真实 ``RuntimeApi`` 的 bound method，其余返回替
    身）→ 断言 7 条新端点的 endpoint 就是真实 ``RuntimeApi`` 方法。
@@ -84,7 +84,7 @@ NEW_ENDPOINTS = [
 PHASE_E_ENDPOINTS = [
     ("GET", "/telemetry/status", "api_telemetry_status"),
 ]
-EXPECTED_TOTAL_ENTRIES = 71  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条 − 3.1.5 删 36 条。
+EXPECTED_TOTAL_ENTRIES = 77  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条 − 3.1.5 删 36 条 + 3.1.6 恢复 6 条 /history/*。
 
 # 阶段 C 新增配置键及 UI 默认值（产品文档 §4.5/§4.6）。
 NEW_CONFIG_DEFAULTS = {
@@ -674,7 +674,7 @@ class RegistrationAstTests(unittest.TestCase):
         entries = _parse_api_entries()
         self.assertEqual(
             len(entries), EXPECTED_TOTAL_ENTRIES,
-            f"注册表应为 {EXPECTED_TOTAL_ENTRIES} 条（99 + 7 + 1），实得 {len(entries)}",
+            f"注册表应为 {EXPECTED_TOTAL_ENTRIES} 条（99 + 7 + 1 − 36 + 6），实得 {len(entries)}",
         )
 
     def test_every_handler_is_defined(self):

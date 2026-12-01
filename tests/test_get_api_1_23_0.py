@@ -139,8 +139,10 @@ ALLOWLIST = {
     # MediaDrawer 资源搜索已删，前端零调用；保留供 MP 探索页与后续前端
     # 恢复调用。
     ("/resource/search_resources", "POST"): "MediaDrawer 资源搜索已删，前端零调用；接口保留",
-    # 3.1.5 导航精简：频道监控 / 整理队列 / 重复扫描 / 失败记录四个页面已删，
+    # 3.1.5 导航精简：频道监控 / 整理队列 / 重复扫描三个页面已删，
     # 前端零调用；v2 注册表冻结保留接口（底层 tg 监控、funnel、重复扫描服务仍在）。
+    # 3.1.6：失败记录页随插件主入口恢复，前端又调 6 条 /history/* 与
+    # /page_data、/sync/pause，不再进 ALLOWLIST。
     ("/tg/status", "GET"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",
     ("/tg/items", "GET"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",
     ("/tg/scan", "POST"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",
@@ -171,18 +173,6 @@ ALLOWLIST = {
     ("/duplicates/load-state", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
     ("/recyclebin/list", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
     ("/recyclebin/revert", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
-    ("/history/clear", "POST"): "3.1.5 失败记录页已删，前端零调用；v2 接口保留",
-    ("/history/delete", "POST"): "3.1.5 失败记录页已删，前端零调用；v2 接口保留",
-    ("/history/delete_batch", "POST"): "3.1.5 失败记录页已删，前端零调用；v2 接口保留",
-    ("/history/retry", "POST"): "3.1.5 失败记录页已删，前端零调用；v2 接口保留",
-    ("/history/retry_batch", "POST"): "3.1.5 失败记录页已删，前端零调用；v2 接口保留",
-    ("/history/mark_success", "POST"): "3.1.5 失败记录页已删，前端零调用；v2 接口保留",
-    # 失败记录页已删，前端不再调 /page_data 与 /sync/pause；两接口保留，
-    # 仓库根 cli.py 仍在调（history/progress 命令调 /page_data，sync pause
-    # 命令调 POST /sync/pause；GET /sync/pause 是同一开关的读端）。
-    ("/page_data", "GET"): "3.1.5 失败记录页已删，前端零调用；cli.py 仍在调，接口保留",
-    ("/sync/pause", "GET"): "3.1.5 失败记录页已删，前端零调用；cli.py 仍在调，接口保留",
-    ("/sync/pause", "POST"): "3.1.5 失败记录页已删，前端零调用；cli.py 仍在调，接口保留",
 }
 
 # 注册总数：有意写死，路由增减必须同步改这里（与 ALLOWLIST 一起审）。

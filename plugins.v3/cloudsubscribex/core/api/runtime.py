@@ -167,9 +167,110 @@ class RuntimeApi(OwnerDelegator):
             task_ids,
         )
 
-    # 3.1.5：失败记录页已删，清理/删除/重试/标记成功的页面接口随之删除；
-    # 重试索引与 submit_history_retry(_batch) 等底层服务保留，CLI
-    # 仍用 /page_data 读失败记录（见 registration.py 的保留注释）。
+    def _retry_index_record_ids(
+            self, identities: List[Dict[str, Any]]
+    ) -> List[str]:
+        """把失败页传来的记录身份（time/share_url/file_name/tmdb/season/
+        episode）换算成重试索引的 record_id；算不出的直接跳过。"""
+        from ...core.retry_index import retry_record_id
+        record_ids = []
+        for item in identities or []:
+            if not isinstance(item, dict):
+                continue
+            record_id = retry_record_id(item)
+            if record_id:
+                record_ids.append(record_id)
+        return record_ids
+
+    def api_vue_clear_history(self, payload: Optional[Dict[str, Any]] = None) -> dict:
+        """清空失败记录页：删掉重试索引里全部失败与待修复行（处理中行
+        正在重试，不删）；可选同时清空积分消费记录。"""
+        data = payload or {}
+        try:
+            store = self._get_data_store()
+            store.initialize()
+            rows = store.repositories.retry_index.list_retryable() or []
+            record_ids = [
+                str(row.get("record_id") or "")
+                for row in rows if str(row.get("record_id") or "")
+            ]
+            deleted = 0
+            if record_ids:
+                deleted = int(
+                    store.repositories.retry_index.delete_by_record_ids(record_ids)
+                    or 0
+                )
+        except Exception as error:
+            logger.error(f"清空失败记录异常：{error}")
+            return {"success": False, "message": str(error)}
+        message = f"已清理 {deleted} 条失败记录"
+        points = {}
+        if data.get("clear_points_history") is True and self._search_handler:
+            try:
+                points = self._search_handler.clear_point_history() or {}
+            except Exception as error:
+                logger.warning(f"清空积分消费记录失败：{error}")
+            if points:
+                message += (
+                    f"；已清理积分消费记录 HDHive={int(points.get('hdhive') or 0)}、"
+                    f"Dian115={int(points.get('dian115') or 0)}"
+                )
+        if self._history_changed:
+            self._history_changed()
+        return {"success": True, "message": message, "data": {"deleted": deleted, "points_history": points}}
+
+    def api_vue_delete_history(self, payload: Dict[str, Any]) -> dict:
+        """删除单条失败记录（只删索引行，不删网盘文件与 STRM）。"""
+        data = payload or {}
+        record_ids = self._retry_index_record_ids([data])
+        if not record_ids:
+            return {"success": False, "message": "未找到对应的失败记录"}
+        try:
+            store = self._get_data_store()
+            store.initialize()
+            deleted = int(
+                store.repositories.retry_index.delete_by_record_ids(record_ids)
+                or 0
+            )
+        except Exception as error:
+            logger.warning(f"删除失败记录失败：{error}")
+            return {"success": False, "message": str(error)}
+        if self._history_changed:
+            self._history_changed()
+        return {
+            "success": True,
+            "message": "失败记录已删除，网盘文件和 STRM 均已保留",
+            "data": {"deleted": deleted},
+        }
+
+    def api_vue_delete_history_batch(self, payload: Dict[str, Any]) -> dict:
+        """批量删除失败记录（只删索引行，不删网盘文件与 STRM）。"""
+        data = payload or {}
+        records = [item for item in (data.get("records") or []) if isinstance(item, dict)]
+        if not records:
+            return {"success": False, "message": "未选择可删除的失败记录"}
+        if len(records) > 2000:
+            return {"success": False, "message": "单次最多删除 2000 条失败记录"}
+        record_ids = self._retry_index_record_ids(records)
+        if not record_ids:
+            return {"success": False, "message": "未找到对应的失败记录"}
+        try:
+            store = self._get_data_store()
+            store.initialize()
+            deleted = int(
+                store.repositories.retry_index.delete_by_record_ids(record_ids)
+                or 0
+            )
+        except Exception as error:
+            logger.warning(f"批量删除失败记录失败：{error}")
+            return {"success": False, "message": str(error)}
+        if self._history_changed:
+            self._history_changed()
+        return {
+            "success": True,
+            "message": f"已删除 {deleted} 条失败记录，网盘文件和 STRM 均已保留",
+            "data": {"deleted": deleted},
+        }
 
     def api_vue_upgrade_history(self, payload: Dict[str, Any]) -> dict:
         """从媒体服务器内容发起洗版（v1.13.3：history 来源随转存记录页
@@ -206,6 +307,85 @@ class RuntimeApi(OwnerDelegator):
             name="cloudsubscribe-history-upgrade",
         ).start()
         return {"success": True, "message": f"已提交 {len(items)} 个媒体库内容的洗版任务"}
+
+    def api_vue_retry_history(self, payload: Dict[str, Any]) -> dict:
+        if not self._sync_handler:
+            return {"success": False, "message": "同步处理器未初始化"}
+        try:
+            result = self._sync_handler.submit_history_retry(
+                record_time=str((payload or {}).get("time") or ""),
+                share_url=str((payload or {}).get("share_url") or ""),
+                file_name=str((payload or {}).get("file_name") or ""),
+            )
+            return {
+                "success": True,
+                "message": "已提交重试任务，正在后台处理",
+                "data": result,
+            }
+        except Exception as error:
+            logger.error(f"提交历史记录重试异常：{error}")
+            return {"success": False, "message": str(error)}
+
+    def api_vue_retry_history_batch(self, payload: Dict[str, Any]) -> dict:
+        if not self._sync_handler:
+            return {"success": False, "message": "同步处理器未初始化"}
+        try:
+            result = self._sync_handler.submit_history_retry_batch(
+                (payload or {}).get("records") or []
+            )
+            return {
+                "success": True,
+                "message": (
+                    f"已提交 {result.get('submitted', 0)} 条，"
+                    f"跳过 {result.get('skipped', 0)} 条"
+                ),
+                "data": result,
+            }
+        except Exception as error:
+            logger.error(f"提交批量历史重试异常：{error}")
+            return {"success": False, "message": str(error)}
+
+    def api_vue_mark_history_success(self, payload: Dict[str, Any]) -> dict:
+        """把选中的待修复行标记为已解决（删掉索引行，文件本身不动）；
+        处理中行正在重试，跳过不标记。"""
+        records = [item for item in ((payload or {}).get("records") or []) if isinstance(item, dict)]
+        if not records:
+            return {"success": False, "message": "未选择可标记的失败记录"}
+        if len(records) > 2000:
+            return {"success": False, "message": "单次最多标记 2000 条失败记录"}
+        record_ids = self._retry_index_record_ids(records)
+        if not record_ids:
+            return {"success": False, "message": "未找到对应的失败记录"}
+        try:
+            store = self._get_data_store()
+            store.initialize()
+            rows = store.repositories.retry_index.list_all() or []
+            processing_ids = {
+                str(row.get("record_id") or "")
+                for row in rows
+                if str(row.get("status") or "") == "处理中"
+            }
+            deletable = [rid for rid in record_ids if rid not in processing_ids]
+            deleted = 0
+            if deletable:
+                deleted = int(
+                    store.repositories.retry_index.delete_by_record_ids(deletable)
+                    or 0
+                )
+        except Exception as error:
+            logger.warning(f"标记失败记录为成功失败：{error}")
+            return {"success": False, "message": str(error)}
+        skipped = len(record_ids) - deleted
+        message = f"已把 {deleted} 条记录标记为成功"
+        if skipped:
+            message += f"，跳过 {skipped} 条（处理中或已变化）"
+        if self._history_changed:
+            self._history_changed()
+        return {
+            "success": True,
+            "message": message,
+            "data": {"updated": deleted, "skipped": skipped},
+        }
 
     _CACHE_CATEGORIES = frozenset({
         "search", "cloud", "sync", "interface", "platform",
