@@ -67,6 +67,7 @@ from .core.api import (
     RuntimeApi,
     SearchApi,
     SyncApi,
+    TgMonitorApi,
 )
 from .core.api.share_cleanup import ShareCleanupApi
 from .emby.redirect import RedirectApi
@@ -124,6 +125,7 @@ _COMPONENT_TYPES = (
     RedirectApi,
     DuplicateApi,
     ShareCleanupApi,  # #46 strm：分享 STRM 失效清理 API
+    TgMonitorApi,  # #46 tg：TG 频道监控 API
     MessageRoutingHook,
     PluginEventHandler,
     MoviePilotRegistration,

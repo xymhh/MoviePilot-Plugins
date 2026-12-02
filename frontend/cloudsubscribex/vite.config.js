@@ -44,6 +44,9 @@ export default defineConfig({
                 // 3.3.0 阶段 1：侧栏唯一入口“网盘订阅仪表盘”（nav_key=dashboard，
                 // MP 按 nav_key 拼组件名加载 ./AppPageDashboard）。
                 "./AppPageDashboard": "./src/components/AppPageDashboard.vue",
+                // #46 tg：频道监控页（navKey=tgmonitor，MP 按 nav_key 拼组件名
+                // 加载 ./AppPageTgMonitor；入口由集成时挂到渠道管理页工具栏）。
+                "./AppPageTgMonitor": "./src/components/AppPageTgMonitor.vue",
             },
             shared: {
                 vue: {requiredVersion: false, generate: false},
