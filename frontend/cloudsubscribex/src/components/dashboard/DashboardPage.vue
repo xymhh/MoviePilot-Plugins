@@ -2,7 +2,11 @@
   自上而下：账户卡 + 系统状态（7/5 分栏，≤960px 上下堆叠）→ 七模块
   导航格子（115STRM 首页 ROW 2 功能 tile 的位置，醒目在前，点格子进
   对应页签独立视图）→ 转存统计 StatsGrid（/overview 供数）→ 进行中
-  任务 RuntimeCard → 频道与渠道摘要。
+  任务 RuntimeCard。3.7.6：渠道摘要卡已删（Howard 手机验 3.7.5：
+  这张卡可删，渠道入口在格子/页签里已有），随之整路汇总加载状态
+  一并删除——ChannelManager 是独立组件，自己调汇总接口，
+  不用这份数据；工作台顶栏只调本页暴露的 refreshAll/refreshing，
+  刷新仍是 overview + 账户两路。
   3.7.5：最近转存（失败记录表）已删——表组件与数据层一并删除，后端
   失败记录接口亦删（洗版入口除外）；仪表盘的转存统计数（总转存 /
   成功 / 失败计数）不是记录表，留着。
@@ -12,19 +16,19 @@
   （16px，≤959px 12px），不再只靠宿主 Vuetify .v-container——生产构建
   不带 vuetify/styles，3.7.2 窄屏截图上它就是 0，卡片全宽贴边。
   不搬窗口壳、不锁滚动、不设 fixed Dock，沿用 MP 宿主页面滚动
-  （v-container + v-card）。数据只用已有接口：/overview、channels/summary、
+  （v-container + v-card）。数据只用已有接口：/overview、
   ui_options?scope=drive、account/refresh、sync/task/stop。
   3.7.1：embedded 模式——作为 PluginWorkbench 顶部的仪表盘区嵌入时，
   隐藏自己的标题行 + 刷新按钮；导航不再跳路由 /
   写 sessionStorage，改发 navigate 让父组件直接切页签；数据加载
-  （loadOverview/loadSummary/loadAccount）原样保留，随工作台首屏加载。
+  （loadOverview/loadAccount）原样保留，随工作台首屏加载。
   3.7.4：按 115STRM 视觉对照精简——行间统一 14px 一个 token（容器
   flex column gap，去掉 mb-4 混用；最大宽放宽到 1280，横向留白仍是
   16px / ≤959px 12px，一行不动）；卡片统一 outlined + 圆角 12px
   （与设置组卡片一致）、卡头 hairline + 淡 tint 底、标题 14px/600；
   卡头去 tonal 气泡改 18px 裸图标、删全部卡头副文；标题行只留 16px/600
   标题 + 刷新按钮；模块计数 chip 统一中性色；历史卡改只读列表（搜索/
-  批量操作/复选框/分页器只在工作台）；频道与渠道两张卡合并为一张摘要卡；
+  批量操作/复选框/分页器只在工作台）；频道监控与渠道摘要两张卡合并为一张摘要卡；
   底部「快捷操作」卡直接删除（入口都在格子/页签里）。
   3.7.5：首页按 115STRM 首页截图逐项对照重排——顶栏改到工作台
   （标题 + 已启用徽标 + 刷新状态 + 配置中心，删副文与版本/就绪
@@ -32,7 +36,16 @@
   见 enabledModuleCount）；「最近转存」历史卡与底部「重试失败」
   快捷操作随失败记录表删除（见文件头 3.7.5 失败删除注记），底部
   静态快捷行只留立即搜索 / 智能体检 / 清理缓存 3 个，不 fixed；
-  统计与进行中仍按 3.7.4 的紧凑行保留，不改回大卡片。 -->
+  统计与进行中仍按 3.7.4 的紧凑行保留，不改回大卡片。
+  3.7.6：Howard 手机验 3.7.5，首页边距与格子丑——窄屏留白根因修
+  （见 .dashboard-page 与 .dashboard-top-row 注释：首行 v-row/v-col
+  的宿主间距链失效，顶边实测只剩约 8px；改普通 flex div，关键间距
+  全部写死在 scoped 样式里，不再依赖宿主 Vuetify 默认值）；渠道摘要卡
+  删除（见文件头）；格子去全部数字徽标，只展示启用状态
+  （图标 + 名称 + 已启用/未启用，口径沿用 enabledModuleCount 的
+  单模块逻辑）；底部快捷行加「配置中心」（新 emit open-config，工作
+  台接）；进行中任务卡头加「停止全部」（activeTaskCount > 0 时显示，
+  新 emit stop-all，工作台接；顶栏的停止全部由工作台路搬到这里）。 -->
 <template>
   <v-container class="dashboard-page" fluid>
     <div v-if="!props.embedded" class="d-flex align-center justify-space-between ga-2">
@@ -43,14 +56,18 @@
         icon="mdi-refresh"
         variant="text"
         size="small"
-        :loading="overviewLoading || summaryLoading || accountLoading"
+        :loading="overviewLoading || accountLoading"
         title="刷新仪表盘"
         @click="refreshAll" />
     </div>
 
-    <!-- 账户 + 系统状态：115STRM 首页首行 7/5 分栏。 -->
-    <v-row>
-      <v-col cols="12" md="7" class="d-flex">
+    <!-- 账户 + 系统状态：115STRM 首页首行 7/5 分栏。3.7.6：不用 v-row/v-col——
+      v-row 横向 -12px 负边距与 v-col 12px 槽宽全是宿主 Vuetify 默认值，
+      生产构建不带 vuetify/styles，窄屏实测顶边只剩约 8px（设计链应给
+      容器 12px + v-col 12px = 24px）；改普通 flex div，边距/gap/分栏比
+      全部写死在下方 scoped 样式里。 -->
+    <div class="dashboard-top-row">
+      <div class="dashboard-top-col dashboard-top-col--main">
         <AccountCard
           :account="account"
           :provider-key="providerKey"
@@ -58,8 +75,8 @@
           :refreshing="accountRefreshing"
           class="flex-grow-1"
           @refresh="refreshAccount" />
-      </v-col>
-      <v-col cols="12" md="5" class="d-flex">
+      </div>
+      <div class="dashboard-top-col dashboard-top-col--side">
         <SystemStatusCard
           :plugin-enabled="true"
           :drive-connected="accountConnected"
@@ -68,11 +85,11 @@
           :task-text="overview.runtime?.task || ''"
           :loading="accountLoading || overviewLoading"
           class="flex-grow-1" />
-      </v-col>
-    </v-row>
+      </div>
+    </div>
 
     <!-- 七模块导航：115STRM 首页 ROW 2“功能配置概览”8 tile 的位置，
-      状态行之后、统计之前，醒目在前；计数全部取已有状态（见 moduleNavItems 注释）。
+      状态行之后、统计之前，醒目在前；启用状态口径见 moduleNavItems 注释。
       3.7.5：卡头改“功能配置概览”+“已启用 n / 7”（口径见 enabledModuleCount）。 -->
     <ModuleNavCard :items="moduleNavItems" :enabled-count="enabledModuleCount" @navigate="navTo" />
 
@@ -94,68 +111,40 @@
         </template>
         <v-card-title class="csx-card-title">进行中任务</v-card-title>
         <template #append>
-          <v-chip size="small" variant="tonal" color="default">
-            {{ activeTaskCount ? `${activeTaskCount} 个进行中` : "空闲" }}
-          </v-chip>
+          <div class="dashboard-task-head-actions">
+            <!-- 3.7.6：停止全部从顶栏搬到这里（顶栏的按钮由工作台路删掉），
+              仅当有进行中任务时显示；点按发 stop-all，工作台接确认流程。 -->
+            <v-btn
+              v-if="activeTaskCount > 0"
+              variant="text"
+              size="small"
+              color="error"
+              @click="emit('stop-all')">
+              停止全部
+            </v-btn>
+            <v-chip size="small" variant="tonal" color="default">
+              {{ activeTaskCount ? `${activeTaskCount} 个进行中` : "空闲" }}
+            </v-chip>
+          </div>
         </template>
       </v-card-item>
-      <v-card-text class="pt-0">
+      <v-card-text class="csx-card-body">
         <RuntimeCard :runtime="overview.runtime || {}" :active="activeTaskCount > 0" @stop-task="confirmStopTask" />
       </v-card-text>
     </v-card>
 
     <!-- 3.7.5：最近转存（失败记录表）已删，见文件头注释。 -->
 
-    <!-- 频道监控 + 渠道摘要：3.7.4 起合并为一张摘要卡（此前是 md=6/6 两张卡），
-      只读摘要，详情与操作在渠道管理页；两入口本来就都进渠道管理，只留一个按钮。
-      注意：CSX v3 没有 TG 状态端点（只有 v2 旧版有），这里用已有的
-      channels/summary（tg_monitor_enabled / tg_total / tg_enabled）。 -->
-    <v-card variant="outlined" class="csx-card">
-      <v-card-item class="csx-card-head">
-        <template #prepend>
-          <v-icon icon="mdi-hub-outline" size="18" color="primary" />
-        </template>
-        <v-card-title class="csx-card-title">频道与渠道</v-card-title>
-        <template #append>
-          <v-btn
-            variant="tonal"
-            size="small"
-            :href="props.embedded ? undefined : '#/plugin-app/CloudSubscribeX/channels'"
-            @click="navTo('channels')">
-            打开渠道管理
-          </v-btn>
-        </template>
-      </v-card-item>
-      <v-card-text class="pt-0">
-        <div class="channel-summary-row">
-          <span class="channel-summary-label">频道监控</span>
-          <span class="channel-summary-text text-caption">
-            <span v-if="summaryError" class="text-error">状态加载失败：{{ summaryError }}</span>
-            <span v-else-if="summaryLoaded">
-              {{ summary.tg_monitor_enabled ? "已启用" : "未启用" }} · {{ summary.tg_total || 0 }} 个频道 ·
-              {{ summary.tg_enabled || 0 }} 个已启用
-            </span>
-            <span v-else class="text-medium-emphasis">正在加载状态…</span>
-          </span>
-        </div>
-        <div class="channel-summary-row">
-          <span class="channel-summary-label">渠道管理</span>
-          <span class="channel-summary-text text-caption">
-            <span v-if="summaryError" class="text-error">状态加载失败：{{ summaryError }}</span>
-            <span v-else-if="summaryLoaded">
-              {{ summary.total || 0 }} 个渠道 · {{ summary.enabled || 0 }} 个已启用 · 搜索源
-              {{ summary.search_enabled || 0 }}/{{ summary.search_total || 0 }}
-            </span>
-            <span v-else class="text-medium-emphasis">正在加载状态…</span>
-          </span>
-        </div>
-      </v-card-text>
-    </v-card>
+    <!-- 3.7.6：渠道摘要卡已删（见文件头），渠道入口在七模块格子
+      与页签栏里已有，不再占一张卡。 -->
 
     <!-- 底部快捷操作：静态行（不是 fixed Dock），115STRM 首页底部
-      3 个按钮的位置。只放 3 个常用操作，不全堆：立即搜索（工作台
+      按钮的位置。3.7.6：补第 4 个「配置中心」（发 open-config 给工作台，
+      点开设置弹窗；顶栏的配置中心入口仍在，两处都进同一个设置）。
+      只放 4 个常用操作，不全堆：立即搜索（工作台
       确认框）、智能体检（进网盘驱动页的体检卡片）、清理缓存
-      （工作台清理缓存弹窗）。「重试失败」已随失败记录表删除，
+      （工作台清理缓存弹窗）、配置中心（工作台设置弹窗）。
+      「重试失败」已随失败记录表删除，
       其批量重试后端接口已不存在；补全整理 / 转存队列 /
       诊断导出 / 数据治理在首页没有现成的可调接线，不发明新入口。 -->
     <div class="dashboard-quick-row" aria-label="快捷操作">
@@ -170,6 +159,10 @@
       <v-btn variant="outlined" class="dashboard-quick-btn" @click="emit('open-cache')">
         <v-icon icon="mdi-cached" size="18" class="mr-2" />
         清理缓存
+      </v-btn>
+      <v-btn variant="outlined" class="dashboard-quick-btn" @click="emit('open-config')">
+        <v-icon icon="mdi-cog-outline" size="18" class="mr-2" />
+        配置中心
       </v-btn>
     </div>
 
@@ -212,7 +205,7 @@ const props = defineProps({
   moduleCountsReady: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(["navigate", "open-cache", "immediate-search"])
+const emit = defineEmits(["navigate", "open-cache", "immediate-search", "open-config", "stop-all"])
 
 const api = props.api
 const pluginId = props.pluginId
@@ -232,18 +225,6 @@ const overview = ref({ stats: [], runtime: {}, provider: {} })
 const overviewLoading = ref(false)
 const overviewLoaded = ref(false)
 const overviewError = ref("")
-const summary = ref({
-  total: 0,
-  enabled: 0,
-  search_total: 0,
-  search_enabled: 0,
-  tg_total: 0,
-  tg_enabled: 0,
-  tg_monitor_enabled: false,
-})
-const summaryLoaded = ref(false)
-const summaryLoading = ref(false)
-const summaryError = ref("")
 const account = ref({})
 const accountLoading = ref(false)
 const accountRefreshing = ref(false)
@@ -291,27 +272,6 @@ async function loadOverview() {
   }
 }
 
-async function loadSummary() {
-  if (!api?.get) {
-    summaryError.value = "接口不可用"
-    return
-  }
-  summaryLoading.value = true
-  try {
-    const result = await api.get(`plugin/${pluginId}/channels/summary`)
-    if (result?.success) {
-      summary.value = result.data || summary.value
-      summaryLoaded.value = true
-    } else {
-      summaryError.value = result?.message || "获取数据失败"
-    }
-  } catch (e) {
-    summaryError.value = e?.message || "获取数据失败"
-  } finally {
-    summaryLoading.value = false
-  }
-}
-
 async function loadAccount() {
   if (!api?.get) return
   accountLoading.value = true
@@ -331,7 +291,6 @@ async function loadAccount() {
 
 function refreshAll() {
   void loadOverview()
-  void loadSummary()
   void loadAccount()
 }
 
@@ -370,8 +329,6 @@ const activeTaskCount = computed(
       ["queued", "running", "stopping", "downloading", "transferring", "postprocessing"].includes(task.status),
     ).length,
 )
-const downloadingCount = computed(() => runtimeTasks.value.filter((task) => task.status === "downloading").length)
-const postprocessingCount = computed(() => runtimeTasks.value.filter((task) => task.status === "postprocessing").length)
 
 // 3.7.5：「已启用 n / 7」——模块算已启用当且仅当它的页签分组里
 // 至少有一个开关是开的（moduleSwitchCounts 由工作台按 Config.vue
@@ -383,28 +340,15 @@ const enabledModuleCount = computed(() => {
   const counts = props.moduleSwitchCounts || {}
   return mainTabs.reduce((total, tab) => total + (Number(counts[tab.value] || 0) > 0 ? 1 : 0), 0)
 })
-// 七模块导航 tile 的计数口径（全部取已有状态，不新增接口）：
-// 搜索=启用搜索源/总数（channels/summary），订阅=进行中任务数，
-// 下载=离线中任务数，整理=后处理中任务数，STRM=无计数（最近转存
-// 失败记录表 3.7.5 已删）、网盘驱动=登录状态，渠道管理=启用渠道/总数。
-// 3.7.4：计数 chip 统一中性色（D23），同一「计数」含义不再 5 色混用；
-// 只有状态类徽标（系统状态卡、历史状态 chip）才按状态着色。
+// 3.7.6：七模块导航 tile 只展示启用状态（学 115STRM：图标 + 名称 +
+// 已启用/未启用），数字徽标全删——搜索的 1/15、订阅/下载/整理的
+// 任务数、网盘驱动的已登录、渠道管理的 1/17 都不展示。启用口径与
+// enabledModuleCount 的单模块逻辑同一份：该模块页签分组里至少一个
+// 开关开即已启用（moduleSwitchCounts + moduleCountsReady 下发）；
+// 未就绪时 enabled 为 null，ModuleNavCard 渲染中性占位 "—"（不跳
+// 布局），不先给一个错误的"未启用"。
 const moduleNavItems = computed(() => {
-  const byValue = {
-    search: {
-      countText: `${summary.value.search_enabled || 0}/${summary.value.search_total || 0}`,
-    },
-    subscribe: { countText: String(activeTaskCount.value) },
-    download: { countText: String(downloadingCount.value) },
-    organize: { countText: String(postprocessingCount.value) },
-    strm: { countText: "" },
-    drive: {
-      countText: accountConnected.value ? "已登录" : "未登录",
-    },
-    channels: {
-      countText: `${summary.value.enabled || 0}/${summary.value.total || 0}`,
-    },
-  }
+  const counts = props.moduleSwitchCounts || {}
   return mainTabs.map((tab) => ({
     ...tab,
     href: props.embedded
@@ -412,8 +356,7 @@ const moduleNavItems = computed(() => {
       : tab.value === "channels"
         ? "#/plugin-app/CloudSubscribeX/channels"
         : "#/plugin-app/CloudSubscribeX/main",
-    countText: byValue[tab.value]?.countText ?? "",
-    countColor: "default",
+    enabled: props.moduleCountsReady ? Number(counts[tab.value] || 0) > 0 : null,
   }))
 })
 
@@ -479,13 +422,13 @@ async function runConfirm() {
 
 onMounted(() => {
   loadOverview()
-  loadSummary()
   loadAccount()
 })
 
 // 3.7.5：顶栏「刷新状态」按钮调 refreshAll；refreshing 供顶栏按钮
-// 的 loading 状态（overview + summary + 账户三路任一在加载即为真）。
-const refreshing = computed(() => overviewLoading.value || summaryLoading.value || accountLoading.value)
+// 的 loading 状态（3.7.6：overview + 账户两路任一在加载即为真，
+// 汇总一路随渠道摘要卡删除）。
+const refreshing = computed(() => overviewLoading.value || accountLoading.value)
 defineExpose({ refreshAll, refreshing })
 </script>
 
@@ -500,17 +443,53 @@ defineExpose({ refreshAll, refreshing })
      AppPageDashboard 没有外层容器，同样靠这一条。 */
   padding: 16px 16px 24px;
   /* 3.7.4：行间统一 14px 一个 token（D02）——容器 flex column + gap，
-     取代此前 mb-4（16px）+ v-row 默认槽宽 24px + 卡内 mb-4 三值混用。
-     v-row 的纵向 -12px 负边距会吃掉 gap，改为只留横向 -12px（与 v-col
-     的 12px 槽宽对齐，卡片仍对齐在留白内）。 */
+     取代此前 mb-4（16px）+ 卡内 mb-4 混用；窄屏见下方 ≤959px 覆盖，
+     桌面 14px 不动。
+     3.7.6 窄屏留白根因（Howard 手机验 3.7.5：顶部贴边、卡片看着贴边）：
+     容器 padding 是写死的 12px 没错，但首行是 v-row/v-col——v-row 横向
+     -12px 负边距与 v-col 12px 槽宽全是宿主 Vuetify 默认值，生产构建不带
+     vuetify/styles（vite.config 把 "vuetify/styles" 设 shared generate:
+     false，node_modules/vuetify 来的整棵 CSS 由 postcss 清空，网格与
+     v-card-text 的默认间距全靠宿主 MP 的 Vuetify 版本/挂载方式）。实测
+     3.7.5 手机截图（390 CSS px）：顶栏底到账号卡顶只有约 8px，而设计链
+     应给容器 12px + v-col 12px = 24px——v-col 的 12px 顶槽宽在真实渲染里
+     没落到实处，约 16px 顶边就这么丢了；横向卡片落在约 13px，是因为
+     -12px 行负边距与 +12px 列槽宽恰好抵消——一对全靠宿主的数，哪边一变
+     就贴边或内缩。修法：首行改普通 flex div（见 .dashboard-top-row），
+     边距/gap/分栏比全部写死在 scoped 样式里，不再经过 v-row/v-col；
+     卡内 v-card-text 的 padding 也写死（见 .csx-card-body），不再靠宿主
+     默认 16px；.workspace-dashboard/.workspace-body 包裹层本身没有
+     padding，留白只能由本页自己保证。 */
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.dashboard-page > .v-row {
+/* 3.7.6：首行分栏——普通 flex div，不再用 v-row/v-col（根因见上）。
+   桌面 7/5 并排（与原 md="7"/md="5" 同比），≤959px 上下堆叠；边距四边
+   全部写死 0，不留任何宿主默认值。列本身也是 flex，让 AccountCard /
+   SystemStatusCard 的 flex-grow-1 能撑满等高。 */
+.dashboard-top-row {
+  display: flex;
+  gap: 14px;
   margin-top: 0;
   margin-bottom: 0;
+  margin-left: 0;
+  margin-right: 0;
+  padding: 0;
+}
+
+.dashboard-top-col {
+  display: flex;
+  min-width: 0;
+}
+
+.dashboard-top-col--main {
+  flex: 7 1 0;
+}
+
+.dashboard-top-col--side {
+  flex: 5 1 0;
 }
 
 .dashboard-page__title {
@@ -521,7 +500,7 @@ defineExpose({ refreshAll, refreshing })
 
 /* 3.7.5：底部快捷操作——静态行（普通 flex 行，随页面滚动，不 fixed、
    不 sticky、不抄 Dock），与模块 tile 同形的 outlined 按钮：圆角 12px、
-   min-height 44px；桌面 3 个均分、窄屏 2 列。 */
+   min-height 44px；桌面 4 个均分、窄屏 2 列 2 行。 */
 .dashboard-quick-row {
   display: flex;
   gap: 9px;
@@ -564,37 +543,54 @@ defineExpose({ refreshAll, refreshing })
   line-height: 1.4;
 }
 
-/* 3.7.4：频道与渠道摘要行——标签 14px + 摘要 12px，行高 44px、行间 hairline。 */
-.channel-summary-row {
+/* 3.7.6：卡内 body 的 padding 写死在这里，不再靠宿主 v-card-text 默认
+   16px（生产构建不带 vuetify/styles，见 .dashboard-page 根因注释）；
+   此前模板里写的 pt-0 也是宿主 spacing 工具类，同样不可靠，改走这条。
+   进行中任务卡用这条（上 0、左右 16px、下 16px）。 */
+.csx-card-body {
+  padding-top: 0;
+  padding-right: 16px;
+  padding-bottom: 16px;
+  padding-left: 16px;
+}
+
+/* 3.7.6：进行中任务卡头右侧——「停止全部」按钮 + 状态 chip 并排，
+   间距写死 8px（v-card-item #append 槽本身不给间距）。 */
+.dashboard-task-head-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 10px 0;
-}
-
-.channel-summary-row + .channel-summary-row {
-  border-top: 1px solid rgba(var(--v-border-color), 0.12);
-}
-
-.channel-summary-label {
-  flex: 0 0 auto;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.channel-summary-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
+  gap: 8px;
 }
 
 /* 3.7.3：窄屏 gutter 12px（390px 下内容左右留 12px，不贴边；上游
-   115STRM 窄屏 body padding 是 10px，12px 与 v-col 的 12px 槽宽对齐，
-   v-row 的 -12px 负边距正好抵消，不出血、不溢出）。 */
+   115STRM 窄屏 body padding 是 10px）。3.7.6：v-row/v-col 已删，12px
+   不再与任何宿主槽宽配对——容器 padding 就是最终留白。
+   窄屏行间 14px → 16px：390px 下两张通栏深色卡之间 14px 看着贴边，
+   16px 才有明确间距；桌面 14px 不动。
+   窄屏顶边呼吸感：容器 padding-top 12px + 首行 margin-top 8px = 20px
+   实打实落到账号卡顶（3.7.5 实测只有约 8px，见 .dashboard-page 注释）；
+   桌面仍是 padding-top 16px + margin-top 0 = 16px，不动。 */
 @media (max-width: 959px) {
   .dashboard-page {
     padding: 12px 12px 20px;
+    gap: 16px;
+  }
+
+  .dashboard-top-row {
+    flex-direction: column;
+    margin-top: 8px;
+    gap: 16px;
+  }
+
+  .dashboard-top-col--main,
+  .dashboard-top-col--side {
+    flex: 1 1 auto;
+  }
+
+  .csx-card-body {
+    padding-right: 12px;
+    padding-bottom: 12px;
+    padding-left: 12px;
   }
 }
 </style>

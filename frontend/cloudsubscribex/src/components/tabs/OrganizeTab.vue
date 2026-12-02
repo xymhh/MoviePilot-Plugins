@@ -1,12 +1,8 @@
 <template>
   <div class="tab-pane organize-tab">
     <!-- 3.7.5：整理失败记录表已删（表组件与数据层一并删除，后端失败记录
-      接口亦删，洗版入口除外）。整理扫描/定时状态没有聚合接口
-      （现有接口只有配置字段），不造假数据；待后端补整理状态聚合接口
-      后这里再挂状态卡片。 -->
-    <v-alert type="info" variant="tonal" density="compact">
-      整理状态（扫描进度、定时任务）暂无聚合接口，本页先放整理配置。
-    </v-alert>
+      接口亦删，洗版入口除外）。
+      3.7.6：顶部的“暂无聚合接口”横幅已删；本页只放整理配置。 -->
 
     <section aria-label="整理配置" class="mt-4">
       <div class="text-subtitle-1 mb-2">整理配置</div>

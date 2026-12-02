@@ -154,9 +154,12 @@ class TestCardHeaders(unittest.TestCase):
         self.assertNotIn('size="28"', account)
 
     def test_card_header_icons_are_bare_18px_primary(self):
+        # 3.7.6：频道与渠道摘要卡已删，其卡头 mdi-hub-outline 图标随卡
+        # 删除——DashboardPage 模板里不再有该卡头图标；mdi-hub-outline
+        # 只剩 mainTabs 里渠道管理 tile 的图标（经 :icon="item.icon" 渲染，
+        # 不是卡头图标）。
         for path, icon in (
             (DASHBOARD_PAGE, "mdi-cog-sync-outline"),
-            (DASHBOARD_PAGE, "mdi-hub-outline"),
             (MODULE_NAV_CARD, "mdi-view-grid-outline"),
             (SYSTEM_STATUS_CARD, "mdi-pulse"),
         ):
@@ -166,6 +169,17 @@ class TestCardHeaders(unittest.TestCase):
                 template,
                 f"{os.path.basename(path)} 卡头图标应是 18px 裸图标 primary 色",
             )
+        dashboard_template = _template(_read(DASHBOARD_PAGE))
+        self.assertNotIn(
+            '<v-icon icon="mdi-hub-outline"',
+            dashboard_template,
+            "3.7.6 频道卡已删，其卡头图标不得再出现",
+        )
+        self.assertIn(
+            'icon: "mdi-hub-outline"',
+            _read(DASHBOARD_PAGE),
+            "mdi-hub-outline 只剩渠道管理 tile 的图标（mainTabs）",
+        )
 
     def test_no_card_header_subtitles(self):
         # 删 6 行卡头副文：标题行副文、系统状态、模块导航、进行中、
@@ -264,12 +278,18 @@ class TestColorConvergence(unittest.TestCase):
             )
 
     def test_module_count_chips_are_all_neutral(self):
+        # 3.7.6：格子去全部数字徽标，不再有计数 chip 与 countColor；
+        # 状态只展示启用状态（已启用/未启用，未就绪中性占位 "—"）。
         page = _read(DASHBOARD_PAGE)
-        self.assertIn('countColor: "default"', page, "模块计数 chip 应统一中性色")
-        for color in ('"primary"', '"info"', '"success"', '"error"'):
-            self.assertNotIn(
-                f"countColor: {color}", page, f"模块计数 chip 不得再用 {color}"
-            )
+        self.assertNotIn("countColor", page, "3.7.6 格子不再有计数 chip")
+        self.assertNotIn("countText", page, "3.7.6 格子不再有数字徽标")
+        card = _read(MODULE_NAV_CARD)
+        self.assertNotIn("countColor", card, "3.7.6 格子不再有计数 chip")
+        self.assertNotIn("countText", card, "3.7.6 格子不再有数字徽标")
+        self.assertIn("module-nav-tile-status", card, "格子状态段只展示启用状态")
+        self.assertIn('"已启用"', card)
+        self.assertIn('"未启用"', card)
+        self.assertIn('"—"', card, "未就绪时渲染中性占位")
 
     def test_status_chips_keep_semantic_colors_only(self):
         # 状态类徽标仍按状态着色（绿/琥珀/红 + 蓝），不用新颜色。
@@ -404,14 +424,18 @@ class TestRowSpacing(unittest.TestCase):
         self.assertNotIn("打开网盘订阅", template)
 
     def test_channel_and_tg_merged_into_one_card(self):
+        # 3.7.6：频道与渠道摘要卡已删（Howard 手机验 3.7.5：这张卡可删），
+        # 不再是“合并为一张卡”——卡与打开渠道管理入口一并删除；渠道入口
+        # 仍在七模块格子与页签里。
         page = _read(DASHBOARD_PAGE)
-        self.assertIn("频道与渠道", page, "频道/渠道两张卡应合并为一张摘要卡")
+        template = _template(page)
+        self.assertNotIn("频道与渠道", template, "3.7.6 频道与渠道摘要卡已删")
+        self.assertNotIn("频道监控", template, "3.7.6 频道监控摘要已随卡删除")
         self.assertNotIn("dashboard-page__tg", page)
         self.assertNotIn("dashboard-page__channels", page)
-        self.assertNotIn('md="6"', _template(page), "不再有 md=6/6 两张卡并排")
-        self.assertEqual(_template(page).count("打开渠道管理"), 1, "只留一个入口按钮（两入口本来就都进渠道管理）")
-        for summary in ("频道监控", "渠道管理"):
-            self.assertIn(summary, page, f"合并卡应保留{summary}摘要")
+        self.assertNotIn('md="6"', template, "不再有 md=6/6 两张卡并排")
+        self.assertNotIn("打开渠道管理", template, "3.7.6 打开渠道管理入口已随卡删除")
+        self.assertIn('value: "channels"', page, "渠道管理入口仍在七模块格子里")
 
     def test_task_and_status_rows_are_44px_with_hairlines(self):
         runtime_style = _style_text(_read(RUNTIME_CARD))
@@ -434,8 +458,13 @@ class TestInlineTypeAndIcons(unittest.TestCase):
                 )
 
     def test_numbers_are_tabular_and_paths_monospace(self):
-        for path in (STATS_GRID, RUNTIME_CARD, DASHBOARD_PAGE):
+        # 3.7.6：tabular-nums 只在已删的 .channel-summary-text 里，
+        # 已随频道与渠道摘要卡删除——DashboardPage 里不再有 tabular-nums；
+        # 统计与进行中任务的数字仍统一 tabular-nums。
+        for path in (STATS_GRID, RUNTIME_CARD):
             self.assertIn("tabular-nums", _read(path), f"{os.path.basename(path)} 数字应统一 tabular-nums")
+        self.assertNotIn(".channel-summary-text", _read(DASHBOARD_PAGE), "3.7.6 频道摘要卡已删")
+        self.assertNotIn("tabular-nums", _read(DASHBOARD_PAGE), "3.7.6 tabular-nums 已随频道摘要卡删除")
         for path in (RUNTIME_CARD,):
             self.assertIn("ui-monospace", _style_text(_read(path)), f"{os.path.basename(path)} 路径应统一等宽字体")
 
@@ -475,14 +504,35 @@ class TestKeptBehavior374(unittest.TestCase):
     """保留：单屏仪表盘 + 七页签独立视图、配置区空白修复、3.7.3 gutter、数据全留。"""
 
     def test_dashboard_tab_first_and_default_unchanged(self):
+        # 3.7.6：v-tabs 整条删，导航只走仪表盘格子——MAIN_TABS 顺序校验
+        # 保留，仪表盘是逻辑首位、默认 mainTab 是 dashboard；每页签顶部
+        # 有标题行（返回仪表盘 + 页签标题），格子点按经 onDashboardNavigate 切页签。
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
         template = _template(workbench)
-        values = re.findall(r'<v-tab value="([^"]+)">', template)
-        self.assertEqual(
-            values,
-            ["dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels"],
-            "页签栏首位仍是仪表盘，其余七页签顺序不动",
+        self.assertNotIn("<v-tabs", template, "3.7.6 页签切换条已删")
+        self.assertNotIn("<v-tab", template, "3.7.6 页签切换条已删")
+        self.assertIn(
+            'const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]',
+            workbench,
+            "MAIN_TABS 顺序校验保留",
         )
+        self.assertIn('ref(props.navKey === "channels" ? "channels" : "dashboard")', workbench)
+        self.assertIn('"csxMainTab"', workbench)
+        self.assertIn("function onDashboardNavigate(value)", workbench)
+        self.assertIn("mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB", workbench)
+        # 仪表盘 pane 在七页签 pane 之前（逻辑首位），七页签 pane 按 MAIN_TABS 顺序排列。
+        positions = [
+            template.index(f"v-show=\"mainTab === '{value}'\"")
+            for value in ("dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels")
+        ]
+        self.assertEqual(
+            positions,
+            sorted(positions),
+            "仪表盘 pane 应在首位，七页签 pane 按 MAIN_TABS 顺序排列",
+        )
+        # 每页签顶部标题行：返回仪表盘入口 + 页签标题。
+        self.assertIn("pane-title-row", template)
+        self.assertEqual(template.count("返回仪表盘"), 7, "七页签每页顶部都应有返回仪表盘入口")
 
     def test_config_area_root_cause_fix_untouched(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
@@ -494,12 +544,16 @@ class TestKeptBehavior374(unittest.TestCase):
         self.assertIn("flex: 0 0 auto", style)
 
     def test_home_data_all_kept(self):
-        # 功能一个不许丢：统计四项、进行中任务、频道与渠道摘要的数据全部
-        # 保留，只改呈现。3.7.5：最近转存 5 条随失败记录表删除，不再断言
-        # （统计数本身不是记录表，留着）。
+        # 功能一个不许丢：统计四项、进行中任务的数据全部保留，只改呈现。
+        # 3.7.5：最近转存 5 条随失败记录表删除，不再断言（统计数本身不是
+        # 记录表，留着）。3.7.6：频道与渠道摘要卡已删，其数据（loadSummary /
+        # channels/summary）随之删除，不再断言。
         page = _read(DASHBOARD_PAGE)
-        for marker in ("<StatsGrid", "<RuntimeCard", "频道与渠道", "loadOverview()", "loadSummary()", "loadAccount()"):
+        for marker in ("<StatsGrid", "<RuntimeCard", "loadOverview()", "loadAccount()"):
             self.assertIn(marker, page, f"首页数据不得丢：{marker}")
+        self.assertNotIn("频道与渠道", page, "3.7.6 频道与渠道摘要卡已删")
+        self.assertNotIn("loadSummary", page, "3.7.6 汇总加载已随卡删除")
+        self.assertNotIn("channels/summary", page, "3.7.6 不再调 channels/summary")
         self.assertNotIn("<HistoryTable", page)
         self.assertNotIn("recent_history", page)
         self.assertIn("overview.stats", page)
@@ -514,18 +568,20 @@ class TestKeptBehavior374(unittest.TestCase):
                 self.assertIn("scoped", attrs, f"{os.path.basename(path)} 的 <style> 必须 scoped")
             self.assertNotIn(":global(", source, f"{os.path.basename(path)} 不得新增 :global 规则")
 
-    def test_version_3_7_5_consistent(self):
+    def test_version_3_7_6_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.5"', version_py)
+        self.assertIn('VERSION = "3.7.6"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.5")
-        notes = entry["history"]["v3.7.5"]
+        self.assertEqual(entry["version"], "3.7.6")
+        notes = entry["history"]["v3.7.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
-        self.assertIn("视觉", notes)
-        self.assertIn("卡片", notes)
-        self.assertNotIn("429", notes, "429 不在 3.7.5 范围内")
+        # 3.7.6：发版说明改写为手机端布局清理，旧的“视觉/卡片”两处标记
+        # 已不在新说明里，改断言新说明里的对应内容。
+        self.assertIn("布局", notes)
+        self.assertIn("格子", notes)
+        self.assertNotIn("429", notes, "429 不在 3.7.6 范围内")
 
 
 if __name__ == "__main__":

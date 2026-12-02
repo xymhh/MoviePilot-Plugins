@@ -16,7 +16,7 @@
         </v-avatar>
         <div class="identity-text">
           <div class="identity-title-row">
-            <h1 class="text-truncate">网盘订阅助手</h1>
+            <h1>网盘订阅助手</h1>
             <!-- 3.7.5：顶栏按 115STRM 首页截图重排——标题 + 已启用徽标。
               页面在 MP 里能打开即插件已启用（与 DashboardPage 传给
               SystemStatusCard 的 :plugin-enabled="true" 同一口径）；
@@ -28,85 +28,6 @@
           </div>
         </div>
       </div>
-      <div class="app-actions">
-        <v-btn
-          class="manual-action"
-          variant="tonal"
-          color="secondary"
-          prepend-icon="mdi-link-variant-plus"
-          title="手动添加"
-          @click="openManualDialog()">
-          <span class="action-label">手动添加</span>
-        </v-btn>
-        <v-btn
-          :class="['sync-action', { 'sync-action-active': active }]"
-          :color="active ? 'warning' : 'primary'"
-          variant="flat"
-          :prepend-icon="active ? 'mdi-stop-circle-outline' : 'mdi-magnify'"
-          :disabled="runtime.status === 'stopping'"
-          :loading="runtime.status === 'starting' || searchStarting"
-          :title="active ? '停止全部任务' : immediateSearchTitle"
-          @click="active ? confirmStopSync() : openImmediateSearchConfirm()">
-          <span class="action-label">{{ active ? "停止全部" : immediateSearchLabel }}</span>
-        </v-btn>
-        <!-- 3.7.5：顶栏按 115STRM 首页截图补齐——刷新状态按钮（仪表盘页
-          刷新仪表盘数据，其余页签走 loadPage 刷新当前页）+ 配置中心
-          按钮（点开设置，原“设置”改名）。手动添加 / 立即搜索·停止全部 /
-          更多菜单是全页签共用的工作台入口，保留不动（见汇报偏差）。 -->
-        <v-btn
-          class="refresh-action"
-          variant="tonal"
-          prepend-icon="mdi-refresh"
-          :loading="dashboardRef?.refreshing || false"
-          title="刷新状态"
-          @click="refreshTopBar">
-          <span class="action-label">刷新状态</span>
-        </v-btn>
-        <v-btn
-          class="settings-action"
-          prepend-icon="mdi-cog-outline"
-          variant="tonal"
-          color="primary"
-          :loading="configLoading"
-          title="配置中心"
-          @click="openConfig">
-          <span class="action-label">配置中心</span>
-        </v-btn>
-        <v-menu location="bottom end" @update:model-value="handleMoreMenu">
-          <template #activator="{ props: menuProps }">
-            <v-btn
-              v-bind="menuProps"
-              class="more-action"
-              variant="tonal"
-              color="default"
-              icon="mdi-dots-vertical"
-              title="更多工具" />
-          </template>
-          <v-list density="compact" class="more-action-list">
-            <v-list-item
-              :prepend-icon="transferPaused ? 'mdi-play-circle-outline' : 'mdi-pause-circle-outline'"
-              :title="transferPaused ? '恢复转存' : '暂停转存'"
-              :subtitle="transferPaused ? '已暂停：不再认领新任务' : '正在写文件不打断'"
-              :disabled="transferPauseLoading"
-              @click="toggleTransferPause" />
-            <v-divider class="my-1" />
-            <v-list-item
-              class="d-md-none"
-              prepend-icon="mdi-link-variant-plus"
-              title="手动添加"
-              @click="openManualDialog()" />
-            <v-list-item
-              class="d-md-none"
-              prepend-icon="mdi-cog-outline"
-              title="配置中心"
-              @click="openConfig" />
-            <v-list-item
-              prepend-icon="mdi-cached"
-              title="清理缓存"
-              @click="cacheVisible = true" />
-          </v-list>
-        </v-menu>
-      </div>
     </header>
 
     <!-- 3.7.2：首页只留仪表盘（DashboardPage 嵌入，115STRM 首页版式：
@@ -115,9 +36,9 @@
       导航进入，不再与仪表盘同屏堆叠。3.7.3：七模块导航格子提到状态
       行之后、统计之前（115STRM 首页 ROW 2 功能 tile 的位置，醒目在前）；
       统计与进行中任务按上游节顺序放在 tile 之后。仪表盘区与七个 .workspace-pane
-      互斥显示（v-show 按 mainTab 切换）；页签栏 .workspace-tabs-wrap
-      仍在唯一滚动区 .workspace-body 内、sticky 吸顶（它是导航，
-      不是内容堆叠）。首屏默认仪表盘；3.4.0 的三页（订阅任务 / 失败
+      互斥显示（v-show 按 mainTab 切换）；3.7.6：页签切换条已删，导航只走
+      仪表盘格子（onDashboardNavigate 切 mainTab），每页签顶部有标题行
+      （返回仪表盘 + 页签标题 + 本页独有操作）。首屏默认仪表盘；3.4.0 的三页（订阅任务 / 失败
       记录 / 渠道管理）已拆分：
       - 失败记录曾按 stage 分流进搜索 / 订阅 / 下载 / 整理四页；
       - 3.7.5：四页的失败记录表全部删除（表组件与数据层一并删除，后端
@@ -126,7 +47,7 @@
         同一份 /overview 数据，不再两处并存）；
       - 离线任务由「更多」菜单弹窗移到下载页常驻；
       - 体检由「更多」菜单弹窗移到网盘驱动页卡片，菜单入口取消。
-      3.7.3 留白：顶栏 / 页签栏 / 七页签 pane 各自在 scoped 样式里写死
+      3.7.3 留白：顶栏 / 七页签 pane 各自在 scoped 样式里写死
       横向 gutter（16px，≤959px 12px），仪表盘的留白由 DashboardPage
       自身样式保证；不靠宿主 Vuetify .v-container（生产构建不带
       vuetify/styles，3.7.2 窄屏截图上它就是 0）。 -->
@@ -136,7 +57,6 @@
         时显示；切到七页签时隐藏，不再与页签同屏。数据随工作台首屏加载。 -->
       <div v-show="mainTab === 'dashboard'" class="workspace-dashboard">
         <DashboardPage
-          ref="dashboardRef"
           embedded
           :api="api"
           :plugin-id="pluginId"
@@ -144,50 +64,19 @@
           :module-counts-ready="moduleCountsReady"
           @navigate="onDashboardNavigate"
           @open-cache="cacheVisible = true"
-          @immediate-search="openImmediateSearchConfirm" />
+          @immediate-search="openImmediateSearchConfirm"
+          @stop-all="confirmStopSync"
+          @open-config="openConfig" />
       </div>
 
-      <div class="workspace-tabs-wrap">
-      <v-tabs v-model="mainTab" color="primary" show-arrows>
-        <v-tab value="dashboard">
-          <v-icon icon="mdi-view-dashboard" size="small" class="mr-2" />
-          仪表盘
-        </v-tab>
-        <v-tab value="search">
-          <v-icon icon="mdi-magnify" size="small" class="mr-2" />
-          搜索
-        </v-tab>
-        <v-tab value="subscribe">
-          <v-icon icon="mdi-format-list-checks" size="small" class="mr-2" />
-          订阅
-          <v-chip v-if="activeTaskCount" size="x-small" class="ml-2">
-            {{ activeTaskCount }}
-          </v-chip>
-        </v-tab>
-        <v-tab value="download">
-          <v-icon icon="mdi-cloud-download-outline" size="small" class="mr-2" />
-          下载
-        </v-tab>
-        <v-tab value="organize">
-          <v-icon icon="mdi-folder-move-outline" size="small" class="mr-2" />
-          整理
-        </v-tab>
-        <v-tab value="strm">
-          <v-icon icon="mdi-file-video-outline" size="small" class="mr-2" />
-          STRM
-        </v-tab>
-        <v-tab value="drive">
-          <v-icon icon="mdi-cloud-cog-outline" size="small" class="mr-2" />
-          网盘驱动
-        </v-tab>
-        <v-tab value="channels">
-          <v-icon icon="mdi-hub-outline" size="small" class="mr-2" />
-          渠道管理
-        </v-tab>
-      </v-tabs>
-      </div>
+
 
       <div v-show="mainTab === 'search'" class="workspace-pane search-pane">
+        <div class="pane-title-row">
+          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
+          <h2 class="pane-title">搜索</h2>
+          <v-btn class="pane-action-btn" variant="tonal" color="secondary" prepend-icon="mdi-link-variant-plus" @click="openManualDialog()">手动添加</v-btn>
+        </div>
         <SearchTab
           :api="api"
           :plugin-id="pluginId"
@@ -196,33 +85,37 @@
           :section="tabSection('search')"
           :dirty="tabDirty"
           :saving="tabSaving"
-          @save="saveTabConfig"
-          @manual-add="openManualDialog"
-          @immediate-search="openImmediateSearchConfirm" />
+          @save="saveTabConfig" />
       </div>
 
       <div v-show="mainTab === 'subscribe'" class="workspace-pane subscribe-pane">
+        <div class="pane-title-row">
+          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
+          <h2 class="pane-title">订阅</h2>
+          <span class="pane-title-spacer" />
+        </div>
         <SubscribeTab
           :api="api"
           :plugin-id="pluginId"
-          :runtime="runtime"
-          :active="active"
           :config="tabConfig"
           :options="tabOptions"
           :section="tabSection('subscribe')"
           :dirty="tabDirty"
           :saving="tabSaving"
-          @save="saveTabConfig"
-          @stop-task="confirmStopTask" />
+          @save="saveTabConfig" />
       </div>
 
       <div v-show="mainTab === 'download'" class="workspace-pane download-pane">
+        <div class="pane-title-row">
+          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
+          <h2 class="pane-title">下载</h2>
+          <v-btn class="pane-action-btn" variant="tonal" :color="transferPaused ? 'success' : 'warning'" :prepend-icon="transferPaused ? 'mdi-play-circle-outline' : 'mdi-pause-circle-outline'" :disabled="transferPauseLoading" @click="toggleTransferPause">{{ transferPaused ? "恢复转存" : "暂停转存" }}</v-btn>
+        </div>
         <DownloadTab
           :api="api"
           :plugin-id="pluginId"
           :active="mainTab === 'download'"
           :offline-supported="offlineSupported"
-          :backpressure="runtime.backpressure || {}"
           :config="tabConfig"
           :options="tabOptions"
           :section="tabSection('download')"
@@ -232,6 +125,11 @@
       </div>
 
       <div v-show="mainTab === 'organize'" class="workspace-pane organize-pane">
+        <div class="pane-title-row">
+          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
+          <h2 class="pane-title">整理</h2>
+          <span class="pane-title-spacer" />
+        </div>
         <OrganizeTab
           :api="api"
           :plugin-id="pluginId"
@@ -244,6 +142,11 @@
       </div>
 
       <div v-show="mainTab === 'strm'" class="workspace-pane strm-pane">
+        <div class="pane-title-row">
+          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
+          <h2 class="pane-title">STRM</h2>
+          <span class="pane-title-spacer" />
+        </div>
         <StrmTab
           :api="api"
           :plugin-id="pluginId"
@@ -256,6 +159,11 @@
       </div>
 
       <div v-show="mainTab === 'drive'" class="workspace-pane drive-pane">
+        <div class="pane-title-row">
+          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
+          <h2 class="pane-title">网盘驱动</h2>
+          <span class="pane-title-spacer" />
+        </div>
         <DriveTab
           :api="api"
           :plugin-id="pluginId"
@@ -269,6 +177,11 @@
       </div>
 
       <div v-show="mainTab === 'channels'" class="workspace-pane channels-pane">
+        <div class="pane-title-row">
+          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
+          <h2 class="pane-title">渠道管理</h2>
+          <span class="pane-title-spacer" />
+        </div>
         <ChannelManager :api="api" :plugin-id="pluginId" :active="mainTab === 'channels'" />
       </div>
     </div>
@@ -384,7 +297,7 @@ function closeHostDialog() {
   }
 }
 
-// 全局转存暂停开关（原任务中心按钮，2026-11-05 随任务中心移除后收进「更多」菜单）
+// 全局转存暂停开关（3.7.6：入口从顶栏「更多」菜单搬到下载页标题行）
 const transferPaused = ref(false)
 const transferPauseLoading = ref(false)
 
@@ -396,10 +309,6 @@ async function loadTransferPause() {
   } catch (e) {
     console.warn("读取转存暂停状态失败", e)
   }
-}
-
-function handleMoreMenu(open) {
-  if (open) void loadTransferPause()
 }
 
 async function toggleTransferPause() {
@@ -518,17 +427,6 @@ const moduleCountsReady = computed(
     (tabSections.value || []).every((section) => (section.groups || []).length > 0),
 )
 
-// 3.7.5：顶栏「刷新状态」——仪表盘页直接调 DashboardPage 暴露的
-// refreshAll（overview + summary + 账户三路）；其余页签走工作台
-// loadPage 刷新当前页数据（失败记录 / 任务）。
-const dashboardRef = ref(null)
-function refreshTopBar() {
-  if (mainTab.value === "dashboard" && dashboardRef.value?.refreshAll) {
-    dashboardRef.value.refreshAll()
-    return
-  }
-  void loadPage()
-}
 const tabDirty = computed(() => {
   if (!tabConfigLoaded.value) return false
   return JSON.stringify(tabConfig) !== tabConfigSnapshot.value
@@ -921,7 +819,6 @@ const { clearCache: clearCacheRequest } = useCacheActions(api, props.pluginId)
 const {
   offlineSupported,
   runtime,
-  active,
   startSync,
   stopSync: stopSyncRequest,
   stopTask: stopTaskRequest,
@@ -961,23 +858,9 @@ watch(mainTab, (tab, prev) => {
 const stoppableTaskCount = computed(
   () => (runtime.tasks || []).filter((task) => ["queued", "running"].includes(task.status)).length,
 )
-// 订阅 Tab 角标：进行中的任务数（与 Dashboard.vue 的口径一致）。
-const activeTaskCount = computed(
-  () =>
-    (runtime.tasks || []).filter((task) =>
-      ["queued", "running", "stopping", "downloading", "transferring", "postprocessing"].includes(task.status),
-    ).length,
-)
 
-// RuntimeCard 的停止单任务：只打开停止确认框，真正停止走 stopConfirmed。
-function confirmStopTask(task) {
-  stoppingTask.value = task || null
-  stopVisible.value = true
-}
-// 3.7.5：立即搜索只剩“搜索全部”（失败记录表删除后不再有“搜索所选”）。
-// 顶栏副文已随首页一路的顶栏重排删除（见首页截图新测的 assertNotIn）。
-const immediateSearchLabel = "搜索全部"
-const immediateSearchTitle = "立即搜索全部订阅"
+// 3.7.6：立即搜索入口只剩首页底部快捷行（DashboardPage @immediate-search
+// 发给工作台确认框）；确认框本身仍在工作台，顶栏同步按钮已删。
 
 function openImmediateSearchConfirm() {
   searchConfirmVisible.value = true
@@ -1068,6 +951,9 @@ async function clearCache(categories) {
   min-height: 0;
   flex-direction: column;
   gap: 12px;
+  /* 3.7.6：页面顶部真实留白——此前 .cloud-app-page 无 padding、≤959px
+     gap: 0、.app-header 无 padding-top，顶栏直接贴着页面顶边。 */
+  padding-top: 16px;
   color: rgb(var(--v-theme-on-background));
 }
 
@@ -1081,8 +967,7 @@ async function clearCache(categories) {
 }
 
 .app-header,
-.app-identity,
-.app-actions {
+.app-identity {
   display: flex;
   align-items: center;
 }
@@ -1139,33 +1024,6 @@ async function clearCache(categories) {
   font-weight: 650;
   line-height: 1.3;
   letter-spacing: 0;
-  white-space: nowrap;
-}
-
-.app-actions {
-  flex: 0 0 auto;
-  gap: 6px;
-}
-
-.app-actions :deep(.v-btn) {
-  min-height: 34px;
-  padding-inline: 10px;
-  font-size: 0.8rem;
-}
-
-.workspace-tabs-wrap {
-  flex: 0 0 auto;
-  min-width: 0;
-  /* 3.7.3：页签栏左右留白，与顶栏 / 内容区同一 gutter（16px，≤959px 12px）；
-     它在唯一滚动区内 sticky，padding 盖住下方滚过的内容，不贴边。 */
-  padding-inline: 16px;
-  /* 3.7.2：页签栏在 .workspace-body 内 sticky 吸顶——仪表盘区与
-     页签内容都很长，往下翻时页签仍留在视口顶可达；底色盖住下方滚过
-     的内容，不用 fixed Dock。 */
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: rgb(var(--v-theme-background));
 }
 
 .workspace-body {
@@ -1204,15 +1062,55 @@ async function clearCache(categories) {
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  /* 3.7.3：页签视图左右留白——此前只有 2px，全宽贴边；与顶栏 / 页签栏 /
-     仪表盘同一 gutter（16px，≤959px 12px），不靠宿主 .v-container。 */
-  padding: 4px 16px 24px;
+  /* 3.7.3：页签视图左右留白——此前只有 2px，全宽贴边；与顶栏 /
+     仪表盘同一 gutter（16px，≤959px 12px），不靠宿主 .v-container。
+     3.7.6：顶部 4px → 16px，与 .dashboard-page 的顶部留白同档——
+     4px 顶部就是页签视图“顶部顶着”的成因之一。 */
+  padding: 16px 16px 24px;
 }
 
 .workspace-pane :deep(.tab-pane) {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+}
+
+/* 3.7.6：每页签视图顶部的干净标题行——写死在 scoped 里，不依赖宿主
+   默认值：左“‹ 返回仪表盘”文字按钮（点回仪表盘，不把用户困在页签
+   里），中页签标题，右本页独有操作（无操作的页签放空位占位）。 */
+.pane-title-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pane-back-btn {
+  min-height: 36px;
+  padding-inline: 8px;
+  font-size: 0.85rem;
+  justify-self: start;
+}
+
+.pane-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+  min-width: 0;
+}
+
+.pane-action-btn {
+  min-height: 36px;
+  padding-inline: 10px;
+  font-size: 0.85rem;
+  justify-self: end;
+}
+
+.pane-title-spacer {
   min-width: 0;
 }
 
@@ -1223,33 +1121,13 @@ async function clearCache(categories) {
 @media (max-width: 959px) {
   .cloud-app-page {
     gap: 0;
+    /* 3.7.6：窄屏顶部留白 12px，与 DashboardPage 窄屏顶部同档。 */
+    padding-top: 12px;
   }
 
   .app-header {
     align-items: flex-start;
     padding-inline: 12px;
-  }
-
-  .app-actions {
-    gap: 4px;
-  }
-
-  .app-actions :deep(.v-btn) {
-    min-width: 36px;
-    padding-inline: 6px;
-  }
-
-  .app-actions :deep(.v-btn__prepend) {
-    margin: 0;
-  }
-
-  .action-label {
-    display: none;
-  }
-
-  .app-actions :deep(.settings-action) {
-    min-width: 36px;
-    padding-inline: 6px;
   }
 }
 
@@ -1268,74 +1146,22 @@ async function clearCache(categories) {
 
   .app-identity h1 {
     font-size: 0.95rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .app-identity p {
     display: none;
   }
-
-  .manual-action,
-  .settings-action {
-    display: none;
-  }
-
-  .app-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .app-actions :deep(.v-btn) {
-    min-width: 32px;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border-radius: 50%;
-  }
-
-  .app-actions :deep(.sync-action) {
-    color: rgb(var(--v-theme-primary));
-  }
-
-  .app-actions :deep(.sync-action-active) {
-    color: rgb(var(--v-theme-warning));
-  }
 }
 
-/* #46 移动端：7 个页签必须可达——显式箭头 + 触控高度 44px。 */
+/* 3.7.6：页签切换条已删（3.7.2 的移动端页签箭头 / 44px 触控规则随之
+   清掉）；保存条 safe-area 与窄屏 gutter 保留。 */
 @media (max-width: 959px) {
-  .workspace-tabs-wrap {
-    overflow: hidden;
-    /* 3.7.3：窄屏 gutter 12px（390px 下内容左右留 12px，不贴边）。 */
-    padding-inline: 12px;
-  }
   .workspace-pane {
-    padding-inline: 12px;
-  }
-  .workspace-tabs-wrap :deep(.v-slide-group__prev),
-  .workspace-tabs-wrap :deep(.v-slide-group__next) {
-    min-width: 40px;
-    height: 44px;
-  }
-  .workspace-tabs-wrap :deep(.v-tab) {
-    min-width: auto;
-    padding: 0 12px;
-    height: 44px;
-    font-size: 13px;
+    /* 3.7.6：顶部 12px，与 DashboardPage 窄屏顶部同档。 */
+    padding: 12px 12px 20px;
   }
   .workspace-body {
     padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
-  }
-  /* 手机上操作按钮只留图标，标题区不被挤爆。 */
-  .app-actions .action-label {
-    display: none;
-  }
-  .app-actions :deep(.v-btn) {
-    min-width: 40px;
-    padding-inline: 8px;
   }
   .app-header {
     gap: 8px;

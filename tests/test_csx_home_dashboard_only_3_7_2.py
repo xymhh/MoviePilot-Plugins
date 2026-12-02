@@ -135,21 +135,28 @@ class TestDashboardOnlyHome(unittest.TestCase):
         template = re.sub(
             r"<!--.*?-->", "", workbench.split("<script")[0], flags=re.DOTALL
         )
-        # 页签栏最前面加一个“仪表盘”页签，其余七页签顺序、图标、角标全部不动。
-        values = re.findall(r'<v-tab value="([^"]+)">', template)
+        # 3.7.6：v-tabs 整条删，导航只走仪表盘格子——MAIN_TABS 顺序校验
+        # 保留，仪表盘是逻辑首位、默认 mainTab 是 dashboard；每页签顶部
+        # 有标题行（返回仪表盘 + 页签标题）。
+        self.assertNotIn("<v-tabs", template, "3.7.6 页签切换条已删")
+        self.assertNotIn("<v-tab", template, "3.7.6 页签切换条已删")
+        self.assertIn(
+            'const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]',
+            workbench,
+            "MAIN_TABS 顺序校验保留",
+        )
+        positions = [
+            template.index(f"v-show=\"mainTab === '{value}'\"")
+            for value in ("dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels")
+        ]
         self.assertEqual(
-            values,
-            ["dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels"],
+            positions,
+            sorted(positions),
+            "仪表盘 pane 应在首位，七页签 pane 按 MAIN_TABS 顺序排列",
         )
-        dashboard_tab = re.search(
-            r'<v-tab value="dashboard">\s*'
-            r'<v-icon icon="mdi-view-dashboard" size="small" class="mr-2" />\s*'
-            r"仪表盘\s*</v-tab>",
-            template,
-        )
-        self.assertIsNotNone(dashboard_tab, "首位应是仪表盘页签（mdi-view-dashboard）")
-        self.assertIn("mdi-format-list-checks", template, "订阅页签图标不动")
-        self.assertIn("mdi-hub-outline", template, "渠道管理页签图标不动")
+        self.assertIn("pane-title-row", template, "每页签顶部应有标题行")
+        self.assertEqual(template.count("返回仪表盘"), 7, "七页签每页顶部都应有返回仪表盘入口")
+        self.assertIn("mdi-chevron-left", template, "返回入口用 ‹ 图标")
 
     def test_dashboard_and_panes_mutually_exclusive(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
@@ -212,15 +219,24 @@ class TestDashboardOnlyHome(unittest.TestCase):
         self.assertIn("MAIN_TABS.includes(value) ? value : DEFAULT_TAB", workbench)
 
     def test_tabs_sticky_within_single_scroll_area(self):
+        # 3.7.6：页签切换条已删，不再有页签栏 sticky；唯一滚动区仍是
+        # .workspace-body，顶栏固定在滚动区外的外层 flex 列里。
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
         style = "".join(body for _attrs, body in _style_blocks(workbench))
-        tabs_wrap = re.search(r"\.workspace-tabs-wrap\s*\{([^}]*)\}", style)
-        self.assertIsNotNone(tabs_wrap, "页签栏应有样式规则")
-        self.assertIn("position: sticky", tabs_wrap.group(1), "页签栏仍在滚动区内吸顶（它是导航，不是内容堆叠）")
-        self.assertIn("top: 0", tabs_wrap.group(1))
+        self.assertNotIn(".workspace-tabs-wrap", workbench, "3.7.6 页签切换条已删")
+        self.assertNotIn("position: sticky", style, "3.7.6 不再有页签栏 sticky")
+        template = re.sub(
+            r"<!--.*?-->", "", workbench.split("<script")[0], flags=re.DOTALL
+        )
+        self.assertLess(
+            template.index("<header"),
+            template.index('class="workspace-body"'),
+            "顶栏应在滚动区之外（外层 flex 列），不跟内容走",
+        )
         body_rule = re.search(r"\.workspace-body\s*\{([^}]*)\}", style)
         self.assertIsNotNone(body_rule)
         self.assertIn("overflow-y: auto", body_rule.group(1), "唯一滚动区仍是 .workspace-body")
+        self.assertIn("overflow-x: hidden", body_rule.group(1), "唯一滚动区仍不得横向溢出")
 
     def test_dashboard_tab_switch_scrolls_to_top(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
@@ -235,17 +251,26 @@ class TestDashboardOnlyHome(unittest.TestCase):
         self.assertNotIn("scrollIntoView", workbench, "3.7.1 的页签栏 scrollIntoView 已由 scrollTop 置 0 取代")
 
     def test_mobile_tab_reachability_kept(self):
-        # 3.6.3–3.6.6 的移动端修复不回退：页签箭头、44px 触控、保存条静态
-        # + safe-area；390px 下页签栏可横向滚动、不挤出横向溢出。
+        # 3.7.6：页签切换条已删，不再有 show-arrows 与 44px 页签箭头；
+        # 窄屏下导航只走仪表盘格子（2 列）与每页签顶部的返回仪表盘入口。
+        # 3.6.3–3.6.6 的移动端修复不回退：保存条静态 + safe-area；
+        # 390px 下工作区不挤出横向溢出。
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
         template = workbench.split("<script")[0]
-        self.assertIn("show-arrows", template, "七页签 + 仪表盘页签仍需显式箭头")
+        self.assertNotIn("show-arrows", template, "3.7.6 页签切换条已删，不再有箭头")
+        self.assertNotIn("show-arrows", workbench, "3.7.6 不再有 show-arrows")
         style = "".join(body for _attrs, body in _style_blocks(workbench))
-        self.assertIn("height: 44px", style, "页签触控高度 44px 保留")
-        self.assertIn("min-width: 40px", style, "页签箭头触控宽度保留")
+        self.assertNotIn("height: 44px", style, "3.7.6 页签 44px 触控规则已随切换条删除")
+        self.assertNotIn("min-width: 40px", style, "3.7.6 页签箭头触控宽度已随切换条删除")
         self.assertIn("env(safe-area-inset-bottom", style, "保存条 safe-area 保留")
         body_rule = re.search(r"\.workspace-body\s*\{([^}]*)\}", style)
         self.assertIn("overflow-x: hidden", body_rule.group(1), "工作区不得横向溢出")
+        # 窄屏下格子仍是 2 列（≤370px 1 列），点格子进页签；每页签顶部
+        # 有返回仪表盘入口，不把用户困在页签里。
+        card = _read(os.path.join(DASHBOARD_DIR, "ModuleNavCard.vue"))
+        self.assertIn("repeat(2, minmax(0, 1fr))", card, "≤599px 格子 2 列")
+        self.assertIn("pane-title-row", template, "每页签顶部应有标题行")
+        self.assertIn("返回仪表盘", template, "窄屏下每页签都有返回仪表盘入口")
 
 
 class TestDashboardNavigation(unittest.TestCase):
@@ -264,9 +289,9 @@ class TestDashboardNavigation(unittest.TestCase):
     def test_embedded_prop_and_navigate_emit(self):
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
         self.assertIn("embedded: { type: Boolean, default: false }", page)
-        # 3.7.5：底部快捷行新增 open-cache / immediate-search 两个 emit
-        #（立即搜索发给工作台确认框，清理缓存发给工作台清理缓存弹窗）。
-        self.assertIn('defineEmits(["navigate", "open-cache", "immediate-search"])', page)
+        # 3.7.6：底部快捷行加 open-config（配置中心）、进行中任务卡头加
+        # stop-all（停止全部），emit 随之变为五项。
+        self.assertIn('defineEmits(["navigate", "open-cache", "immediate-search", "open-config", "stop-all"])', page)
         self.assertIn("function navTo(value)", page)
         self.assertIn('if (props.embedded) emit("navigate", value)', page)
         self.assertIn("else goTab(value)", page, "独立仪表盘保持写 sessionStorage")
@@ -288,36 +313,48 @@ class TestDashboardNavigation(unittest.TestCase):
         self.assertIn('@navigate="navTo"', page, "七模块 tile 经 navTo 直切页签")
         # 3.7.5：最近转存（失败记录表）已删，其“查看全部切搜索页签”入口随之删除。
         self.assertNotIn("@click=\"navTo('search')\"", page)
-        self.assertIn("@click=\"navTo('channels')\"", page, "打开渠道管理切渠道页签")
+        # 3.7.6：频道卡的 @click="navTo('channels')" 已随卡删除；导航只走
+        # 七模块格子——tile 发 navigate，工作台 onDashboardNavigate 切页签。
+        self.assertNotIn("@click=\"navTo('channels')\"", page, "3.7.6 频道卡已删，不再有直切渠道页签的按钮")
+        self.assertIn("function navTo(value)", page)
+        self.assertIn('if (props.embedded) emit("navigate", value)', page)
+        workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
+        self.assertIn('@navigate="onDashboardNavigate"', workbench, "格子 navigate 由工作台接住切页签")
+        self.assertIn("function onDashboardNavigate(value)", workbench)
         # 嵌入时 tile/按钮不得带 href 跳路由。
         self.assertIn("href: props.embedded", page)
         # 3.7.5：历史卡“查看全部”的字面 :href 已随失败记录表删除；
-        # 主路由只剩 moduleNavItems 里按 tab 计算的 href。
+        # 主路由只剩 moduleNavItems 里按 tab 计算的 href。3.7.6：href 计算
+        # 改多行写法，只断言两条目标路由都在，不再要求单行原文。
         self.assertIn('"#/plugin-app/CloudSubscribeX/main"', page)
-        self.assertIn(
-            ":href=\"props.embedded ? undefined : '#/plugin-app/CloudSubscribeX/channels'\"",
-            page,
-        )
+        self.assertIn('"#/plugin-app/CloudSubscribeX/channels"', page)
 
     def test_channel_and_tg_cards_side_by_side(self):
-        # 3.7.4：频道监控 + 渠道摘要合并为一张「频道与渠道」摘要卡
-        # （此前 md=6/6 两张卡），只留一个「打开渠道管理」入口。
+        # 3.7.6：频道与渠道摘要卡已删（Howard 手机验 3.7.5：这张卡可删，
+        # 渠道入口在格子/页签里已有），首页不再有这张卡与打开渠道管理入口。
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
         template = re.sub(r"<!--.*?-->", "", page.split("<script")[0], flags=re.DOTALL)
-        self.assertIn("频道与渠道", template)
+        self.assertNotIn("频道与渠道", template, "3.7.6 频道与渠道摘要卡已删")
+        self.assertNotIn("频道监控", template, "3.7.6 频道监控摘要已随卡删除")
         self.assertNotIn("dashboard-page__tg", page)
         self.assertNotIn("dashboard-page__channels", page)
         self.assertNotIn('md="6"', template, "不再有 md=6/6 两张卡并排")
-        self.assertEqual(template.count("打开渠道管理"), 1, "只留一个入口按钮")
-        for summary in ("频道监控", "渠道管理"):
-            self.assertIn(summary, template, f"合并卡应保留{summary}摘要")
+        self.assertNotIn("打开渠道管理", template, "3.7.6 打开渠道管理入口已随卡删除")
+        # 渠道入口仍在：七模块格子里有渠道管理 tile，点格子进渠道页签。
+        self.assertIn('value: "channels"', page, "渠道管理入口仍在七模块格子里")
+        self.assertIn('"#/plugin-app/CloudSubscribeX/channels"', page)
 
     def test_dashboard_data_loading_unchanged(self):
+        # 3.7.6：渠道摘要卡已删，汇总加载（loadSummary / channels/summary）
+        # 随之删除；数据只剩 loadOverview + loadAccount 两路。
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
-        for call in ("loadOverview()", "loadSummary()", "loadAccount()"):
+        for call in ("loadOverview()", "loadAccount()"):
             self.assertIn(call, page, f"嵌入不改数据加载：{call}")
-        for endpoint in ("plugin/${pluginId}/overview", "channels/summary", "ui_options?scope=drive"):
+        self.assertNotIn("loadSummary()", page, "3.7.6 汇总加载已随渠道摘要卡删除")
+        self.assertNotIn("loadSummary", page, "3.7.6 不再有 loadSummary")
+        for endpoint in ("plugin/${pluginId}/overview", "ui_options?scope=drive"):
             self.assertIn(endpoint, page)
+        self.assertNotIn("channels/summary", page, "3.7.6 不再调 channels/summary")
         # 复用零改动：五个卡片组件仍在（3.7.5：HistoryTable 随失败记录表删除）。
         for name in ("AccountCard", "SystemStatusCard", "ModuleNavCard", "StatsGrid", "RuntimeCard"):
             self.assertIn(f"<{name}", page, f"复用组件不动：{name}")
@@ -429,18 +466,20 @@ class TestBackoffUntouched(unittest.TestCase):
 
 
 class TestVersion373Consistent(unittest.TestCase):
-    def test_version_3_7_5_consistent(self):
+    def test_version_3_7_6_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.5"', version_py)
+        self.assertIn('VERSION = "3.7.6"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.5")
-        notes = entry["history"]["v3.7.5"]
+        self.assertEqual(entry["version"], "3.7.6")
+        notes = entry["history"]["v3.7.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
-        self.assertIn("七模块导航", notes)
-        self.assertIn("卡片", notes)
-        self.assertNotIn("429", notes, "429 不在 3.7.5 范围内")
+        # 3.7.6：发版说明改写为手机端布局清理，旧的“七模块导航/卡片”两处
+        # 标记已不在新说明里，改断言新说明里的对应内容。
+        self.assertIn("仪表盘格子", notes)
+        self.assertIn("配置中心", notes)
+        self.assertNotIn("429", notes, "429 不在 3.7.6 范围内")
 
 
 if __name__ == "__main__":
