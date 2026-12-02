@@ -1721,3 +1721,19 @@ function mediaLibraryWebhookUrl(field, serverName) {
   transition: background-color 5000s ease-in-out 0s;
 }
 </style>
+
+<style scoped>
+/* #46 移动端：配置区不再用内部滚动（父级高度为 auto 时会把内容压成 0），
+   改为自然撑开，由外层 workspace-body 统一滚动。 */
+@media (max-width: 959px) {
+  .config-tab-content {
+    height: auto;
+    overflow: visible;
+  }
+  .config-section-scroll {
+    flex: 0 0 auto;
+    height: auto;
+    overflow: visible;
+  }
+}
+</style>
