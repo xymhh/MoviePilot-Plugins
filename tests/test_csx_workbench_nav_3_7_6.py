@@ -57,12 +57,13 @@ COMPONENTS = os.path.join(
 )
 WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
 
+# 3.7.7：七模块标题统一 4 字（Howard 22:31 反馈标题字数不一看着别扭）。
 TAB_TITLES = {
-    "search": "搜索",
-    "subscribe": "订阅",
-    "download": "下载",
-    "organize": "整理",
-    "strm": "STRM",
+    "search": "网盘搜索",
+    "subscribe": "订阅管理",
+    "download": "下载管理",
+    "organize": "整理管理",
+    "strm": "STRM生成",
     "drive": "网盘驱动",
     "channels": "渠道管理",
 }
