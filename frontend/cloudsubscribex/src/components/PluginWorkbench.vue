@@ -1614,5 +1614,19 @@ async function deleteHistory() {
   .workspace-body {
     padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   }
+  /* 手机上操作按钮只留图标，标题区不被挤爆。 */
+  .app-actions .action-label {
+    display: none;
+  }
+  .app-actions :deep(.v-btn) {
+    min-width: 40px;
+    padding-inline: 8px;
+  }
+  .app-header {
+    gap: 8px;
+  }
+  .app-identity p {
+    display: none;
+  }
 }
 </style>
