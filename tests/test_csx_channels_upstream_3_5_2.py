@@ -35,8 +35,9 @@ from test_csx_settings_upstream_3_5_0 import (  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
-# 3.7.0：Lite 前端已随 #46 下线，4 行上游原文钉死在这里（与 3.5.1 时 Lite
+# 3.7.0：Lite 前端已随 #46 下线，3 行上游原文钉死在这里（与 3.5.1 时 Lite
 # frontend/cloudsubscribelite/src 下同名文件的 backdrop-filter 行逐行一致）。
+# 3.7.5：HistoryTable.vue 的 blur(1px) 行随失败记录表删除，不再钉住。
 EXPECTED_BACKDROP_LINES = {
     os.path.join("components", "config", "AccountInfo.vue"): [
         "  backdrop-filter: blur(10px) !important;",
@@ -44,11 +45,8 @@ EXPECTED_BACKDROP_LINES = {
     os.path.join("components", "config", "CheckinTimeline.vue"): [
         "  /* 外层 .config-shell 已有毛玻璃，内层再叠加 backdrop-filter 会在半透明主题下逐帧重算，",
     ],
-    os.path.join("components", "dashboard", "HistoryTable.vue"): [
-        "  backdrop-filter: blur(1px);",
-    ],
     # 3.7.4：StatsGrid 的 blur(8px) 随渐变卡一起删除——该卡已改为不透明
-    # outlined 紧凑数值行，半透明底没了，blur 无附着对象；其余 3 处仍钉住上游原文。
+    # outlined 紧凑数值行，半透明底没了，blur 无附着对象；其余 2 处仍钉住上游原文。
 }
 CHANNEL_DIR = os.path.join(SRC, "components", "dashboard", "channel")
 

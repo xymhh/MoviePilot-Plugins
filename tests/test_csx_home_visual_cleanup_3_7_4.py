@@ -17,8 +17,13 @@
 保留（3.7.2/3.7.3，一行不许回退）：
 - 仪表盘单屏 + 七页签独立视图、配置区空白根因修复（两条 :deep 覆盖）、
   窄屏 gutter（桌面 16px、≤959px 12px）；429 字段不在范围内。
-- 首页仍是状态 + 模块入口；统计/进行中/最近转存的数据全部保留，
-  只并成紧凑行，不删数据；窄屏不再隐藏「成功」「失败」。
+- 首页仍是状态 + 模块入口；统计/进行中的数据全部保留，只并成紧凑行，
+  不删数据；窄屏不再隐藏「成功」「失败」。
+
+3.7.5：失败记录删除——HistoryTable.vue 与 TabFailureTable.vue 已删，
+首页「最近转存」与工作台失败记录表一并删除；TestHistoryReadOnly 翻转为
+TestHistoryRemoved375，HOME_FILES 不再含 HistoryTable，test_home_data_all_kept
+不再断言最近转存（统计数本身不是记录表，留着）。
 
 运行：``cd <repo> && python -m unittest tests.test_csx_home_visual_cleanup_3_7_4 -v``
 """
@@ -45,10 +50,10 @@ SYSTEM_STATUS_CARD = os.path.join(DASHBOARD_DIR, "SystemStatusCard.vue")
 MODULE_NAV_CARD = os.path.join(DASHBOARD_DIR, "ModuleNavCard.vue")
 STATS_GRID = os.path.join(DASHBOARD_DIR, "StatsGrid.vue")
 RUNTIME_CARD = os.path.join(DASHBOARD_DIR, "RuntimeCard.vue")
-HISTORY_TABLE = os.path.join(DASHBOARD_DIR, "HistoryTable.vue")
+# 3.7.5：HistoryTable.vue 已删（失败记录删除），不再参与首页视觉断言。
 CONFIG_SECTION = os.path.join(CONFIG_DIR, "ConfigSection.vue")
 
-# 首页七文件（CheckinDashboard / ShareStrmCleaner / ChannelManager 不在
+# 首页六文件（CheckinDashboard / ShareStrmCleaner / ChannelManager 不在
 # 首页视觉范围内，不参与断言）。
 HOME_FILES = (
     DASHBOARD_PAGE,
@@ -57,7 +62,6 @@ HOME_FILES = (
     MODULE_NAV_CARD,
     STATS_GRID,
     RUNTIME_CARD,
-    HISTORY_TABLE,
 )
 # 卡头统一样式的四文件（StatsGrid / RuntimeCard / HistoryTable 是行内
 # 列表，没有 v-card-item 卡头，走各自的行样式）。
@@ -92,7 +96,6 @@ class TestOneCardSystem(unittest.TestCase):
             style = _style_text(source)
             self.assertIn("border-radius: 12px", style, f"{os.path.basename(path)} 卡片圆角应统一 12px")
         self.assertIn("border-radius: 12px", _style_text(_read(STATS_GRID)), "统计数值行圆角也是 12px")
-        self.assertIn("border-radius: 12px", _style_text(_read(HISTORY_TABLE)), "历史移动 panel 圆角也是 12px")
 
     def test_no_other_radius_values_on_home_cards(self):
         for path in (DASHBOARD_PAGE, ACCOUNT_CARD, SYSTEM_STATUS_CARD, MODULE_NAV_CARD, STATS_GRID):
@@ -110,7 +113,7 @@ class TestOneCardSystem(unittest.TestCase):
                 self.assertNotIn(banned, source, f"{os.path.basename(path)} 不得带回 {banned}")
         for path in (DASHBOARD_PAGE, ACCOUNT_CARD, SYSTEM_STATUS_CARD, MODULE_NAV_CARD, STATS_GRID, RUNTIME_CARD):
             self.assertNotIn(
-                "backdrop-filter", _style_text(_read(path)), "首页卡片不得有毛玻璃（HistoryTable 工作台加载遮罩除外）"
+                "backdrop-filter", _style_text(_read(path)), "首页卡片不得有毛玻璃"
             )
 
     def test_home_and_settings_share_radius_and_header(self):
@@ -153,7 +156,6 @@ class TestCardHeaders(unittest.TestCase):
     def test_card_header_icons_are_bare_18px_primary(self):
         for path, icon in (
             (DASHBOARD_PAGE, "mdi-cog-sync-outline"),
-            (DASHBOARD_PAGE, "mdi-history"),
             (DASHBOARD_PAGE, "mdi-hub-outline"),
             (MODULE_NAV_CARD, "mdi-view-grid-outline"),
             (SYSTEM_STATUS_CARD, "mdi-pulse"),
@@ -202,16 +204,20 @@ class TestCardHeaders(unittest.TestCase):
             )
 
 
-class TestHistoryReadOnly(unittest.TestCase):
-    """P0 D28：历史卡改只读列表；搜索/批量操作/复选框/分页器留在工作台。"""
+class TestHistoryRemoved375(unittest.TestCase):
+    """3.7.5：失败记录删除——历史卡只读列表与工作台完整表格一并删除
+    （原 3.7.4 TestHistoryReadOnly 翻转）。"""
 
-    def test_dashboard_uses_readonly_history_list(self):
+    def test_no_history_table_on_home(self):
+        # 首页不再挂 HistoryTable、不再读 recentHistory、不再传只读历史
+        # 接线（query-change / retry / mark-success / delete / open-media /
+        # status-filter 全部随表删除）。
         page = _read(DASHBOARD_PAGE)
-        self.assertIn("read-only", page, "首页 HistoryTable 应传 read-only")
-        self.assertIn(":items=\"recentHistory\"", page, "首页只取前 5 条最近转存")
+        self.assertNotIn("<HistoryTable", page)
+        self.assertNotIn("recentHistory", page)
+        self.assertNotIn("recent_history", page)
         for gone in (
             "@query-change",
-            "@clear",
             "@retry-failed",
             "@retry-selected",
             "@mark-success",
@@ -219,36 +225,32 @@ class TestHistoryReadOnly(unittest.TestCase):
             "@open-media",
             "status-filter",
         ):
-            self.assertNotIn(gone, page, f"首页不得再接工作台操作：{gone}")
+            self.assertNotIn(gone, page, f"首页不得再有历史接线：{gone}")
 
-    def test_readonly_list_renders_title_time_status_only(self):
-        table = _read(HISTORY_TABLE)
-        self.assertIn("readOnly: { type: Boolean, default: false }", table)
-        self.assertIn("history-readonly-list", table)
-        self.assertIn("history-readonly-title", table)
-        self.assertIn("history-readonly-time", table)
-        self.assertIn('v-if="readOnly"', table)
-        self.assertIn('v-if="!readOnly" class="history-toolbar"', table, "工具栏（搜索 + 批量操作）只在非只读时渲染")
-        self.assertIn('v-if="!readOnly" class="history-content"', table, "表格/分页只在非只读时渲染")
-        # 只读行仍保留单行重试/删除（与 DashboardPage 确认框接线），
-        # 复选框与分页器不在只读分支里。
-        readonly = table.split("history-readonly-list", 1)[1].split("history-toolbar", 1)[0]
-        self.assertIn("emit('retry', record)", readonly)
-        self.assertIn("emit('delete', record)", readonly)
-        self.assertNotIn("v-checkbox-btn", readonly)
-        self.assertNotIn("v-pagination", readonly)
-        self.assertNotIn("history-search", readonly)
+    def test_history_table_files_deleted(self):
+        # 表组件与工作台失败记录表文件本身已删。
+        for rel_path in (
+            os.path.join(DASHBOARD_DIR, "HistoryTable.vue"),
+            os.path.join(COMPONENTS, "tabs", "TabFailureTable.vue"),
+        ):
+            self.assertFalse(
+                os.path.exists(rel_path), f"3.7.5 已删的文件不应存在：{rel_path}"
+            )
 
-    def test_workbench_keeps_full_table(self):
-        # TabFailureTable 不传 readOnly，走完整工作台表格（搜索 + 批量
-        # 操作 + 复选框 + 分页器都在）。
-        workbench_table = _read(
-            os.path.join(COMPONENTS, "tabs", "TabFailureTable.vue")
-        )
-        self.assertNotIn("read-only", workbench_table)
-        self.assertIn("@retry-failed", workbench_table)
-        self.assertIn("@mark-success", workbench_table)
-        self.assertIn("@delete-records", workbench_table)
+    def test_workbench_has_no_history_table_wiring(self):
+        # 工作台不再挂失败记录表、不再接历史操作。
+        workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
+        for gone in (
+            "TabFailureTable",
+            "HistoryTable",
+            "@retry-failed",
+            "@mark-success",
+            "@delete-records",
+            "history/retry",
+            "history/delete",
+            "history/clear",
+        ):
+            self.assertNotIn(gone, workbench, f"工作台不得再有历史接线：{gone}")
 
 
 class TestColorConvergence(unittest.TestCase):
@@ -271,7 +273,7 @@ class TestColorConvergence(unittest.TestCase):
 
     def test_status_chips_keep_semantic_colors_only(self):
         # 状态类徽标仍按状态着色（绿/琥珀/红 + 蓝），不用新颜色。
-        for path in (SYSTEM_STATUS_CARD, HISTORY_TABLE):
+        for path in (SYSTEM_STATUS_CARD,):
             source = _read(path)
             colors = set(re.findall(r'color="([a-z-]+)"', _template(source)))
             colors |= set(re.findall(r":color=\"([a-z-]+)\"", _template(source)))
@@ -430,9 +432,9 @@ class TestInlineTypeAndIcons(unittest.TestCase):
                 )
 
     def test_numbers_are_tabular_and_paths_monospace(self):
-        for path in (STATS_GRID, RUNTIME_CARD, HISTORY_TABLE, DASHBOARD_PAGE):
+        for path in (STATS_GRID, RUNTIME_CARD, DASHBOARD_PAGE):
             self.assertIn("tabular-nums", _read(path), f"{os.path.basename(path)} 数字应统一 tabular-nums")
-        for path in (RUNTIME_CARD, HISTORY_TABLE):
+        for path in (RUNTIME_CARD,):
             self.assertIn("ui-monospace", _style_text(_read(path)), f"{os.path.basename(path)} 路径应统一等宽字体")
 
     def test_row_icons_are_18px(self):
@@ -460,14 +462,11 @@ class TestInlineTypeAndIcons(unittest.TestCase):
 
     def test_empty_states_are_one_centered_set(self):
         # P2 D27：三套空态 → 一套（120px + 28px 图标 + caption）。
+        # 3.7.5：历史空态随 HistoryTable 删除，只剩 RuntimeCard 一套。
         runtime_style = _style_text(_read(RUNTIME_CARD))
         self.assertIn("min-height: 120px", runtime_style)
         self.assertNotIn("min-height: 220px", runtime_style)
         self.assertIn('size="28"', _template(_read(RUNTIME_CARD)), "空态图标应是 28px")
-        history = _read(HISTORY_TABLE)
-        self.assertIn("history-readonly-empty", history)
-        self.assertIn("min-height: 120px", _style_text(history))
-        self.assertIn('icon="mdi-inbox-outline" size="28"', history)
 
 
 class TestKeptBehavior374(unittest.TestCase):
@@ -493,12 +492,14 @@ class TestKeptBehavior374(unittest.TestCase):
         self.assertIn("flex: 0 0 auto", style)
 
     def test_home_data_all_kept(self):
-        # 功能一个不许丢：统计四项、进行中任务、最近转存 5 条、频道与渠道
-        # 摘要的数据全部保留，只改呈现。
+        # 功能一个不许丢：统计四项、进行中任务、频道与渠道摘要的数据全部
+        # 保留，只改呈现。3.7.5：最近转存 5 条随失败记录表删除，不再断言
+        # （统计数本身不是记录表，留着）。
         page = _read(DASHBOARD_PAGE)
-        for marker in ("<StatsGrid", "<RuntimeCard", "<HistoryTable", "频道与渠道", "loadOverview()", "loadSummary()", "loadAccount()"):
+        for marker in ("<StatsGrid", "<RuntimeCard", "频道与渠道", "loadOverview()", "loadSummary()", "loadAccount()"):
             self.assertIn(marker, page, f"首页数据不得丢：{marker}")
-        self.assertIn("recent_history", page)
+        self.assertNotIn("<HistoryTable", page)
+        self.assertNotIn("recent_history", page)
         self.assertIn("overview.stats", page)
         self.assertIn("activeTaskCount", page)
 

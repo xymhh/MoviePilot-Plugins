@@ -28,28 +28,8 @@
       </v-card-text>
     </v-card>
 
-    <section aria-label="下载失败记录" class="mt-4">
-      <div class="text-subtitle-1 mb-2">下载失败记录</div>
-      <TabFailureTable
-        :api="api"
-        :failures="failures"
-        :loading="loading"
-        :retrying-key="retryingKey"
-        :deleting-key="deletingKey"
-        :status-filter="statusFilter"
-        @refresh="emit('refresh')"
-        @query-change="emit('query-change', $event)"
-        @clear="emit('clear')"
-        @retry="emit('retry', $event)"
-        @retry-failed="emit('retry-failed', $event)"
-        @retry-selected="emit('retry-selected', $event)"
-        @mark-success="emit('mark-success', $event)"
-        @delete="emit('delete', $event)"
-        @delete-records="emit('delete-records', $event)"
-        @selection-change="emit('selection-change', $event)"
-        @open-media="emit('open-media', $event)" />
-    </section>
-
+    <!-- 3.7.5：下载失败记录表已删（表组件与数据层一并删除，后端失败记录
+      接口亦删，洗版入口除外）。 -->
     <section aria-label="下载配置" class="mt-4">
       <div class="text-subtitle-1 mb-2">下载配置</div>
       <TabConfigSection
@@ -67,7 +47,6 @@
 <script setup>
 import OfflineTasksPanel from "../dialogs/OfflineTasksPanel.vue";
 import TabConfigSection from "./TabConfigSection.vue";
-import TabFailureTable from "./TabFailureTable.vue";
 
 const props = defineProps({
   api: { type: [Object, Function], required: true },
@@ -80,24 +59,8 @@ const props = defineProps({
   section: { type: Object, required: true },
   dirty: { type: Boolean, default: false },
   saving: { type: Boolean, default: false },
-  failures: { type: Array, default: () => [] },
-  loading: { type: Boolean, default: false },
-  retryingKey: { type: String, default: "" },
-  deletingKey: { type: String, default: "" },
-  statusFilter: { type: String, default: "" },
 })
 const emit = defineEmits([
   "save",
-  "refresh",
-  "query-change",
-  "clear",
-  "retry",
-  "retry-failed",
-  "retry-selected",
-  "mark-success",
-  "delete",
-  "delete-records",
-  "selection-change",
-  "open-media",
 ])
 </script>

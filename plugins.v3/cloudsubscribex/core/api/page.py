@@ -79,6 +79,10 @@ def _resolve_subscribe_tmdb_id(subscribe: object):
 
 
 class PageApi(OwnerDelegator):
+    # 3.7.5：失败记录页前端已删，但本方法保留——仓库根 cli.py 的
+    # history / progress 命令仍调 /page_data（见 registration.py 注释）；
+    # api_vue_history_summary 已删（无其他调用方）。失败记录的唯一事实
+    # 来源仍是重试索引 retry_index，数据文件本身不动。
     def api_vue_page_data(
             self,
             page: int = 1,
@@ -166,32 +170,6 @@ class PageApi(OwnerDelegator):
                         getattr(self, "_enable_cloud_upgrade", False)
                     ),
                 },
-            },
-        }
-
-    def api_vue_history_summary(self) -> dict:
-        """失败记录页统计（v1.13.3）：重试索引里的失败/待修复/处理中行数。"""
-        try:
-            store = self._get_data_store()
-            store.initialize()
-            rows = store.repositories.retry_index.list_all() or []
-        except Exception as err:
-            logger.warning(f"读取重试索引失败：{err}")
-            rows = []
-        failed = sum(1 for row in rows if str(row.get("status") or "") == "失败")
-        repair = sum(
-            1 for row in rows
-            if str(row.get("status") or "") == "成功"
-            and row.get("landed") is False
-        )
-        processing = sum(1 for row in rows if str(row.get("status") or "") == "处理中")
-        return {
-            "success": True,
-            "data": {
-                "failed": failed,
-                "repair": repair,
-                "processing": processing,
-                "total": len(rows),
             },
         }
 

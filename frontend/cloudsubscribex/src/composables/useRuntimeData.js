@@ -1,7 +1,9 @@
 import {computed, onMounted, onUnmounted, reactive, ref} from "vue";
 import {connectRuntimeStream} from "../utils/runtimeStream.js";
 
-export function useRuntimeData(api, notify, pluginId = "CloudSubscribeX", {onSettled, onHistoryChanged} = {}) {
+// 3.7.5：失败记录表已删，运行期回调与历史版本追踪一并删除（原用于
+// 失败页刷新）；startSync 只剩“搜索全部”，不再收失败记录 selection。
+export function useRuntimeData(api, notify, pluginId = "CloudSubscribeX") {
   const offlineSupported = ref(false);
   const runtime = reactive({
     status: "idle",
@@ -24,7 +26,6 @@ export function useRuntimeData(api, notify, pluginId = "CloudSubscribeX", {onSet
   let runtimeStreamDisabled = false;
   let startupGuardTimer = null;
   let runtimeRevision = -1;
-  let historyRevision = null;
   let startRequestedUntil = 0;
 
   function hasActiveRuntime() {
@@ -85,14 +86,6 @@ export function useRuntimeData(api, notify, pluginId = "CloudSubscribeX", {onSet
     )
   }
 
-  function notifySettled() {
-    if (typeof onSettled !== "function") return;
-    try {
-      onSettled();
-    } catch (_) {
-    }
-  }
-
   function applyRuntimeSnapshot(nextRuntime) {
     if (!nextRuntime || typeof nextRuntime !== "object") return;
     const nextRevision = Number(nextRuntime.revision);
@@ -100,13 +93,6 @@ export function useRuntimeData(api, notify, pluginId = "CloudSubscribeX", {onSet
       if (nextRevision < runtimeRevision) return;
       runtimeRevision = nextRevision;
     }
-    const nextHistoryRevision = Number(nextRuntime.history_revision);
-    const historyChanged =
-      historyRevision !== null && Number.isFinite(nextHistoryRevision) && nextHistoryRevision > historyRevision
-    if (Number.isFinite(nextHistoryRevision)) {
-      historyRevision = historyRevision === null ? nextHistoryRevision : Math.max(historyRevision, nextHistoryRevision);
-    }
-    const wasActive = hasActiveRuntime();
     if ("offline_supported" in nextRuntime) {
       offlineSupported.value = Boolean(nextRuntime.offline_supported);
     }
@@ -123,14 +109,6 @@ export function useRuntimeData(api, notify, pluginId = "CloudSubscribeX", {onSet
         clearStartupGuard();
       }
     }
-    const isActive = hasActiveRuntime();
-    if (historyChanged && typeof onHistoryChanged === "function") {
-      try {
-        onHistoryChanged(nextHistoryRevision);
-      } catch (_) {
-      }
-    }
-    if (wasActive && !isActive) notifySettled();
     ensureRuntimeUpdates();
   }
 
@@ -200,28 +178,16 @@ export function useRuntimeData(api, notify, pluginId = "CloudSubscribeX", {onSet
     return runtimeRequest;
   }
 
-  async function startSync(selection = null) {
+  async function startSync() {
     try {
-      const selectedCount = Math.max(0, Number(selection?.groupCount || 0));
-      const payload = selectedCount
-        ? {
-            selected_count: selectedCount,
-            subscribe_ids: Array.isArray(selection?.subscribeIds) ? selection.subscribeIds : [],
-            history_targets: Array.isArray(selection?.targets) ? selection.targets : [],
-          }
-        : {}
-      const result = await api.post(`plugin/${pluginId}/sync/start`, payload);
+      const result = await api.post(`plugin/${pluginId}/sync/start`, {});
       if (!result?.success) throw new Error(result?.message || "启动失败");
-      const selectedScope = result?.data?.scope === "selected";
-      const subscribeCount = Number(result?.data?.subscribe_count || 0);
-      const historyTargetCount = Number(result?.data?.history_target_count || 0);
-      const mediaCount = Number(result?.data?.media_count || subscribeCount + historyTargetCount);
       startRequestedUntil = Date.now() + 10000;
       runtimeStreamDisabled = false;
       runtimeStreamFailures = 0;
       Object.assign(runtime, {
         status: "starting",
-        task: selectedScope ? `正在准备所选 ${mediaCount} 个媒体目标` : "正在准备全部订阅",
+        task: "正在准备全部订阅",
         progress: 0,
         tasks: [],
       })

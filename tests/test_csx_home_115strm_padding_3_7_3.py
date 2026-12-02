@@ -285,7 +285,8 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
     def test_sections_follow_upstream_order(self):
         # 上游 Page.vue 自上而下：账户 7/5 + 系统状态 → 功能 tile →
         # FUSE + 同步删除历史 → 路径拓扑；CSX 对应：账户/系统 → 七模块
-        # 格子 → 统计 → 进行中 → 最近转存 → 频道/渠道 → 快捷操作。
+        # 格子 → 统计 → 进行中 → 频道/渠道。3.7.5：最近转存（失败记录表）
+        # 已删，不在顺序里。
         page = _read(DASHBOARD_PAGE)
         template = _template(page)
         # 3.7.4：频道/渠道两张卡合并为一张「频道与渠道」摘要卡，底部
@@ -296,7 +297,6 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
             ("<ModuleNavCard", "七模块导航格子"),
             ("<StatsGrid", "转存统计"),
             ("<RuntimeCard", "进行中任务"),
-            ("<HistoryTable", "最近转存"),
             ("频道与渠道", "频道与渠道摘要卡"),
         ]
         positions = []
@@ -307,8 +307,9 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
         self.assertEqual(
             positions,
             sorted(positions),
-            "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中 → 最近转存 → 频道与渠道",
+            "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中 → 频道与渠道",
         )
+        self.assertNotIn("<HistoryTable", template, "3.7.5 最近转存已删")
 
     def test_account_system_row_still_7_5_side_by_side(self):
         # 上游 ROW 1：7/5 分栏（≤900px 堆叠）；CSX 用 Vuetify md 断点
