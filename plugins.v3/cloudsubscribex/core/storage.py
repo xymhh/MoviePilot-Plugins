@@ -55,6 +55,8 @@ class CloudSubscribeDataStore:
     ``*_sub_points_history``        持久        budget 仓储（按渠道）
     ``legacy_id_migration``         持久        runtime 仓储（namespace
                                                 ``migration``，一次性留痕）
+    ``p115diskx_config_migration``  持久        runtime 仓储（namespace
+                                                ``migration``，#46 一次性留痕）
     ``account_info_cache``          运行期      account 仓储
     ``*_auth_session``              运行期      auth 仓储（按渠道）
     ==============================  ==========  ============================
@@ -63,6 +65,8 @@ class CloudSubscribeDataStore:
     OFFLINE_PENDING_KEY = "pending_offline_strm"
     SCHEDULE_KEY = "checkin_schedule_state"
     LEGACY_MIGRATION_KEY = "legacy_id_migration"
+    #: #46：P115DiskX 配置迁移的幂等留痕键（与 legacy_id_migration 同仓储）。
+    P115DISKX_MIGRATION_KEY = "p115diskx_config_migration"
     RUNTIME_KEYS = {
         "account_info_cache",
     }
@@ -95,6 +99,7 @@ class CloudSubscribeDataStore:
                 cls.OFFLINE_PENDING_KEY,
                 cls.SCHEDULE_KEY,
                 cls.LEGACY_MIGRATION_KEY,
+                cls.P115DISKX_MIGRATION_KEY,
             }
             or normalized.endswith("_checkin_history")
             or normalized.endswith("_sub_points_history")
@@ -179,6 +184,8 @@ class CloudSubscribeDataStore:
             return self.repositories.schedule.load()
         if key == self.LEGACY_MIGRATION_KEY:
             return self.repositories.runtime.load("migration", key)
+        if key == self.P115DISKX_MIGRATION_KEY:
+            return self.repositories.runtime.load("migration", key)
         if key.endswith("_checkin_history"):
             return self.repositories.checkin.list_provider(
                 self._checkin_provider(key)
@@ -201,6 +208,8 @@ class CloudSubscribeDataStore:
         elif key == self.SCHEDULE_KEY:
             self.repositories.schedule.save(value or {})
         elif key == self.LEGACY_MIGRATION_KEY:
+            self.repositories.runtime.save("migration", key, value or {})
+        elif key == self.P115DISKX_MIGRATION_KEY:
             self.repositories.runtime.save("migration", key, value or {})
         elif key.endswith("_checkin_history"):
             self.repositories.checkin.replace_provider(

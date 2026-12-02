@@ -19,10 +19,21 @@ class TokenBucket:
     足够令牌时按 timeout 阻塞等待，超时返回 False。
     """
 
-    def __init__(self, rate: float, capacity: float) -> None:
+    def __init__(
+        self,
+        rate: float,
+        capacity: float,
+        initial_tokens: Optional[float] = None,
+    ) -> None:
         self.rate = max(0.0, float(rate))
         self.capacity = max(0.0, float(capacity))
-        self._tokens = self.capacity
+        #: 初始令牌数：默认满桶；传 0 即空桶起步（限速用：首个分片也要等
+        #: 令牌攒够，不吃启动突发）。
+        self._tokens = (
+            self.capacity
+            if initial_tokens is None
+            else max(0.0, min(float(initial_tokens), self.capacity))
+        )
         self._last_refill = time.monotonic()
         self._cond = threading.Condition()
 

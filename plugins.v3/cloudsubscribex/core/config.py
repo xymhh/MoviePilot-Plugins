@@ -90,6 +90,25 @@ CONCURRENCY_AND_COOLDOWN_PARAMS: Dict[str, Dict[str, Any]] = {
     },
 }
 
+#: #46 driver：网盘驱动（driver/p115）新增配置键的唯一事实来源。
+#: 429 退避三参数默认值等于 ``driver/p115/retry.py`` 里原有的硬编码
+#: （初值 5 秒、2 倍、±20% 抖动、上限 60 秒）；限速
+#: ``upload_rate_limit`` 默认 0 = 关，单位 MB/s，0.5–1000。
+#: 这些键由 ``get_default_config()`` 引用，进 ``PLUGIN_CONFIG_KEYS``
+#: 白名单；壳 ``_init_driver_p115`` 每次应用配置都重建驱动，改后
+#: 重建驱动生效（熔断除外，熔断有 ``_sync_upload_breaker_config``
+#: 热更新先例）。
+DRIVER_429_AND_RATE_LIMIT_DEFAULTS: Dict[str, Any] = {
+    #: 429/限流退避初值（秒），原硬编码 5.0。
+    "upload_429_backoff_base_delay": 5.0,
+    #: 429/限流退避指数底数，原硬编码 2.0。
+    "upload_429_backoff_factor": 2.0,
+    #: 429/限流退避上限（秒），原硬编码 60.0。
+    "upload_429_backoff_max_delay": 60.0,
+    #: 上传限速（MB/s），0 = 关闭（默认，与原来行为一致）。
+    "upload_rate_limit": 0,
+}
+
 #: _apply_plugin_config 的 setattr 白名单（1.12.20 Phase 1）：非默认键部分。
 #: 完整白名单见文件末尾 PLUGIN_CONFIG_KEYS = 默认键 + 本集合 + 签到后缀规则。
 #: 本集合的来源：config.get 读过但不在默认值里的键（各网盘/搜索源凭据键、
@@ -406,6 +425,12 @@ class UIConfig:
             "upload_verify_enabled": True,
             "upload_verify_retries": 2,
             "upload_resume_enabled": True,
+            # #46 driver：429 退避三参数 + 上传限速（默认值见文件顶部
+            # DRIVER_429_AND_RATE_LIMIT_DEFAULTS，与原硬编码一致）。
+            "upload_429_backoff_base_delay": DRIVER_429_AND_RATE_LIMIT_DEFAULTS["upload_429_backoff_base_delay"],
+            "upload_429_backoff_factor": DRIVER_429_AND_RATE_LIMIT_DEFAULTS["upload_429_backoff_factor"],
+            "upload_429_backoff_max_delay": DRIVER_429_AND_RATE_LIMIT_DEFAULTS["upload_429_backoff_max_delay"],
+            "upload_rate_limit": DRIVER_429_AND_RATE_LIMIT_DEFAULTS["upload_rate_limit"],
             "cross_transfer_rapid_miss_action": "abort",
             # 真实上传 115 的代理（空=直连，只作用于 115 上传/API）
             "cross_transfer_upload_proxy": "",

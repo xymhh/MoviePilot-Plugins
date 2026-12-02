@@ -194,9 +194,14 @@ class P115DriverDefinition(DriverDefinition):
             ),
             GroupSpec(
                 tab="115",
-                title="上传引擎",
+                title="网盘驱动",
                 icon="mdi-cloud-upload-outline",
-                hint="选择 115 上传走哪个引擎；上传后校验默认开启，是 3.1.9 堵 0 字节假成功的防线。",
+                hint=(
+                    "115 驱动的全部参数：上传引擎、校验、续传、并发/分片、熔断、"
+                    "代理、每日上限、429 退避与限速。115 Cookie 在上方「115账号」"
+                    "组配置（扫码或直接填写），驱动与旧栈共用同一份 Cookie，"
+                    "这里不再重复放 Cookie 字段。改后重建驱动生效（熔断热更新除外）。"
+                ),
                 fields=[
                     FieldSpec(
                         key="upload_engine",
@@ -238,14 +243,6 @@ class P115DriverDefinition(DriverDefinition):
                         hint="仅 oss2 路径生效：失败只重传失败分片，不整体重来；p115oss 路径不受此开关影响。",
                         cols=6,
                     ),
-                ],
-            ),
-            GroupSpec(
-                tab="115",
-                title="上传调参",
-                icon="mdi-tune",
-                hint="复用跨盘上传的同一套参数（与转存页同款），改这里与改转存页等效。",
-                fields=[
                     FieldSpec(
                         key="cross_transfer_upload_concurrency",
                         label="上传分片并发数",
@@ -296,16 +293,6 @@ class P115DriverDefinition(DriverDefinition):
                         cols=6,
                     ),
                     FieldSpec(
-                        key="cross_transfer_daily_upload_limit_gb",
-                        label="每日真实上传上限（GB）",
-                        type="number",
-                        default=900,
-                        min=1,
-                        max=900,
-                        hint="防 115 限流/封控；秒传命中 0 字节不计数。",
-                        cols=6,
-                    ),
-                    FieldSpec(
                         key="cross_transfer_upload_proxy_username",
                         label="上传代理用户名",
                         type="text",
@@ -319,6 +306,72 @@ class P115DriverDefinition(DriverDefinition):
                         type="password",
                         default="",
                         hint="无鉴权可留空。",
+                        cols=6,
+                    ),
+                    FieldSpec(
+                        key="cross_transfer_daily_upload_limit_gb",
+                        label="每日真实上传上限（GB）",
+                        type="number",
+                        default=900,
+                        min=1,
+                        max=900,
+                        hint="防 115 限流/封控；秒传命中 0 字节不计数。",
+                        cols=6,
+                    ),
+                    # #46 driver：429 退避三参数（默认值等于原硬编码：5 秒 /
+                    # 2 倍、±20% 抖动、上限 60 秒；唯一事实来源是
+                    # core/config.py 的 DRIVER_429_AND_RATE_LIMIT_DEFAULTS，
+                    # 这里的字面量改值时两边一起改）+ 上传限速。
+                    FieldSpec(
+                        key="upload_429_backoff_base_delay",
+                        label="429 退避初值（秒）",
+                        type="number",
+                        default=5.0,
+                        min=0.1,
+                        max=300,
+                        hint="被 115 限流（429）后首次等待秒数，指数翻倍、±20% 抖动。",
+                        cols=3,
+                    ),
+                    FieldSpec(
+                        key="upload_429_backoff_factor",
+                        label="429 退避倍数",
+                        type="number",
+                        default=2.0,
+                        min=1.0,
+                        max=10,
+                        hint="429 退避指数底数，1.0–10。",
+                        cols=3,
+                    ),
+                    FieldSpec(
+                        key="upload_429_backoff_max_delay",
+                        label="429 退避上限（秒）",
+                        type="number",
+                        default=60.0,
+                        min=1,
+                        max=3600,
+                        hint="429 单次退避最长等待秒数。",
+                        cols=3,
+                    ),
+                    FieldSpec(
+                        key="upload_rate_limit",
+                        label="上传限速（MB/s）",
+                        type="number",
+                        default=0,
+                        min=0,
+                        max=1000,
+                        hint="0=关闭；>0 时上传吞吐压到该值（只限 oss2 分片路径，p115oss 路径不限速）。",
+                        cols=3,
+                    ),
+                    # #46：背压字段唯一来源在此（转存页 fields/transfer.js
+                    # 里同键的重复字段已删）；仅 organize_after_upload 开时生效。
+                    FieldSpec(
+                        key="cross_transfer_backpressure_threshold",
+                        label="上传背压阈值",
+                        type="number",
+                        default=2,
+                        min=0,
+                        max=10,
+                        hint="同时在途的非秒传文件数达到该值时暂停新下载，等上传完成再放行；0=关闭（老行为）；仅 organize_after_upload 开启时生效。",
                         cols=6,
                     ),
                 ],
