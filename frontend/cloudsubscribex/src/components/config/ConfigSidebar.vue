@@ -51,9 +51,10 @@
                   <span v-if="activeTab === section.value" class="sidebar-active-pill"></span>
                   <v-icon :icon="section.icon" size="17" class="sidebar-nav-icon" />
                   <span class="sidebar-nav-title">{{ section.title }}</span>
-                  <!-- 计数徽标（3.5.0 改回上游：Vuetify v-chip；该分类下已开启的开关数，0 不显示） -->
+                  <!-- 计数徽标（3.5.0 改回上游：Vuetify v-chip；该分类下已开启的开关数，0 不显示；
+                    3.7.0：只在该分组 options 加载完后渲染，未就绪不显示） -->
                   <v-chip
-                    v-if="(sectionCounts[section.value] || 0) > 0"
+                    v-if="sectionCountsReady[section.value] && (sectionCounts[section.value] || 0) > 0"
                     size="x-small"
                     variant="tonal"
                     color="primary">
@@ -86,7 +87,7 @@
                   <v-icon :icon="section.icon" size="16" class="sidebar-nav-icon" />
                   <span class="sidebar-nav-title">{{ section.title }}</span>
                   <v-chip
-                    v-if="(sectionCounts[section.value] || 0) > 0"
+                    v-if="sectionCountsReady[section.value] && (sectionCounts[section.value] || 0) > 0"
                     size="x-small"
                     variant="tonal"
                     color="primary">
@@ -179,6 +180,10 @@ const props = defineProps({
   // 每 section 已开启的开关数（{ sectionValue: count }），0 不显示；
   // 3.5.0 用 Vuetify v-chip 渲染（自研 csx-count-badge 已删）。
   sectionCounts: { type: Object, default: () => ({}) },
+  // 3.7.0：每 section 的 options 是否已加载完（{ sectionValue: bool }）；
+  // 未就绪时不渲染计数徽标，避免 options 未加载完先给一个偏小的数
+  //（3.5.1 曾出现 4→9）。由 Config.vue 的 sectionCountsReady 传入。
+  sectionCountsReady: { type: Object, default: () => ({}) },
   showAdvanced: { type: Boolean, default: false },
   pluginVersion: { type: String, default: "" },
   pluginAuthor: { type: String, default: "" },
@@ -601,9 +606,10 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   .mobile-nav-groups::-webkit-scrollbar {
     display: none;
   }
+  /* 3.7.0：移动端触摸目标 44px（两行导航按钮此前 30px / 40px，低于触摸目标下限）。 */
   .mobile-group-tab {
     flex: 0 0 auto;
-    height: 30px;
+    height: 44px;
     padding: 0 12px;
     border-radius: 999px;
     border: 1px solid rgba(var(--v-border-color), 0.16);
@@ -645,7 +651,7 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
     width: auto;
     min-width: 76px;
     max-width: 46vw;
-    height: 40px;
+    height: 44px;
     white-space: nowrap;
   }
   .sidebar-nav-title {

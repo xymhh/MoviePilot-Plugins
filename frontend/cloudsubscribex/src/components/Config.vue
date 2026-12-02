@@ -13,6 +13,7 @@
       :mobile-group-name="mobileGroupName"
       :mobile-group-items="mobileGroupItems"
       :section-counts="sectionSwitchCounts"
+      :section-counts-ready="sectionCountsReady"
       v-model:show-advanced="showAdvanced"
       :plugin-version="pluginVersion"
       :plugin-author="pluginAuthor"
@@ -467,6 +468,8 @@ function onNavClick(val, event) {
 }
 // v1.29.5：6 个任务组与 ui_options scope 的映射；一个页签可能要多个
 // scope（通知与签到同时要 notify 与 checkin）。
+// 3.7.0：loadedOptionScopes 改为响应式 ref——计数徽标的就绪门控
+//（sectionCountsReady）要跟着它变，否则徽标永远等不到加载完成。
 const optionScopeByTab = Object.freeze({
   common: ["base"],
   tracking: ["base"],
@@ -476,7 +479,7 @@ const optionScopeByTab = Object.freeze({
   channels: ["search"],
   drive: ["drive"],
 })
-const loadedOptionScopes = new Set()
+const loadedOptionScopes = ref(new Set())
 const optionScopeRequests = new Map()
 const qrVisible = ref(false),
   qrProvider = ref("115"),
@@ -578,6 +581,8 @@ const sections = computed(() =>
 // 用已有配置数据实时计算；常用设置显示其 19 项里的已开数。
 // #46：20→19（每日上传上限随 transfer.js 去重改到网盘驱动页动态 schema，不再进常用）。
 // 3.5.0：渲染改回上游 Vuetify v-chip（ConfigSidebar），自研 csx-count-badge 已删。
+// 3.7.0：这里只算口径，不决定显示——显示由下面的 sectionCountsReady
+// 门控（options 未加载完时不渲染徽标，而不是先给一个偏小的数）。
 const sectionSwitchCounts = computed(() => {
   const counts = {}
   for (const section of sections.value || []) {
@@ -590,6 +595,20 @@ const sectionSwitchCounts = computed(() => {
     counts[section.value] = count
   }
   return counts
+})
+
+// 3.7.0：计数徽标就绪门控。动态字段（签到各渠道开关、搜索源开关、
+// 驱动 schema 开关）要等后端 ui_options 按 scope 下发后才进 sections；
+// 没加载完就按可见字段算，早期数字会偏小（3.5.1 曾出现 4→9，早期 4
+// 是未加载完的状态）。所以每个分组的徽标只在它的全部 scope 都加载完
+// 后才渲染，未就绪时不显示徽标。口径不变，仍是 sectionSwitchCounts。
+const sectionCountsReady = computed(() => {
+  const ready = {}
+  for (const section of sections.value || []) {
+    const scopes = optionScopeByTab[section.value] || ["base"]
+    ready[section.value] = scopes.every((scope) => loadedOptionScopes.value.has(scope))
+  }
+  return ready
 })
 
 // v1.29.5：设置搜索（Config 页顶部输入框；仅搜静态项，按 label /
@@ -1299,7 +1318,7 @@ async function loadOptions(scope = "base", {force = false, refresh = false} = {}
   const normalizedScope = String(scope || "base")
     .trim()
     .toLowerCase()
-  if (!force && loadedOptionScopes.has(normalizedScope)) return
+  if (!force && loadedOptionScopes.value.has(normalizedScope)) return
   if (optionScopeRequests.has(normalizedScope)) {
     return optionScopeRequests.get(normalizedScope)
   }
@@ -1312,7 +1331,7 @@ async function loadOptions(scope = "base", {force = false, refresh = false} = {}
       throw new Error(response.message || "加载配置选项失败")
     }
     applyOptions(response.data?.data || response.data || response)
-    loadedOptionScopes.add(normalizedScope)
+    loadedOptionScopes.value.add(normalizedScope)
     if (normalizedScope === "base") options.rsshubLoading = false;
   })()
   optionScopeRequests.set(normalizedScope, request)
@@ -1344,7 +1363,7 @@ function refreshDynamicOptions(descriptor) {
 }
 
 async function reloadVisibleOptionScopes() {
-  loadedOptionScopes.clear()
+  loadedOptionScopes.value.clear()
   const scopes = [...new Set(["base", ...optionScopesForTab()])];
   await Promise.all(scopes.map((scope) => loadOptions(scope, { force: true })))
 }
@@ -1663,6 +1682,22 @@ onMounted(async () => {
     await Promise.all([loadOptions("base"), loadOptions("search")]);
   } catch (e) {
     notify(`加载配置选项失败：${e.message || e}`, "warning")
+  }
+  // 3.7.0：计数徽标要等各分组 scope 加载完才显示；除 base/search 外
+  // 的 scope（subscriptions/notify/checkin/drive）平时只在切页签时
+  // 懒加载，这里空闲时后台预拉一次，让各分组计数尽早齐全。失败静默
+  // 吞掉，切页签时仍会按原逻辑重试并提示，不多弹警告。
+  const preloadRemainingScopes = () => {
+    const remaining = ["subscriptions", "notify", "checkin", "drive"].filter(
+      (scope) => !loadedOptionScopes.value.has(scope),
+    )
+    if (!remaining.length) return
+    void Promise.allSettled(remaining.map((scope) => loadOptions(scope)))
+  }
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(preloadRemainingScopes, {timeout: 3000})
+  } else {
+    setTimeout(preloadRemainingScopes, 800)
   }
 })
 
