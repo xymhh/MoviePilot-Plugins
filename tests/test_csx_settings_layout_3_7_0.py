@@ -165,7 +165,8 @@ class TestSingleSectionRendering(unittest.TestCase):
         self.assertIn('key === "k"', config)
         self.assertIn("有未保存修改", config)
         self.assertIn("已同步", config)
-        self.assertIn('v-model="searchQuery"', config)
+        # 3.7.5：搜索框按 115STRM 截图移到侧栏顶部，与 Config.vue 共用 searchQuery。
+        self.assertIn(':search-query="searchQuery"', config)
         self.assertIn("function restoreConfig()", config)
 
 

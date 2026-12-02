@@ -114,10 +114,10 @@ class TestOneCardSystem(unittest.TestCase):
             )
 
     def test_home_and_settings_share_radius_and_header(self):
-        # P2 D30：首页与设置页共用 12px 卡片半径与 14px/600 头样式；
-        # 设置组卡片本身不动，只统一半径/头样式。
+        # P2 D30：首页与设置页共用 14px/600 头样式；3.7.5 起设置组改回
+        # 扁平列表（115STRM 截图为准），组卡片与 12px 半径作废。
         settings = _style_text(_read(CONFIG_SECTION))
-        self.assertIn("border-radius: 12px", settings, "设置组卡片半径仍是 12px")
+        self.assertNotIn("border-radius: 12px", settings, "设置组已是扁平列表，不得再有 12px 卡片圆角")
         self.assertIn("font-size: 0.875rem", settings, "设置组标题仍是 0.875rem（14px）")
         self.assertIn("font-weight: 600", settings)
         for path in CARD_FILES:

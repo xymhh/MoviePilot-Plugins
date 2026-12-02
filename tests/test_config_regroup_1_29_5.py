@@ -205,13 +205,17 @@ class TestCommon20(unittest.TestCase):
 class TestSearchBox(unittest.TestCase):
     def test_search_input_and_results_wiring(self):
         config = _read(CONFIG_VUE)
-        self.assertIn('v-model="searchQuery"', config)
-        self.assertIn('placeholder="搜索设置：名称 / 键名 / 说明，如 洗版、cron、strm"', config)
+        sidebar = _read(SIDEBAR_VUE)
+        # 3.7.5：搜索框按 115STRM 截图移到侧栏顶部，与 Config.vue 共用
+        # 同一个 searchQuery；主区只留搜索结果，不再另设输入框。
+        self.assertIn(':search-query="searchQuery"', config)
+        self.assertIn('@update:search-query="searchQuery = $event"', config)
+        self.assertIn('placeholder="搜索设置 (⌘K)"', sidebar)
         self.assertIn("const searchQuery = ref(\"\")", config)
         self.assertIn("const isSearching = computed(", config)
         self.assertIn("const searchResultSection = computed(", config)
         self.assertIn("buildSearchResultSection(baseSections.value, searchQuery.value)", config)
-        self.assertIn('class="config-search-bar"', config)
+        self.assertNotIn('class="config-search-bar"', config)
         self.assertIn('class="config-search-results"', config)
         self.assertIn('class="config-search-empty"', config)
         self.assertIn("没有找到与", config)

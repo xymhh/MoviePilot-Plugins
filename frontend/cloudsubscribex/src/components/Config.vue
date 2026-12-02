@@ -7,6 +7,7 @@
       <div class="config-layout">
         <!-- 左侧通顶侧边栏：融合品牌标题，结构化层级与精致底座 -->
     <ConfigSidebar
+      ref="sidebarRef"
       :nav-groups="navGroups"
       :active-tab="activeTab"
       :is-mobile="isMobile"
@@ -14,6 +15,8 @@
       :mobile-group-items="mobileGroupItems"
       :section-counts="sectionSwitchCounts"
       :section-counts-ready="sectionCountsReady"
+      :search-query="searchQuery"
+      @update:search-query="searchQuery = $event"
       v-model:show-advanced="showAdvanced"
       :plugin-version="pluginVersion"
       :plugin-author="pluginAuthor"
@@ -90,19 +93,9 @@
             </div>
           </header>
 
-          <!-- v1.29.5：设置搜索（仅搜静态项，按 label / key / hint 匹配；有查询时替代下方分组视图） -->
-          <div class="config-search-bar">
-            <v-text-field
-              ref="searchInputRef"
-              v-model="searchQuery"
-              density="compact"
-              variant="outlined"
-              prepend-inner-icon="mdi-magnify"
-              placeholder="搜索设置：名称 / 键名 / 说明，如 洗版、cron、strm"
-              clearable
-              hide-details
-              @click:clear="searchQuery = ''" />
-          </div>
+          <!-- v1.29.5：设置搜索（仅搜静态项，按 label / key / hint 匹配；有查询时替代下方分组视图）。
+            3.7.5：搜索框按 115STRM 截图移到左侧边栏顶部（ConfigSidebar 的
+            sidebar-search），与这里共用同一个 searchQuery；主区只留搜索结果。 -->
 
           <!-- 内容展示容器：带丝滑淡入过渡动画，仅渲染当前激活的 section -->
           <div class="config-main-body">
@@ -1657,9 +1650,10 @@ async function testAutoSubscribe(provider) {
   }
 }
 
-const searchInputRef = ref(null)
+const sidebarRef = ref(null)
 // 3.1.8 快捷键：⌘S / Ctrl+S 保存（与底部 Dock 按钮同效），⌘K / Ctrl+K
 // 聚焦设置搜索。只在设置页挂载期间生效。
+// 3.7.5：搜索框已移到左侧边栏顶部，⌘K 聚焦侧栏搜索框。
 function handleConfigShortcuts(event) {
   if (!event || !(event.metaKey || event.ctrlKey)) return
   const key = String(event.key || "").toLowerCase()
@@ -1669,7 +1663,7 @@ function handleConfigShortcuts(event) {
   } else if (key === "k") {
     event.preventDefault()
     try {
-      searchInputRef.value?.focus?.()
+      sidebarRef.value?.focusSearch?.()
     } catch {}
   }
 }
@@ -1877,12 +1871,8 @@ watch(
   position: relative;
 }
 
-/* v1.29.5：设置搜索框与搜索结果区 */
-.config-search-bar {
-  flex: 0 0 auto;
-  padding: 10px 24px 0;
-}
-
+/* v1.29.5：设置搜索结果区（3.7.5：搜索框已移到左侧边栏顶部，
+   这里只留搜索结果；主区搜索框样式随之一并移除）。 */
 .config-search-results {
   flex: 1 1 0;
   min-height: 0;
@@ -2016,9 +2006,6 @@ watch(
   }
   .config-window-section {
     padding: 8px 12px 16px;
-  }
-  .config-search-bar {
-    padding: 8px 12px 0;
   }
   .config-search-results {
     padding: 8px 12px 16px;
