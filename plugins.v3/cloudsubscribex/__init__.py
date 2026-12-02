@@ -375,6 +375,7 @@ class CloudSubscribeX(_PluginBase):
     _enable_pt_upgrade: bool = False
     _upgrade_mode: str = "largest"
     _episode_dedup_enabled: bool = True
+    _media_exists_guard_enabled: bool = True
     _verify_landed_enabled: bool = True
     _prefer_template_named_version: bool = True
     _quality_min_gain_percent: int = 10
@@ -2393,6 +2394,9 @@ class CloudSubscribeX(_PluginBase):
         if self._upgrade_mode not in {"coexist", "replace", "largest", "smallest"}:
             self._upgrade_mode = "largest"
         self._episode_dedup_enabled = bool(config.get("episode_dedup_enabled", True))
+        self._media_exists_guard_enabled = bool(
+            config.get("media_exists_guard_enabled", True)
+        )
         self._verify_landed_enabled = bool(config.get("verify_landed_enabled", True))
         self._prefer_template_named_version = bool(
             config.get("prefer_template_named_version", True)

@@ -469,6 +469,10 @@ class UIConfig:
             "funnel_scan_dry_run": True,
             "upgrade_mode": "largest",
             "episode_dedup_enabled": True,
+            # media_exists 守卫：转存入口查媒体服务器（Emby/Jellyfin/Plex），
+            # 已在库但不在当前季目录的集直接跳过（宝珠 E21 经 MP 整理进另一目录
+            # 后又被重复下载的盲点）；默认开，115STRM 默认关是它的弱点。
+            "media_exists_guard_enabled": True,
             "verify_landed_enabled": True,
             "prefer_template_named_version": True,
             "quality_min_gain_percent": 10,

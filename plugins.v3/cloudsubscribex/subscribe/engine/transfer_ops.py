@@ -8,7 +8,7 @@ import threading
 import time
 from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from app.core.config import global_vars
 from app.core.context import MediaInfo
@@ -69,6 +69,61 @@ class TransferOpsMixin(OwnerDelegator):
     """转存执行：秒传/跨盘/失败记录/结果核验/暂存清理。"""
 
 
+    def _media_exists_library_episodes(
+            self,
+            mediainfo: MediaInfo,
+            season: int,
+    ) -> Set[int]:
+        """media_exists 守卫的数据源：媒体服务器里该季已有的集号。
+
+        直接调 MP 核心 ``chain.media_exists(mediainfo)``（115STRM
+        intercept_if_exists_in_library 同款调用）：不传 server，全库
+        按剧名/TMDB 查，返回首个命中服务的 ``ExistMediaInfo.seasons``
+        （季→集号，整部剧，不只当前季目录）。只认严格结构：
+        ``seasons`` 必须是 dict、对应季的值必须是集号列表，否则按
+        未查到处理。开关关、无 chain、查询异常、返回 None 或结构
+        不符预期时一律返回空集合——守卫不生效，全部放行（fail-open，
+        与 115STRM 一致），绝不因一次查库失败卡住正常整理。
+        注意：该查询只看到媒体服务器已刮削入库的集；Emby 还没扫到
+        的新入库集不在结果里，守卫拦不住（下轮扫到后再拦）。
+        """
+        if not bool(getattr(self, "_media_exists_guard_enabled", True)):
+            return set()
+        try:
+            season_no = int(season)
+        except (TypeError, ValueError):
+            return set()
+        chain = getattr(self, "_chain", None)
+        if chain is None:
+            return set()
+        try:
+            exist_info = chain.media_exists(mediainfo=mediainfo)
+        except Exception as error:  # noqa: BLE001 - 查库异常 fail-open
+            logger.warning(
+                f"媒体库守卫查询异常（放行全部）：{error}", exc_info=True
+            )
+            return set()
+        if exist_info is None:
+            return set()
+        seasons = getattr(exist_info, "seasons", None)
+        if not isinstance(seasons, dict):
+            logger.warning("媒体库守卫返回结构不符合预期（放行全部）")
+            return set()
+        episodes = seasons.get(season_no)
+        if episodes is None:
+            episodes = seasons.get(str(season_no))
+        if not isinstance(episodes, (list, tuple, set, frozenset)):
+            return set()
+        library: Set[int] = set()
+        for value in episodes:
+            try:
+                number = int(value)
+            except (TypeError, ValueError):
+                continue
+            if number > 0:
+                library.add(number)
+        return library
+
     def _filter_entry_dedup_items(
             self,
             matched_items: List[Dict[str, Any]],
@@ -78,13 +133,23 @@ class TransferOpsMixin(OwnerDelegator):
     ) -> Tuple[List[Dict[str, Any]], Dict[int, Dict[str, Any]]]:
         """入口预检（Phase 3a 第 2 项）：已在库的项直接跳过。
 
-        复用 ``_collect_episode_versions``（一次季目录列目录 + 基线
-        并集，走 ``_season_listing_cache``）+ ``_episode_dedup_decision``；
-        决策 skip 的项不下载不转存，返回的 results 里 success=True、
-        skip_history=True，调用方按已处理计入（不记失败、不重试、
-        不进落盘自检、不发转存通知）。proceed/replace 的项原样放行
-        （replace 的旧版删除仍由 finalize/洗版路径按原有流程处理，
-        这里只做入口跳过）。
+        三层（按顺序，前两层是旧逻辑，第三层是 media_exists 守卫）：
+        1. ``_collect_episode_versions``（一次季目录列目录 + 基线
+           并集，走 ``_season_listing_cache``）+ ``_episode_dedup_decision``；
+           决策 skip 的项不下载不转存，返回的 results 里 success=True、
+           skip_history=True，调用方按已处理计入（不记失败、不重试、
+           不进落盘自检、不发转存通知）。proceed/replace 的项原样放行
+           （replace 的旧版删除仍由 finalize/洗版路径按原有流程处理，
+           这里只做入口跳过）。
+        2. media_exists 守卫（``_media_exists_library_episodes``）：
+           补前两层的盲点——入口判重只认一个现算季目录、12 小时漏斗窗
+           只覆盖 CSX 漏斗入库，经 MP 核心整理链进另一目录的文件
+           （如宝珠 E21 进「电视剧」）两边都看不见，下一轮又下一份。
+           守卫只拦「在媒体服务器库里、但不在当前季目录」的集：
+           该集已在库（Emby/Jellyfin/Plex 任一）→ 跳过（与判重同口径）；
+           部分在库 → 只处理不在库的集。已在当前季目录的集不受守卫
+           影响（洗版 replace 照旧），开关 ``media_exists_guard_enabled``
+           默认开，关时恢复老行为。
         判重关闭、查不到版本、查库异常时全部放行（fail-open）；
         最终兜底仍是 trigger_mp_organize 内的 MP 查库（第 12 项）。
         返回 (kept_items, {原下标: 跳过结果})。
@@ -93,19 +158,21 @@ class TransferOpsMixin(OwnerDelegator):
         if not items:
             return items, {}
         try:
-            if not self._owner.episode_dedup._episode_dedup_active():
-                return items, {}
+            dedup_active = self._owner.episode_dedup._episode_dedup_active()
         except Exception as error:
             logger.debug(f"入口判重开关不可用（放行全部）：{error}", exc_info=True)
-            return items, {}
-        try:
-            versions = self._owner.episode_dedup._collect_episode_versions(
-                subscribe, mediainfo, season
-            )
-        except Exception as error:
-            logger.debug(f"入口判重查库失败（放行全部）：{error}", exc_info=True)
-            return items, {}
-        if not versions:
+            dedup_active = False
+        versions: Dict[int, Any] = {}
+        if dedup_active:
+            try:
+                versions = self._owner.episode_dedup._collect_episode_versions(
+                    subscribe, mediainfo, season
+                )
+            except Exception as error:
+                logger.debug(f"入口判重查库失败（放行全部）：{error}", exc_info=True)
+                versions = {}
+        library_episodes = self._media_exists_library_episodes(mediainfo, season)
+        if not versions and not library_episodes:
             return items, {}
         kept: List[Dict[str, Any]] = []
         skipped: Dict[int, Dict[str, Any]] = {}
@@ -116,6 +183,27 @@ class TransferOpsMixin(OwnerDelegator):
                 kept.append(item)
                 continue
             if episode_no not in versions:
+                if episode_no in library_episodes:
+                    file_dict = item.get("file") or {}
+                    logger.info(
+                        f"{getattr(mediainfo, 'title', '')} "
+                        f"S{int(season):02d}E{episode_no:02d} 媒体库守卫跳过："
+                        "该集已在媒体服务器入库（不在当前季目录），不重复下载"
+                    )
+                    skipped[index] = {
+                        "item": item,
+                        "file_id": str(file_dict.get("id") or ""),
+                        "success": True,
+                        "pending_key": "",
+                        "failure_reason": "",
+                        "skip_history": True,
+                        "dedup_reason": "媒体库已存在该集",
+                        "media_exists_reason": "媒体库已存在该集",
+                        # 管线 confirm 阶段不给跳过项做落盘自检（没转存），landed
+                        # 恒为 None，与 _run_ingest_pipeline 的结果口径一致。
+                        "landed": None,
+                    }
+                    continue
                 kept.append(item)
                 continue
             file_dict = item.get("file") or {}

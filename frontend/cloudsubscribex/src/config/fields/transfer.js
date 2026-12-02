@@ -75,6 +75,13 @@ export function createTransferSection(options) {
             cols: 4,
           },
           {
+            key: "media_exists_guard_enabled",
+            label: "媒体库已存在时跳过转存",
+            type: "switch",
+            hint: "转存前查媒体服务器（Emby/Jellyfin/Plex）：该集已在库、但不在当前季目录时直接跳过，不下载不转存，避免经 MP 整理进另一目录的集被重复下载（如宝珠 E21）；只按季集号判定，不比文件名。关闭后恢复老行为，查询失败时放行不拦正常转存",
+            cols: 4,
+          },
+          {
             key: "organize_subtitles",
             label: "整理伴随字幕",
             type: "switch",
