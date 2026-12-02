@@ -186,19 +186,19 @@ class ConfigPageTests(unittest.TestCase):
 
 
 class VersionTests(unittest.TestCase):
-    # 3.1.9：滚动修复升版，断言随之翻转（原 test_version_3_1_8_consistent）。
-    def test_version_3_1_9_consistent(self):
+    # 3.2.0：四个待修问题与 media_exists 守卫升版，断言随之翻转（原 test_version_3_1_9_consistent）。
+    def test_version_3_2_0_consistent(self):
         with open(
             os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"),
             encoding="utf-8",
         ) as handle:
             version_py = handle.read()
-        self.assertIn('VERSION = "3.1.9"', version_py)
+        self.assertIn('VERSION = "3.2.0"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.1.9")
-        notes = entry["history"]["v3.1.9"]
+        self.assertEqual(entry["version"], "3.2.0")
+        notes = entry["history"]["v3.2.0"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$(")
 
 
