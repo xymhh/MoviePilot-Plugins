@@ -231,19 +231,19 @@ class TestChannelsRouteKept(unittest.TestCase):
 
 
 class TestVersion330Consistent(unittest.TestCase):
-    # 3.7.2：主页只留仪表盘、七页签拆成独立视图升版，断言随之翻转（原 test_version_3_7_1_consistent）。
-    def test_version_3_7_2_consistent(self):
+    # 3.7.3：首页 115STRM 式重排 + 设置组改卡片升版，断言随之翻转（原 test_version_3_7_2_consistent）。
+    def test_version_3_7_3_consistent(self):
         with open(
             os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"),
             encoding="utf-8",
         ) as handle:
             version_py = handle.read()
-        self.assertIn('VERSION = "3.7.2"', version_py)
+        self.assertIn('VERSION = "3.7.3"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.2")
-        notes = entry["history"]["v3.7.2"]
+        self.assertEqual(entry["version"], "3.7.3")
+        notes = entry["history"]["v3.7.3"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 

@@ -36,7 +36,8 @@
 保留（3.7.1/3.7.2，一行不许回退）：
 - 配置区空白根因修复（.config-tab-content / .config-section-scroll
   两条 :deep 覆盖）不动；页签栏首位“仪表盘”页签、点格子进页签、
-  默认首屏仪表盘、sessionStorage 首 tab 接线不动；不升版（仍 3.7.2）。
+  默认首屏仪表盘、sessionStorage 首 tab 接线不动；集成时升版到 3.7.3
+  （本文件版本断言随之翻到 3.7.3）。
 - 复用 3.7.0 的 plain-Vuetify 组件，不重造；不带回苹果风视觉，不抄 Dock。
 
 窄屏验证方式（云浏览器测不了窄屏，集成后进 PR 正文）：
@@ -368,13 +369,13 @@ class TestKeptBehavior373(unittest.TestCase):
             self.assertNotIn(":global(", source, f"{os.path.basename(path)} 不得新增 :global 规则")
             self.assertNotIn("position: fixed", source, "不得带回 fixed Dock/悬浮条")
 
-    def test_version_not_bumped(self):
-        # 3.7.3 不升版：不碰 version.py / package.v3.json。
+    def test_version_3_7_3_consistent(self):
+        # 3.7.3 集成升版：version.py / package.v3.json 与本文件断言一起翻到 3.7.3。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.2"', version_py)
+        self.assertIn('VERSION = "3.7.3"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.7.2")
+        self.assertEqual(package["CloudSubscribeX"]["version"], "3.7.3")
 
 
 if __name__ == "__main__":
