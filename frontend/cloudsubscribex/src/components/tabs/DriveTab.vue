@@ -3,7 +3,7 @@
     <!-- #46 §6：体检由「更多」菜单弹窗移到本页卡片（DoctorPanel），
       菜单入口已取消，不两处并存。 -->
     <v-card variant="outlined">
-      <DoctorPanel :api="api" :plugin-id="pluginId" :auto-run="active" />
+      <DoctorPanel :api="api" :plugin-id="pluginId" :auto-run="active" collapsible default-collapsed />
     </v-card>
 
     <section aria-label="网盘驱动配置" class="mt-4">
