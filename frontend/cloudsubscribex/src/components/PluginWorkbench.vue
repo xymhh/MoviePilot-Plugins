@@ -104,7 +104,7 @@
       - 离线任务由「更多」菜单弹窗移到下载页常驻；
       - 体检由「更多」菜单弹窗移到网盘驱动页卡片，菜单入口取消。 -->
     <div class="workspace-tabs-wrap">
-      <v-tabs v-model="mainTab" color="primary">
+      <v-tabs v-model="mainTab" color="primary" show-arrows>
         <v-tab value="search">
           <v-icon icon="mdi-magnify" size="small" class="mr-2" />
           搜索
@@ -1592,6 +1592,27 @@ async function deleteHistory() {
 
   .app-actions :deep(.sync-action-active) {
     color: rgb(var(--v-theme-warning));
+  }
+}
+
+/* #46 移动端：7 个页签必须可达——显式箭头 + 触控高度 44px。 */
+@media (max-width: 959px) {
+  .workspace-tabs-wrap {
+    overflow: hidden;
+  }
+  .workspace-tabs-wrap :deep(.v-slide-group__prev),
+  .workspace-tabs-wrap :deep(.v-slide-group__next) {
+    min-width: 40px;
+    height: 44px;
+  }
+  .workspace-tabs-wrap :deep(.v-tab) {
+    min-width: auto;
+    padding: 0 12px;
+    height: 44px;
+    font-size: 13px;
+  }
+  .workspace-body {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   }
 }
 </style>
