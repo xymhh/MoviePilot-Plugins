@@ -84,7 +84,7 @@ NEW_ENDPOINTS = [
 PHASE_E_ENDPOINTS = [
     ("GET", "/telemetry/status", "api_telemetry_status"),
 ]
-EXPECTED_TOTAL_ENTRIES = 77  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条 − 3.1.5 删 36 条 + 3.1.6 恢复 6 条 /history/*。
+EXPECTED_TOTAL_ENTRIES = 88  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条 − 3.1.5 删 36 条 + 3.1.6 恢复 6 条 /history/* + #46 TG 移植 11 条 /tg/*。
 
 # 阶段 C 新增配置键及 UI 默认值（产品文档 §4.5/§4.6）。
 NEW_CONFIG_DEFAULTS = {
@@ -674,7 +674,7 @@ class RegistrationAstTests(unittest.TestCase):
         entries = _parse_api_entries()
         self.assertEqual(
             len(entries), EXPECTED_TOTAL_ENTRIES,
-            f"注册表应为 {EXPECTED_TOTAL_ENTRIES} 条（99 + 7 + 1 − 36 + 6），实得 {len(entries)}",
+            f"注册表应为 {EXPECTED_TOTAL_ENTRIES} 条（99 + 7 + 1 − 36 + 6 + 11），实得 {len(entries)}",
         )
 
     def test_every_handler_is_defined(self):

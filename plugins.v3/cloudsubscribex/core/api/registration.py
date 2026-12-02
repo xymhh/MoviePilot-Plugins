@@ -373,6 +373,87 @@ class MoviePilotRegistration(OwnerDelegator):
                 "auth": "bear",
                 "summary": "立即扫描一个 TG 频道",
             },
+            # #46 tg：TG 频道监控交互管理面（从 Lite 移植，见 core/api/tg.py）。
+            # /tg/scan 是全频道手动扫描，不要与上面 POST
+            # /channels/{channel_id}/scan（一次扫一个频道）混淆。
+            {
+                "path": "/tg/status",
+                "endpoint": self.api_vue_tg_status,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "TG 频道监控状态",
+            },
+            {
+                "path": "/tg/items",
+                "endpoint": self.api_vue_tg_items,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "TG 频道抓取到的资源",
+            },
+            {
+                "path": "/tg/scan",
+                "endpoint": self.api_vue_tg_scan,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "立即扫描 TG 频道",
+            },
+            {
+                "path": "/tg/ignore",
+                "endpoint": self.api_vue_tg_ignore,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "忽略 TG 资源",
+            },
+            {
+                "path": "/tg/delete",
+                "endpoint": self.api_vue_tg_delete,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "删除 TG 资源记录",
+            },
+            {
+                "path": "/tg/subscribes",
+                "endpoint": self.api_vue_tg_subscribes,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "目标订阅列表",
+            },
+            {
+                "path": "/tg/transfer",
+                "endpoint": self.api_vue_tg_transfer,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "手动转存频道监控条目（单条或多条，入转存队列）",
+            },
+            {
+                "path": "/tg/retry_failed",
+                "endpoint": self.api_vue_tg_retry_failed,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "重试失败的 TG 转存任务",
+            },
+            {
+                "path": "/tg/login/start",
+                "endpoint": self.api_vue_tg_login_start,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "TG 登录-发送验证码",
+            },
+            {
+                "path": "/tg/login/code",
+                "endpoint": self.api_vue_tg_login_code,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "TG 登录-验证码/两步密码",
+            },
+            {
+                "path": "/tg/logout",
+                "endpoint": self.api_vue_tg_logout,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "退出 TG 登录",
+            },
+            # #46 tg 结束
             {
                 "path": "/organize/staging",
                 "endpoint": self.api_vue_organize_staging,

@@ -66,6 +66,7 @@ from .core.api import (
     RuntimeApi,
     SearchApi,
     SyncApi,
+    TgMonitorApi,
 )
 from .emby.redirect import RedirectApi
 from .checkin.service import CheckinService
@@ -121,6 +122,7 @@ _COMPONENT_TYPES = (
     QRCodeService,
     RedirectApi,
     DuplicateApi,
+    TgMonitorApi,
     MessageRoutingHook,
     PluginEventHandler,
     MoviePilotRegistration,
