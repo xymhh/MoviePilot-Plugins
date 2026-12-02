@@ -928,6 +928,10 @@ function seedExpandedGroups() {
 }
 
 function isGroupExpanded(group) {
+  // 无标题分组（hideHeading）没有可点的折叠头，必须始终展开；
+  // 否则 driver schema 的「115账号」组会因未展开而整块空白。
+  if (!group) return false
+  if (group.hideHeading) return true
   return expandedGroups.value.has(group?.title)
 }
 
