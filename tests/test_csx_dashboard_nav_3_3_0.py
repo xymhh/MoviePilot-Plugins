@@ -171,7 +171,12 @@ class TestDashboardPage(unittest.TestCase):
     def test_dashboard_page_has_overview_and_links(self):
         source = _read("components/dashboard/DashboardPage.vue")
         self.assertIn("网盘订阅仪表盘", source)
-        self.assertIn("<Dashboard", source, "转存概览应复用现有 Dashboard 卡片")
+        # 3.7.0 首页重构：转存概览不再嵌 Dashboard 小组件，改为直接用
+        # StatsGrid（/overview 的 stats）+ RuntimeCard + HistoryTable
+        # 拼首页；Dashboard.vue 只留作 MP 仪表盘小组件。
+        self.assertIn("<StatsGrid", source, "转存概览应复用 StatsGrid")
+        self.assertIn("<RuntimeCard", source, "进行中任务应复用 RuntimeCard")
+        self.assertIn("<HistoryTable", source, "最近转存应复用 HistoryTable")
         self.assertIn("channels/summary", source)
         self.assertIn(
             'href="#/plugin-app/CloudSubscribeX/main"',
@@ -226,19 +231,19 @@ class TestChannelsRouteKept(unittest.TestCase):
 
 
 class TestVersion330Consistent(unittest.TestCase):
-    # 3.6.0：#46 三插件整合升版，断言随之翻转（原 test_version_3_5_1_consistent）。
-    def test_version_3_6_0_consistent(self):
+    # 3.7.0：UI 重构 + §8.3 合规升版，断言随之翻转（原 test_version_3_6_0_consistent）。
+    def test_version_3_7_0_consistent(self):
         with open(
             os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"),
             encoding="utf-8",
         ) as handle:
             version_py = handle.read()
-        self.assertIn('VERSION = "3.6.0"', version_py)
+        self.assertIn('VERSION = "3.7.0"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.6.0")
-        notes = entry["history"]["v3.6.0"]
+        self.assertEqual(entry["version"], "3.7.0")
+        notes = entry["history"]["v3.7.0"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 

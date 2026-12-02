@@ -2,7 +2,12 @@ import { createApp } from "vue";
 import { createVuetify } from "vuetify";
 import * as components from "vuetify/components";
 import * as directives from "vuetify/directives";
-import "vuetify/styles";
+// §8.3：静态导入全量基础样式已删除——远程组件依赖图不得导入它（宿主已提供）。
+// 本地预览（vite dev server）才动态加载；生产构建时 import.meta.env.DEV 为
+// false，该分支会被 tree-shake 掉。
+if (import.meta.env.DEV) {
+    void import("vuetify/styles");
+}
 // 3.3.0 阶段 0：删自研设计系统（styles/csx-theme.css 与 tokens.css 已删），
 // 只留 Vuetify 原生样式。
 import AppPage from "./components/AppPage.vue";

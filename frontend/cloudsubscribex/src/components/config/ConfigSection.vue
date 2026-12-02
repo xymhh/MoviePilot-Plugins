@@ -1200,8 +1200,11 @@ function mediaLibraryWebhookUrl(field, serverName) {
 .subtab-dropdown-menu {
   max-height: 380px;
   overflow-y: auto;
+  overflow-x: hidden;
   width: max-content;
   min-width: 0;
+  /* 3.7.0：390px 窄屏下渠道名再长也不得撑出视口；标题超出时省略。 */
+  max-width: calc(100vw - 24px);
   padding: 5px;
   background-color: rgb(var(--v-theme-surface));
   border: 1px solid rgba(var(--v-border-color), 0.18);
@@ -1241,6 +1244,7 @@ function mediaLibraryWebhookUrl(field, serverName) {
   gap: 2px;
   width: max-content;
   min-width: 100%;
+  max-width: 100%;
 }
 
 .subtab-dropdown-item {
@@ -1286,6 +1290,9 @@ function mediaLibraryWebhookUrl(field, serverName) {
 
 .subtab-dropdown-title {
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
   margin-right: 12px;
 }
 
@@ -1689,14 +1696,20 @@ function mediaLibraryWebhookUrl(field, serverName) {
     overscroll-behavior-x: contain;
   }
 
+  /* 3.7.0：移动端触摸目标 44px——页签此前 31px、“更多”触发器 30px，
+     均低于触摸目标下限；箭头仍按 3.6.3 隐藏（横向滚动条本身可滑）。 */
   .subtab-item {
-    height: 31px;
+    height: 44px;
     padding: 0 12px;
     font-size: 0.8125rem;
   }
 
+  .subtab-menu-trigger {
+    height: 44px;
+  }
+
   .online-document-row {
-    grid-template-columns: minmax(0, 1fr) 40px 40px;
+    grid-template-columns: minmax(0, 1fr) 44px 44px;
   }
 
   .online-document-row :deep(.v-select) {
