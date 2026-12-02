@@ -233,6 +233,58 @@ class CloudSubscribeDataStore:
             self.initialize()
             self._save_database(normalized, value)
 
+    def history_overview(
+            self, today: str, recent_limit: int = 20
+    ) -> Dict[str, Any]:
+        """转存概览：总转存 / 今日转存 / 成功 / 失败 + 最近转存记录。
+
+        v1.13.3（df8b840）删 history 表时把旧实现一并删了，但
+        PlatformOverviewMixin.get_platform_overview 仍在调本方法，
+        导致 /overview 自 3.0.0 起一直报 AttributeError（3.5.0 真机
+        复现：仪表盘首卡与“最近转存”显示“未知错误”）。
+
+        history 表已不存在，唯一事实来源是 retry_index（失败 /
+        待修复 / 处理中三类行，见 RetryIndex 模型 docstring）：口径
+        与旧版一致（total 全部行、today 按 record_time 前缀、success
+        计 status==“成功”、failed 计 status==“失败”），recent 按
+        record_time 倒序取最近 N 行，用 index_row_to_history_dict
+        拼成转存记录形状。注意：成功行只在待修复时才进索引，所以
+        total 不是全量转存数，而是索引行数；不要把它读成全量。
+        """
+        self.initialize()
+        # 局部导入：retry_index 只依赖 failure，不回指 storage；
+        # 放方法内是为避开测试套件收集期的模块加载顺序耦合。
+        from .retry_index import index_row_to_history_dict
+
+        rows = self.repositories.retry_index.list_all() or []
+        today = str(today or "")
+        limit = max(0, min(int(recent_limit or 0), 20))
+        ordered = sorted(
+            rows,
+            key=lambda row: (
+                str(row.get("record_time") or ""),
+                int(row.get("created_at") or 0),
+            ),
+            reverse=True,
+        )
+        return {
+            "total": len(rows),
+            "today": sum(
+                1
+                for row in rows
+                if today and str(row.get("record_time") or "").startswith(today)
+            ),
+            "success": sum(
+                1 for row in rows if str(row.get("status") or "") == "成功"
+            ),
+            "failed": sum(
+                1 for row in rows if str(row.get("status") or "") == "失败"
+            ),
+            "recent": [
+                index_row_to_history_dict(row) for row in ordered[:limit]
+            ],
+        }
+
     def load_checkin_snapshot(self) -> Dict[str, Any]:
         """在同一只读会话中加载全部签到历史和调度状态。"""
         self.initialize()
