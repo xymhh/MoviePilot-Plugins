@@ -1,23 +1,19 @@
 <template>
   <div class="channel-manager">
-    <!-- 3.1.8：统计区 4 个 v-chip 改成自研 pill 徽标 .csx-badge（数字等宽），口径不变 -->
-    <div class="csx-stats-row">
-      <span class="csx-badge csx-badge-blue">
-        <span class="csx-badge-dot"></span>
-        渠道&nbsp;<span class="csx-tabular">{{ summary.total }}</span>
-      </span>
-      <span class="csx-badge csx-badge-green">
-        <span class="csx-badge-dot"></span>
-        启用&nbsp;<span class="csx-tabular">{{ summary.enabled }}</span>
-      </span>
-      <span class="csx-badge csx-badge-grey">
-        <span class="csx-badge-dot"></span>
-        搜索&nbsp;<span class="csx-tabular">{{ summary.search_enabled }}/{{ summary.search_total }}</span>
-      </span>
-      <span class="csx-badge csx-badge-pink">
-        <span class="csx-badge-dot"></span>
-        TG 频道&nbsp;<span class="csx-tabular">{{ summary.tg_enabled }}/{{ summary.tg_total }}</span>
-      </span>
+    <!-- 3.5.2：统计区自研 pill 徽标 .csx-badge 已删，改回上游 Vuetify v-chip（tonal），数字口径不变 -->
+    <div class="d-flex flex-wrap ga-2 mb-2">
+      <v-chip size="small" variant="tonal" color="info">
+        渠道&nbsp;{{ summary.total }}
+      </v-chip>
+      <v-chip size="small" variant="tonal" color="success">
+        启用&nbsp;{{ summary.enabled }}
+      </v-chip>
+      <v-chip size="small" variant="tonal">
+        搜索&nbsp;{{ summary.search_enabled }}/{{ summary.search_total }}
+      </v-chip>
+      <v-chip size="small" variant="tonal" color="pink">
+        TG 频道&nbsp;{{ summary.tg_enabled }}/{{ summary.tg_total }}
+      </v-chip>
     </div>
 
     <v-row dense align="center" class="mb-2">
@@ -39,7 +35,7 @@
             <v-btn value="enabled" size="small">已启用</v-btn>
             <v-btn value="disabled" size="small">已停用</v-btn>
           </v-btn-toggle>
-          <v-btn color="primary" size="small" prepend-icon="mdi-plus" class="csx-btn csx-btn-primary csx-btn-sm" @click="openCreate">
+          <v-btn color="primary" size="small" prepend-icon="mdi-plus" @click="openCreate">
             新增
           </v-btn>
           <!-- #46 集成：TG 频道监控入口（AppPage 按 navKey=tgmonitor 分流到
@@ -53,18 +49,18 @@
     </v-row>
 
     <v-expand-transition>
-      <v-card v-if="selected.size" variant="tonal" color="primary" class="mb-2 pa-2 csx-bulk-bar">
+      <v-card v-if="selected.size" variant="tonal" color="primary" class="mb-2 pa-2">
         <div class="d-flex align-center flex-wrap ga-2">
           <span class="text-caption">已选 {{ selected.size }} 项</span>
           <v-spacer />
-          <v-btn size="small" variant="text" class="csx-btn csx-btn-subtle csx-btn-sm" @click="bulkToggle(true)">启用</v-btn>
-          <v-btn size="small" variant="text" class="csx-btn csx-btn-subtle csx-btn-sm" @click="bulkToggle(false)">停用</v-btn>
-          <v-btn size="small" variant="text" class="csx-btn csx-btn-ghost csx-btn-sm" @click="selected.clear()">清空</v-btn>
+          <v-btn size="small" variant="text" @click="bulkToggle(true)">启用</v-btn>
+          <v-btn size="small" variant="text" @click="bulkToggle(false)">停用</v-btn>
+          <v-btn size="small" variant="text" @click="selected.clear()">清空</v-btn>
         </div>
       </v-card>
     </v-expand-transition>
 
-    <v-row v-if="filtered.length" dense class="csx-channel-grid">
+    <v-row v-if="filtered.length" dense>
       <v-col v-for="item in filtered" :key="item.id" cols="12" sm="6" md="4" lg="3">
         <ChannelCard
           :item="item"
@@ -84,16 +80,16 @@
           @open-detail="openDetail" />
       </v-col>
     </v-row>
-    <!-- 3.1.8：空状态改三段式（大图标半透明 + 主文案 + 副文案） -->
-    <div v-else class="csx-empty">
-      <v-icon icon="mdi-rss" size="40" class="csx-empty-icon" />
-      <div class="csx-empty-title">
+    <!-- 3.5.2：空状态自研三段式类名已删，改 plain Vuetify 排版，文案不变 -->
+    <div v-else class="d-flex flex-column align-center text-center py-8">
+      <v-icon icon="mdi-rss" size="40" class="text-medium-emphasis" />
+      <div class="text-subtitle-1 mt-2">
         {{ channels.length ? "没有匹配的渠道" : "还没有渠道，先新增一个" }}
       </div>
-      <div class="csx-empty-subtitle">
+      <div class="text-body-2 text-medium-emphasis">
         {{ channels.length ? "换个关键词或清除筛选再试一次" : "新增搜索渠道或 TG 频道后，这里会列出可订阅的资源入口" }}
       </div>
-      <v-btn color="primary" size="small" prepend-icon="mdi-plus" class="csx-btn csx-btn-primary csx-btn-sm mt-2" @click="openCreate">新增渠道</v-btn>
+      <v-btn color="primary" size="small" prepend-icon="mdi-plus" class="mt-2" @click="openCreate">新增渠道</v-btn>
     </div>
 
     <ChannelDetailDrawer
@@ -128,13 +124,13 @@
       @notify="notify" />
 
     <v-dialog v-model="deleteVisible" max-width="420">
-      <v-card class="csx-sheet">
-        <v-card-title class="csx-sheet-head">删除渠道</v-card-title>
-        <v-card-text class="csx-sheet-body">确认删除「{{ deleting?.name }}」？删除后不再参与搜索与监控。</v-card-text>
-        <v-card-actions class="csx-sheet-foot">
-          <v-btn variant="text" class="csx-btn csx-btn-subtle csx-btn-sm" @click="deleteVisible = false">取消</v-btn>
+      <v-card>
+        <v-card-title>删除渠道</v-card-title>
+        <v-card-text>确认删除「{{ deleting?.name }}」？删除后不再参与搜索与监控。</v-card-text>
+        <v-card-actions>
+          <v-btn variant="text" @click="deleteVisible = false">取消</v-btn>
           <v-spacer />
-          <v-btn color="error" class="csx-btn csx-btn-danger csx-btn-sm" :loading="deletingLoading" @click="confirmDelete">删除</v-btn>
+          <v-btn color="error" :loading="deletingLoading" @click="confirmDelete">删除</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -920,11 +916,6 @@ onUnmounted(() => {
   height: 100%;
   padding: 18px 20px 24px;
   overflow-y: auto;
-}
-
-/* 3.1.8：批量操作条只换壳样式（圆角 14px + 发丝边框），按钮与逻辑不动 */
-.csx-bulk-bar {
-  border-radius: 14px !important;
 }
 
 .channel-toolbar {
