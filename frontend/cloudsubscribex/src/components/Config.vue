@@ -1,6 +1,7 @@
 <template>
-  <!-- 3.1.8：根节点挂 csx-sheet-root（设置页以 v-dialog attach="body" 传送到
-    body 之外，不在 .csx-page-host 内；主题变量由 html[data-csx-theme] 接管）。 -->
+  <!-- 3.3.0 阶段 0：自研设计系统已删，csx-sheet-root/csx-sheet 类名暂留
+    （无样式定义，阶段 3 换回上游视觉时清理）；设置页以 v-dialog attach="body"
+    传送到 body 之外。 -->
   <div class="cloud-subscribe-config csx-sheet-root">
     <v-card flat class="border rounded-lg config-shell csx-sheet">
       <div class="config-layout">
@@ -258,9 +259,8 @@
 <script setup>
 import {computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {useDisplay} from "vuetify";
-// 3.1.8：见 AppPage.vue——设计系统 CSS 由联邦暴露入口自己 import
-//（设置页以 v-dialog 传送到 body，宿主也可能直接加载 ./Config）。
-import "../styles/csx-theme.css";
+// 3.3.0 阶段 0：自研设计系统已删（styles/csx-theme.css 不存在），
+// 设置页只用 Vuetify 原生样式；视觉换回上游是阶段 3 的事。
 import ConfigSection from "./config/ConfigSection.vue";
 import ConfigSidebar from "./config/ConfigSidebar.vue";
 import ConfigSourceTestDialog from "./config/ConfigSourceTestDialog.vue";

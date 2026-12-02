@@ -667,24 +667,21 @@ class MoviePilotRegistration(OwnerDelegator):
         )
 
     def get_sidebar_nav(self) -> List[Dict[str, Any]]:
+        # 3.3.0 阶段 1：侧栏只有一个入口：网盘订阅仪表盘（开始分类，115助手
+        # 仪表盘下方；照 Lite 3.0.12 的先例）。渠道管理从侧栏撤下，改回插件
+        # UI 内部：仍可通过仪表盘快捷入口与直达地址
+        # #/plugin-app/CloudSubscribeX/channels 打开（AppPage 按 navKey
+        # 分流，./AppPageChannels 暴露保留）。
         if not self._enabled or not self._show_sidebar_nav:
             return []
-        # 1.10.3：插件 UI 按流程复用 MP 界面——追更列表走 MP 订阅页、网盘资源走
-        # MP 探索页；历史记录没有 MP 代替，独立成侧栏导航。
-        # 1.10.4：网盘整理不新增导航（1.10.3 的 organize 入口已撤），整理设置
-        # 只留在配置页（organize 分组，高级设置里），整理台随导航一起删除。
-        # 1.13.2：渠道页拆三导航——频道监控（TgMonitor）从渠道页独立出来，
-        # 渠道页只留 ChannelManager；签到不新增导航（主页 checkin widget 已有）。
-        # 3.1.5：导航只留渠道管理——频道监控、失败记录、整理队列、重复扫描
-        # 四个入口与对应页面一并删除（用户定夺：UI 只留渠道管理）。
         return [
             {
-                "nav_key": "channels",
-                "title": "渠道管理",
-                "icon": "mdi-hub-outline",
-                "section": "system",
-                "permission": "manage",
-                "order": 30,
+                "nav_key": "dashboard",
+                "title": "网盘订阅仪表盘",
+                "icon": "mdi-view-dashboard",
+                "section": "start",
+                "permission": "subscribe",
+                "order": 11,
             },
         ]
 

@@ -1,0 +1,246 @@
+"""3.3.0 方案 B 修订版阶段 0 + 阶段 1 的静态接线测试。
+
+取代 tests/test_csx_ui_redesign_3_1_8.py（随自研设计系统一并删除）：
+阶段 0 删 csx-theme.css / tokens.css / useThemeAdapter.js 与全部引用，
+AppPage 与 AppPageChannels 去窗壳改成 plain v-container，PluginWorkbench
+的 html/body 全局滚动锁删除；阶段 1 侧边栏只留“网盘订阅仪表盘”入口，
+新增 DashboardPage，渠道管理从侧边栏撤下但直达路由保留。
+
+只做静态断言（读源码文本）。注意：tests/test_sidebar_channels_1_9_89.py
+测的是 plugins.v2 的旧版注册表（v2 冻结不动），本文件测 plugins.v3。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import unittest
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
+V3_REGISTRATION = os.path.join(
+    REPO_ROOT, "plugins.v3", "cloudsubscribex", "core", "api", "registration.py"
+)
+
+# MP 后端 sidebar 投影的白名单（见 test_sidebar_channels_1_9_89.py）：
+# dashboard 入口的分区与权限必须落在里面。
+VALID_SECTIONS = {"start", "discovery", "subscribe", "organize", "system"}
+VALID_PERMISSIONS = {"subscribe", "discovery", "search", "manage", "admin"}
+
+
+def _read(relpath: str) -> str:
+    with open(os.path.join(SRC, relpath), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def _read_repo(relpath: str) -> str:
+    with open(os.path.join(REPO_ROOT, relpath), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def _strip_html_comments(source: str) -> str:
+    return re.sub(r"<!--.*?-->", "", source, flags=re.DOTALL)
+
+
+def _sidebar_nav_body() -> str:
+    """取 v3 registration.py 里 get_sidebar_nav 的函数体。"""
+    with open(V3_REGISTRATION, encoding="utf-8") as handle:
+        source = handle.read()
+    match = re.search(
+        r"def get_sidebar_nav\(self\)[^:]*:(.*?)\n    def get_actions",
+        source,
+        flags=re.DOTALL,
+    )
+    assert match, "v3 registration.py 缺 get_sidebar_nav"
+    return match.group(1)
+
+
+class TestDesignSystemRemoved(unittest.TestCase):
+    def test_theme_files_are_gone(self):
+        for relpath in (
+            os.path.join("styles", "csx-theme.css"),
+            os.path.join("styles", "tokens.css"),
+            os.path.join("composables", "useThemeAdapter.js"),
+        ):
+            self.assertFalse(
+                os.path.exists(os.path.join(SRC, relpath)),
+                f"3.3.0 阶段 0 应删除：{relpath}",
+            )
+
+    def test_no_source_imports_theme_system(self):
+        # 只查 import 语句（注释里提文件名不算，3.3.0 的注释会写“已删”）。
+        pattern = re.compile(
+            r"^\s*(?:import|@import)\s+[^;\n]*(?:csx-theme|tokens\.css|useThemeAdapter)",
+            re.MULTILINE,
+        )
+        for root, _dirs, files in os.walk(SRC):
+            for name in files:
+                if not name.endswith((".vue", ".js")):
+                    continue
+                path = os.path.join(root, name)
+                with open(path, encoding="utf-8") as handle:
+                    self.assertIsNone(
+                        pattern.search(handle.read()),
+                        f"仍在 import 自研设计系统：{os.path.relpath(path, SRC)}",
+                    )
+
+    def test_app_page_has_plain_container_and_keeps_split(self):
+        template = _strip_html_comments(_read("components/AppPage.vue"))
+        self.assertIn("<v-container", template, "AppPage 应改成 plain v-container")
+        self.assertNotIn("csx-window", template, "AppPage 不得再有窗壳")
+        self.assertNotIn("csx-aurora", template, "AppPage 不得再有顶部光晕")
+        self.assertNotIn("csx-page-host", template, "AppPage 不得再有窗壳宿主")
+        self.assertRegex(
+            template, r'''<ChannelManager\s+v-if="navKey === 'channels'"'''
+        )
+        self.assertRegex(template, r"<PluginWorkbench\s+v-else")
+
+    def test_workbench_global_scroll_lock_removed(self):
+        source = _read("components/PluginWorkbench.vue")
+        self.assertNotIn(
+            "@import \"../styles/tokens.css\"",
+            source,
+            "PluginWorkbench 不得再 @import tokens.css",
+        )
+        self.assertNotIn(
+            "html:has(.cloud-app-page)",
+            source,
+            "PluginWorkbench 不得再锁 html 滚动",
+        )
+        self.assertNotIn(
+            "body:has(.cloud-app-page)",
+            source,
+            "PluginWorkbench 不得再锁 body 滚动",
+        )
+        self.assertNotIn(
+            "overflow: hidden !important",
+            source,
+            "PluginWorkbench 不得再有全局 overflow 锁",
+        )
+
+
+class TestSidebarNavDashboard(unittest.TestCase):
+    def test_sidebar_nav_returns_only_dashboard(self):
+        body = _sidebar_nav_body()
+        self.assertIn('"nav_key": "dashboard"', body)
+        self.assertIn('"title": "网盘订阅仪表盘"', body)
+        self.assertIn('"icon": "mdi-view-dashboard"', body)
+        self.assertIn('"section": "start"', body)
+        self.assertIn('"permission": "subscribe"', body)
+        self.assertIn('"order": 11', body)
+        self.assertEqual(
+            body.count('"nav_key"'),
+            1,
+            "侧栏只能有一个入口（网盘订阅仪表盘）",
+        )
+        self.assertNotIn(
+            '"nav_key": "channels"',
+            body,
+            "渠道管理必须从侧栏删除",
+        )
+
+    def test_dashboard_entry_in_host_whitelist(self):
+        body = _sidebar_nav_body()
+        section = re.search(r'"section":\s*"([^"]+)"', body).group(1)
+        permission = re.search(r'"permission":\s*"([^"]+)"', body).group(1)
+        self.assertIn(section, VALID_SECTIONS)
+        self.assertIn(permission, VALID_PERMISSIONS)
+
+    def test_sidebar_guards_kept(self):
+        body = _sidebar_nav_body()
+        self.assertIn("if not self._enabled or not self._show_sidebar_nav:", body)
+        self.assertIn("return []", body)
+
+
+class TestDashboardPage(unittest.TestCase):
+    def test_vite_exposes_app_page_dashboard(self):
+        vite = _read_repo("frontend/cloudsubscribex/vite.config.js")
+        self.assertIn(
+            '"./AppPageDashboard": "./src/components/AppPageDashboard.vue"',
+            vite,
+            "vite 必须暴露 ./AppPageDashboard，宿主才有优先加载的目标",
+        )
+
+    def test_app_page_dashboard_renders_dashboard_page(self):
+        source = _read("components/AppPageDashboard.vue")
+        self.assertIn("DashboardPage", source)
+        self.assertIn(':api="api"', source)
+        self.assertIn(':plugin-id="pluginId"', source)
+
+    def test_dashboard_page_has_overview_and_links(self):
+        source = _read("components/dashboard/DashboardPage.vue")
+        self.assertIn("网盘订阅仪表盘", source)
+        self.assertIn("<Dashboard", source, "转存概览应复用现有 Dashboard 卡片")
+        self.assertIn("channels/summary", source)
+        self.assertIn(
+            'href="#/plugin-app/CloudSubscribeX/main"',
+            source,
+            "快捷入口应链到网盘订阅",
+        )
+        self.assertIn(
+            'href="#/plugin-app/CloudSubscribeX/channels"',
+            source,
+            "快捷入口应链到渠道管理",
+        )
+        # 仪表盘页只做概览与链接，不放操作按钮。
+        self.assertNotIn("立即搜索", source)
+        self.assertNotIn("openImmediateSearch", source)
+        # 失败要显示错误文案，不许空白。
+        self.assertIn("状态加载失败", source)
+
+    def test_dashboard_page_uses_existing_api_only(self):
+        # CSX v3 没有 /tg/status 端点（只有 v2 旧版有）：仪表盘页不得编造
+        # 不存在的端点，频道/渠道状态只能走已有的 /channels/summary。
+        source = _read("components/dashboard/DashboardPage.vue")
+        self.assertNotIn("/tg/status", source)
+        self.assertNotIn("/tg/items", source)
+
+
+class TestChannelsRouteKept(unittest.TestCase):
+    def test_vite_still_exposes_app_page_channels(self):
+        vite = _read_repo("frontend/cloudsubscribex/vite.config.js")
+        self.assertIn(
+            '"./AppPageChannels": "./src/components/AppPageChannels.vue"',
+            vite,
+            "渠道直达路由依赖 ./AppPageChannels 暴露，3.3.0 不得删",
+        )
+
+    def test_app_page_channels_still_renders_channel_manager(self):
+        source = _read("components/AppPageChannels.vue")
+        self.assertIn("ChannelManager", source)
+        self.assertIn(':active="true"', source)
+
+    def test_app_page_fallback_still_routes_channels_by_nav_key(self):
+        template = _strip_html_comments(_read("components/AppPage.vue"))
+        self.assertRegex(
+            template,
+            r'''<ChannelManager\s+v-if="navKey === 'channels'"''',
+            "回退到 AppPage 时 navKey=channels 必须渲染 ChannelManager",
+        )
+        self.assertRegex(
+            template,
+            r"<PluginWorkbench\s+v-else",
+            "回退到 AppPage 时非 channels 必须渲染 PluginWorkbench 首页",
+        )
+
+
+class TestVersion330Consistent(unittest.TestCase):
+    # 3.3.0：方案 B 修订版阶段 0+1 升版，断言随之翻转（原 test_version_3_2_0_consistent）。
+    def test_version_3_3_0_consistent(self):
+        with open(
+            os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"),
+            encoding="utf-8",
+        ) as handle:
+            version_py = handle.read()
+        self.assertIn('VERSION = "3.3.0"', version_py)
+        with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
+            package = json.load(handle)
+        entry = package["CloudSubscribeX"]
+        self.assertEqual(entry["version"], "3.3.0")
+        notes = entry["history"]["v3.3.0"]
+        self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
+
+
+if __name__ == "__main__":
+    unittest.main()

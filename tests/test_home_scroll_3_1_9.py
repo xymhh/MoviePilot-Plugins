@@ -183,9 +183,14 @@ class HomeScrollTests(unittest.TestCase):
             "顶栏应在 Bento 之前（同级），不得包进滚动区",
         )
 
-    def test_app_page_still_renders_workbench_in_window(self):
-        self.assertIn("csx-window", APP_PAGE)
-        self.assertIn("<PluginWorkbench", APP_PAGE)
+    def test_app_page_renders_workbench_without_window_shell(self):
+        # 3.3.0 阶段 0：AppPage 去 .csx-window 窗壳，改成 plain v-container；
+        # 分流逻辑不变，仍渲染 PluginWorkbench。注释里提窗壳名不算。
+        template = re.sub(r"<!--.*?-->", "", APP_PAGE, flags=re.DOTALL)
+        self.assertIn("<v-container", template)
+        self.assertNotIn("csx-window", template)
+        self.assertNotIn("csx-aurora", template)
+        self.assertIn("<PluginWorkbench", template)
 
 
 if __name__ == "__main__":

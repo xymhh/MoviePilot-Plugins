@@ -886,13 +886,12 @@ async function deleteHistory() {
 </script>
 
 <style scoped>
-@import "../styles/tokens.css";
 .cloud-app-page {
   display: flex;
   box-sizing: border-box;
   min-width: 0;
-  /* 3.1.8：高度改由外层 .csx-window 定（calc(100dvh - 64px) / 弹窗 100dvh），
-     这里只填满窗壳。 */
+  /* 3.3.0：高度改由外层 plain AppPage 根节点定（calc(100dvh - 64px) /
+     弹窗 100dvh），这里只填满它；自研窗壳已删。 */
   height: 100%;
   max-height: 100%;
   min-height: 0;
@@ -982,21 +981,6 @@ async function deleteHistory() {
   font-size: 0.8rem;
 }
 
-.workspace-window,
-
-
-
-
-
-
-
-
-
-:global(html:has(.cloud-app-page)),
-:global(body:has(.cloud-app-page)) {
-  overflow: hidden !important;
-  overscroll-behavior: none;
-}
 
 @media (max-width: 959px) {
   .cloud-app-page {
