@@ -10,14 +10,14 @@
   v-row/v-col（md="7"/md="5"），窄屏实测顶边只剩约 8px。
   3.7.6 已把这两处都改掉（见 tests/test_csx_home_mobile_3_7_6.py）。
 - 3.7.6 桌面端真机验证时，"更新后首次打开曾显示旧界面，刷新页面后
-  才显示新版"——Howard 手机上极大概率还没刷到 3.7.6，看到的仍是
-  缓存的 3.7.5。
+  才显示新版"——Howard 手机上极大概率还没刷到新版，看到的仍是
+  缓存的旧版（3.7.7 发版后同理：先确认版本号是 3.7.7 再看格子）。
 - 本文件锁定的就是 3.7.6 这一版行为，防止以后有人以"修格子/上边距"
   为名把它改回去：390px 窄屏下状态段必定可见、上边距链数值写死、
   状态口径的数据源在首屏就能取到。
 
 验证方法（给 Howard，不用改代码）：
-1. MP → 插件管理 → CloudSubscribeX，确认版本号是 3.7.6；
+1. MP → 插件管理 → CloudSubscribeX，确认版本号是 3.7.7；
 2. 关掉插件页重进（或硬刷新），不要只看首次打开的缓存页；
 3. 格子每格右端应是"已启用"（绿）或"未启用"（灰）文字，不再有
    1/15、0 之类的数字徽标；卡头仍是"已启用 n / 7"；
@@ -135,13 +135,15 @@ class TestTileStatusVisibleAt390px377(unittest.TestCase):
     def test_longest_title_fits_390px(self):
         # 390px 下的宽度账（每格约 167px，内容约 147px；图标 18px +
         # 两处 gap 20px + 状态"已启用"约 36px，留给名称约 73px）：
-        # 最长模块名是 4 字（网盘驱动/渠道管理/STRM），14px 下约 56px，
+        # 七标题统一 4 字显示宽（汉字 2 单位、拉丁 1 单位，共 8 单位，
+        # 如"STRM生成" = 4 拉丁 + 2 汉字），14px 下约 56px，
         # 放得下，不会把状态段挤出格子。
         page = _read(DASHBOARD_PAGE)
         titles = re.findall(r'title: "([^"]+)"', page.split("const mainTabs")[1].split("]")[0])
         self.assertEqual(len(titles), 7, "七模块标题应正好 7 个")
         for title in titles:
-            self.assertLessEqual(len(title), 4, f"模块名「{title}」不得超过 4 字，否则 390px 下挤占状态段")
+            width = sum(2 if "\u4e00" <= ch <= "\u9fff" else 1 for ch in title)
+            self.assertLessEqual(width, 8, f"模块名「{title}」显示宽不得超过 8 单位，否则 390px 下挤占状态段")
 
     def test_status_text_mapping(self):
         # 未就绪（null/undefined）是中性占位 "—"，不是"未启用"；
@@ -251,9 +253,9 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
         self.assertIn("enabled: props.moduleCountsReady", page, "未就绪时 enabled 应为 null")
         self.assertIn("Number(counts[tab.value] || 0) > 0", page, "单模块启用口径与计数 chip 同款")
 
-    def test_version_is_3_7_6(self):
-        # Howard 验证用的版本号：刷新后插件管理里应是 3.7.6，不是 3.7.5。
-        self.assertIn('VERSION = "3.7.6"', _read(VERSION_PY), "当前版本应是 3.7.6")
+    def test_version_is_3_7_7(self):
+        # Howard 验证用的版本号：刷新后插件管理里应是 3.7.7，不是 3.7.6。
+        self.assertIn('VERSION = "3.7.7"', _read(VERSION_PY), "当前版本应是 3.7.7")
 
 
 if __name__ == "__main__":

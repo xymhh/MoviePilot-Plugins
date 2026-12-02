@@ -197,14 +197,14 @@ class TestSevenTitlesUnified(unittest.TestCase):
             "white-space: nowrap", title_rule.group(1), "页签标题不换行"
         )
 
-    def test_version_still_3_7_6(self):
-        # 升版由协调员在整合时做，本路不动 version.py 与 package.v3.json。
+    def test_version_is_3_7_7(self):
+        # 升版由协调员在整合时做：整合后版本应为 3.7.7。
         version_py = _read(VERSION_PY)
         match = re.search(r'^VERSION\s*=\s*"([^"]+)"', version_py, flags=re.M)
         self.assertIsNotNone(match, "version.py 应声明 VERSION")
-        self.assertEqual(match.group(1), "3.7.6", "本路版本仍为 3.7.6")
+        self.assertEqual(match.group(1), "3.7.7", "整合后版本应为 3.7.7")
         package_v3 = _read(PACKAGE_V3)
-        self.assertIn('"version": "3.7.6"', package_v3)
+        self.assertIn('"version": "3.7.7"', package_v3)
 
 
 if __name__ == "__main__":

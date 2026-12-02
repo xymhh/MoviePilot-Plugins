@@ -427,13 +427,13 @@ class TestKeptBehavior373(unittest.TestCase):
             self.assertNotIn(":global(", source, f"{os.path.basename(path)} 不得新增 :global 规则")
             self.assertNotIn("position: fixed", source, "不得带回 fixed Dock/悬浮条")
 
-    def test_version_3_7_6_consistent(self):
-        # 3.7.6 集成升版：version.py / package.v3.json 与本文件断言一起翻到 3.7.6。
+    def test_version_3_7_7_consistent(self):
+        # 3.7.7 集成升版：version.py / package.v3.json 与本文件断言一起翻到 3.7.7。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.6"', version_py)
+        self.assertIn('VERSION = "3.7.7"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.7.6")
+        self.assertEqual(package["CloudSubscribeX"]["version"], "3.7.7")
 
 
 if __name__ == "__main__":
