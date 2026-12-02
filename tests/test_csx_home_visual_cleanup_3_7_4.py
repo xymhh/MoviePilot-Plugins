@@ -514,18 +514,18 @@ class TestKeptBehavior374(unittest.TestCase):
                 self.assertIn("scoped", attrs, f"{os.path.basename(path)} 的 <style> 必须 scoped")
             self.assertNotIn(":global(", source, f"{os.path.basename(path)} 不得新增 :global 规则")
 
-    def test_version_3_7_4_consistent(self):
+    def test_version_3_7_5_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.4"', version_py)
+        self.assertIn('VERSION = "3.7.5"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.4")
-        notes = entry["history"]["v3.7.4"]
+        self.assertEqual(entry["version"], "3.7.5")
+        notes = entry["history"]["v3.7.5"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("视觉", notes)
         self.assertIn("卡片", notes)
-        self.assertNotIn("429", notes, "429 不在 3.7.4 范围内")
+        self.assertNotIn("429", notes, "429 不在 3.7.5 范围内")
 
 
 if __name__ == "__main__":

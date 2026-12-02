@@ -16,15 +16,18 @@
    （字段 type === "switch" 且当前配置值为真），只把统计对象从设置弹窗
    的 6 个分组换成七模块页签（tabFields.js 的 TAB_LAYOUT 与设置共用
    同一批字段定义，不复制、不新增口径）；未就绪时不显示数字。
-4. 历史卡一张干净列表（最近转存，只读：行 + 查看全部 + 刷新，无搜索 /
-   批量 / 复选框 / 分页），复用现有 HistoryTable 数据源。
-5. 底部一排快捷按钮（静态行，不是 fixed Dock）：立即搜索 / 重试失败 /
-   智能体检 / 清理缓存 4 个（从现有操作里挑，不全堆）。
+4. 历史卡已删（3.7.5 整合裁决：/overview 的 recent_history 唯一来源
+   是 retry_index——失败/待修复/处理中三类行，成功转存不进索引，
+   故“最近转存”卡是失败记录视图，随失败记录表一并删除；卡头刷新
+   按钮随卡删除）。
+5. 底部一排快捷按钮（静态行，不是 fixed Dock）：立即搜索 / 智能体检 /
+   清理缓存 3 个（“重试失败”随失败记录删除，其批量重试接口已不存在；
+   补全整理在首页无现成接线，不发明新入口）。
 6. 统计 / 进行中任务保留数据，并成紧凑行（3.7.4 的做法），不要各占一张大卡片。
 
 保留（3.7.2/3.7.3/3.7.4，一行不许回退）：
 - 仪表盘单屏 + 七页签独立视图、配置区空白根因修复（两条 :deep 覆盖）、
-  窄屏 gutter（桌面 16px、≤959px 12px）；429 字段不动；版本号不动（3.7.4）。
+  窄屏 gutter（桌面 16px、≤959px 12px）；429 字段不动；版本号由整合升到 3.7.5。
 - plain-Vuetify 组件复用，不重造；不带回苹果风视觉；不抄固定 Dock。
 
 运行：``cd <repo> && python -m unittest tests.test_csx_home_115strm_screenshot_3_7_5 -v``
@@ -63,7 +66,7 @@ HOME_FILES = (
     MODULE_NAV_CARD,
     STATS_GRID,
     RUNTIME_CARD,
-    HISTORY_TABLE,
+    # HistoryTable.vue 已随失败记录表删除，不在 HOME_FILES 里（读它会报文件不存在）。
 )
 
 
@@ -172,36 +175,46 @@ class TestModuleOverviewCard(unittest.TestCase):
 
 
 class TestHistoryCleanList(unittest.TestCase):
-    """截图项 4：历史卡一张干净列表（只读：行 + 查看全部 + 刷新）。"""
+    """截图项 4：历史卡已删——“最近转存”是失败记录视图，随失败记录表删除。
 
-    def test_history_card_has_view_all_and_refresh_only(self):
+    3.7.5 整合翻转（原只读历史卡断言）：/overview 的 recent_history
+    唯一来源是 retry_index（失败/待修复/处理中三类行，成功转存不进
+    索引），故首页历史卡不是真实转存记录，按失败一路删除。"""
+
+    def test_history_card_deleted_with_failure_records(self):
+        self.assertFalse(os.path.isfile(HISTORY_TABLE), "HistoryTable.vue 应已删除")
         template = _template(_read(DASHBOARD_PAGE))
-        self.assertIn("最近转存", template)
-        self.assertIn("查看全部", template)
-        self.assertIn("mdi-refresh", template, "历史卡头应有刷新按钮（D28：查看全部 + 刷新）")
-        self.assertIn("read-only", template, "首页 HistoryTable 应传 read-only")
-        self.assertIn(":items=\"recentHistory\"", template, "复用现有 HistoryTable 数据源（前 5 条）")
+        page = _read(DASHBOARD_PAGE)
+        self.assertNotIn("最近转存", template)
+        self.assertNotIn("<HistoryTable", template)
+        self.assertNotIn("查看全部", template)
+        self.assertNotIn("recentHistory", page)
+        self.assertNotIn("recent_history", page)
+        self.assertNotIn(".slice(0, 5)", page)
 
-    def test_readonly_list_has_no_search_batch_checkbox_or_pagination(self):
-        # 3.7.4 已做只读化，这里钉住不回退：只读分支里没有搜索/批量/复选框/分页。
-        table = _read(HISTORY_TABLE)
-        readonly = table.split("history-readonly-list", 1)[1].split("history-toolbar", 1)[0]
-        for gone in ("v-checkbox-btn", "v-pagination", "history-search", "v-text-field", "v-data-table-server"):
-            self.assertNotIn(gone, readonly, f"只读历史列表不得有 {gone}")
+    def test_no_history_workbench_wiring_on_home(self):
+        # 首页不得再接工作台历史操作：单行重试/删除、批量重试/删除、
+        # 标记成功、清空全部已随失败记录表删除。
+        page = _read(DASHBOARD_PAGE)
         for gone in ("@query-change", "@clear", "@retry-failed", "@retry-selected", "@mark-success", "@delete-records"):
-            self.assertNotIn(gone, _read(DASHBOARD_PAGE), f"首页不得再接工作台操作：{gone}")
+            self.assertNotIn(gone, page, f"首页不得再接工作台操作：{gone}")
+        for gone in ("confirmRetryHistory", "confirmDeleteHistory", "confirmRetryFailedRecent", "history/retry", "history/delete"):
+            self.assertNotIn(gone, page, f"首页不得再留失败记录接线：{gone}")
 
 
 class TestQuickActionRow(unittest.TestCase):
-    """截图项 5：底部一排快捷按钮（静态行，不是 fixed Dock），4 个常用操作。"""
+    """截图项 5：底部一排快捷按钮（静态行，不是 fixed Dock），3 个常用操作。
 
-    def test_quick_row_exists_with_four_common_actions(self):
+    3.7.5 整合翻转（原 4 个）：“重试失败”随失败记录删除，其批量重试
+    接口已不存在；补全整理在首页无现成接线，不发明新入口。"""
+
+    def test_quick_row_exists_with_three_common_actions(self):
         template = _template(_read(DASHBOARD_PAGE))
         self.assertIn("dashboard-quick-row", template)
         self.assertIn("立即搜索", template)
-        self.assertIn("重试失败", template)
         self.assertIn("智能体检", template)
         self.assertIn("清理缓存", template)
+        self.assertNotIn("重试失败", template, "重试失败已随失败记录表删除")
 
     def test_quick_row_is_static_not_fixed_dock(self):
         page = _read(DASHBOARD_PAGE)
@@ -221,17 +234,17 @@ class TestQuickActionRow(unittest.TestCase):
         self.assertIn('@open-cache="cacheVisible = true"', _read(WORKBENCH))
         self.assertIn('@immediate-search="openImmediateSearchConfirm"', _read(WORKBENCH))
         self.assertIn("navTo('drive')", page, "智能体检进网盘驱动页（体检卡片在该页）")
-        # 重试失败：与工作台同一后端接口 history/retry_batch、同一单次 20 条分批。
-        self.assertIn("history/retry_batch", page)
-        self.assertIn("RETRY_BATCH_CHUNK_SIZE = 20", page)
-        self.assertIn("confirmRetryFailedRecent", page)
+        # 重试失败已删：批量重试接口与快捷入口一并删除，不得残留。
+        self.assertNotIn("history/retry_batch", page)
+        self.assertNotIn("RETRY_BATCH_CHUNK_SIZE", page)
+        self.assertNotIn("confirmRetryFailedRecent", page)
 
     def test_quick_row_buttons_are_uniform_outlined_44px(self):
         style = _style_text(_read(DASHBOARD_PAGE))
         self.assertIn("min-height: 44px", style)
         self.assertIn("border-radius: 12px", style)
         template = _template(_read(DASHBOARD_PAGE))
-        self.assertEqual(template.count("dashboard-quick-btn"), 4, "快捷行应正好 4 个按钮，不全堆")
+        self.assertEqual(template.count("dashboard-quick-btn"), 3, "快捷行应正好 3 个按钮，不全堆")
 
 
 class TestStatsAndRuntimeCompactRows(unittest.TestCase):
@@ -239,7 +252,7 @@ class TestStatsAndRuntimeCompactRows(unittest.TestCase):
 
     def test_stats_and_runtime_data_all_kept(self):
         page = _read(DASHBOARD_PAGE)
-        for marker in ("<StatsGrid", "<RuntimeCard", "overview.stats", "activeTaskCount", "recent_history", "loadOverview()"):
+        for marker in ("<StatsGrid", "<RuntimeCard", "overview.stats", "activeTaskCount", "loadOverview()"):
             self.assertIn(marker, page, f"首页数据不得丢：{marker}")
 
     def test_stats_are_bare_compact_rows_not_a_big_card(self):
@@ -257,7 +270,7 @@ class TestStatsAndRuntimeCompactRows(unittest.TestCase):
 
 
 class TestKeptBehavior375(unittest.TestCase):
-    """保留：单屏仪表盘 + 七页签独立视图、配置区空白修复、3.7.3 gutter、版本不动。"""
+    """保留：单屏仪表盘 + 七页签独立视图、配置区空白修复、3.7.3 gutter、版本升到 3.7.5。"""
 
     def test_dashboard_tab_first_and_default_unchanged(self):
         template = _template(_read(WORKBENCH))
@@ -299,13 +312,16 @@ class TestKeptBehavior375(unittest.TestCase):
         for banned in ("AppleBentoCard", "apple-theme", "aurora", "position: fixed"):
             self.assertNotIn(banned, workbench_text, f"PluginWorkbench.vue 不得带回 {banned}")
 
-    def test_version_still_3_7_4(self):
-        # 升版由协调员统一做；本分支不动 version.py / package.v3.json。
+    def test_version_3_7_5_consistent(self):
+        # 3.7.5 整合升版：version.py / package.v3.json 与断言一起翻到 3.7.5。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.4"', version_py)
+        self.assertIn('VERSION = "3.7.5"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.7.4")
+        entry = package["CloudSubscribeX"]
+        self.assertEqual(entry["version"], "3.7.5")
+        notes = entry["history"]["v3.7.5"]
+        self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 
 if __name__ == "__main__":
