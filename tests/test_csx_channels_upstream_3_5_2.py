@@ -47,9 +47,8 @@ EXPECTED_BACKDROP_LINES = {
     os.path.join("components", "dashboard", "HistoryTable.vue"): [
         "  backdrop-filter: blur(1px);",
     ],
-    os.path.join("components", "dashboard", "StatsGrid.vue"): [
-        "  backdrop-filter: blur(8px);",
-    ],
+    # 3.7.4：StatsGrid 的 blur(8px) 随渐变卡一起删除——该卡已改为不透明
+    # outlined 紧凑数值行，半透明底没了，blur 无附着对象；其余 3 处仍钉住上游原文。
 }
 CHANNEL_DIR = os.path.join(SRC, "components", "dashboard", "channel")
 
@@ -203,10 +202,10 @@ class TestNoSelfStyledClasses(unittest.TestCase):
             )
 
     def test_backdrop_filter_is_upstream_lite_not_csx(self):
-        """4 处 backdrop-filter 是 odomu 1.7.x 原样移植的上游行，不是 CSX 自研：
+        """3 处 backdrop-filter 是 odomu 1.7.x 原样移植的上游行，不是 CSX 自研：
         删了反而偏离上游，所以留着并钉住原文。Lite 前端已随 #46 下线，比对
         源改为本文件顶部的 EXPECTED_BACKDROP_LINES（与 3.5.1 时 Lite 同名
-        文件的行逐行一致）。"""
+        文件的行逐行一致）；3.7.4 起 StatsGrid 的 1 处随渐变卡删除，不再钉住。"""
         for rel, expected_lines in EXPECTED_BACKDROP_LINES.items():
             csx_lines = [
                 line for line in _read(os.path.join(SRC, rel)).splitlines()

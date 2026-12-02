@@ -130,12 +130,17 @@ class TestNoNewGlobalCss(unittest.TestCase):
 
     def test_no_unscoped_vuetify_or_icon_selectors(self):
         # 官方 §8.3 规则 5：只允许 scoped/局部覆盖，不得出现未加 scoped
-        # 的 .v-/.mdi- 选择器；新文件里连 :deep(.v-...) 也不许出现。
+        # 的 .v-/.mdi- 选择器。3.7.4 起允许 scoped 内 :deep(.v-...)——
+        # D25 的蓝粉渐变必须触及 v-progress-linear 内部 determinate 元素
+        #（无公开 API），D13/D19 同理；:deep 编译后仍锚定本组件 scope id，
+        # 不会泄漏到宿主，全局与否由 check_federation_css.py 复核；
+        # RuntimeCard / HistoryTable 早已是同种写法。裸 .v-/.mdi- 仍禁。
         for name in NEW_COMPONENTS:
             source = _read_dashboard(name)
             for _attrs, body in _style_blocks(source):
-                self.assertNotRegex(body, r"\.v-", f"{name} 不得写 .v- 选择器")
-                self.assertNotRegex(body, r"\.mdi-", f"{name} 不得写 .mdi- 选择器")
+                stripped = re.sub(r":deep\([^)]*\)", "", body)
+                self.assertNotRegex(stripped, r"\.v-", f"{name} 不得写裸 .v- 选择器")
+                self.assertNotRegex(stripped, r"\.mdi-", f"{name} 不得写裸 .mdi- 选择器")
 
 
 class TestStatsGridOverviewKeys(unittest.TestCase):
@@ -248,15 +253,21 @@ class TestHistoryOnHome(unittest.TestCase):
         self.assertIn("else goTab(value)", page)
 
     def test_history_actions_use_existing_endpoints(self):
+        # 3.7.4：首页只读化后只留单行重试/删除，批量操作（重试全部/选中、
+        # 标记成功、批量删除、清空）只在工作台的失败记录表里。
         page = _read_dashboard("DashboardPage.vue")
-        for endpoint in (
-            "history/retry",
-            "history/retry_batch",
-            "history/delete",
-            "history/delete_batch",
-            "history/clear",
-        ):
+        for endpoint in ("history/retry", "history/delete"):
             self.assertIn(endpoint, page, f"首页历史操作应走已有接口 {endpoint}")
+        for endpoint in ("history/retry_batch", "history/delete_batch", "history/clear"):
+            self.assertNotIn(endpoint, page, f"首页不得再调批量接口 {endpoint}")
+        # 批量接口仍在工作台链路里（retry_batch / mark_success 在
+        # PluginWorkbench，delete_batch / clear 在 usePageData）。
+        workbench = _read_repo("frontend/cloudsubscribex/src/components/PluginWorkbench.vue")
+        page_data = _read_repo("frontend/cloudsubscribex/src/composables/usePageData.js")
+        for endpoint in ("history/retry_batch", "history/mark_success"):
+            self.assertIn(endpoint, workbench, f"工作台应保留批量接口 {endpoint}")
+        for endpoint in ("history/delete_batch", "history/clear"):
+            self.assertIn(endpoint, page_data, f"工作台应保留批量接口 {endpoint}")
 
     def test_runtime_card_kept_with_stop(self):
         page = _read_dashboard("DashboardPage.vue")
@@ -266,11 +277,11 @@ class TestHistoryOnHome(unittest.TestCase):
 
 
 class TestVersionUntouched(unittest.TestCase):
-    def test_version_3_7_3_consistent(self):
-        # 3.7.3 升版：首页 115STRM 式重排 + 设置组改卡片。
+    def test_version_3_7_4_consistent(self):
+        # 3.7.4 升版：首页视觉精简。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.7.3"', version)
-        self.assertNotIn('"3.7.2"', version)
+        self.assertIn('"3.7.4"', version)
+        self.assertNotIn('"3.7.3"', version)
 
     def test_no_package_or_version_file_change_markers(self):
         # 本测试只读版本文件；实际改动面由 git diff 复核。

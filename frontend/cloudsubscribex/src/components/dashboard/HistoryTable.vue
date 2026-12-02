@@ -1,8 +1,63 @@
 <template>
   <!-- v1.13.3 瘦页：失败记录扁平表——只列重试索引里的失败与跨盘成功待修复行，
-       不再按媒体分组、不再展开子记录、不再有洗版/补发通知/Emby 播放入口。 -->
+       不再按媒体分组、不再展开子记录、不再有洗版/补发通知/Emby 播放入口。
+    3.7.4：首页只读一览（D28）——readOnly 时只渲染标题 + 时间 + 状态 chip
+       的 inset 列表，搜索框、批量操作、复选框、分页器留在工作台（TabFailureTable
+       不传 readOnly，走完整工作台表格）；单行重试/删除保留，与 DashboardPage
+       的确认框接线不变。 -->
   <div class="history-table-root">
-    <div class="history-toolbar">
+    <div v-if="readOnly" class="history-readonly-list">
+      <div v-if="loading && !failureRecords.length" class="history-readonly-empty">
+        <v-progress-circular indeterminate color="primary" size="28" width="3" />
+        <div class="text-caption mt-2">正在加载失败记录...</div>
+      </div>
+      <div v-else-if="!failureRecords.length" class="history-readonly-empty">
+        <v-icon icon="mdi-inbox-outline" size="28" class="history-readonly-empty-icon" />
+        <div class="text-caption mt-2">暂无失败记录</div>
+      </div>
+      <div v-else>
+        <div v-for="record in failureRecords" :key="recordKey(record)" class="history-readonly-row">
+          <div class="history-readonly-main">
+            <span class="history-readonly-title font-weight-medium" :title="displayTitle(record)">
+              {{ displayTitle(record) }}
+              <span v-if="record.year">({{ record.year }})</span>
+            </span>
+            <span
+              v-if="record.file_name"
+              class="history-readonly-file text-caption text-medium-emphasis"
+              :title="record.file_name">
+              {{ record.file_name }}
+            </span>
+          </div>
+          <span class="history-readonly-time text-caption text-medium-emphasis">{{ record.time || "-" }}</span>
+          <v-chip :color="statusColor(record)" size="small" variant="tonal" class="flex-shrink-0">
+            {{ statusLabel(record) }}
+          </v-chip>
+          <div class="action-buttons flex-shrink-0">
+            <v-btn
+              icon="mdi-reload"
+              color="primary"
+              variant="text"
+              size="x-small"
+              :disabled="!canRetryRecord(record)"
+              :loading="retryingKey === historyRetryKey(record)"
+              :title="retryTitle(record)"
+              @click.stop="emit('retry', record)" />
+            <v-btn
+              icon="mdi-delete-outline"
+              color="error"
+              variant="text"
+              size="x-small"
+              :disabled="!canDeleteRecord(record)"
+              :loading="deletingKey === historyRetryKey(record)"
+              :title="deleteTitle(record)"
+              @click.stop="emit('delete', record)" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="!readOnly" class="history-toolbar">
       <div class="history-toolbar-head">
         <v-text-field
           v-if="!isMobile"
@@ -87,7 +142,11 @@
           variant="text"
           size="small"
           :disabled="!manualSuccessSelectedCount"
-          :title="manualSuccessSelectedCount ? `标记选中为成功（${manualSuccessSelectedCount} 条）` : '所选记录没有待修复或待确认项'"
+          :title="
+            manualSuccessSelectedCount
+              ? `标记选中为成功（${manualSuccessSelectedCount} 条）`
+              : '所选记录没有待修复或待确认项'
+          "
           @click.stop="markSelectedSuccess">
           <v-icon icon="mdi-check-decagram-outline" class="history-action-icon" />
           <span class="history-action-label">标记成功</span>
@@ -117,7 +176,7 @@
       <v-divider />
     </div>
 
-    <div class="history-content">
+    <div v-if="!readOnly" class="history-content">
       <div
         v-if="loading"
         :class="[
@@ -224,8 +283,7 @@
               v-if="item.failure_reason || item.failure_label"
               activator="parent"
               location="top"
-              max-width="380"
-            >
+              max-width="380">
               {{ item.failure_reason || item.failure_label }}
             </v-tooltip>
           </v-chip>
@@ -279,7 +337,8 @@
       <div v-else class="history-mobile-list">
         <div class="history-mobile-scroll">
           <div v-if="!loading && !failureRecords.length" class="history-mobile-empty text-body-2 text-medium-emphasis">
-            暂无失败记录
+            <v-icon icon="mdi-inbox-outline" size="28" class="history-mobile-empty-icon" />
+            <div class="text-caption mt-2">暂无失败记录</div>
           </div>
           <div v-else class="history-mobile-panels">
             <v-card
@@ -363,32 +422,32 @@
 </template>
 
 <script setup>
-import {computed, ref, watch} from "vue";
-import {useDisplay} from "vuetify";
+import { computed, ref, watch } from "vue"
+import { useDisplay } from "vuetify"
 import {
   getResourceTypeName,
   getSourceColor,
   getSourceIcon,
   getSourceName,
   getTypeColor,
-} from "../../composables/resourceUtils";
-import {
-  statusColor as statusColorOf,
-  statusText,
-} from "../../utils/status.js";
+} from "../../composables/resourceUtils"
+import { statusColor as statusColorOf, statusText } from "../../utils/status.js"
 
 const props = defineProps({
-  api: {type: Object, default: () => ({})},
-  items: {type: Array, default: () => []},
-  page: {type: Number, default: 1},
-  pageSize: {type: Number, default: 10},
-  total: {type: Number, default: 0},
-  totalPages: {type: Number, default: 1},
+  api: { type: Object, default: () => ({}) },
+  items: { type: Array, default: () => [] },
+  page: { type: Number, default: 1 },
+  pageSize: { type: Number, default: 10 },
+  total: { type: Number, default: 0 },
+  totalPages: { type: Number, default: 1 },
   loading: Boolean,
-  retryingKey: {type: String, default: ""},
-  deletingKey: {type: String, default: ""},
+  retryingKey: { type: String, default: "" },
+  deletingKey: { type: String, default: "" },
+  // 首页只读一览：只渲染标题 + 时间 + 状态 chip 的 inset 列表，不渲染
+  // 搜索框、批量操作、复选框与分页器（那些留在工作台的完整表格里）。
+  readOnly: { type: Boolean, default: false },
   // 顶部统计卡片下发的行状态过滤："" 全部 / "失败" / "成功"（待修复）/ "处理中"
-  statusFilter: {type: String, default: ""},
+  statusFilter: { type: String, default: "" },
 })
 const emit = defineEmits([
   "refresh",
@@ -403,81 +462,76 @@ const emit = defineEmits([
   "query-change",
   "open-media",
 ])
-const display = useDisplay();
-const isMobile = computed(() => display.smAndDown.value || (typeof window !== "undefined" && window.innerWidth <= 768));
-const keyword = ref("");
-const appliedKeyword = ref("");
-const selectedRecordKeys = ref([]);
-const searchVisible = ref(false);
-let lastQuerySignature = "";
+const display = useDisplay()
+const isMobile = computed(() => display.smAndDown.value || (typeof window !== "undefined" && window.innerWidth <= 768))
+const keyword = ref("")
+const appliedKeyword = ref("")
+const selectedRecordKeys = ref([])
+const searchVisible = ref(false)
+let lastQuerySignature = ""
 
 const pageSizes = [
-  {value: 10, title: "10"},
-  {value: 20, title: "20"},
-  {value: 50, title: "50"},
+  { value: 10, title: "10" },
+  { value: 20, title: "20" },
+  { value: 50, title: "50" },
 ]
 const headers = [
-  {title: "媒体", key: "media", sortable: false, width: "28%"},
-  {title: "类型", key: "resource_type", sortable: false, width: "8%"},
-  {title: "来源", key: "source", sortable: false, width: "10%"},
-  {title: "大小", key: "file_size", sortable: false, width: "9%"},
-  {title: "状态", key: "status", sortable: false, width: "10%"},
-  {title: "失败原因", key: "failure_reason", sortable: false, width: "18%"},
-  {title: "时间", key: "time", width: 160},
-  {title: "", key: "actions", sortable: false, width: 88},
+  { title: "媒体", key: "media", sortable: false, width: "28%" },
+  { title: "类型", key: "resource_type", sortable: false, width: "8%" },
+  { title: "来源", key: "source", sortable: false, width: "10%" },
+  { title: "大小", key: "file_size", sortable: false, width: "9%" },
+  { title: "状态", key: "status", sortable: false, width: "10%" },
+  { title: "失败原因", key: "failure_reason", sortable: false, width: "18%" },
+  { title: "时间", key: "time", width: 160 },
+  { title: "", key: "actions", sortable: false, width: 88 },
 ]
 
 // 跨盘成功待修复行 status 是“成功”，展示成“待修复”避免和真成功混淆。
 function isRepair(record) {
-  return String(record?.status || "") === "成功" && record?.landed === false;
+  return String(record?.status || "") === "成功" && record?.landed === false
 }
 
 function statusLabel(record) {
-  if (isRepair(record)) return "待修复";
-  return statusText(record?.status);
+  if (isRepair(record)) return "待修复"
+  return statusText(record?.status)
 }
 
 function statusColor(record) {
-  if (isRepair(record)) return "warning";
+  if (isRepair(record)) return "warning"
   // 秒传未命中不是真失败：单独琥珀色，避免和红色失败混在一起。
-  if (record?.status === "失败" && record?.failure_kind === "checksum_miss") return "orange-lighten-1";
-  return statusColorOf(record?.status);
+  // 3.7.4：orange-lighten-1 并入 warning，徽标颜色收敛到蓝/粉 + 绿/琥珀/红。
+  if (record?.status === "失败" && record?.failure_kind === "checksum_miss") return "warning"
+  return statusColorOf(record?.status)
 }
 
-const statusFilterLabel = computed(() =>
-  props.statusFilter === "成功" ? "待修复" : (props.statusFilter || ""),
-);
+const statusFilterLabel = computed(() => (props.statusFilter === "成功" ? "待修复" : props.statusFilter || ""))
 
 const failureRecords = computed(() => {
-  const list = Array.isArray(props.items) ? props.items : [];
+  const list = Array.isArray(props.items) ? props.items : []
   return list.map((record) => ({
     ...record,
     record_key: recordKey(record),
     selectable: true,
-  }));
-});
-const recordKeys = computed(() => new Set(failureRecords.value.map((record) => record.record_key)));
+  }))
+})
+const recordKeys = computed(() => new Set(failureRecords.value.map((record) => record.record_key)))
 const selectedRecords = computed(() => {
-  const keys = new Set(selectedRecordKeys.value);
-  return failureRecords.value.filter((record) => keys.has(record.record_key));
-});
-const deletableSelectedRecords = computed(() =>
-  selectedRecords.value.filter((record) => canDeleteRecord(record)),
-);
-const retryableFailedCount = computed(() =>
-  failureRecords.value.filter(
-    (record) => record?.status === "失败" && Boolean(record?.can_retry),
-  ).length,
-);
-const retryableSelectedCount = computed(() =>
-  selectedRecords.value.filter((record) => Boolean(record?.can_retry)).length,
-);
+  const keys = new Set(selectedRecordKeys.value)
+  return failureRecords.value.filter((record) => keys.has(record.record_key))
+})
+const deletableSelectedRecords = computed(() => selectedRecords.value.filter((record) => canDeleteRecord(record)))
+const retryableFailedCount = computed(
+  () => failureRecords.value.filter((record) => record?.status === "失败" && Boolean(record?.can_retry)).length,
+)
+const retryableSelectedCount = computed(
+  () => selectedRecords.value.filter((record) => Boolean(record?.can_retry)).length,
+)
 // 可手动标记成功的来源：待修复行（跨盘成功 landed=False）与待确认/处理中/下载中。
 const MANUAL_SUCCESS_STATUSES = ["待确认", "处理中", "下载中"]
 const manualSuccessSelectedCount = computed(
   () =>
-    selectedRecords.value.filter((record) =>
-      isRepair(record) || MANUAL_SUCCESS_STATUSES.includes(String(record?.status || "")),
+    selectedRecords.value.filter(
+      (record) => isRepair(record) || MANUAL_SUCCESS_STATUSES.includes(String(record?.status || "")),
     ).length,
 )
 
@@ -489,15 +543,15 @@ function emitQueryChange(overrides = {}) {
     status: props.statusFilter,
     ...overrides,
   }
-  const signature = JSON.stringify(query);
-  if (signature === lastQuerySignature) return;
-  lastQuerySignature = signature;
-  selectedRecordKeys.value = [];
-  emit("query-change", query);
+  const signature = JSON.stringify(query)
+  if (signature === lastQuerySignature) return
+  lastQuerySignature = signature
+  selectedRecordKeys.value = []
+  emit("query-change", query)
 }
 
 function changePage(value) {
-  emitQueryChange({page: Math.max(1, Number(value) || 1)});
+  emitQueryChange({ page: Math.max(1, Number(value) || 1) })
 }
 
 function changePageSize(value) {
@@ -508,31 +562,31 @@ function changePageSize(value) {
 }
 
 function submitSearch() {
-  const nextKeyword = String(keyword.value || "").trim();
-  appliedKeyword.value = nextKeyword;
-  searchVisible.value = false;
-  emitQueryChange({page: 1, keyword: nextKeyword});
+  const nextKeyword = String(keyword.value || "").trim()
+  appliedKeyword.value = nextKeyword
+  searchVisible.value = false
+  emitQueryChange({ page: 1, keyword: nextKeyword })
 }
 
 function clearSearch() {
-  keyword.value = "";
-  appliedKeyword.value = "";
-  emitQueryChange({page: 1, keyword: ""});
+  keyword.value = ""
+  appliedKeyword.value = ""
+  emitQueryChange({ page: 1, keyword: "" })
 }
 
 function clearStatusFilter() {
-  emitQueryChange({page: 1, status: ""});
+  emitQueryChange({ page: 1, status: "" })
 }
 
 watch(
   () => props.page,
   () => {
-    selectedRecordKeys.value = [];
+    selectedRecordKeys.value = []
   },
 )
 
 watch(recordKeys, (keys) => {
-  selectedRecordKeys.value = selectedRecordKeys.value.filter((key) => keys.has(key));
+  selectedRecordKeys.value = selectedRecordKeys.value.filter((key) => keys.has(key))
 })
 
 watch(
@@ -551,20 +605,20 @@ watch(
         seasons: record.season ? [Number(record.season)] : [],
         season_episodes: historySeasonEpisodes(records),
       })),
-    });
+    })
   },
-  {immediate: true},
+  { immediate: true },
 )
 
 function historySeasonEpisodes(records) {
-  const episodes = {};
+  const episodes = {}
   for (const record of records || []) {
-    const season = Number(record?.season || 0);
-    const episode = Number(record?.episode || 0);
-    if (season <= 0 || episode <= 0) continue;
-    const key = String(season);
-    if (!episodes[key]) episodes[key] = [];
-    episodes[key].push(episode);
+    const season = Number(record?.season || 0)
+    const episode = Number(record?.episode || 0)
+    if (season <= 0 || episode <= 0) continue
+    const key = String(season)
+    if (!episodes[key]) episodes[key] = []
+    episodes[key].push(episode)
   }
   return Object.fromEntries(
     Object.entries(episodes).map(([season, values]) => [season, uniqueOptions(values).sort((a, b) => a - b)]),
@@ -572,7 +626,7 @@ function historySeasonEpisodes(records) {
 }
 
 function uniqueOptions(values) {
-  return [...new Set(values.filter(Boolean))];
+  return [...new Set(values.filter(Boolean))]
 }
 
 function normalizeSource(value) {
@@ -580,55 +634,53 @@ function normalizeSource(value) {
     String(value || "unknown")
       .trim()
       .toLowerCase() || "unknown"
-  return ["manual", "手动添加", "手动资源"].includes(normalized) ? "manual" : normalized;
+  return ["manual", "手动添加", "手动资源"].includes(normalized) ? "manual" : normalized
 }
 
 function sourceLabel(value) {
-  return getSourceName(normalizeSource(value));
+  return getSourceName(normalizeSource(value))
 }
 
 function sourceColor(value) {
-  return getSourceColor(normalizeSource(value));
+  return getSourceColor(normalizeSource(value))
 }
 
 function sourceIcon(value) {
-  return getSourceIcon(normalizeSource(value));
+  return getSourceIcon(normalizeSource(value))
 }
 
 function resourceType(record) {
-  if (typeof record === "string") return record.trim().toLowerCase();
+  if (typeof record === "string") return record.trim().toLowerCase()
   // v1.29.2：重试索引行没有 resource_type 字段（后端 index_row_to_history_dict
   // 不下发），但有等价的 source_drive_key（分享链接的网盘提供方键，如 115 /
   // quark / magnet，与资源类型目录的键同一词表）；读错字段会让类型列永远
   // 显示“未知”。resource_type 优先，缺失时用 source_drive_key 兜底。
-  const configured = String(
-    record?.resource_type || record?.source_drive_key || "",
-  )
+  const configured = String(record?.resource_type || record?.source_drive_key || "")
     .trim()
     .toLowerCase()
-  return configured || "unknown";
+  return configured || "unknown"
 }
 
 function resourceTypeLabel(value) {
-  return getResourceTypeName(resourceType(value));
+  return getResourceTypeName(resourceType(value))
 }
 
 function resourceTypeColor(value) {
-  return getTypeColor(resourceType(value));
+  return getTypeColor(resourceType(value))
 }
 
 function displayTitle(record) {
-  const title = String(record?.title || record?.file_name || "未知").trim();
-  const season = Number(record?.season || 0);
-  const episode = Number(record?.episode || 0);
+  const title = String(record?.title || record?.file_name || "未知").trim()
+  const season = Number(record?.season || 0)
+  const episode = Number(record?.episode || 0)
   if (season > 0 && episode > 0) {
-    return `${title} S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}`;
+    return `${title} S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}`
   }
-  return title;
+  return title
 }
 
 function mediaDetailLink(item) {
-  if (!item?.tmdb_id) return "";
+  if (!item?.tmdb_id) return ""
   return [
     `#/media?mediaid=tmdb:${encodeURIComponent(String(item.tmdb_id))}`,
     `title=${encodeURIComponent(item.title || "")}`,
@@ -638,51 +690,51 @@ function mediaDetailLink(item) {
 }
 
 function openMediaDetail(item) {
-  const link = mediaDetailLink(item);
-  if (link) emit("open-media", link);
+  const link = mediaDetailLink(item)
+  if (link) emit("open-media", link)
 }
 
 function recordFailureReason(record) {
-  if (!record || record.status !== "失败") return "";
-  const label = String(record.failure_label || "").trim();
-  if (label) return label;
-  const raw = String(record.failure_reason || "").trim();
-  if (!raw) return "未记录原因";
-  return raw.length > 16 ? `${raw.slice(0, 16)}…` : raw;
+  if (!record || record.status !== "失败") return ""
+  const label = String(record.failure_label || "").trim()
+  if (label) return label
+  const raw = String(record.failure_reason || "").trim()
+  if (!raw) return "未记录原因"
+  return raw.length > 16 ? `${raw.slice(0, 16)}…` : raw
 }
 
 function formatSize(bytes) {
-  let value = Number(bytes || 0);
-  if (!value) return "-";
+  let value = Number(bytes || 0)
+  if (!value) return "-"
   for (const unit of ["B", "KB", "MB", "GB", "TB"]) {
-    if (value < 1024 || unit === "TB") return `${value.toFixed(value >= 100 ? 0 : 1)} ${unit}`;
-    value /= 1024;
+    if (value < 1024 || unit === "TB") return `${value.toFixed(value >= 100 ? 0 : 1)} ${unit}`
+    value /= 1024
   }
-  return "-";
+  return "-"
 }
 
 function recordKey(record, index = 0) {
-  return [record?.time, record?.share_url, record?.file_name, index].join("|");
+  return [record?.time, record?.share_url, record?.file_name, index].join("|")
 }
 
 function historyRetryKey(record) {
-  return [record?.time, record?.share_url, record?.file_name].join("|");
+  return [record?.time, record?.share_url, record?.file_name].join("|")
 }
 
 function isRecordSelected(record) {
-  return selectedRecordKeys.value.includes(record.record_key);
+  return selectedRecordKeys.value.includes(record.record_key)
 }
 
 function selectRecord(record, selected) {
-  if (!record?.selectable) return;
-  const keys = new Set(selectedRecordKeys.value);
-  if (selected) keys.add(record.record_key);
-  else keys.delete(record.record_key);
-  selectedRecordKeys.value = [...keys];
+  if (!record?.selectable) return
+  const keys = new Set(selectedRecordKeys.value)
+  if (selected) keys.add(record.record_key)
+  else keys.delete(record.record_key)
+  selectedRecordKeys.value = [...keys]
 }
 
 function deleteSelected() {
-  if (!deletableSelectedRecords.value.length) return;
+  if (!deletableSelectedRecords.value.length) return
   emit("delete-records", {
     recordCount: deletableSelectedRecords.value.length,
     records: deletableSelectedRecords.value,
@@ -690,46 +742,44 @@ function deleteSelected() {
 }
 
 function retryAllFailed() {
-  const records = failureRecords.value.filter(
-    (record) => record?.status === "失败" && Boolean(record?.can_retry),
-  );
-  if (!records.length) return;
-  emit("retry-failed", { records });
+  const records = failureRecords.value.filter((record) => record?.status === "失败" && Boolean(record?.can_retry))
+  if (!records.length) return
+  emit("retry-failed", { records })
 }
 
 function retrySelectedRecords() {
-  const records = selectedRecords.value.filter((record) => Boolean(record?.can_retry));
-  if (!records.length) return;
+  const records = selectedRecords.value.filter((record) => Boolean(record?.can_retry))
+  if (!records.length) return
   emit("retry-selected", {
     recordCount: selectedRecords.value.length,
     records,
-  });
+  })
 }
 
 function markSelectedSuccess() {
-  const records = selectedRecords.value.filter((record) =>
-    isRepair(record) || MANUAL_SUCCESS_STATUSES.includes(String(record?.status || "")),
-  );
-  if (!records.length) return;
-  emit("mark-success", { records });
+  const records = selectedRecords.value.filter(
+    (record) => isRepair(record) || MANUAL_SUCCESS_STATUSES.includes(String(record?.status || "")),
+  )
+  if (!records.length) return
+  emit("mark-success", { records })
 }
 
 function canRetryRecord(record) {
-  return Boolean(record?.can_retry);
+  return Boolean(record?.can_retry)
 }
 
 function retryTitle(record) {
-  return record?.retry_title || "当前记录无需重试";
+  return record?.retry_title || "当前记录无需重试"
 }
 
 function canDeleteRecord(record) {
   // 处理中行正在重试，删了会丢重试结果；等它落定再删。
-  return String(record?.status || "") !== "处理中";
+  return String(record?.status || "") !== "处理中"
 }
 
 function deleteTitle(record) {
-  if (!canDeleteRecord(record)) return "任务仍在处理，完成后才能删除";
-  return "删除此条失败记录（网盘文件与 STRM 保留）";
+  if (!canDeleteRecord(record)) return "任务仍在处理，完成后才能删除"
+  return "删除此条失败记录（网盘文件与 STRM 保留）"
 }
 </script>
 
@@ -742,6 +792,69 @@ function deleteTitle(record) {
   flex-direction: column;
   overflow: hidden;
   background: rgb(var(--v-theme-surface));
+}
+
+/* 3.7.4：首页只读一览——标题 + 时间 + 状态 chip 的 inset 列表，行高
+   44px、行间 hairline；数字 tabular-nums、文件名等宽。 */
+.history-readonly-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.history-readonly-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 12px;
+}
+
+.history-readonly-row + .history-readonly-row {
+  border-top: 1px solid rgba(var(--v-border-color), 0.12);
+}
+
+.history-readonly-main {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.history-readonly-title {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.32;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-readonly-file {
+  overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-readonly-time {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.history-readonly-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  padding: 24px 16px;
+  text-align: center;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+}
+
+.history-readonly-empty-icon {
+  opacity: 0.5;
 }
 
 .history-content {
@@ -863,6 +976,7 @@ function deleteTitle(record) {
 .media-meta {
   overflow: hidden;
   max-width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -900,6 +1014,10 @@ function deleteTitle(record) {
   text-align: center;
 }
 
+.history-mobile-empty-icon {
+  opacity: 0.5;
+}
+
 .history-mobile-panels {
   display: flex;
   flex-direction: column;
@@ -909,7 +1027,7 @@ function deleteTitle(record) {
 
 .history-mobile-panel {
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 8px;
+  border-radius: 12px;
   padding: 8px 10px;
 }
 
@@ -967,11 +1085,13 @@ function deleteTitle(record) {
 .history-mobile-record-meta {
   display: flex;
   flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
   gap: 8px;
 }
 
 .history-mobile-file {
   overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
