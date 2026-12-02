@@ -590,12 +590,20 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
                 try:
                     resp = getter()
                     _check_response(resp)
+                    # 注意：cid == 0 是合法值（目录不存在、待建），不能用
+                    # `or` 链解析（0 会被当成缺失）；逐个判 None。
                     data = resp.get("data") if isinstance(resp, dict) else None
                     found = None
                     if isinstance(data, dict):
-                        found = data.get("cid") or data.get("id") or data.get("file_id")
+                        for key in ("cid", "id", "file_id"):
+                            if data.get(key) is not None:
+                                found = data[key]
+                                break
                     if found is None and isinstance(resp, dict):
-                        found = resp.get("cid") or resp.get("id")
+                        for key in ("cid", "id"):
+                            if resp.get(key) is not None:
+                                found = resp[key]
+                                break
                     if found is None:
                         raise OSError("响应缺少有效目录ID")
                     pid = int(found)
@@ -610,7 +618,12 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
                     **get_ios_ua_app(),
                 )
                 _check_response(resp)
-                new_id = resp.get("cid") if isinstance(resp, dict) else None
+                new_id = None
+                if isinstance(resp, dict):
+                    new_id = resp.get("cid") or resp.get("file_id")
+                    if new_id is None and isinstance(resp.get("data"), dict):
+                        data = resp["data"]
+                        new_id = data.get("cid") or data.get("id") or data.get("file_id")
                 if not new_id:
                     raise OSError("建目录响应缺少目录ID")
                 pid = int(new_id)

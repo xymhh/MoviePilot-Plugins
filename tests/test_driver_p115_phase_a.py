@@ -38,7 +38,7 @@ def _load_driver_modules():
     register_package(DRIVER_PKG, paths=[DRIVER_BASE])
     mods = {}
     for name in (
-        "retry", "ratelimit", "cache", "transport", "client",
+        "retry", "ratelimit", "cache", "transport", "tools", "client",
         "resume", "engine", "upload", "storage", "provider",
     ):
         mods[name] = load_module(f"{DRIVER_PKG}.{name}", f"{DRIVER_BASE}/{name}.py")
