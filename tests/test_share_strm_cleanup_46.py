@@ -292,7 +292,7 @@ class ShareStrmCleanupTest(unittest.TestCase):
         service = FakeShareService({"gone": _status(expired=True, message="分享已过期")})
         cleaner = self._make_cleaner(
             service, delete_nfo=True, register_missing_media=True)
-        summary = cleaner.scan()
+        cleaner.scan()  # 只需副作用（生成待确认批次），返回值本用例不 assert
         batch = cleaner.pending()
         self.assertIsNotNone(batch)
         result = cleaner.execute(batch["batch_id"])
