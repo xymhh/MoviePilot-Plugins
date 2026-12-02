@@ -35,7 +35,6 @@ MP 模板原文（只读核对，见 ``~/workspace/moviepilot-core``）：
 import os
 import sys
 import unittest
-from pathlib import PurePosixPath
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
