@@ -32,9 +32,7 @@ const emit = defineEmits(["save"])
 /* #46 移动端：保存条贴底但不遮内容，留 safe-area。 */
 @media (max-width: 959px) {
   .tab-save-bar {
-    position: sticky;
-    bottom: 0;
-    z-index: 3;
+    position: static;
     margin-top: 8px;
     padding: 8px 4px calc(8px + env(safe-area-inset-bottom, 0px));
     background: rgb(var(--v-theme-surface));
