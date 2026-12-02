@@ -975,8 +975,7 @@ function confirmStopTask(task) {
   stopVisible.value = true
 }
 // 3.7.5：立即搜索只剩“搜索全部”（失败记录表删除后不再有“搜索所选”）。
-// 顶栏副文（runtimeSummary）已随首页一路的顶栏重排删除，
-// 见 tests/test_csx_home_115strm_screenshot_3_7_5.py 的 assertNotIn。
+// 顶栏副文已随首页一路的顶栏重排删除（见首页截图新测的 assertNotIn）。
 const immediateSearchLabel = "搜索全部"
 const immediateSearchTitle = "立即搜索全部订阅"
 
