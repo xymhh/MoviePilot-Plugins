@@ -214,13 +214,12 @@ class OfflineDownloadService(OwnerDelegator):
         normalized_hash = str(task_id or "").strip().lower()
         if not normalized_hash:
             raise ValueError("离线任务 info_hash 不能为空")
-        response = self._rate_limited_call(
-            self.client.clouddownload_task_del,
-            {
-                "hash[0]": normalized_hash,
-                "flag": 1 if delete_source_file else 0,
-            },
-            **self._ios_request_kwargs(app=False),
+        # #46：离线删除改走新驱动 provider（熔断 + 429 退避表）。
+        provider = self.get_driver_provider()
+        if provider is None:
+            raise RuntimeError("115 驱动未就绪，无法删除离线任务")
+        response = provider.delete_offline_tasks(
+            [normalized_hash], delete_source_file=delete_source_file
         )
         check_response(response)
         with self._offline_task_lock:
@@ -244,11 +243,12 @@ class OfflineDownloadService(OwnerDelegator):
         ))
         if not hashes:
             raise ValueError("请选择需要删除的离线任务")
-        payload = {f"hash[{index}]": value for index, value in enumerate(hashes)}
-        payload["flag"] = 1 if delete_source_file else 0
-        response = self._rate_limited_call(
-            self.client.clouddownload_task_del,
-            payload, **self._ios_request_kwargs(app=False)
+        # #46：离线删除改走新驱动 provider（熔断 + 429 退避表）。
+        provider = self.get_driver_provider()
+        if provider is None:
+            raise RuntimeError("115 驱动未就绪，无法删除离线任务")
+        response = provider.delete_offline_tasks(
+            hashes, delete_source_file=delete_source_file
         )
         check_response(response)
         hash_set = {value.upper() for value in hashes}
@@ -269,11 +269,11 @@ class OfflineDownloadService(OwnerDelegator):
         normalized_hash = str(task_id or "").strip().lower()
         if not normalized_hash:
             raise ValueError("离线任务 info_hash 不能为空")
-        response = self._rate_limited_call(
-            self.client.clouddownload_task_restart,
-            normalized_hash,
-            **self._ios_request_kwargs(app=False),
-        )
+        # #46：离线重启改走新驱动 provider（熔断 + 429 退避表）。
+        provider = self.get_driver_provider()
+        if provider is None:
+            raise RuntimeError("115 驱动未就绪，无法重启离线任务")
+        response = provider.restart_offline_task(normalized_hash)
         check_response(response)
         with self._offline_task_lock:
             self._offline_task_cache_time = 0
@@ -379,22 +379,22 @@ class OfflineDownloadService(OwnerDelegator):
         total_batches = (len(pending_items) + batch_size - 1) // batch_size
         failed_hashes = list(invalid_hashes)
         synthetic_tasks: List[Dict[str, Any]] = []
+        # #46：离线添加改走新驱动 provider（熔断 + 429 退避表）。
+        provider = self.get_driver_provider()
+        if provider is None:
+            logger.error("添加 115 离线下载失败：新驱动未就绪")
+            return success_hashes, failed_hashes + [
+                item["hash"] for item in pending_items
+            ]
         logger.debug(
             f"115 批量离线提交：共 {len(pending_items)} 个任务，"
             f"分 {total_batches} 批（每批最多 {batch_size} 个）"
         )
         for offset in range(0, len(pending_items), batch_size):
             batch = pending_items[offset:offset + batch_size]
-            payload = {
-                f"url[{index}]": item["download_url"]
-                for index, item in enumerate(batch)
-            }
-            payload["wp_path_id"] = parent_id
             try:
-                resp = self._rate_limited_call(
-                    self.client.clouddownload_task_add_urls,
-                    payload,
-                    **self._ios_request_kwargs(app=False),
+                resp = provider.add_offline_tasks(
+                    [item["download_url"] for item in batch], parent_id
                 )
             except Exception as error:
                 logger.error(f"115 批量离线提交异常：{error}")

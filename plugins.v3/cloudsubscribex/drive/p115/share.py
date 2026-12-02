@@ -795,22 +795,20 @@ class ShareService(OwnerDelegator):
         if max_retries is None:
             max_retries = self.DEFAULT_MAX_RETRIES
 
-        payload = {
-            "share_code": share_code,
-            "receive_code": receive_code,
-            "file_id": file_id,
-            "cid": parent_id,
-            "is_check": 0,
-        }
+        # #46：分享接收改走新驱动 provider（熔断 + 429 退避表），不再
+        # 直接调 p115client。provider 未就绪时直接失败，不回落旧调用。
+        provider = self.get_driver_provider()
+        if provider is None:
+            logger.error("115 分享转存失败：新驱动未就绪")
+            return False
 
         for attempt in range(max_retries + 1):
             try:
-                resp = self._rate_limited_call(
-                    self.client.share_receive,
-                    payload,
-                    retry_exceptions=DRIVE_RETRY_EXCEPTIONS,
-                    max_retries=0,
-                    **self._ios_request_kwargs(app=False),
+                resp = provider.share_receive(
+                    share_code=share_code,
+                    receive_code=receive_code,
+                    file_id=file_id,
+                    parent_id=parent_id,
                 )
 
                 if resp.get("state"):

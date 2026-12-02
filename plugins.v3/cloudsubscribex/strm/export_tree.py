@@ -73,13 +73,17 @@ class P115StrmExport:
     manager: Any
 
     @staticmethod
-    def _cleanup_stale_exports(client: Any, call: Any) -> None:
+    def _cleanup_stale_exports(client: Any, call: Any, provider: Any = None) -> None:
         """清理网盘根目录里历史超时任务遗留的导出目录树文件。
 
         115 的 ``files/export_dir`` 会把结果写成根目录下的
         ``<目录名><时间戳>_目录树.txt``。正常完成时 ``export_dir_parse_iter(delete=True)``
         会删掉它，但导出一旦超时，本插件已放弃等待，服务端任务却仍在继续跑，
         几分钟后才落盘，于是文件永久残留。这里在每次导出前顺手清掉半小时以前的残留。
+
+        #46：删除改走新驱动 provider 的 ``delete_files``（熔断 + 429
+        退避表）；provider 不可用时跳过清理（best-effort），绝不直接调
+        ``client.fs_delete``。
         """
         try:
             response = call(client.fs_files, {"cid": 0, "show_dir": 0, "limit": 1150})
@@ -98,8 +102,16 @@ class P115StrmExport:
                     stale.append(int(file_id))
             if not stale:
                 return
-            call(client.fs_delete, stale)
-            logger.info(f"115 已清理 {len(stale)} 个残留导出目录树文件（网盘根目录）")
+            if provider is None:
+                logger.debug("跳过残留导出目录树清理：新驱动未就绪")
+                return
+            result = provider.delete_files(stale)
+            if result.get("errors"):
+                logger.warning(
+                    f"清理残留导出目录树文件部分失败：{'; '.join(result['errors'])}"
+                )
+            else:
+                logger.info(f"115 已清理 {len(stale)} 个残留导出目录树文件（网盘根目录）")
         except Exception as error:  # noqa: BLE001 - 清理失败不影响主流程
             logger.warning(f"清理残留导出目录树文件失败（忽略）：{error}")
 
@@ -118,7 +130,10 @@ class P115StrmExport:
         limiter = getattr(self.manager, "rate_limiter", None)
         call = limiter.call if limiter is not None else (lambda func, *args, **kwargs: func(*args, **kwargs))
 
-        self._cleanup_stale_exports(client, call)
+        # #46：清理经新驱动 provider（见 _cleanup_stale_exports）。
+        get_driver_provider = getattr(self.manager, "get_driver_provider", None)
+        provider = get_driver_provider() if callable(get_driver_provider) else None
+        self._cleanup_stale_exports(client, call, provider)
 
         export_id = call(export_dir_start, client, file_ids=str(directory_id))
         logger.info(f"115 导出目录树已提交：cid={directory_id} 任务={export_id}")

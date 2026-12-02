@@ -75,6 +75,9 @@ class UploadService:
     - ``id_cache`` / ``item_cache`` / ``sha1_cache``：基础层缓存。
     - ``breaker``：``ratelimit.CircuitBreaker``，无则不熔断。
     - ``rate_limiter``：``ratelimit.DriveRateLimiter``，无则不 pacing。
+    - ``rate_bucket``：``ratelimit.TokenBucket``（#46 上传限速），
+      无则不限速；有则透传给 ``engine.upload_with_fallback``，在 oss2
+      数据面 PUT pacing 处按分片字节数取令牌。
     - ``verify_fn``：``(save_path) -> dict | FileItem | None``，查目标文件
       做上传后校验；不传则只认引擎返回（``verified`` 记为 None）。
     - ``resume_store``：断点续传状态（透传给 engine 的 oss2 路径）。
@@ -95,6 +98,7 @@ class UploadService:
         sha1_cache: Optional[Sha1Cache] = None,
         breaker: Any = None,
         rate_limiter: Any = None,
+        rate_bucket: Any = None,
         partsize_mb: int = 64,
         upload_concurrency: int = 2,
         http_pool: Any = None,
@@ -113,6 +117,7 @@ class UploadService:
         self.sha1_cache = sha1_cache or Sha1Cache()
         self.breaker = breaker
         self.rate_limiter = rate_limiter
+        self.rate_bucket = rate_bucket
         self.partsize_mb = max(5, min(int(partsize_mb or 64), 512))
         self.upload_concurrency = max(1, min(int(upload_concurrency or 1), 16))
         self.http_pool = http_pool
@@ -479,6 +484,7 @@ class UploadService:
                     proxies=self.proxies,
                     resume_store=self.resume_store,
                     resume_key=f"{save_path}:{file_size}:{file_sha1}",
+                    rate_bucket=self.rate_bucket,
                 )
             except InterruptedError:
                 result["error"] = "上传已取消"

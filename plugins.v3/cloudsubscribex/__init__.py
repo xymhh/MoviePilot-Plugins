@@ -672,6 +672,9 @@ class CloudSubscribeX(_PluginBase):
         self._raise_file_limit()
         # 独立 ID 的首次启动：先把旧 ID 的配置/数据/私有数据库搬过来，再建库并应用配置。
         config = self._migrate_from_legacy_plugin(config)
+        # #46 §3：三插件整合——P115DiskX 的驱动配置按映射键级合并进来
+        #（旧配置只读不删，enabled 不碰；失败只记日志，绝不阻塞启动）。
+        config = self._migrate_from_p115diskx(config)
         self._offline_monitor_lock = RLock()
         self._offline_scheduler_lock = RLock()
         # 统一调度器先建好：_apply_plugin_config 末尾的各 _start_* 直接登记任务。
@@ -775,6 +778,22 @@ class CloudSubscribeX(_PluginBase):
         return LegacyIdMigrator(
             self, legacy_plugin_id=self.legacy_plugin_id
         ).migrate(config)
+
+    def _migrate_from_p115diskx(self, config: Optional[dict]) -> Optional[dict]:
+        """#46 §3：首次启动时把 P115DiskX 的驱动配置按映射键级合并进来。
+
+        明细见 :class:`~core.p115diskx_migration.P115DiskXMigrator`：
+        只做键级合并，不碰 ``enabled``，旧配置只读不删；幂等留痕键
+        ``p115diskx_config_migration``。任何异常都只记日志、返回原配置，
+        绝不阻塞启动。
+        """
+        try:
+            from .core.p115diskx_migration import P115DiskXMigrator
+
+            return P115DiskXMigrator(self).migrate(config)
+        except Exception as error:  # noqa: BLE001 - 迁移失败绝不阻塞启动
+            logger.warning(f"P115DiskX 配置迁移失败，跳过：{error}")
+            return config
 
     @staticmethod
     def _raise_file_limit(target: int = 65535) -> None:
@@ -2596,9 +2615,21 @@ class CloudSubscribeX(_PluginBase):
         if not cookies:
             self._driver_p115 = None
             logger.info("新 115 驱动未启用：未配置 115 Cookie")
+            self._sync_driver_provider_to_manager()
             self._bind_upload_service_driver()
             self._sync_p115_storage_client()
             return
+        # #46 driver：429 退避三参数 + 上传限速从 _applied_config 现读
+        #（_apply_plugin_config 已 deepcopy 赋值），缺失回落驱动默认值；
+        # 驱动内 configure_429_backoff 再钳制一次。
+        applied = getattr(self, "_applied_config", None) or {}
+
+        def _cfg_float(key: str, default: float) -> float:
+            try:
+                return float(applied.get(key, default))
+            except (TypeError, ValueError):
+                return float(default)
+
         try:
             from .driver.p115 import create_driver
 
@@ -2637,14 +2668,50 @@ class CloudSubscribeX(_PluginBase):
                         "read": float(self._timeout_slow_read),
                         "write": float(self._timeout_slow_write),
                     },
+                    # #46 driver：429 退避三参数（默认值等于原硬编码：5 秒 /
+                    # 2 倍 / 上限 60 秒）+ 上传限速（MB/s，0=关）。
+                    "backoff_429_base_delay": max(
+                        0.1, min(_cfg_float("upload_429_backoff_base_delay", 5.0), 300.0)
+                    ),
+                    "backoff_429_factor": max(
+                        1.0, min(_cfg_float("upload_429_backoff_factor", 2.0), 10.0)
+                    ),
+                    "backoff_429_max_delay": max(
+                        1.0, min(_cfg_float("upload_429_backoff_max_delay", 60.0), 3600.0)
+                    ),
+                    "upload_rate_limit": max(
+                        0.0, min(_cfg_float("upload_rate_limit", 0), 1000.0)
+                    ),
                 }
             )
             logger.info("新 115 驱动已就绪（存储 115网盘Plus）")
         except Exception as error:  # noqa: BLE001 - 驱动失败不得阻塞插件主流程
             self._driver_p115 = None
             logger.error(f"新 115 驱动初始化失败：{error}")
+        self._sync_driver_provider_to_manager()
         self._bind_upload_service_driver()
         self._sync_p115_storage_client()
+
+    def _sync_driver_provider_to_manager(self) -> None:
+        """把新驱动的 provider 注入旧栈 manager（#46 收敛口）。
+
+        旧栈 share / offline / files 经
+        ``manager.get_driver_provider()`` 取它，写操作不再直接调
+        p115client。无 Cookie / 驱动建失败时注 None，清掉旧的。
+        扫码重注册建出新 manager 时，``drive/p115/provider.py`` 挂的
+        ``_driver_provider_getter`` 兜底读插件 ``__dict__`` 里现成的
+        ``_driver_p115.provider``。
+        """
+        manager = self._p115_manager
+        if manager is None:
+            return
+        try:
+            driver = getattr(self, "_driver_p115", None)
+            manager._driver_provider = (
+                getattr(driver, "provider", None) if driver is not None else None
+            )
+        except Exception as error:  # noqa: BLE001 - 注入失败只记日志
+            logger.debug(f"注入 115 驱动 provider 到旧栈失败：{error}")
 
     def _bind_upload_service_driver(self) -> None:
         """把新 115 驱动绑到 115 provider 的上传服务上（重构阶段 B）。

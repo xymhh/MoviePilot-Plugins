@@ -33,6 +33,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable, ClassVar, Dict, List, Optional, Tuple
 
 from .cache import IdPathCache, ItemIdCache, Sha1Cache
+from .retry import guarded_call
 
 logger = logging.getLogger(__name__)
 
@@ -242,6 +243,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         item_cache: Optional[ItemIdCache] = None,
         sha1_cache: Optional[Sha1Cache] = None,
         rate_limiter: Any = None,
+        breaker: Any = None,
         upload_service: Any = None,
         download_user_agent: str = "Mozilla/5.0",
     ) -> None:
@@ -252,6 +254,8 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         self.item_cache = item_cache or ItemIdCache()
         self.sha1_cache = sha1_cache or Sha1Cache()
         self.rate_limiter = rate_limiter
+        #: 上传熔断器（与上传/写操作共用；无则写操作只 pacing + 429 重试）。
+        self.breaker = breaker
         self.upload_service = upload_service
         self.download_user_agent = download_user_agent
         self._folder_lock = threading.RLock()
@@ -266,6 +270,16 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             if callable(acquire):
                 acquire()
         return func(*args, **kwargs)
+
+    def _guarded_call(self, func: Callable, *args: Any, **kwargs: Any) -> Any:
+        """写操作统一调用门：熔断检查 → ``_paced_call`` → 429 按表退避
+        重试 → 熔断记账（#46，见 ``retry.guarded_call``）。
+
+        MP 核心侧的移动/复制/删除/改名/建目录（``move`` / ``copy`` /
+        ``delete_file`` / ``rename_file`` / ``create_folder`` /
+        ``get_folder``）全部走这里，不再只有 pacing。
+        """
+        return guarded_call(self.breaker, self._paced_call, func, *args, **kwargs)
 
     def _is_mine(self, storage: Any) -> bool:
         return str(storage or "") == self.disk_name
@@ -341,11 +355,9 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         自带分页与冷却）；拿不到时退回 ``client.fs_files`` 单页调用。
         每页条目先过 ``p115client.tool.attr.normalize_attr``（P115DiskX
         同款），归一化失败时保留原始条目，由 ``_to_file_item`` 再认短键。
+        两路各 pacing 一次：``fs_files_iter`` 自带 ``cooldown=1.5``；
+        回退的单页 ``fs_files`` 走 ``_paced_call``（#46）。
         """
-        if self.rate_limiter is not None:
-            acquire = getattr(self.rate_limiter, "acquire", None)
-            if callable(acquire):
-                acquire()
         try:
             from p115client.tool.fs_files import fs_files_iter
         except ImportError:
@@ -365,7 +377,9 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
                             pass
                     items.append(raw)
             return items
-        resp = self.client.fs_files({"cid": int(dir_id), "limit": 1150, "show_dir": 1})
+        resp = self._paced_call(
+            self.client.fs_files, {"cid": int(dir_id), "limit": 1150, "show_dir": 1}
+        )
         _check_response(resp)
         data = resp.get("data") if isinstance(resp, dict) else None
         if isinstance(data, list):
@@ -549,7 +563,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             if parent_id == -1:
                 logger.error("创建目录失败：父目录不存在：%s", new_path)
                 return None
-            resp = self._paced_call(
+            resp = self._guarded_call(
                 self.client.fs_mkdir, {"cname": name, "pid": parent_id}
             )
             _check_response(resp)
@@ -561,7 +575,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             modify_time = int(time.time())
             pickcode = None
             try:
-                pickcode = self.client.to_pickcode(int(data))
+                pickcode = self._paced_call(self.client.to_pickcode, int(data))
             except Exception:  # noqa: BLE001
                 pickcode = None
             self.item_cache.add_cache(id=int(data), item={
@@ -606,7 +620,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
                 if item is not None:
                     return item
             try:
-                resp = self._paced_call(self.client.fs_makedirs, path_str, pid=0)
+                resp = self._guarded_call(self.client.fs_makedirs, path_str, pid=0)
                 _check_response(resp)
             except Exception as error:  # noqa: BLE001
                 logger.error("创建目录失败：%s - %s", path_str, error)
@@ -936,7 +950,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         if getattr(fileitem, "storage", None) != self.disk_name or self.client is None:
             return None
         try:
-            resp = self._paced_call(self.client.fs_delete, fileitem.fileid)
+            resp = self._guarded_call(self.client.fs_delete, fileitem.fileid)
             _check_response(resp)
             if getattr(fileitem, "type", None) == "dir":
                 self.id_cache.clear()
@@ -950,7 +964,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             return True
         except Exception as error:  # noqa: BLE001 - fs_delete_app 回退
             try:
-                resp = self._paced_call(self.client.fs_delete_app, fileitem.fileid)
+                resp = self._guarded_call(self.client.fs_delete_app, fileitem.fileid)
                 _check_response(resp)
                 return True
             except Exception as error2:  # noqa: BLE001
@@ -962,7 +976,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         if getattr(fileitem, "storage", None) != self.disk_name or self.client is None:
             return None
         try:
-            resp = self._paced_call(
+            resp = self._guarded_call(
                 self.client.fs_rename, (int(fileitem.fileid), name)
             )
             _check_response(resp)
@@ -1229,7 +1243,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             parent_id = self.get_pid_by_path(Path(_normalize_path(path)))
             if parent_id == -1:
                 return False
-            resp = self._paced_call(self.client.fs_move, fileitem.fileid, pid=parent_id)
+            resp = self._guarded_call(self.client.fs_move, fileitem.fileid, pid=parent_id)
             _check_response(resp)
             source_name = getattr(fileitem, "name", None) or Path(str(getattr(fileitem, "path", ""))).name
             new_path = str(Path(_normalize_path(path)) / source_name)
@@ -1299,7 +1313,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             if existing is None:
                 return False
             known_ids = {str(item.fileid) for item in existing if getattr(item, "fileid", None)}
-            resp = self._paced_call(self.client.fs_copy, fileitem.fileid, pid=parent_id)
+            resp = self._guarded_call(self.client.fs_copy, fileitem.fileid, pid=parent_id)
             _check_response(resp)
             new_item = self._find_new_item(target_dir, known_ids, fileitem)
             if not new_item:

@@ -6,7 +6,9 @@
    表单定义（drive/p115/definition.py）与默认配置
    （core/config.py:get_default_config，AST 静态取字面量，不拉起
    重依赖的 app.*）两处一致；
-2. “上传调参”组只复用已有 ``cross_transfer_upload_*`` 键，不新建重复键；
+2. “网盘驱动”组（#46：旧“上传引擎”+“上传调参”两组合并，另加 429
+   退避三参数、上传限速与背压字段）只复用已有 ``cross_transfer_upload_*``
+   键，不新建重复键；
 3. 引擎三档接线（auto 回落、p115oss 不回落、oss2 只走 oss2、oss2 不可
    用时报明确错误、非法值回落 auto）；
 4. 校验开关关时跳过校验循环（verify_fn 一次不调、只传一次即成功）；
@@ -52,7 +54,7 @@ NEW_KEY_DEFAULTS = {
     "upload_resume_enabled": True,
 }
 
-#: “上传调参”组允许复用的已有键（全是 core/config.py 早就有的键）。
+#: “网盘驱动”组允许复用的已有键（全是 core/config.py 早就有的键）。
 TUNING_KEYS = {
     "cross_transfer_upload_concurrency": 2,
     "cross_transfer_upload_partsize_mb": 64,
@@ -62,6 +64,15 @@ TUNING_KEYS = {
     "cross_transfer_upload_proxy_username": "",
     "cross_transfer_upload_proxy_password": "",
     "cross_transfer_daily_upload_limit_gb": 900,
+}
+
+#: #46 新键与期望默认值（表单定义与默认配置两处必须一致）。
+DRIVER_46_KEY_DEFAULTS = {
+    "upload_429_backoff_base_delay": 5.0,
+    "upload_429_backoff_factor": 2.0,
+    "upload_429_backoff_max_delay": 60.0,
+    "upload_rate_limit": 0,
+    "cross_transfer_backpressure_threshold": 2,
 }
 
 
@@ -164,9 +175,12 @@ class TestDriveSettingsDefaults(unittest.TestCase):
     """新键默认值：表单定义与默认配置一致；调参组只复用已有键。"""
 
     def test_engine_group_fields_and_defaults(self):
+        # #46：旧“上传引擎”组已并入“网盘驱动”组，字段与默认值不变。
         groups = _groups_by_title()
-        self.assertIn("上传引擎", groups)
-        fields = _fields_by_key(groups["上传引擎"])
+        self.assertIn("网盘驱动", groups)
+        self.assertNotIn("上传引擎", groups)
+        self.assertNotIn("上传调参", groups)
+        fields = _fields_by_key(groups["网盘驱动"])
         engine = fields["upload_engine"]
         self.assertEqual(engine.type, "select")
         self.assertEqual(engine.default, "auto")
@@ -183,15 +197,29 @@ class TestDriveSettingsDefaults(unittest.TestCase):
         self.assertIn("仅 oss2", fields["upload_resume_enabled"].hint)
 
     def test_tuning_group_reuses_existing_keys_only(self):
+        # #46：调参键仍是复用已有键，现居“网盘驱动”组；另断言 #46 新键
+        # 在同一组里、默认值与 core/config.py 的 #46 界定块一致。
         groups = _groups_by_title()
-        self.assertIn("上传调参", groups)
-        fields = _fields_by_key(groups["上传调参"])
-        self.assertEqual(set(fields), set(TUNING_KEYS))
+        self.assertIn("网盘驱动", groups)
+        fields = _fields_by_key(groups["网盘驱动"])
         for key, expected in TUNING_KEYS.items():
+            self.assertIn(key, fields, key)
             self.assertEqual(
                 fields[key].default, expected,
-                f"调参组 {key} 默认值应与已有配置一致",
+                f"驱动组 {key} 默认值应与已有配置一致",
             )
+        for key, expected in DRIVER_46_KEY_DEFAULTS.items():
+            self.assertIn(key, fields, key)
+            self.assertEqual(fields[key].default, expected, key)
+        # Cookie 字段不搬进驱动组：唯一来源仍在 115账号组。
+        self.assertNotIn("cookies", fields)
+        self.assertIn("115账号", groups["网盘驱动"].hint)
+        # 背压字段：number、0–10、hint 写明仅 organize_after_upload 开时生效。
+        backpressure = fields["cross_transfer_backpressure_threshold"]
+        self.assertEqual(backpressure.type, "number")
+        self.assertEqual(backpressure.min, 0)
+        self.assertEqual(backpressure.max, 10)
+        self.assertIn("organize_after_upload", backpressure.hint)
 
     def test_default_config_has_new_keys(self):
         defaults = _default_config_literals()

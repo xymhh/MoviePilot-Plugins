@@ -16,10 +16,9 @@ from ...core.cloud import CloudFile, DirectoryListing, DirectoryLookup, native_d
 from ...downloader.download import HttpFileDownloadService
 
 try:
-    from p115client.tool.edit import batch_delete, batch_move, makedir, update_name
     from p115client.tool.iterdir import iterdir
 except ImportError:
-    batch_delete = batch_move = iterdir = makedir = update_name = None
+    iterdir = None
 
 
 def cloud_file(item: Any) -> CloudFile | None:
@@ -252,47 +251,64 @@ class P115FileService(OwnerDelegator):
         return list(self._iter_directory(cid, ensure_file=False))
 
     def _rename_items(self, pairs: List[Tuple[Any, str]]) -> Set[str]:
+        # #46：批量改名改走新驱动 provider（熔断 + 429 退避表），不再
+        # 直接调 p115client.tool.edit.update_name。返回实际改名成功的
+        # 文件 ID 集合（调用方按成员关系判定单文件成败，与旧语义一致）。
         if not pairs:
             return set()
-        renamed = self._rate_limited_call(
-            update_name,
-            self.client,
-            pairs,
-            batch_size=self.MUTATION_BATCH_SIZE,
-            app="web",
-            **self._ios_request_kwargs(app=False),
+        provider = self.get_driver_provider()
+        if provider is None:
+            raise RuntimeError("115 驱动未就绪，无法重命名文件")
+        result = provider.rename_files(
+            "/",
+            [
+                {"file_id": file_id, "new_name": new_name}
+                for file_id, new_name in pairs
+            ],
         )
-        return {str(file_id) for file_id in renamed}
+        return {str(file_id) for file_id in result.get("renamed") or []}
 
     def _move_items(self, file_ids: Iterable[Any], target_pid: Any) -> None:
+        # #46：批量移动改走新驱动 provider（熔断 + 429 退避表），不再
+        # 直接调 p115client.tool.edit.batch_move。confirm=False 保持旧
+        # 的 fire-and-forget 语义（接口成功即算移动成功，不轮询确认）；
+        # 失败时抛错（与旧的 batch_move 抛错契约一致）。
         normalized = [str(file_id) for file_id in file_ids if file_id not in (None, "")]
         if not normalized:
             return
-        self._rate_limited_call(
-            batch_move,
-            self.client,
-            normalized,
-            pid=target_pid,
-            batch_size=self.MUTATION_BATCH_SIZE,
-            app="web",
-            **self._ios_request_kwargs(app=False),
+        provider = self.get_driver_provider()
+        if provider is None:
+            raise RuntimeError("115 驱动未就绪，无法移动文件")
+        result = provider.move_files(
+            [
+                {"file_id": file_id, "target_dir_id": int(target_pid)}
+                for file_id in normalized
+            ],
+            confirm=False,
         )
+        if result.get("errors"):
+            raise RuntimeError(
+                f"115 文件移动失败：{'; '.join(result['errors'])}"
+            )
 
     def _delete_items(self, file_ids: Iterable[Any]) -> Set[str]:
+        # #46：批量删除改走新驱动 provider（熔断 + 429 退避表），不再
+        # 直接调 p115client.tool.edit.batch_delete。成功时返回实际删除
+        # 的文件 ID 集合；失败时抛错（与旧契约一致）。
         normalized = list(dict.fromkeys(
             str(file_id) for file_id in file_ids if file_id not in (None, "")
         ))
         if not normalized:
             return set()
-        self._rate_limited_call(
-            batch_delete,
-            self.client,
-            normalized,
-            batch_size=self.MUTATION_BATCH_SIZE,
-            app="web",
-            **self._ios_request_kwargs(app=False),
-        )
-        return set(normalized)
+        provider = self.get_driver_provider()
+        if provider is None:
+            raise RuntimeError("115 驱动未就绪，无法删除文件")
+        result = provider.delete_files(normalized)
+        if result.get("errors"):
+            raise RuntimeError(
+                f"115 文件删除失败：{'; '.join(result['errors'])}"
+            )
+        return {str(file_id) for file_id in result.get("deleted") or []}
 
     def _resolve_pid_by_path(
             self, path: str, create: bool
@@ -403,15 +419,12 @@ class P115FileService(OwnerDelegator):
                 return True, -1
 
             try:
-                parent_id = self._rate_limited_call(
-                    makedir,
-                    self.client,
-                    part,
-                    pid=parent_id,
-                    contain_dir=True,
-                    app="ios",
-                    **self._ios_request_kwargs(app=False),
-                )
+                # #46：目录不存在时建目录改走新驱动 provider（熔断 + 429
+                # 退避表），不再直接调 p115client.tool.edit.makedir。
+                provider = self.get_driver_provider()
+                if provider is None:
+                    raise RuntimeError("115 驱动未就绪，无法创建目录")
+                parent_id = provider.create_directory(parent_id, part)
                 self.path_cache.set(current_path, parent_id)
                 logger.debug(f"创建目录成功: {current_path} -> {parent_id}")
             except Exception as error:
@@ -1074,23 +1087,19 @@ class P115FileService(OwnerDelegator):
         ))
         if not normalized:
             return False
+        # #46：回收站还原改走新驱动 provider（熔断 + 429 退避表），不再
+        # 直接调 p115client 的 recyclebin_revert。provider 内部已做
+        # state/errno 校验并清驱动侧缓存；这里再清旧栈路径缓存。
+        provider = self.get_driver_provider()
+        if provider is None:
+            logger.error("还原115回收站失败：新驱动未就绪")
+            return False
         try:
-            response = self._rate_limited_call(
-                self.client.recyclebin_revert, normalized,
-            )
+            if not provider.revert_recyclebin(normalized):
+                return False
         except Exception as error:
             logger.error(f"还原115回收站失败：{len(normalized)} 条，{error}")
             return False
-        if isinstance(response, dict):
-            if response.get("state") is False:
-                logger.error(
-                    f"还原115回收站被服务端拒绝：{response.get('error')}",
-                )
-                return False
-            errno = response.get("errno")
-            if errno not in (None, 0, "0"):
-                logger.error(f"还原115回收站失败：errno={errno}")
-                return False
         try:
             self._target_file_cache.clear()
             self.path_cache.clear()
