@@ -10,9 +10,11 @@
 3. 订阅页收窄：没有 StatsGrid 与最近转存（仪表盘已有同一份 /overview）；
    体检不在「更多」菜单里，挂在网盘驱动页（DoctorPanel 卡片）；
    离线任务不在菜单里，下载页常驻（OfflineTasksPanel）；
-4. 字段零丢失：七页签字段并集（231 项静态）+ 仅留设置页的通知 9 键
-   = 现有 240 项静态，无丢失 / 新增 / 改名（背压字段是驱动方新增，
-   不计入本基数）；sectionSwitchCounts 的来源 TASK_LAYOUT 不动，
+4. 字段零丢失：七页签字段并集（223 项静态）+ 仅留设置页的通知 9 键
+   = 现有 232 项静态，无丢失 / 新增 / 改名（背压字段是驱动方新增，
+   不计入本基数；#46 驱动方删了 fields/transfer.js 里 8 个与
+   drive/p115/definition.py 动态 schema 重复的上传字段，240−8=232，
+   键仍在 definition.py“网盘驱动”组里）；sectionSwitchCounts 的来源 TASK_LAYOUT 不动，
    设置弹窗 6 组计数仍是 regroup 测试的 TASK_COUNTS；
 5. stage 枚举核对：后端 stage 只有流水线六值，不覆盖七模块，
    分流是映射 + 兜底（见 utils/historyStage.js 注释）。
@@ -45,10 +47,11 @@ VERSION_PY = os.path.join(
 )
 
 # 七页签静态字段数（node 组装实测，见 TestTabFieldUnion）。
+# #46：download 40→32（fields/transfer.js 删 8 个与 definition.py 重复的上传字段），并集 231→223。
 TAB_COUNTS = {
     "search": 12,
     "subscribe": 116,
-    "download": 40,
+    "download": 32,
     "organize": 14,
     "strm": 26,
     "drive": 8,
@@ -56,9 +59,10 @@ TAB_COUNTS = {
 }
 
 # 设置弹窗 6 组计数（未动，见 tests/test_config_regroup_1_29_5.py）。
+# #46：transfer 83→75（同上 8 个重复上传字段），总数 240→232。
 TASK_COUNTS = {
     "tracking": 91,
-    "transfer": 83,
+    "transfer": 75,
     "playback": 18,
     "notify": 18,
     "channels": 23,
@@ -314,8 +318,8 @@ class TestTabFieldUnion(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TAB_COUNTS)
-        self.assertEqual(data["tabTotal"], 231)
-        self.assertEqual(data["tabUnique"], 231)
+        self.assertEqual(data["tabTotal"], 223)
+        self.assertEqual(data["tabUnique"], 223)
         self.assertEqual(data["configOnly"], sorted(CONFIG_ONLY_KEYS))
         # 设置弹窗 6 组计数未动（TASK_LAYOUT 是注册表，页签只是第二种呈现）。
         self.assertEqual(data["configCounts"], TASK_COUNTS)

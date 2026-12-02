@@ -575,7 +575,8 @@ const sections = computed(() =>
 )
 
 // 侧栏计数：每 section 下已开启的开关数（type === "switch" 且当前值为真），
-// 用已有配置数据实时计算；常用设置显示其 20 项里的已开数。
+// 用已有配置数据实时计算；常用设置显示其 19 项里的已开数。
+// #46：20→19（每日上传上限随 transfer.js 去重改到网盘驱动页动态 schema，不再进常用）。
 // 3.5.0：渲染改回上游 Vuetify v-chip（ConfigSidebar），自研 csx-count-badge 已删。
 const sectionSwitchCounts = computed(() => {
   const counts = {}
@@ -593,8 +594,9 @@ const sectionSwitchCounts = computed(() => {
 
 // v1.29.5：设置搜索（Config 页顶部输入框；仅搜静态项，按 label /
 // key / hint 匹配，命中字段按所属任务组展示；搜索时替代当前分组视图）。
-// 静态项总数现为 240（v1.29.5 的 227 之后加了漏斗等字段，见
-// tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS）。
+// 静态项总数现为 232（v1.29.5 的 227 之后加了漏斗等字段，见
+// tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS；#46 删 8 个与
+// drive/p115/definition.py 重复的上传字段，240−8=232）。
 const searchQuery = ref("")
 const isSearching = computed(() => Boolean(String(searchQuery.value || "").trim()))
 const searchResultSection = computed(() =>
@@ -625,7 +627,6 @@ const COMMON_FIELD_KEYS = Object.freeze([
   "media_server_refresh_enabled",
   "emby_proxy_enabled",
   "search_concurrency",
-  "cross_transfer_daily_upload_limit_gb",
   "transfer_risk_cooldown",
   "upgrade_episode_limit",
   "checkin_auto_retry",
@@ -668,7 +669,6 @@ function buildCommonSection(list) {
     "cross_transfer_enabled",
     "enable_cloud_upgrade",
     "upgrade_episode_limit",
-    "cross_transfer_daily_upload_limit_gb",
     "transfer_risk_cooldown",
     "batch_size",
   ])

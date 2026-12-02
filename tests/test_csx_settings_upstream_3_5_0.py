@@ -3,9 +3,11 @@
 只换视觉，不改结构与功能：顶栏脏态徽标自研 pill、侧栏计数徽标自研样式、
 底部毛玻璃 Dock、保存按钮紫渐变、激活导航渐变胶囊全部改回 plain Vuetify；
 自研 csx-* 类名从设置页清干净；设置页样式块去重并删毛玻璃规则。
-验收红线：6 个任务组、240 项设置零丢失（v1.29.5 的 227 项之后加了漏斗等
+验收红线：6 个任务组、232 项设置零丢失（v1.29.5 的 227 项之后加了漏斗等
 字段，见 tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS；设计稿 §8
-写的 227 是旧数，以本文件与 regroup 测试的 240 为准）、常用 20 项、
+写的 227 是旧数，以本文件与 regroup 测试的 232 为准；#46 驱动方删了 8 个
+与 drive/p115/definition.py 动态 schema 重复的上传字段，240−8=232，
+键未丢失，仍在 definition.py“网盘驱动”组里）、常用 19 项（#46：20→19，见上）、
 搜索、⌘S 保存、脏态徽标行为、保存与加载逻辑、后端配置键名全部保留。
 静态断言 + node 真实组装比对；不拼 UI 行为，行为由 vite 构建 + 全量套件保证。
 """
@@ -30,7 +32,8 @@ SECTION_VUE = os.path.join(
 FIELDS_JS = os.path.join(FRONTEND, "src", "config", "fields.js")
 
 # 改动前基线（2026-12-02，node 真实组装 createConfigSections 空 options
-# 盘点）：240 个静态设置 key，按字母排序。少一项、多一项、改名都算丢失。
+# 盘点）：232 个静态设置 key，按字母排序。少一项、多一项、改名都算丢失。
+# #46：240−8（删 8 个与 definition.py 重复的上传字段，见 regroup 测试注释）。
 BASELINE_KEYS = [
   "agent_enabled",
   "anime_pack_preferred",
@@ -132,7 +135,6 @@ BASELINE_KEYS = [
   "cross_transfer_aria2_max_concurrent",
   "cross_transfer_aria2_min_split_size",
   "cross_transfer_cleanup_residue",
-  "cross_transfer_daily_upload_limit_gb",
   "cross_transfer_direct_stream",
   "cross_transfer_download_path",
   "cross_transfer_download_threads",
@@ -143,13 +145,6 @@ BASELINE_KEYS = [
   "cross_transfer_rapid_miss_action",
   "cross_transfer_real_name_retention_hours",
   "cross_transfer_residue_cleanup",
-  "cross_transfer_upload_breaker_cooldown_seconds",
-  "cross_transfer_upload_breaker_threshold",
-  "cross_transfer_upload_concurrency",
-  "cross_transfer_upload_partsize_mb",
-  "cross_transfer_upload_proxy",
-  "cross_transfer_upload_proxy_password",
-  "cross_transfer_upload_proxy_username",
   "direct_transfer_enabled",
   "emby_mediainfo_enabled",
   "emby_proxy_allowed_clients",
@@ -276,7 +271,8 @@ BASELINE_KEYS = [
 
 TASK_COUNTS = {
     "tracking": 91,
-    "transfer": 83,
+    # #46：transfer 83→75（删 8 个与 definition.py 重复的上传字段），总数 240→232。
+    "transfer": 75,
     "playback": 18,
     "notify": 18,
     "channels": 23,
@@ -299,7 +295,7 @@ COMMON_FIELD_KEYS = [
     "media_server_refresh_enabled",
     "emby_proxy_enabled",
     "search_concurrency",
-    "cross_transfer_daily_upload_limit_gb",
+    # #46：20→19（每日上传上限随 transfer.js 去重改到网盘驱动页动态 schema，不再进常用）。
     "transfer_risk_cooldown",
     "upgrade_episode_limit",
     "checkin_auto_retry",
@@ -384,7 +380,7 @@ class TestSettingsBehaviourKept(unittest.TestCase):
         self.assertIn("const isDirty = computed(", config)
         self.assertIn("function restoreConfig()", config)
 
-    def test_common_20_keys_unchanged(self):
+    def test_common_19_keys_unchanged(self):
         config = _read(CONFIG_VUE)
         keys_block = re.search(
             r"const COMMON_FIELD_KEYS = Object\.freeze\(\[(.*?)\]\)",
@@ -448,8 +444,8 @@ class TestSettingsZeroLoss(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 240)
-        self.assertEqual(data["uniqueKeys"], 240)
+        self.assertEqual(data["totalKeys"], 232)
+        self.assertEqual(data["uniqueKeys"], 232)
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
         self.assertEqual(data["advancedCount"], 36)
 

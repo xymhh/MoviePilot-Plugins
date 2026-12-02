@@ -1,7 +1,7 @@
 <!-- ShareStrmCleaner.vue —— 分享 STRM 失效清理（#46 strm，A 项）。
 
   待确认批次列表 + 执行/取消 + 上次摘要，按现有 plain Vuetify 风格。
-  只新增本文件，不改已有 Vue 文件；挂载由集成时做。
+  只新增本文件，不改已有 Vue 文件；已由 #46 集成挂进 tabs/StrmTab.vue。
 
   挂载契约（供集成方）：
   - 组件名：ShareStrmCleaner（默认导出，script setup）。

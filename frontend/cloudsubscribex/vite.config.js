@@ -45,7 +45,7 @@ export default defineConfig({
                 // MP 按 nav_key 拼组件名加载 ./AppPageDashboard）。
                 "./AppPageDashboard": "./src/components/AppPageDashboard.vue",
                 // #46 tg：频道监控页（navKey=tgmonitor，MP 按 nav_key 拼组件名
-                // 加载 ./AppPageTgMonitor；入口由集成时挂到渠道管理页工具栏）。
+                // 加载 ./AppPageTgMonitor；入口在渠道管理页工具栏）。
                 "./AppPageTgMonitor": "./src/components/AppPageTgMonitor.vue",
             },
             shared: {

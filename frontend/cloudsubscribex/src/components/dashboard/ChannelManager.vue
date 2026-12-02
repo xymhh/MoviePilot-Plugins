@@ -42,6 +42,12 @@
           <v-btn color="primary" size="small" prepend-icon="mdi-plus" class="csx-btn csx-btn-primary csx-btn-sm" @click="openCreate">
             新增
           </v-btn>
+          <!-- #46 集成：TG 频道监控入口（AppPage 按 navKey=tgmonitor 分流到
+            AppPageTgMonitor；直达地址 #/plugin-app/CloudSubscribeX/tgmonitor，
+            与 DashboardPage 进渠道管理的 href 写法一致，不新增侧边栏入口）。 -->
+          <v-btn size="small" variant="outlined" prepend-icon="mdi-telegram" href="#/plugin-app/CloudSubscribeX/tgmonitor">
+            频道监控
+          </v-btn>
         </div>
       </v-col>
     </v-row>

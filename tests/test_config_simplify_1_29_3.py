@@ -3,7 +3,8 @@ v1.29.5：常用设置从 8 项扩到 20 项（分组表 GROUPING.md 开头所�
 取字段逻辑不变（从全量 6 个任务 section 取）。
 
 静态接线测试：向导引用全清、常用设置 section 存在且排第一、含指定
-20 个 key、手机导航滚动逻辑存在；不拼 UI 行为，行为由 vite 构建 +
+19 个 key（#46：20→19，每日上传上限随 transfer.js 去重改到网盘驱动页
+动态 schema，不再进常用）、手机导航滚动逻辑存在；不拼 UI 行为，行为由 vite 构建 +
 全量套件保证。
 """
 
@@ -41,7 +42,6 @@ COMMON_KEYS = (
     "media_server_refresh_enabled",
     "emby_proxy_enabled",
     "search_concurrency",
-    "cross_transfer_daily_upload_limit_gb",
     "transfer_risk_cooldown",
     "upgrade_episode_limit",
     "checkin_auto_retry",
@@ -73,13 +73,18 @@ class WizardRemovedTest(unittest.TestCase):
         self.assertNotIn('            "ConfigWizard",', entry)
 
     def test_doctor_endpoint_still_used_by_doctor_dialog(self):
-        # 后端 plugin/CloudSubscribeX/doctor 端点不动：插件体检弹窗仍在用它。
-        # 3.1.5：原唯一挂载方 PluginWorkbench 已删，体检弹窗文件保留待
-        # 后续清理；只断言弹窗本身仍调 doctor 端点。
+        # 后端 plugin/CloudSubscribeX/doctor 端点不动：插件体检仍在用它。
+        # #46 §6：调用方从 DoctorDialog.vue 移到 DoctorPanel.vue（DriveTab
+        # 内嵌 DoctorPanel；DoctorDialog 只留作兼容壳，挂 DoctorPanel）。
+        # 只断言实际调用方仍调 doctor 端点，且弹窗壳仍挂 DoctorPanel。
+        panel = _read(
+            "frontend/cloudsubscribex/src/components/dialogs/DoctorPanel.vue"
+        )
+        self.assertIn("plugin/${props.pluginId}/doctor", panel)
         dialog = _read(
             "frontend/cloudsubscribex/src/components/dialogs/DoctorDialog.vue"
         )
-        self.assertIn("plugin/${props.pluginId}/doctor", dialog)
+        self.assertIn("DoctorPanel", dialog)
 
 
 class CommonSectionTest(unittest.TestCase):
@@ -103,7 +108,7 @@ class CommonSectionTest(unittest.TestCase):
             "[commonSection.value, ...(baseSections.value || [])]", config
         )
 
-    def test_common_section_has_exactly_the_20_keys(self):
+    def test_common_section_has_exactly_the_19_keys(self):
         config = _read(CONFIG)
         keys_block = re.search(
             r"const COMMON_FIELD_KEYS = Object\.freeze\(\[(.*?)\]\)",
@@ -115,7 +120,7 @@ class CommonSectionTest(unittest.TestCase):
         self.assertEqual(list(COMMON_KEYS), found)
 
     def test_common_keys_all_exist_in_field_definitions(self):
-        # 20 个 key 必须在既有 sections 的字段定义里找得到（不复制定义）。
+        # 19 个 key 必须在既有 sections 的字段定义里找得到（不复制定义）。
         field_sources = ""
         for path in glob.glob(
             os.path.join(
@@ -145,15 +150,15 @@ class CommonSectionTest(unittest.TestCase):
         )
 
     def test_common_section_groups_cover_all_keys(self):
-        # 四组分栏：基础 4 个 + 转存与洗版 8 个 + 监控与播放 4 个 +
-        # 订阅与通知 4 个，20 个 key 全覆盖。
+        # 四组分栏：基础 4 个 + 转存与洗版 7 个 + 监控与播放 4 个 +
+        # 订阅与通知 4 个，19 个 key 全覆盖（#46：20→19，见本文件 docstring）。
         config = _read(CONFIG)
         self.assertIn(
             'pick(["enabled", "cloud_drive", "cron", "platform_download_policy"])',
             config,
         )
         self.assertIn(
-            'pick([\n    "funnel_enabled",\n    "funnel_scan_dry_run",\n    "cross_transfer_enabled",\n    "enable_cloud_upgrade",\n    "upgrade_episode_limit",\n    "cross_transfer_daily_upload_limit_gb",\n    "transfer_risk_cooldown",\n    "batch_size",\n  ])',
+            'pick([\n    "funnel_enabled",\n    "funnel_scan_dry_run",\n    "cross_transfer_enabled",\n    "enable_cloud_upgrade",\n    "upgrade_episode_limit",\n    "transfer_risk_cooldown",\n    "batch_size",\n  ])',
             config,
         )
         self.assertIn(

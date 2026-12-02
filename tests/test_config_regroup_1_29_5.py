@@ -55,7 +55,10 @@ TASK_COUNTS = {
     # 通知 -3（notify_template_transfer/cross_transfer/organize 删除）、
     # 渠道 -1（tg_monitor_keep_unmatched 删除），总数 240→239。
     # 3.2.0 media_exists 守卫：转存 +1（media_exists_guard_enabled），总数 239→240。
-    "transfer": 83,
+    # #46：转存 −8（fields/transfer.js 删 8 个与 drive/p115/definition.py
+    # “网盘驱动”组重复的上传字段：代理三项、每日上限、并发、分片、熔断阈值、
+    # 熔断冷却；键未丢失，仍在 definition.py 动态 schema 里），总数 240→232。
+    "transfer": 75,
     "playback": 18,
     "notify": 18,
     "channels": 23,
@@ -153,6 +156,8 @@ class TestTaskGroupLayout(unittest.TestCase):
 
 
 class TestCommon20(unittest.TestCase):
+    # #46：常用 20→19（每日上传上限随 transfer.js 去重改到网盘驱动页动态
+    # schema，不再进常用）；类名 TestCommon20 是历史名，留着不改名。
     def test_common_has_20_keys_in_grouping_order(self):
         config = _read(CONFIG_VUE)
         keys_block = re.search(
@@ -180,7 +185,6 @@ class TestCommon20(unittest.TestCase):
                 "media_server_refresh_enabled",
                 "emby_proxy_enabled",
                 "search_concurrency",
-                "cross_transfer_daily_upload_limit_gb",
                 "transfer_risk_cooldown",
                 "upgrade_episode_limit",
                 "checkin_auto_retry",
@@ -194,8 +198,8 @@ class TestCommon20(unittest.TestCase):
         covered = []
         for block in picks:
             covered.extend(re.findall(r'"([a-z_]+)"', block))
-        self.assertEqual(len(covered), 20)
-        self.assertEqual(len(set(covered)), 20)
+        self.assertEqual(len(covered), 19)
+        self.assertEqual(len(set(covered)), 19)
 
 
 class TestSearchBox(unittest.TestCase):
@@ -304,8 +308,8 @@ class TestAssemblyRuntime(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 240)
-        self.assertEqual(data["uniqueKeys"], 240)
+        self.assertEqual(data["totalKeys"], 232)
+        self.assertEqual(data["uniqueKeys"], 232)
         # v1.30.0 阶段 4：organize_source_path（advanced 字段）随源目录退役
         # 删除，advanced 37→36；organize_after_transfer 不是 advanced 字段，
         # 其删除不影响该计数；新增的 funnel_enabled / funnel_scan_dry_run

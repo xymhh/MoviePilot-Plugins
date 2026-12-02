@@ -7,6 +7,12 @@
       STRM 生成与补齐状态暂无聚合接口，本页先放 STRM 配置；全量校准可在下方配置里立即执行。
     </v-alert>
 
+    <!-- #46 集成：分享 STRM 失效清理（STRM 方组件，后端 6 条 share_cleanup 端点
+      已注册；props 与 DashboardPage/CheckinDashboard 同形）。 -->
+    <section aria-label="分享 STRM 失效清理" class="mt-4">
+      <ShareStrmCleaner :api="api" :plugin-id="pluginId" />
+    </section>
+
     <section aria-label="STRM 配置" class="mt-4">
       <div class="text-subtitle-1 mb-2">STRM 配置</div>
       <TabConfigSection
@@ -22,6 +28,7 @@
 </template>
 
 <script setup>
+import ShareStrmCleaner from "../dashboard/ShareStrmCleaner.vue";
 import TabConfigSection from "./TabConfigSection.vue";
 
 const props = defineProps({

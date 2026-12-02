@@ -9,8 +9,8 @@
       :plugin-id="pluginId"
       :active="true"
     />
-    <!-- #46 tg：频道监控页（navKey=tgmonitor，与 channels 分流并列；入口按钮由集成时
-      挂到渠道管理页工具栏，调 navKey 'tgmonitor'）。 -->
+    <!-- #46 tg：频道监控页（navKey=tgmonitor，与 channels 分流并列；入口按钮在
+      渠道管理页工具栏，href 直达 #/plugin-app/CloudSubscribeX/tgmonitor）。 -->
     <AppPageTgMonitor
       v-else-if="navKey === 'tgmonitor'"
       :api="api"
