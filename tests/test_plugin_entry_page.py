@@ -14,7 +14,9 @@ composables/usePageData.js，以及后端 runtime.py 里 6 个 history 处理器
 1. 主入口 AppPage.vue 默认渲染 PluginWorkbench，navKey=channels 时
    渲染 ChannelManager（3.1.6 的“不含 ChannelManager”断言已随之翻转）；
 2. PluginWorkbench.vue、HistoryTable.vue、usePageData.js 三个文件存在，
-   且 PluginWorkbench 仍挂载 HistoryTable 并用 useHistoryPageData；
+   且 PluginWorkbench 仍用 useHistoryPageData 拉失败记录、
+   按 stage 分流给四个页签的 TabFailureTable（#46 §6，失败记录不再
+   单独成页；HistoryTable 本体由 TabFailureTable 挂载）；
 3. v3 registration.py 里 6 条 /history/* 路由在册（路径 + 方法 + 处理器
    与恢复前一致），v3 runtime.py 里 6 个处理器与 _retry_index_record_ids
    在册；
@@ -107,16 +109,27 @@ class TestPluginEntryPage(unittest.TestCase):
 
     def test_workbench_mounts_history_table_and_page_data(self):
         source = _read(WORKBENCH)
-        self.assertIn(
-            'import HistoryTable from "./dashboard/HistoryTable.vue"',
-            source,
-        )
-        self.assertIn("<HistoryTable", source)
+        # #46 §6：HistoryTable 本体由四个页签的 TabFailureTable 挂载，
+        # PluginWorkbench 只负责拉数据（useHistoryPageData）与按 stage 分流。
         self.assertIn(
             'import {useHistoryPageData} from "../composables/usePageData.js"',
             source,
         )
         self.assertIn("useHistoryPageData", source)
+        self.assertIn("filterFailuresByTab", source)
+        for tab in ("SearchTab", "SubscribeTab", "DownloadTab", "OrganizeTab"):
+            tab_source = _read(
+                f"frontend/cloudsubscribex/src/components/tabs/{tab}.vue"
+            )
+            self.assertIn("<TabFailureTable", tab_source)
+        failure_table = _read(
+            "frontend/cloudsubscribex/src/components/tabs/TabFailureTable.vue"
+        )
+        self.assertIn(
+            'import HistoryTable from "../dashboard/HistoryTable.vue"',
+            failure_table,
+        )
+        self.assertIn("<HistoryTable", failure_table)
 
     def test_history_routes_registered(self):
         source = _read(REGISTRATION)

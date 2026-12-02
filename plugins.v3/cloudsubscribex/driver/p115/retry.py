@@ -1,8 +1,12 @@
 # retry.py —— 上传重试策略表 + 429 退避 + 限流识别（策略部分移植自 CSX upload_policy.py；限流识别按 CSX core/failure.is_rate_limit_error 的逻辑）。
 from __future__ import annotations
 
+import logging
 import random
+import time
 from typing import Any, Callable, Dict, Mapping
+
+logger = logging.getLogger(__name__)
 
 #: 阶段 -> {attempts: 最多尝试次数, base_delay: 首次退避秒数,
 #: factor: 指数底数, jitter: 抖动比例（±）}。
@@ -17,12 +21,133 @@ UPLOAD_RETRY_POLICY: Dict[str, Dict[str, float]] = {
 }
 
 #: 429/限流退避：5 秒起步、指数翻倍、±20% 抖动、上限 60 秒。
+#: #46：三参数可配（见 core/config.py 的 #46 driver 块与
+#: ``configure_429_backoff``）；默认值 = 此前的硬编码。
 UPLOAD_429_BACKOFF: Dict[str, float] = {
     "base_delay": 5.0,
     "factor": 2.0,
     "jitter": 0.2,
     "max_delay": 60.0,
 }
+
+
+def configure_429_backoff(
+    base_delay: Any = None,
+    factor: Any = None,
+    jitter: Any = None,
+    max_delay: Any = None,
+) -> Dict[str, float]:
+    """热更新 429 退避表（#46：驱动重建时按配置调一次）。
+
+    只改传了的参数；非法值回落当前值。改配置后驱动重建即生效
+    （``_init_driver_p115`` 每次应用配置都重建驱动，无需另设热更新）。
+    返回更新后的表（供测试断言）。
+    """
+    if base_delay is not None:
+        try:
+            UPLOAD_429_BACKOFF["base_delay"] = max(
+                0.1, min(float(base_delay), 300.0)
+            )
+        except (TypeError, ValueError):
+            pass
+    if factor is not None:
+        try:
+            UPLOAD_429_BACKOFF["factor"] = max(1.0, min(float(factor), 10.0))
+        except (TypeError, ValueError):
+            pass
+    if jitter is not None:
+        try:
+            UPLOAD_429_BACKOFF["jitter"] = max(0.0, min(float(jitter), 0.9))
+        except (TypeError, ValueError):
+            pass
+    if max_delay is not None:
+        try:
+            UPLOAD_429_BACKOFF["max_delay"] = max(
+                1.0, min(float(max_delay), 3600.0)
+            )
+        except (TypeError, ValueError):
+            pass
+    return dict(UPLOAD_429_BACKOFF)
+
+
+def guarded_call(
+    breaker: Any,
+    paced_call: Callable[..., Any],
+    func: Any,
+    *args: Any,
+    max_attempts: int = 3,
+    **kwargs: Any,
+) -> Any:
+    """115 写操作统一调用门：熔断检查 → pacing 调用 → 429 按表退避重试
+    → 熔断记账（#46：旧栈收敛后全部写操作都走这里）。
+
+    - ``breaker`` 为 None 时不设门、不记账（只 pacing + 429 重试）。
+    - 熔断开：直接抛 ``RuntimeError``，不发请求（调用方按失败处理）。
+    - 429/限流：按 ``UPLOAD_429_BACKOFF`` 表等待后重试，最多
+      ``max_attempts`` 次（含首次）；用尽后抛最后一次异常。
+    - 收到响应（无论 ``state`` 真假）即记一次成功——一轮往返成功即
+      证明链路通；业务失败（``state=False``）由调用方按响应处理，
+      不碰熔断器。抛错时记一次失败。
+    """
+    if breaker is not None:
+        can_upload = getattr(breaker, "can_upload", None)
+        if callable(can_upload):
+            try:
+                allowed = bool(can_upload())
+            except Exception:  # noqa: BLE001 - 熔断器异常不阻塞写操作
+                allowed = True
+            if not allowed:
+                remaining = 0.0
+                getter = getattr(breaker, "cooldown_remaining", None)
+                if callable(getter):
+                    try:
+                        remaining = float(getter())
+                    except Exception:  # noqa: BLE001
+                        remaining = 0.0
+                raise RuntimeError(
+                    "115 熔断器开启中（剩余冷却 "
+                    f"{remaining:.0f}s），跳过写操作："
+                    f"{getattr(func, '__name__', '') or 'unknown'}"
+                )
+    last_error: Any = None
+    for attempt in range(1, max(1, int(max_attempts or 3)) + 1):
+        try:
+            result = paced_call(func, *args, **kwargs)
+        except Exception as error:  # noqa: BLE001 - 按表重试 / 熔断记账
+            last_error = error
+            if is_rate_limit_error(error) and attempt < max_attempts:
+                delay = retry_delay(
+                    "file", attempt, rate_limited=True,
+                )
+                logger.warning(
+                    "115 写操作遇限流，%.1fs 后重试（第 %d/%d 次）：%s",
+                    delay, attempt, max_attempts, error,
+                )
+                time.sleep(delay)
+                continue
+            record_failure = getattr(breaker, "record_failure", None)
+            if breaker is not None and callable(record_failure):
+                try:
+                    record_failure()
+                except Exception:  # noqa: BLE001 - 记账失败不掩盖原错
+                    pass
+            raise
+        record_success = getattr(breaker, "record_success", None)
+        if breaker is not None and callable(record_success):
+            try:
+                record_success()
+            except Exception:  # noqa: BLE001 - 记账失败不影响调用结果
+                pass
+        return result
+    if last_error is not None:
+        record_failure = getattr(breaker, "record_failure", None)
+        if breaker is not None and callable(record_failure):
+            try:
+                record_failure()
+            except Exception:  # noqa: BLE001
+                pass
+        raise last_error
+    raise RuntimeError("115 写操作重试用尽")
 
 #: 单次退避上限（秒），所有阶段共用。
 UPLOAD_RETRY_MAX_DELAY_SECONDS = 60.0
@@ -67,12 +192,16 @@ def retry_delay(
         base = UPLOAD_429_BACKOFF["base_delay"]
         factor = UPLOAD_429_BACKOFF["factor"]
         jitter = UPLOAD_429_BACKOFF["jitter"]
+        # #46：429 上限取表的 max_delay（可配），不再取 60 秒常量；
+        # 默认值 60 与原来完全一致。
+        cap = UPLOAD_429_BACKOFF["max_delay"]
     else:
         base = entry["base_delay"]
         factor = entry["factor"]
         jitter = entry["jitter"]
+        cap = UPLOAD_RETRY_MAX_DELAY_SECONDS
     delay = base * (factor ** max(0, int(attempt) - 1))
-    delay = min(delay, UPLOAD_RETRY_MAX_DELAY_SECONDS)
+    delay = min(delay, cap)
     if jitter > 0:
         delay = delay + rand(-jitter * delay, jitter * delay)
     return max(0.0, delay)

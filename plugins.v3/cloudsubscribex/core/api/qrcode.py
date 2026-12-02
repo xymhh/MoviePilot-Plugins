@@ -114,6 +114,11 @@ class QRCodeService(OwnerDelegator):
         manager = getattr(self, "_drive_manager", None)
         if manager:
             manager.register_provider(key)
+        # #46 集成：register_provider 只重建旧驱动栈（drive/p115）的 manager /
+        # provider，新 115 驱动（driver/p115，_driver_p115）仍拿旧 Cookie；
+        # 这里用刚写入 _cookies 的新 Cookie 重建，否则窗口内旧栈写操作会
+        # fail-closed 报“115 驱动未就绪”，直到下次配置应用/重载。
+        self._init_driver_p115()
         self._init_handlers()
         from .account import clear_account_cache
         from .page import clear_ui_options_cache

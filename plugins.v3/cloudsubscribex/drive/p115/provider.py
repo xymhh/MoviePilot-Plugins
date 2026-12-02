@@ -51,6 +51,10 @@ def create_p115_provider(manager: Any, config: Optional[Any] = None) -> CloudDri
     （``config`` 是插件实例 ``__dict__``，壳建好驱动后现读即得），
     壳 ``_init_driver_p115`` 还会显式 ``bind_driver`` 一次。
     并发上限懒读 manager 上由壳注入的 ``_cross_transfer_upload_concurrency``。
+    #46：每日上传额度与背压门也一样懒读（``quota_getter`` 读
+    ``_upload_quota``，``backpressure_gate_getter`` 读
+    ``_transfer_service.backpressure_gate``）——直接调 LOCAL_UPLOAD
+    的上传不再绕过 quota 与背压。
     RAPID_UPLOAD 注册已随阶段 B 拆除（``LocalRapidUploadAdapter`` 已删，
     秒传由驱动内部 ``upload_file`` 流程自己探针；仅剩的读取方
     ``postprocess._supported_hash_algorithms`` 在能力缺失时回落
@@ -59,12 +63,29 @@ def create_p115_provider(manager: Any, config: Optional[Any] = None) -> CloudDri
     阶段 C：P115StrmExport 已从 drive/p115/strm_export.py 搬入
     strm/export_tree.py；这里函数内延迟 import（strm 包不 import
     drive 层，无循环；模块级 import 会拖慢驱动加载）。
+
+    #46：这里还给 manager 挂新驱动 provider 的懒取器
+    （``_driver_provider_getter``，读插件实例 ``__dict__`` 里现成的
+    ``_driver_p115.provider``）——旧栈 share / offline / files 的写
+    操作经 ``manager.get_driver_provider()`` 改走新驱动；扫码重注册
+    建出新 manager 时也能拿到当前驱动（壳 ``_init_driver_p115``
+    还会在每次应用配置时注入一份具体的 ``_driver_provider``）。
     """
     from ...strm.export_tree import P115StrmExport
 
     files = manager._get_component(P115FileService)
     share = manager._get_component(ShareService)
     offline = manager._get_component(OfflineDownloadService)
+    try:
+        if isinstance(config, dict):
+            manager._driver_provider_getter = (
+                lambda cfg=config: (
+                    getattr(cfg.get("_driver_p115"), "provider", None)
+                    if isinstance(cfg, dict) else None
+                )
+            )
+    except Exception:  # noqa: BLE001 - 懒取器挂不上不影响本次注册
+        pass
     upload = UploadService(
         driver_getter=(
             (lambda cfg=config: cfg.get("_driver_p115")
@@ -73,6 +94,17 @@ def create_p115_provider(manager: Any, config: Optional[Any] = None) -> CloudDri
         ),
         concurrency_getter=(
             lambda: getattr(manager, "_cross_transfer_upload_concurrency", 2)
+        ),
+        quota_getter=(
+            (lambda cfg=config: cfg.get("_upload_quota")
+             if isinstance(cfg, dict) else None)
+            if isinstance(config, dict) else None
+        ),
+        backpressure_gate_getter=(
+            (lambda cfg=config: getattr(
+                cfg.get("_transfer_service"), "backpressure_gate", None
+             ) if isinstance(cfg, dict) else None)
+            if isinstance(config, dict) else None
         ),
     )
     directory_reader = P115DirectoryReader(files)

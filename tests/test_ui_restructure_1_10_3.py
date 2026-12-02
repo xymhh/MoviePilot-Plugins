@@ -168,13 +168,16 @@ class TestWorkbenchThinShells(unittest.TestCase):
         vite = _read("frontend/cloudsubscribex/vite.config.js")
         # 3.1.5：失败记录 / 频道监控 / 整理队列 / 重复扫描四个页面已删，
         # 联邦不再暴露它们；只留 Page/Config/Dashboard/AppPage/AppPageChannels。
+        # #46 tg：频道监控页重新加回（navKey=tgmonitor，MP 按 nav_key 拼组件名
+        # 加载 ./AppPageTgMonitor，与 3.3.0 的 ./AppPageDashboard 同机制），
+        # 故 AppPageTgMonitor 不再列入已删清单。
         for gone in (
             "AppPageHistory",
-            "AppPageTgMonitor",
             "AppPageFunnel",
             "AppPageDuplicates",
         ):
             self.assertNotIn(gone, vite)
+        self.assertIn("./AppPageTgMonitor", vite)
         # 1.10.4：网盘整理导航已撤，联邦不再暴露 AppPageOrganize。
         self.assertNotIn("AppPageOrganize", vite)
         self.assertNotIn("AppPageResource", vite)

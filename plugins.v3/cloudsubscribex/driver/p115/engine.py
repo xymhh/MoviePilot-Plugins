@@ -471,6 +471,8 @@ def upload_via_oss2(
     )}
     last_put = {"at": 0.0}
     put_gate = threading.Lock()
+    #: #46 上传限速桶（upload_with_fallback 经 kwargs 透传；无则不限速）。
+    rate_bucket = kwargs.get("rate_bucket")
 
     def _report_progress() -> None:
         if progress_callback is None:
@@ -480,21 +482,42 @@ def upload_via_oss2(
         except Exception:  # noqa: BLE001
             pass
 
-    def _pace_put() -> None:
-        """数据面 PUT 起步 pacing 0.1 秒（只平滑突发，不节流吞吐）。"""
+    def _pace_put(size: int = 0) -> None:
+        """数据面 PUT pacing：0.1 秒起步平滑 + 限速桶（#46）。
+
+        ``rate_bucket`` 为 None（限速关，默认 0）时行为与原来完全一致；
+        有桶时按分片字节数取令牌（分片大于桶容量时分段取），取不到就等
+        ——吞吐被压到配置的 MB/s。取令牌在 put_gate 之外（长等待不占
+        门），每 0.5 秒复查一次 stop_event，可取消。
+        """
         with put_gate:
             now = time.monotonic()
             wait = 0.1 - (now - last_put["at"])
             if wait > 0:
                 time.sleep(wait)
             last_put["at"] = time.monotonic()
+        bucket = rate_bucket
+        if bucket is None or int(size or 0) <= 0:
+            return
+        acquire = getattr(bucket, "acquire", None)
+        if not callable(acquire):
+            return
+        if float(getattr(bucket, "rate", 0) or 0) <= 0:
+            return
+        capacity = max(1.0, float(getattr(bucket, "capacity", 0) or 0))
+        remaining = int(size)
+        while remaining > 0:
+            _check_stopped(stop_event)
+            take = min(float(remaining), capacity)
+            if acquire(take, timeout=0.5):
+                remaining -= int(take)
 
     def _upload_one(job: Tuple[int, int, int]) -> Tuple[int, str]:
         number, off, size = job
         attempts = int(UPLOAD_RETRY_POLICY["part"]["attempts"])
         for attempt in range(1, attempts + 1):
             _check_stopped(stop_event)
-            _pace_put()
+            _pace_put(size)
             # 串行/并发路径统一：每片前预判 Token（提前 5 分钟），过期即刷新。
             with refresh_lock:
                 if _is_token_expiring(state["token_expiration"]):

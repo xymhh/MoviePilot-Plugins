@@ -8,6 +8,7 @@ import datetime
 import json
 import re
 import traceback
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event as ThreadEvent, Lock, RLock, local, Thread
 from typing import Optional, Any, List, Dict, Tuple, Callable, Union
@@ -66,7 +67,9 @@ from .core.api import (
     RuntimeApi,
     SearchApi,
     SyncApi,
+    TgMonitorApi,
 )
+from .core.api.share_cleanup import ShareCleanupApi
 from .emby.redirect import RedirectApi
 from .checkin.service import CheckinService
 from .tg.channels import ChannelStore
@@ -121,6 +124,8 @@ _COMPONENT_TYPES = (
     QRCodeService,
     RedirectApi,
     DuplicateApi,
+    ShareCleanupApi,  # #46 strm：分享 STRM 失效清理 API
+    TgMonitorApi,  # #46 tg：TG 频道监控 API
     MessageRoutingHook,
     PluginEventHandler,
     MoviePilotRegistration,
@@ -616,6 +621,23 @@ class CloudSubscribeX(_PluginBase):
     def on_transfer_complete(self, event: Event):
         return self._get_component(PluginEventHandler).on_transfer_complete(event)
 
+    # #46 strm：MP v3 有 TransferOverwriteCheck 事件（整理覆盖判断前触发，
+    # 见 app/schemas/event.py 的 TransferOverwriteCheckEventData）。整理
+    # .strm 文件时 MP 只能看到指针本身的大小，size 模式比较会失真；这里
+    # 按分享缓存把网盘真实大小填回事件，不直接给覆盖决策。
+    @eventmanager.register(ChainEventType.TransferOverwriteCheck)
+    def on_transfer_overwrite_check(self, event: Event):
+        service = getattr(self, "_strm_service", None)
+        if service is None:
+            return
+        event_data = getattr(event, "event_data", None) if event else None
+        if event_data is None:
+            return
+        try:
+            service.apply_transfer_overwrite_check(event_data)
+        except Exception as error:  # noqa: BLE001 - 覆盖判断是旁路，绝不抛错
+            logger.debug(f"分享 STRM 覆盖大小检查失败：{error}")
+
     @eventmanager.register(EventType.PluginAction)
     def on_plugin_action(self, event: Event):
         return self._get_component(PluginEventHandler).on_plugin_action(event)
@@ -672,6 +694,9 @@ class CloudSubscribeX(_PluginBase):
         self._raise_file_limit()
         # 独立 ID 的首次启动：先把旧 ID 的配置/数据/私有数据库搬过来，再建库并应用配置。
         config = self._migrate_from_legacy_plugin(config)
+        # #46 §3：三插件整合——P115DiskX 的驱动配置按映射键级合并进来
+        #（旧配置只读不删，enabled 不碰；失败只记日志，绝不阻塞启动）。
+        config = self._migrate_from_p115diskx(config)
         self._offline_monitor_lock = RLock()
         self._offline_scheduler_lock = RLock()
         # 统一调度器先建好：_apply_plugin_config 末尾的各 _start_* 直接登记任务。
@@ -775,6 +800,22 @@ class CloudSubscribeX(_PluginBase):
         return LegacyIdMigrator(
             self, legacy_plugin_id=self.legacy_plugin_id
         ).migrate(config)
+
+    def _migrate_from_p115diskx(self, config: Optional[dict]) -> Optional[dict]:
+        """#46 §3：首次启动时把 P115DiskX 的驱动配置按映射键级合并进来。
+
+        明细见 :class:`~core.p115diskx_migration.P115DiskXMigrator`：
+        只做键级合并，不碰 ``enabled``，旧配置只读不删；幂等留痕键
+        ``p115diskx_config_migration``。任何异常都只记日志、返回原配置，
+        绝不阻塞启动。
+        """
+        try:
+            from .core.p115diskx_migration import P115DiskXMigrator
+
+            return P115DiskXMigrator(self).migrate(config)
+        except Exception as error:  # noqa: BLE001 - 迁移失败绝不阻塞启动
+            logger.warning(f"P115DiskX 配置迁移失败，跳过：{error}")
+            return config
 
     @staticmethod
     def _raise_file_limit(target: int = 65535) -> None:
@@ -1048,6 +1089,9 @@ class CloudSubscribeX(_PluginBase):
             # v1.27.0：交给 MP 调度的插件维护任务
             "strm_generate_enabled", "strm_full_scan_enabled",
             "strm_increment_enabled", "strm_increment_minutes",
+            # #46 strm：分享 STRM 定时同步/失效清理开关与 cron 变化时刷新维护任务。
+            "share_strm_sync_enabled", "share_strm_sync_cron",
+            "share_strm_cleanup_enabled", "share_strm_cleanup_cron",
             "organize_schedule_enabled", "organize_schedule_cron",
             "organize_source_path", "organize_schedule_auto_execute",
             # v1.30.0 阶段 4：漏斗总闸/阶段 1 开关影响 04:00 扫描对账
@@ -1156,6 +1200,11 @@ class CloudSubscribeX(_PluginBase):
         try:
             data = service.generate_share_strm(
                 share_url, save_path=save_path, overwrite=overwrite,
+                # #46 strm：最小文件大小门槛与生成后入 MP 整理队列（默认关）。
+                min_file_size=int(getattr(self, "_share_strm_min_file_size", 0) or 0),
+                organize_after_generate=bool(
+                    getattr(self, "_share_strm_organize_after_generate", False)
+                ),
             )
         except Exception as error:  # noqa: BLE001 - 统一回给前端
             logger.error(f"分享 STRM 生成失败：{error}")
@@ -1187,6 +1236,165 @@ class CloudSubscribeX(_PluginBase):
             ),
             "data": data,
         }
+
+    # ===== #46 strm：分享 STRM 缓存 / 失效清理器 / 定时分享同步 =====
+    def _get_share_strm_cache(self) -> Any:
+        """分享缓存（{share_code:receive_code:id}→{size,sha1}），走 STRM 服务。"""
+        service = getattr(self, "_strm_service", None)
+        if service is None:
+            return None
+        try:
+            return service._get_share_cache()
+        except Exception as error:  # noqa: BLE001 - 缓存不可用时按无缓存走
+            logger.debug(f"分享缓存获取失败：{error}")
+            return None
+
+    def _get_share_strm_cleaner(self) -> Any:
+        """懒建分享 STRM 失效清理器（配置应用时 _init_strm_service 会清掉缓存）。"""
+        cleaner = self.__dict__.get("_share_strm_cleaner")
+        if cleaner is not None:
+            return cleaner
+        try:
+            from .strm.share_cleaner import ShareStrmCleaner
+        except Exception as error:  # noqa: BLE001 - 清理器不可用时返回 None
+            logger.warning(f"分享 STRM 清理器初始化失败：{error}")
+            return None
+        sync_handler = getattr(self, "_sync_handler", None)
+        service = getattr(self, "_strm_service", None)
+        try:
+            state_store = self._get_data_store()
+        except Exception:  # noqa: BLE001 - 私有库未就绪时状态放内存
+            state_store = None
+        roots = list(getattr(self, "_share_strm_cleanup_paths", None) or [])
+        if not roots:
+            local_root = str(getattr(self, "_local_resource_path", "") or "").strip()
+            if local_root:
+                roots = [local_root]
+        cleaner = ShareStrmCleaner(
+            roots=roots,
+            share_service=(
+                getattr(sync_handler, "_share_transfer", None)
+                if sync_handler is not None else None
+            ),
+            strm_service=service,
+            state_store=state_store,
+            share_cache=self._get_share_strm_cache(),
+            media_refresh=(
+                getattr(sync_handler, "media_refresh", None)
+                if sync_handler is not None else None
+            ),
+            mediainfo_scheduler=(
+                (lambda paths, refreshed: service._schedule_mediainfo(
+                    paths, refreshed,
+                ))
+                if service is not None else None
+            ),
+            delete_mode=str(
+                getattr(self, "_share_strm_cleanup_delete_mode", "confirm")
+                or "confirm"
+            ),
+            delete_nfo=bool(getattr(self, "_share_strm_cleanup_delete_nfo", False)),
+            delete_empty_dirs=bool(
+                getattr(self, "_share_strm_cleanup_delete_empty_dirs", False)
+            ),
+            delete_organize_records=bool(
+                getattr(self, "_share_strm_cleanup_delete_organize_records", False)
+            ),
+            register_missing_media=bool(
+                getattr(self, "_share_strm_cleanup_register_missing_media", False)
+            ),
+            notify=lambda title, text: self.post_message(title=title, text=text),
+        )
+        self.__dict__["_share_strm_cleaner"] = cleaner
+        return cleaner
+
+    def _organize_share_strm_files(
+            self, paths: List[Any], share_code: str,
+    ) -> Dict[str, Any]:
+        """分享 STRM 生成后入 MP 整理队列（#46 strm，B，纯本地逻辑）。
+
+        每条新生成的 .strm 走 ``TransferChain().do_transfer``
+        （manual + background），让 MP 把指针文件整理进媒体库。
+        MP 是否接受 .strm 入整理需真机核对（钩子默认关）；失败只记数，
+        绝不影响生成结论。
+        """
+        try:
+            from app.chain.storage import StorageChain
+            from app.chain.transfer import TransferChain
+            from app.schemas.file import FileItem
+        except Exception as error:
+            logger.debug(f"分享 STRM 入 MP 整理队列不可用（宿主未提供整理链）：{error}")
+            return {"success": False, "accepted": 0, "failed": len(paths or []),
+                    "message": "宿主未提供整理链"}
+        accepted = failed = 0
+        failures: List[str] = []
+        for raw in paths or []:
+            path = Path(str(raw or ""))
+            try:
+                fileitem = FileItem(
+                    storage="local",
+                    type="file",
+                    path=str(path),
+                    name=path.name,
+                    extension="strm",
+                )
+                resolved = StorageChain().get_item(fileitem)
+                if not resolved:
+                    failed += 1
+                    failures.append(f"{path.name}：本地挂载未见该文件")
+                    continue
+                ok, message = TransferChain().do_transfer(
+                    resolved, manual=True, background=True,
+                )
+                if ok:
+                    accepted += 1
+                else:
+                    failed += 1
+                    failures.append(f"{path.name}：{message or 'MP 未接受'}")
+            except Exception as error:  # noqa: BLE001 - 单条失败不影响其余
+                failed += 1
+                failures.append(f"{path.name}：{error}")
+        logger.info(
+            f"分享 STRM 入 MP 整理队列：{share_code} 接受 {accepted} / "
+            f"失败 {failed}"
+        )
+        return {"success": failed == 0, "accepted": accepted, "failed": failed,
+                "failures": failures[:10]}
+
+    def run_share_strm_sync(self) -> Dict[str, Any]:
+        """定时分享同步（#46 strm，B）：按 share_strm_configs 逐个生成分享 STRM。"""
+        configs = getattr(self, "_share_strm_configs", None) or []
+        if not isinstance(configs, list):
+            configs = []
+        results: List[Dict[str, Any]] = []
+        for entry in configs:
+            if not isinstance(entry, dict):
+                continue
+            share_url = str(entry.get("share_url") or "").strip()
+            if not share_url:
+                continue
+            try:
+                data = self.generate_share_strm(
+                    share_url,
+                    save_path=str(entry.get("save_path") or ""),
+                    overwrite=bool(entry.get("overwrite", False)),
+                )
+            except Exception as error:  # noqa: BLE001 - 单个分享失败不影响其余
+                data = {"success": False, "message": str(error)}
+            results.append({"share_url": share_url, **data})
+        succeeded = sum(1 for item in results if item.get("success"))
+        logger.info(f"分享 STRM 定时同步完成：{succeeded}/{len(results)} 个分享成功")
+        return {"success": True, "total": len(results),
+                "succeeded": succeeded, "results": results}
+
+    def run_share_strm_cleanup(self) -> Dict[str, Any]:
+        """定时分享 STRM 失效清理（#46 strm，A）：扫描 → 校验 → 待确认/删除。"""
+        cleaner = self._get_share_strm_cleaner()
+        if cleaner is None:
+            return {"success": False, "message": "分享 STRM 清理器未就绪"}
+        return cleaner.scan()
+
+    # ===== #46 strm 结束 =====
 
     def refresh_media_servers(self) -> dict:
         """手动触发媒体库刷新。"""
@@ -1299,6 +1507,18 @@ class CloudSubscribeX(_PluginBase):
                     overwrite=overwrite,
                     time_budget_seconds=budget,
                     state_store=state_store,
+                    # #46 strm：全量后孤儿清扫开关（默认关）及附带选项。
+                    cleanup_orphans=bool(
+                        getattr(self, "_strm_full_scan_cleanup_orphans", False)
+                    ),
+                    sweep_nfo=bool(
+                        getattr(self, "_strm_full_scan_cleanup_delete_nfo", False)
+                    ),
+                    sweep_empty_dirs=bool(
+                        getattr(
+                            self, "_strm_full_scan_cleanup_delete_empty_dirs", False
+                        )
+                    ),
                 )
                 detail = (
                     f"（{reason}）：目录 {stats.get('directories')}，"
@@ -1420,6 +1640,9 @@ class CloudSubscribeX(_PluginBase):
             "strm_full_scan": lambda: self.run_strm_full_scan("定时"),
             "strm_increment": lambda: self.run_strm_increment("定时"),
             "retry_index_maintenance": self._run_retry_index_maintenance,
+            # #46 strm：分享 STRM 定时同步与失效清理。
+            "share_strm_sync": self.run_share_strm_sync,
+            "share_strm_cleanup": self.run_share_strm_cleanup,
             # v1.30.0 阶段 4：04:00 定时任务改为漏斗扫描对账触发器
             #（设计 §12 修订范围）：漏斗开时跑 dry-run 扫描（只分类
             # 记日志，不入队）；漏斗关时保留旧整理台定时扫描行为。
@@ -2596,9 +2819,21 @@ class CloudSubscribeX(_PluginBase):
         if not cookies:
             self._driver_p115 = None
             logger.info("新 115 驱动未启用：未配置 115 Cookie")
+            self._sync_driver_provider_to_manager()
             self._bind_upload_service_driver()
             self._sync_p115_storage_client()
             return
+        # #46 driver：429 退避三参数 + 上传限速从 _applied_config 现读
+        #（_apply_plugin_config 已 deepcopy 赋值），缺失回落驱动默认值；
+        # 驱动内 configure_429_backoff 再钳制一次。
+        applied = getattr(self, "_applied_config", None) or {}
+
+        def _cfg_float(key: str, default: float) -> float:
+            try:
+                return float(applied.get(key, default))
+            except (TypeError, ValueError):
+                return float(default)
+
         try:
             from .driver.p115 import create_driver
 
@@ -2637,14 +2872,50 @@ class CloudSubscribeX(_PluginBase):
                         "read": float(self._timeout_slow_read),
                         "write": float(self._timeout_slow_write),
                     },
+                    # #46 driver：429 退避三参数（默认值等于原硬编码：5 秒 /
+                    # 2 倍 / 上限 60 秒）+ 上传限速（MB/s，0=关）。
+                    "backoff_429_base_delay": max(
+                        0.1, min(_cfg_float("upload_429_backoff_base_delay", 5.0), 300.0)
+                    ),
+                    "backoff_429_factor": max(
+                        1.0, min(_cfg_float("upload_429_backoff_factor", 2.0), 10.0)
+                    ),
+                    "backoff_429_max_delay": max(
+                        1.0, min(_cfg_float("upload_429_backoff_max_delay", 60.0), 3600.0)
+                    ),
+                    "upload_rate_limit": max(
+                        0.0, min(_cfg_float("upload_rate_limit", 0), 1000.0)
+                    ),
                 }
             )
             logger.info("新 115 驱动已就绪（存储 115网盘Plus）")
         except Exception as error:  # noqa: BLE001 - 驱动失败不得阻塞插件主流程
             self._driver_p115 = None
             logger.error(f"新 115 驱动初始化失败：{error}")
+        self._sync_driver_provider_to_manager()
         self._bind_upload_service_driver()
         self._sync_p115_storage_client()
+
+    def _sync_driver_provider_to_manager(self) -> None:
+        """把新驱动的 provider 注入旧栈 manager（#46 收敛口）。
+
+        旧栈 share / offline / files 经
+        ``manager.get_driver_provider()`` 取它，写操作不再直接调
+        p115client。无 Cookie / 驱动建失败时注 None，清掉旧的。
+        扫码重注册建出新 manager 时，``drive/p115/provider.py`` 挂的
+        ``_driver_provider_getter`` 兜底读插件 ``__dict__`` 里现成的
+        ``_driver_p115.provider``。
+        """
+        manager = self._p115_manager
+        if manager is None:
+            return
+        try:
+            driver = getattr(self, "_driver_p115", None)
+            manager._driver_provider = (
+                getattr(driver, "provider", None) if driver is not None else None
+            )
+        except Exception as error:  # noqa: BLE001 - 注入失败只记日志
+            logger.debug(f"注入 115 驱动 provider 到旧栈失败：{error}")
 
     def _bind_upload_service_driver(self) -> None:
         """把新 115 驱动绑到 115 provider 的上传服务上（重构阶段 B）。
@@ -2817,7 +3088,23 @@ class CloudSubscribeX(_PluginBase):
                     if getattr(self, "_drive_manager", None) else None
                 ),
                 enabled=bool(getattr(self, "_strm_generate_enabled", True)),
+                # #46 strm：分享 STRM 生成后入 MP 整理队列的钩子（默认关，
+                # 开关在 generate_share_strm 调用时读配置）、最小文件大小门槛、
+                # 全量后孤儿清扫开关（默认关）。
+                organize_hook=self._organize_share_strm_files,
+                min_file_size=int(getattr(self, "_share_strm_min_file_size", 0) or 0),
+                cleanup_orphans_on_full_scan=bool(
+                    getattr(self, "_strm_full_scan_cleanup_orphans", False)
+                ),
+                sweep_nfo=bool(
+                    getattr(self, "_strm_full_scan_cleanup_delete_nfo", False)
+                ),
+                sweep_empty_dirs=bool(
+                    getattr(self, "_strm_full_scan_cleanup_delete_empty_dirs", False)
+                ),
             )
+            # #46 strm：STRM 服务重建后，失效清理器按新配置重建（删缓存）。
+            self.__dict__.pop("_share_strm_cleaner", None)
             logger.info("STRM 服务已就绪（strm.StrmService）")
         except Exception as error:  # noqa: BLE001 - 服务失败不得阻塞插件主流程
             self._strm_service = None

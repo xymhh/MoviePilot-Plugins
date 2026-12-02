@@ -72,6 +72,38 @@ def _directory_ops(provider):
     return provider
 
 
+def _delete_orphan_companions(path: Path) -> List[Path]:
+    """删孤儿 .strm 的同主干关联文件（.nfo / .jpg / .jpeg），返回删掉的路径。"""
+    deleted: List[Path] = []
+    for suffix in (".nfo", ".jpg", ".jpeg"):
+        companion = path.with_suffix(suffix)
+        if companion.is_file():
+            try:
+                companion.unlink()
+                deleted.append(companion)
+            except OSError as error:  # noqa: BLE001 - 单个失败不影响其余
+                logger.debug(f"孤儿关联文件删除失败：{companion}（{error}）", exc_info=True)
+    return deleted
+
+
+def _prune_empty_parents(path: Path, base: Path) -> List[Path]:
+    """删掉 path 向上直到 base（含）的空父目录，返回删掉的目录。"""
+    removed: List[Path] = []
+    try:
+        current = path.parent.resolve()
+        stop = base.resolve()
+    except OSError:
+        return removed
+    while current != stop and stop in current.parents:
+        try:
+            current.rmdir()  # 非空时抛 OSError，停在该层
+        except OSError:
+            break
+        removed.append(current)
+        current = current.parent
+    return removed
+
+
 def sweep_orphan_strms(
         generator,
         local_root: str,
@@ -80,6 +112,8 @@ def sweep_orphan_strms(
         *,
         max_ratio: float = 0.3,
         min_sample: int = 20,
+        delete_nfo: bool = False,
+        delete_empty_dirs: bool = False,
 ) -> List[Path]:
     """删掉「本地有 .strm、但 115 目录树里已经没有对应视频」的陈旧指针。
 
@@ -89,7 +123,9 @@ def sweep_orphan_strms(
     任何 115 视频（Emby 里就是同一集多出几个条目）。
 
     只删本地指针文件，不动网盘视频；一次要删的比例超过 ``max_ratio`` 时判定
-    目录树导出不完整，整轮放弃（宁可不删）。返回被删的路径列表。
+    目录树导出不完整，整轮放弃（宁可不删）。返回被删的 .strm 路径列表。
+    #46 strm：``delete_nfo`` 开时顺带删同主干 .nfo/.jpg；``delete_empty_dirs``
+    开时顺带删删空后的父目录（只删到镜像根为止）；两项默认都关。
     """
     deleted: List[Path] = []
     try:
@@ -128,6 +164,10 @@ def sweep_orphan_strms(
         try:
             path.unlink()
             deleted.append(path)
+            if delete_nfo:
+                _delete_orphan_companions(path)
+            if delete_empty_dirs:
+                _prune_empty_parents(path, base)
         except OSError as error:  # noqa: BLE001 - 单个失败不影响其余
             logger.debug(f"陈旧 STRM 删除失败：{path}（{error}）", exc_info=True)
     if deleted:

@@ -215,7 +215,8 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
                 "tracking": 91,
                 # 阶段 E：转存 +3、通知 -3、渠道 -1（见 regroup 测试注释）。
                 # 3.2.0 media_exists 守卫：转存 +1（media_exists_guard_enabled）。
-                "transfer": 83,
+                # #46：转存 −8（fields/transfer.js 删 8 个与 definition.py 重复的上传字段，见 regroup 测试注释），总数 240→232。
+                "transfer": 75,
                 "playback": 18,
                 "notify": 18,
                 "channels": 23,
@@ -227,8 +228,8 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
             ["douban", "maoyan", "tmdb", "mikan", "bangumi", "anilist", "netflix"],
         )
         self.assertEqual(data["channelsSubtabs"], ["common"])
-        self.assertEqual(data["totalKeys"], 240)
-        self.assertEqual(data["uniqueKeys"], 240)
+        self.assertEqual(data["totalKeys"], 232)
+        self.assertEqual(data["uniqueKeys"], 232)
         # 静态高级字段：organize 8（v1.30.0 阶段 4 删 organize_source_path）
         # + upgrade 11 + strm 9 + emby 4 + checkin 4。
         self.assertEqual(data["advancedKeys"], 36)

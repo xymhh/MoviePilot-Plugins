@@ -373,6 +373,87 @@ class MoviePilotRegistration(OwnerDelegator):
                 "auth": "bear",
                 "summary": "立即扫描一个 TG 频道",
             },
+            # #46 tg：TG 频道监控交互管理面（从 Lite 移植，见 core/api/tg.py）。
+            # /tg/scan 是全频道手动扫描，不要与上面 POST
+            # /channels/{channel_id}/scan（一次扫一个频道）混淆。
+            {
+                "path": "/tg/status",
+                "endpoint": self.api_vue_tg_status,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "TG 频道监控状态",
+            },
+            {
+                "path": "/tg/items",
+                "endpoint": self.api_vue_tg_items,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "TG 频道抓取到的资源",
+            },
+            {
+                "path": "/tg/scan",
+                "endpoint": self.api_vue_tg_scan,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "立即扫描 TG 频道",
+            },
+            {
+                "path": "/tg/ignore",
+                "endpoint": self.api_vue_tg_ignore,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "忽略 TG 资源",
+            },
+            {
+                "path": "/tg/delete",
+                "endpoint": self.api_vue_tg_delete,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "删除 TG 资源记录",
+            },
+            {
+                "path": "/tg/subscribes",
+                "endpoint": self.api_vue_tg_subscribes,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "目标订阅列表",
+            },
+            {
+                "path": "/tg/transfer",
+                "endpoint": self.api_vue_tg_transfer,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "手动转存频道监控条目（单条或多条，入转存队列）",
+            },
+            {
+                "path": "/tg/retry_failed",
+                "endpoint": self.api_vue_tg_retry_failed,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "重试失败的 TG 转存任务",
+            },
+            {
+                "path": "/tg/login/start",
+                "endpoint": self.api_vue_tg_login_start,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "TG 登录-发送验证码",
+            },
+            {
+                "path": "/tg/login/code",
+                "endpoint": self.api_vue_tg_login_code,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "TG 登录-验证码/两步密码",
+            },
+            {
+                "path": "/tg/logout",
+                "endpoint": self.api_vue_tg_logout,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "退出 TG 登录",
+            },
+            # #46 tg 结束
             {
                 "path": "/organize/staging",
                 "endpoint": self.api_vue_organize_staging,
@@ -595,6 +676,50 @@ class MoviePilotRegistration(OwnerDelegator):
                 "auth": "bear",
                 "summary": "手动触发 STRM 增量补齐（后台线程执行）",
             },
+            # ===== #46 strm：分享 STRM 失效清理 API（实现见 core/api/share_cleanup.py） =====
+            {
+                "path": "/share_cleanup/scan",
+                "endpoint": self.api_share_cleanup_scan,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "扫描分享 STRM 并逐个校验分享状态（失效默认进待确认队列）",
+            },
+            {
+                "path": "/share_cleanup/pending",
+                "endpoint": self.api_share_cleanup_pending,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "读取当前待确认的失效分享 STRM 批次",
+            },
+            {
+                "path": "/share_cleanup/execute",
+                "endpoint": self.api_share_cleanup_execute,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "执行待确认批次的失效分享 STRM 删除",
+            },
+            {
+                "path": "/share_cleanup/cancel",
+                "endpoint": self.api_share_cleanup_cancel,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "取消待确认批次（不删除任何文件）",
+            },
+            {
+                "path": "/share_cleanup/last_summary",
+                "endpoint": self.api_share_cleanup_last_summary,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "读取上次分享 STRM 清理摘要",
+            },
+            {
+                "path": "/share_cleanup/missing_media",
+                "endpoint": self.api_share_cleanup_missing_media,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "读取已登记的缺失媒体列表",
+            },
+            # ===== #46 strm 结束 =====
             {
                 "path": "/residue/cleanup",
                 "endpoint": self.api_vue_cleanup_residue,
@@ -932,6 +1057,34 @@ class MoviePilotRegistration(OwnerDelegator):
             "func_kwargs": {"task": "retry_index_maintenance"},
             "kwargs": {},
         })
+        # ===== #46 strm：分享 STRM 定时同步 + 失效清理 =====
+        if strm_enabled and bool(getattr(self, "_share_strm_sync_enabled", False)):
+            cron = str(getattr(self, "_share_strm_sync_cron", "") or "")
+            if not self._cron_is_valid(cron):
+                logger.warning(f"分享 STRM 定时同步 Cron 无效：{cron}，未注册")
+            else:
+                services.append({
+                    "id": "CloudSubscribe_ShareStrmSync",
+                    "name": "分享 STRM 定时同步",
+                    "trigger": CronTrigger.from_crontab(cron),
+                    "func": self._run_scheduled_task,
+                    "func_kwargs": {"task": "share_strm_sync"},
+                    "kwargs": {},
+                })
+        if strm_enabled and bool(getattr(self, "_share_strm_cleanup_enabled", False)):
+            cron = str(getattr(self, "_share_strm_cleanup_cron", "") or "")
+            if not self._cron_is_valid(cron):
+                logger.warning(f"分享 STRM 失效清理 Cron 无效：{cron}，未注册")
+            else:
+                services.append({
+                    "id": "CloudSubscribe_ShareStrmCleanup",
+                    "name": "分享 STRM 失效清理",
+                    "trigger": CronTrigger.from_crontab(cron),
+                    "func": self._run_scheduled_task,
+                    "func_kwargs": {"task": "share_strm_cleanup"},
+                    "kwargs": {},
+                })
+        # ===== #46 strm 结束 =====
         # 1.32.0：缓存目录体积 + 磁盘水位巡检。盘满会让 MP 的数据库、
         # Emby 扫描、STRM 生成全线失败，必须提前一轮通知而不是撞墙后才发现。
         services.append({

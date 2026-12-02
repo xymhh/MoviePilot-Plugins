@@ -9,6 +9,15 @@
       :plugin-id="pluginId"
       :active="true"
     />
+    <!-- #46 tg：频道监控页（navKey=tgmonitor，与 channels 分流并列；入口按钮在
+      渠道管理页工具栏，href 直达 #/plugin-app/CloudSubscribeX/tgmonitor）。 -->
+    <AppPageTgMonitor
+      v-else-if="navKey === 'tgmonitor'"
+      :api="api"
+      :plugin-id="pluginId"
+      :nav-key="navKey"
+      :on-close="onClose"
+    />
     <PluginWorkbench
       v-else
       :api="api"
@@ -21,6 +30,7 @@
 
 <script setup>
 import {computed} from "vue";
+import AppPageTgMonitor from "./AppPageTgMonitor.vue";
 import ChannelManager from "./dashboard/ChannelManager.vue";
 import PluginWorkbench from "./PluginWorkbench.vue";
 

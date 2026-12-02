@@ -26,6 +26,15 @@ storage / provider / resume），对外暴露：
   不再校验（默认开，是 3.1.9 堵 0 字节假成功的防线）。
 - ``resume_enabled``（默认 True）：断点续传总开关，仅 oss2 路径生效；
   关时不建 ``ResumeStore``，oss2 失败整体重传。
+- ``backoff_429_base_delay``（默认 5.0）、``backoff_429_factor``
+  （默认 2.0）、``backoff_429_max_delay``（默认 60.0）：429/限流退避
+  三参数（#46 可配，见 ``retry.configure_429_backoff``；改配置后驱动
+  重建即生效）。
+- ``upload_rate_limit``（默认 0，单位 MB/s）：上传限速（#46），0=关；
+  开时在 oss2 数据面 PUT pacing 处按 TokenBucket 节流
+  （``engine.upload_via_oss2`` 的 ``_pace_put``）；关时行为与原来完全
+  一致。p115oss 路径在 p115client 内部传分片，不经过该 pacing，
+  暂不限速（见报告残留）。
 - ``timeout_enabled``（默认 True）、``timeout_default``（默认
   ``{"connect": 30, "pool": 15, "read": 60, "write": 60}``）、
   ``timeout_slow``（默认 ``{"connect": 30, "pool": 15, "read": 300,
@@ -48,8 +57,9 @@ from typing import Any, Dict, Optional
 from .cache import IdPathCache, ItemIdCache, Sha1Cache
 from .client import build_timeout_config, create_client
 from .provider import P115Provider
-from .ratelimit import CircuitBreaker, DriveRateLimiter
+from .ratelimit import CircuitBreaker, DriveRateLimiter, TokenBucket
 from .resume import ResumeStore
+from .retry import configure_429_backoff
 from .storage import DISK_NAME, P115Storage
 from .transport import build_proxy_url, get_http_pool, normalize_proxies
 from .upload import UploadService
@@ -64,6 +74,12 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "upload_concurrency": 2,
     "breaker_threshold": 5,
     "breaker_cooldown_seconds": 300,
+    # #46：429 退避三参数（默认值 = 此前硬编码，见 retry.UPLOAD_429_BACKOFF）
+    # 与上传限速（MB/s，0=关）。
+    "backoff_429_base_delay": 5.0,
+    "backoff_429_factor": 2.0,
+    "backoff_429_max_delay": 60.0,
+    "upload_rate_limit": 0,
     "timeout_enabled": True,
     "timeout_default": {"connect": 30, "pool": 15, "read": 60, "write": 60},
     "timeout_slow": {"connect": 30, "pool": 15, "read": 300, "write": 300},
@@ -197,6 +213,34 @@ class P115Driver:
             cooldown_seconds=float(merged.get("breaker_cooldown_seconds") or 300),
         )
 
+        # #46：429 退避表按配置更新（模块级表，驱动重建即生效）。
+        self.backoff_429 = configure_429_backoff(
+            base_delay=merged.get("backoff_429_base_delay"),
+            factor=merged.get("backoff_429_factor"),
+            max_delay=merged.get("backoff_429_max_delay"),
+        )
+
+        # #46：上传限速 TokenBucket（MB/s → 字节/秒；0=关，不建桶）。
+        # 容量取 1 秒流量与一个分片的较大者，空桶起步（首个分片也要等
+        # 令牌攒够，不吃启动突发）；关时 upload_rate_bucket 为 None，
+        # 数据面 pacing 行为与原来完全一致。
+        try:
+            rate_limit_mbps = max(0.0, float(merged.get("upload_rate_limit") or 0))
+        except (TypeError, ValueError):
+            rate_limit_mbps = 0.0
+        self.upload_rate_limit_mbps = rate_limit_mbps
+        if rate_limit_mbps > 0:
+            rate_bytes = rate_limit_mbps * 1024 * 1024
+            part_bytes = max(5, min(int(merged.get("partsize_mb") or 64), 512))
+            part_bytes *= 1024 * 1024
+            self.upload_rate_bucket = TokenBucket(
+                rate=rate_bytes,
+                capacity=max(rate_bytes, part_bytes),
+                initial_tokens=0,
+            )
+        else:
+            self.upload_rate_bucket = None
+
         # resume：断点续传状态。开关关时不建 ResumeStore（oss2 路径
         # 见 resume_store is None 即跳过续传）；开时 resume_path 为空
         # 即默认路径（~/.local/share/cloudsubscribex/driver-p115-resume.json）。
@@ -212,6 +256,7 @@ class P115Driver:
             sha1_cache=self.sha1_cache,
             breaker=self.breaker,
             rate_limiter=self.rate_limiter,
+            rate_bucket=self.upload_rate_bucket,
             partsize_mb=self.partsize_mb,
             upload_concurrency=self.upload_concurrency,
             http_pool=self.http_pool,
@@ -229,6 +274,7 @@ class P115Driver:
             item_cache=self.item_cache,
             sha1_cache=self.sha1_cache,
             rate_limiter=self.rate_limiter,
+            breaker=self.breaker,
             upload_service=self.upload_service,
         )
         self.upload_service.verify_fn = lambda save_path: self.storage.get_file_item(
@@ -242,6 +288,7 @@ class P115Driver:
             item_cache=self.item_cache,
             sha1_cache=self.sha1_cache,
             rate_limiter=self.rate_limiter,
+            breaker=self.breaker,
         )
 
     # -- 便捷方法（供插件壳 / 业务层直接调）--

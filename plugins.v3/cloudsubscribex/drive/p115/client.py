@@ -408,6 +408,33 @@ class P115ClientManager:
         self._record_control_call(func)
         return self.rate_limiter.call(func, *args, **kwargs)
 
+    def get_driver_provider(self) -> Any:
+        """取新驱动的 ``P115Provider``（#46 收敛口）。
+
+        旧栈（share / offline / files）的写操作改走它，不再直接调
+        p115client。来源两路：
+
+        1. 插件壳 ``_init_driver_p115`` 在驱动建好后注入的
+           ``_driver_provider``（每次应用配置都重注）；
+        2. 驱动注册时 ``drive/p115/provider.py`` 挂的
+           ``_driver_provider_getter``（读插件实例 ``__dict__`` 里
+           现成的 ``_driver_p115.provider``，懒取——扫码重注册建出新
+           manager 时也能拿到当前驱动）。
+
+        两路都没有时返回 None（无 Cookie、驱动未建好）：调用方按
+        “驱动未就绪”失败，绝不回落到直接调 p115client。
+        """
+        provider = getattr(self, "_driver_provider", None)
+        if provider is not None:
+            return provider
+        getter = getattr(self, "_driver_provider_getter", None)
+        if callable(getter):
+            try:
+                return getter()
+            except Exception:  # noqa: BLE001 - 取驱动失败按未就绪处理
+                return None
+        return None
+
     @staticmethod
     def _record_control_call(func: Callable) -> None:
         """控制面调用计量（telemetry/meter.py，1.12.17 风控面观测）。
