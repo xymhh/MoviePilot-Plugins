@@ -17,14 +17,15 @@
         <div class="identity-text">
           <div class="identity-title-row">
             <h1 class="text-truncate">网盘订阅助手</h1>
-            <v-chip size="x-small" variant="tonal" color="primary" class="version-chip font-weight-bold ml-1">
-              v{{ currentVersion }}
-            </v-chip>
-            <v-chip size="x-small" variant="tonal" :color="active ? 'warning' : 'success'">
-              {{ active ? "同步中" : "就绪" }}
+            <!-- 3.7.5：顶栏按 115STRM 首页截图重排——标题 + 已启用徽标。
+              页面在 MP 里能打开即插件已启用（与 DashboardPage 传给
+              SystemStatusCard 的 :plugin-enabled="true" 同一口径）；
+              3.7.4 真机验证确认的残留全部删掉：副文、版本 chip、
+              “同步中/就绪”状态 chip。 -->
+            <v-chip size="small" color="success" variant="tonal" class="enabled-chip">
+              <span class="enabled-dot" />已启用
             </v-chip>
           </div>
-          <p class="text-truncate">{{ runtimeSummary }}</p>
         </div>
       </div>
       <div class="app-actions">
@@ -48,15 +49,28 @@
           @click="active ? confirmStopSync() : openImmediateSearchConfirm()">
           <span class="action-label">{{ active ? "停止全部" : immediateSearchLabel }}</span>
         </v-btn>
+        <!-- 3.7.5：顶栏按 115STRM 首页截图补齐——刷新状态按钮（仪表盘页
+          刷新仪表盘数据，其余页签走 loadPage 刷新当前页）+ 配置中心
+          按钮（点开设置，原“设置”改名）。手动添加 / 立即搜索·停止全部 /
+          更多菜单是全页签共用的工作台入口，保留不动（见汇报偏差）。 -->
+        <v-btn
+          class="refresh-action"
+          variant="tonal"
+          prepend-icon="mdi-refresh"
+          :loading="dashboardRef?.refreshing || false"
+          title="刷新状态"
+          @click="refreshTopBar">
+          <span class="action-label">刷新状态</span>
+        </v-btn>
         <v-btn
           class="settings-action"
           prepend-icon="mdi-cog-outline"
           variant="tonal"
-          color="success"
+          color="primary"
           :loading="configLoading"
-          title="配置"
+          title="配置中心"
           @click="openConfig">
-          <span class="action-label">设置</span>
+          <span class="action-label">配置中心</span>
         </v-btn>
         <v-menu location="bottom end" @update:model-value="handleMoreMenu">
           <template #activator="{ props: menuProps }">
@@ -84,7 +98,7 @@
             <v-list-item
               class="d-md-none"
               prepend-icon="mdi-cog-outline"
-              title="插件设置"
+              title="配置中心"
               @click="openConfig" />
             <v-list-item
               prepend-icon="mdi-cached"
@@ -120,7 +134,16 @@
         行与底部快捷操作卡，导航直接切页签）。只在 mainTab 为 dashboard
         时显示；切到七页签时隐藏，不再与页签同屏。数据随工作台首屏加载。 -->
       <div v-show="mainTab === 'dashboard'" class="workspace-dashboard">
-        <DashboardPage embedded :api="api" :plugin-id="pluginId" @navigate="onDashboardNavigate" />
+        <DashboardPage
+          ref="dashboardRef"
+          embedded
+          :api="api"
+          :plugin-id="pluginId"
+          :module-switch-counts="moduleSwitchCounts"
+          :module-counts-ready="moduleCountsReady"
+          @navigate="onDashboardNavigate"
+          @open-cache="cacheVisible = true"
+          @immediate-search="openImmediateSearchConfirm" />
       </div>
 
       <div class="workspace-tabs-wrap">
@@ -502,8 +525,6 @@ function closeHostDialog() {
   }
 }
 
-const currentVersion = typeof __PLUGIN_VERSION__ !== "undefined" ? __PLUGIN_VERSION__ : "3.0.0";
-
 // 全局转存暂停开关（原任务中心按钮，2026-11-05 随任务中心移除后收进「更多」菜单）
 const transferPaused = ref(false)
 const transferPauseLoading = ref(false)
@@ -610,6 +631,47 @@ const tabOptions = reactive({
 const tabSections = computed(() => createTabSections(tabOptions, tabConfig))
 function tabSection(value) {
   return tabSections.value.find((s) => s.value === value) || {value, title: value, groups: []}
+}
+
+// 3.7.5：功能配置概览「已启用 n / 7」——口径与 Config.vue 的
+// sectionSwitchCounts 完全一致（字段 type === "switch" 且当前配置值
+// 为真即算一个已开开关），只把统计对象从设置弹窗的 6 个分组换成
+// 七模块页签（tabFields.js 的 TAB_LAYOUT 与设置共用同一批字段定义，
+// 不复制、不新增口径）。模块算已启用当且仅当它的页签分组里至少有
+// 一个开关是开的；n 即 7 个模块里满足该条件的个数。
+// 就绪门控（Config.vue sectionCountsReady 同款思路）：配置模型未加载
+// 完（loadTabConfig）或页签分组还没展开前不显示数字，避免早期 0/7
+// 误导；驱动 / 搜索的动态 schema 开关在对应 scope 加载后才进入统计。
+const moduleSwitchCounts = computed(() => {
+  const counts = {}
+  for (const section of tabSections.value || []) {
+    let count = 0
+    for (const group of section.groups || []) {
+      for (const field of group.fields || []) {
+        if (field?.type === "switch" && field?.key && tabConfig[field.key]) count += 1
+      }
+    }
+    counts[section.value] = count
+  }
+  return counts
+})
+const moduleCountsReady = computed(
+  () =>
+    tabConfigLoaded.value &&
+    (tabSections.value || []).length > 0 &&
+    (tabSections.value || []).every((section) => (section.groups || []).length > 0),
+)
+
+// 3.7.5：顶栏「刷新状态」——仪表盘页直接调 DashboardPage 暴露的
+// refreshAll（overview + summary + 账户三路）；其余页签走工作台
+// loadPage 刷新当前页数据（失败记录 / 任务）。
+const dashboardRef = ref(null)
+function refreshTopBar() {
+  if (mainTab.value === "dashboard" && dashboardRef.value?.refreshAll) {
+    dashboardRef.value.refreshAll()
+    return
+  }
+  void loadPage()
 }
 const tabDirty = computed(() => {
   if (!tabConfigLoaded.value) return false
@@ -1134,12 +1196,6 @@ const immediateSearchTitle = computed(() =>
   selectedHistoryCount.value ? `立即搜索所选 ${selectedHistoryCount.value} 条失败记录的媒体` : "立即搜索全部订阅",
 )
 const immediateSearchDialogTitle = computed(() => (selectedHistoryCount.value ? "搜索所选失败记录" : "搜索全部订阅"))
-const runtimeSummary = computed(() => {
-  if (runtime.status === "starting") return "正在准备订阅任务"
-  if (runtime.status === "stopping") return "正在停止当前任务"
-  if (active.value) return runtime.task || "正在处理订阅任务"
-  return "统一管理订阅搜索、资源转存与运行记录"
-})
 
 function updateHistorySelection(selection) {
   historySelection.value = {
@@ -1492,11 +1548,21 @@ async function deleteHistory() {
   min-width: 0;
 }
 
-.version-chip {
+/* 3.7.5：顶栏已启用徽标——success tonal chip + 6px 绿圆点（115STRM
+   首页截图同款）；版本 chip 与副文已删，对应旧样式一并清掉。 */
+.enabled-chip {
   flex-shrink: 0;
-  font-size: 11px;
-  letter-spacing: -0.2px;
-  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.enabled-dot {
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: rgb(var(--v-theme-success));
+  flex-shrink: 0;
 }
 
 .app-identity h1 {
@@ -1506,13 +1572,6 @@ async function deleteHistory() {
   line-height: 1.3;
   letter-spacing: 0;
   white-space: nowrap;
-}
-
-.app-identity p {
-  margin: 2px 0 0;
-  color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 0.76rem;
-  line-height: 1.4;
 }
 
 .app-actions {

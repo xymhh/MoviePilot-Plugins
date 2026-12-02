@@ -189,10 +189,14 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         )
         self.assertIn("position: sticky", STYLE)
 
-    def test_version_chip_is_plain_text_and_doctor_moved_to_drive_tab(self):
-        self.assertIn('class="version-chip', TEMPLATE)
-        self.assertNotIn("cursor-pointer", TEMPLATE)
-        self.assertIn('<v-chip size="x-small" variant="tonal" :color="active', TEMPLATE)
+    def test_version_chip_removed_and_doctor_moved_to_drive_tab(self):
+        # 3.7.5：顶栏按 115STRM 首页截图重排，版本 chip 与“同步中/就绪”
+        # 状态 chip 已删（3.7.4 真机验证确认的残留），改为已启用徽标。
+        self.assertNotIn("version-chip", TEMPLATE)
+        self.assertNotIn("currentVersion", WORKBENCH)
+        self.assertNotIn("就绪", TEMPLATE)
+        self.assertNotIn("同步中", TEMPLATE)
+        self.assertIn("已启用", TEMPLATE)
         # #46 §6：体检不在「更多」菜单里（在网盘驱动页卡片），
         # 离线任务不在菜单里（在下载页常驻）。
         self.assertNotIn('title="体检"', TEMPLATE)
