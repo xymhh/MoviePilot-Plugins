@@ -96,9 +96,11 @@
     </header>
 
     <!-- 3.7.2：首页只留仪表盘（DashboardPage 嵌入，115STRM 首页版式：
-      账户 + 系统状态 → 转存统计 → 进行中任务 → 最近转存 → 七模块
-      导航 → 频道监控 / 渠道摘要），七页签是分开的视图、由格子 /
-      导航进入，不再与仪表盘同屏堆叠。仪表盘区与七个 .workspace-pane
+      账户 + 系统状态 → 七模块导航 → 转存统计 → 进行中任务 → 最近转存
+      → 频道监控 / 渠道摘要），七页签是分开的视图、由格子 /
+      导航进入，不再与仪表盘同屏堆叠。3.7.3：七模块导航格子提到状态
+      行之后、统计之前（115STRM 首页 ROW 2 功能 tile 的位置，醒目在前）；
+      统计与进行中任务按上游节顺序放在 tile 之后。仪表盘区与七个 .workspace-pane
       互斥显示（v-show 按 mainTab 切换）；页签栏 .workspace-tabs-wrap
       仍在唯一滚动区 .workspace-body 内、sticky 吸顶（它是导航，
       不是内容堆叠）。首屏默认仪表盘；3.4.0 的三页（订阅任务 / 失败
@@ -108,7 +110,11 @@
       - 订阅页收窄：转存统计与最近转存移出（仪表盘 Dashboard.vue 已有
         同一份 /overview 数据，不再两处并存）；
       - 离线任务由「更多」菜单弹窗移到下载页常驻；
-      - 体检由「更多」菜单弹窗移到网盘驱动页卡片，菜单入口取消。 -->
+      - 体检由「更多」菜单弹窗移到网盘驱动页卡片，菜单入口取消。
+      3.7.3 留白：顶栏 / 页签栏 / 七页签 pane 各自在 scoped 样式里写死
+      横向 gutter（16px，≤959px 12px），仪表盘的留白由 DashboardPage
+      自身样式保证；不靠宿主 Vuetify .v-container（生产构建不带
+      vuetify/styles，3.7.2 窄屏截图上它就是 0）。 -->
     <div ref="workspaceBodyRef" class="workspace-body">
       <!-- 仪表盘区：复用 3.7.0 DashboardPage（embedded：隐藏自己的标题
         行与底部快捷操作卡，导航直接切页签）。只在 mainTab 为 dashboard
@@ -1462,6 +1468,10 @@ async function deleteHistory() {
   justify-content: space-between;
   gap: 16px;
   min-width: 0;
+  /* 3.7.3：顶栏左右留白——外层 AppPage 的 padding: 0 与本组件此前无
+     padding，让顶栏在窄屏下贴边；gutter 与内容区一致（16px，≤959px 12px），
+     不靠宿主 Vuetify .v-container（生产构建不带 vuetify/styles）。 */
+  padding-inline: 16px;
 }
 
 .app-identity {
@@ -1519,6 +1529,9 @@ async function deleteHistory() {
 .workspace-tabs-wrap {
   flex: 0 0 auto;
   min-width: 0;
+  /* 3.7.3：页签栏左右留白，与顶栏 / 内容区同一 gutter（16px，≤959px 12px）；
+     它在唯一滚动区内 sticky，padding 盖住下方滚过的内容，不贴边。 */
+  padding-inline: 16px;
   /* 3.7.2：页签栏在 .workspace-body 内 sticky 吸顶——仪表盘区与
      页签内容都很长，往下翻时页签仍留在视口顶可达；底色盖住下方滚过
      的内容，不用 fixed Dock。 */
@@ -1564,7 +1577,9 @@ async function deleteHistory() {
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  padding: 4px 2px 24px;
+  /* 3.7.3：页签视图左右留白——此前只有 2px，全宽贴边；与顶栏 / 页签栏 /
+     仪表盘同一 gutter（16px，≤959px 12px），不靠宿主 .v-container。 */
+  padding: 4px 16px 24px;
 }
 
 .workspace-pane :deep(.tab-pane) {
@@ -1585,6 +1600,7 @@ async function deleteHistory() {
 
   .app-header {
     align-items: flex-start;
+    padding-inline: 12px;
   }
 
   .app-actions {
@@ -1666,6 +1682,11 @@ async function deleteHistory() {
 @media (max-width: 959px) {
   .workspace-tabs-wrap {
     overflow: hidden;
+    /* 3.7.3：窄屏 gutter 12px（390px 下内容左右留 12px，不贴边）。 */
+    padding-inline: 12px;
+  }
+  .workspace-pane {
+    padding-inline: 12px;
   }
   .workspace-tabs-wrap :deep(.v-slide-group__prev),
   .workspace-tabs-wrap :deep(.v-slide-group__next) {

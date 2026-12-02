@@ -1,8 +1,14 @@
 <!-- 3.7.0 首页重构：115STRM 式布局的 plain Vuetify 翻译（只取版式，不搬实现）。
-  自上而下：账户卡 + 系统状态（7/5 分栏，≤960px 上下堆叠）→ 转存统计
-  StatsGrid（/overview 供数）→ 进行中任务 RuntimeCard → 最近转存
-  HistoryTable（只取前 5 条 + “查看全部”进工作台，照 115STRM 同步删除
-  历史卡）→ 七模块导航卡 → 频道监控 / 渠道摘要 → 底部快捷操作。
+  自上而下：账户卡 + 系统状态（7/5 分栏，≤960px 上下堆叠）→ 七模块
+  导航格子（115STRM 首页 ROW 2 功能 tile 的位置，醒目在前，点格子进
+  对应页签独立视图）→ 转存统计 StatsGrid（/overview 供数）→ 进行中
+  任务 RuntimeCard → 最近转存 HistoryTable（只取前 5 条 + “查看全部”
+  进工作台，照 115STRM 同步删除历史卡）→ 频道监控 / 渠道摘要 →
+  底部快捷操作。3.7.3：格子从转存表之后提到状态行之后（此前 3.7.0 的
+  顺序是统计 → 进行中 → 最近转存 → 格子，入口埋得太深）；统计与进行中
+  任务仍按上游节顺序放在 tile 之后。横向留白写死在自身 scoped 样式里
+  （16px，≤959px 12px），不再只靠宿主 Vuetify .v-container——生产构建
+  不带 vuetify/styles，3.7.2 窄屏截图上它就是 0，卡片全宽贴边。
   不搬窗口壳、不锁滚动、不设 fixed Dock，沿用 MP 宿主页面滚动
   （v-container + v-card）。数据只用已有接口：/overview、channels/summary、
   ui_options?scope=drive、account/refresh、history/*、sync/task/stop。
@@ -48,6 +54,10 @@
           class="flex-grow-1" />
       </v-col>
     </v-row>
+
+    <!-- 七模块导航：115STRM 首页 ROW 2“功能配置概览”8 tile 的位置，
+      状态行之后、统计之前，醒目在前；计数全部取已有状态（见 moduleNavItems 注释）。 -->
+    <ModuleNavCard :items="moduleNavItems" class="mb-4" @navigate="navTo" />
 
     <!-- 转存统计：复用 StatsGrid，指标口径即 /overview 的 stats
       （总转存 / 今日转存 / 成功 / 失败）。 -->
@@ -120,9 +130,6 @@
         @delete-records="confirmDeleteRecords"
         @open-media="openMediaDetail" />
     </v-card>
-
-    <!-- 七模块导航：计数全部取已有状态（见 moduleNavItems 注释）。 -->
-    <ModuleNavCard :items="moduleNavItems" class="mb-4" @navigate="navTo" />
 
     <!-- 频道监控 + 渠道摘要：3.7.1 起 md=6/6 并排（取代 3.7.0 的上下堆叠），
       ≤960px 上下堆叠；只读摘要，详情与操作在渠道管理页。 -->
@@ -702,13 +709,25 @@ onMounted(() => {
 <style scoped>
 .dashboard-page {
   max-width: 960px;
-  padding-top: 16px;
-  padding-bottom: 24px;
+  /* 3.7.3：横向留白写死在自身 scoped 样式里（16px），不再只靠宿主
+     Vuetify .v-container 的默认 padding——生产构建不带 vuetify/styles，
+     宿主版本与挂载方式都不可控，3.7.2 窄屏截图上它就是 0。独立入口
+     AppPageDashboard 没有外层容器，同样靠这一条。 */
+  padding: 16px 16px 24px;
 }
 
 .dashboard-page__links {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+/* 3.7.3：窄屏 gutter 12px（390px 下内容左右留 12px，不贴边；上游
+   115STRM 窄屏 body padding 是 10px，12px 与 v-col 的 12px 槽宽对齐，
+   v-row 的 -12px 负边距正好抵消，不出血、不溢出）。 */
+@media (max-width: 959px) {
+  .dashboard-page {
+    padding: 12px 12px 20px;
+  }
 }
 </style>
