@@ -16,7 +16,7 @@
 3. 页签视图标题行：PluginWorkbench.vue 的七个 <h2 class="pane-title">。
 另：各 Tab 内的配置小节标题是“模块标题 + 配置”（6 字，如网盘搜索配置），
 与新模块名一致；STRM生成在格子与标题行里不换行不断裂（white-space:
-nowrap）。版本仍为 3.7.6（升版由整合时做，本路不动 version.py 与
+nowrap）。版本已由整合升到 3.7.7（本路当时不动 version.py 与
 package.v3.json）。
 
 只做静态断言（读源码文本），不启动构建、不碰线上实例。
