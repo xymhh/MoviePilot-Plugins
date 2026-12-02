@@ -238,6 +238,11 @@ class DoctorApi(OwnerDelegator):
         return STATUS_OK, detail, None, None
 
     def _check_drive(self, context: Dict[str, Any]) -> CheckResult:
+        # 3.4.0 体检说真话：注册成功只说明凭据已填、客户端已组装，不等于
+        # 登录有效——Cookie 过期时 active_drive 同样存在，旧逻辑照样报
+        # “已就绪”（假绿）。现在强制走一次账户信息读取（115 调
+        # user_my_info，见 AccountApi._load_drive_account，force=True 时
+        # 绕过缓存），只认 connected=True；拿不到或未登录一律不报绿。
         manager = getattr(self, "_drive_manager", None)
         if manager is None:
             return STATUS_ERROR, "网盘管理器未初始化", "重新保存配置触发初始化", "drive"
@@ -250,7 +255,44 @@ class DoctorApi(OwnerDelegator):
                 "去「网盘」页重新扫码/填写凭据，注册成功后本项会转绿",
                 "drive",
             )
-        return STATUS_OK, f"当前网盘 [{drive_key or '未知'}] 已就绪", None, None
+        try:
+            info = self._load_drive_account(drive_key or "115", force=True)
+        except Exception as error:  # noqa: BLE001 - 探活失败是“无法验证”，必须落袋为 WARN，不能抛穿
+            # 验证本身没拿到结果：诚实报“未知”，不要把体检失败说成网盘坏了。
+            return (
+                STATUS_WARN,
+                f"无法验证 [{drive_key or '未知'}] 登录状态：{type(error).__name__}",
+                "体检本身没拿到账户信息，不代表网盘坏了；稍后重试",
+                "drive",
+            )
+        if not isinstance(info, dict) or not info.get("connected"):
+            error_text = ""
+            if isinstance(info, dict):
+                error_text = str(info.get("error") or "")
+            if "不支持账户信息" in error_text:
+                # 该网盘没有账户查询能力：无法验证，报“未知”而不是“未登录”。
+                return (
+                    STATUS_WARN,
+                    f"无法验证 [{drive_key or '未知'}] 登录状态：该网盘不支持账户信息查询",
+                    "凭据是否有效只能看转存是否成功，体检给不出结论",
+                    "drive",
+                )
+            detail = f"当前网盘 [{drive_key or '未知'}] 未登录或登录已过期"
+            if error_text:
+                detail = f"{detail}：{error_text}"
+            return (
+                STATUS_ERROR,
+                detail,
+                "去「网盘」页重新扫码登录，登录成功后本项会转绿",
+                "drive",
+            )
+        user_name = ""
+        if isinstance(info.get("user"), dict):
+            user_name = str(info["user"].get("name") or "")
+        detail = f"当前网盘 [{drive_key or '未知'}] 已登录"
+        if user_name:
+            detail = f"{detail}（{user_name}）"
+        return STATUS_OK, detail, None, None
 
     def _check_tmdb(self, context: Dict[str, Any]) -> CheckResult:
         started = time.time()

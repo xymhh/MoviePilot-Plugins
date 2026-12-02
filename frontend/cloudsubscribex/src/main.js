@@ -3,8 +3,8 @@ import { createVuetify } from "vuetify";
 import * as components from "vuetify/components";
 import * as directives from "vuetify/directives";
 import "vuetify/styles";
-import "./styles/tokens.css";
-import "./styles/csx-theme.css";
+// 3.3.0 阶段 0：删自研设计系统（styles/csx-theme.css 与 tokens.css 已删），
+// 只留 Vuetify 原生样式。
 import AppPage from "./components/AppPage.vue";
 
 const vuetify = createVuetify({

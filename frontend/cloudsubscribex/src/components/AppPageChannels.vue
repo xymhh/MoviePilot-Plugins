@@ -1,24 +1,19 @@
 <template>
   <!-- 1.13.2：渠道页只留渠道管理。频道监控独立成主侧栏导航，
     签到状态只留 MP 首页 widget——三者不再摞在一个滚动页里。
-    3.1.8 UI 重设计：与 AppPage.vue 同款 .csx-page-host > .csx-window 窗壳
-    （顶部蓝粉光晕），主题由 useThemeAdapter 同步宿主 html[data-theme]。 -->
-  <div ref="pageHostRef" class="csx-page-host">
-    <div class="csx-window">
-      <div class="csx-aurora" aria-hidden="true" />
-      <div class="cloud-channels-page">
-        <ChannelManager :api="api" :plugin-id="pluginId" :active="true" />
-      </div>
+    3.3.0 阶段 0：删自研设计系统——去 .csx-page-host/.csx-window 窗壳
+    （顶部蓝粉光晕）与 useThemeAdapter，改成 plain v-container；
+    渠道管理组件本身不动，直达地址 #/plugin-app/CloudSubscribeX/channels
+    仍能打开。 -->
+  <v-container fluid class="app-page-channels-root">
+    <div class="cloud-channels-page">
+      <ChannelManager :api="api" :plugin-id="pluginId" :active="true" />
     </div>
-  </div>
+  </v-container>
 </template>
 
 <script setup>
-import {ref} from "vue";
-// 3.1.8：见 AppPage.vue——设计系统 CSS 由联邦暴露入口自己 import。
-import "../styles/csx-theme.css";
 import ChannelManager from "./dashboard/ChannelManager.vue";
-import {useThemeAdapter} from "../composables/useThemeAdapter.js";
 
 const props = defineProps({
   api: { type: [Object, Function], default: () => ({}) },
@@ -29,12 +24,17 @@ const props = defineProps({
 
 const api = props.api;
 const pluginId = props.pluginId;
-
-const pageHostRef = ref(null);
-useThemeAdapter(pageHostRef);
 </script>
 
 <style scoped>
+/* 3.3.0：只留高度约束，不锁 overflow、不做装饰。 */
+.app-page-channels-root {
+  height: calc(100dvh - 64px);
+  max-height: calc(100dvh - 64px);
+  min-height: 0;
+  padding: 0;
+}
+
 .cloud-channels-page {
   display: flex;
   flex-direction: column;

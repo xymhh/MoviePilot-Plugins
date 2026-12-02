@@ -1,8 +1,9 @@
 <template>
-  <!-- 3.1.8：根节点挂 csx-sheet-root（设置页以 v-dialog attach="body" 传送到
-    body 之外，不在 .csx-page-host 内；主题变量由 html[data-csx-theme] 接管）。 -->
-  <div class="cloud-subscribe-config csx-sheet-root">
-    <v-card flat class="border rounded-lg config-shell csx-sheet">
+  <!-- 3.5.0 阶段 3：设置页换回上游视觉——自研 csx-* 类名已清干净，
+    只用 Vuetify 原生组件与 MP 主题变量；设置页以 v-dialog attach="body"
+    传送到 body 之外。 -->
+  <div class="cloud-subscribe-config">
+    <v-card flat class="border rounded-lg config-shell">
       <div class="config-layout">
         <!-- 左侧通顶侧边栏：融合品牌标题，结构化层级与精致底座 -->
     <ConfigSidebar
@@ -38,18 +39,27 @@
               <span>{{ currentSectionTitle }}</span>
             </div>
             <div class="config-header-actions">
-              <!-- 3.1.8 脏态徽标：有未保存修改琥珀 / 已同步蓝；dirty 才显示还原更改 -->
-              <span v-if="isDirty" class="csx-badge csx-badge-amber">
-                <span class="csx-badge-dot"></span>
+              <!-- 脏态徽标（3.5.0 改回上游：Vuetify v-chip；有未保存修改 warning /
+                已同步 success；dirty 才显示还原更改） -->
+              <v-chip
+                v-if="isDirty"
+                size="small"
+                variant="tonal"
+                color="warning"
+                prepend-icon="mdi-alert-circle-outline">
                 有未保存修改
-              </span>
-              <span v-else class="csx-badge csx-badge-blue">
-                <span class="csx-badge-dot"></span>
+              </v-chip>
+              <v-chip
+                v-else
+                size="small"
+                variant="tonal"
+                color="success"
+                prepend-icon="mdi-check-circle-outline">
                 已同步
-              </span>
+              </v-chip>
               <v-btn
                 v-if="isDirty"
-                class="config-header-btn csx-btn csx-btn-subtle csx-btn-sm"
+                class="config-header-btn"
                 variant="text"
                 size="small"
                 prepend-icon="mdi-restore"
@@ -79,7 +89,7 @@
             </div>
           </header>
 
-          <!-- v1.29.5：设置搜索（仅搜静态 227 项，按 label / key / hint 匹配；有查询时替代下方分组视图） -->
+          <!-- v1.29.5：设置搜索（仅搜静态项，按 label / key / hint 匹配；有查询时替代下方分组视图） -->
           <div class="config-search-bar">
             <v-text-field
               ref="searchInputRef"
@@ -164,9 +174,10 @@
             </transition>
           </div>
 
-          <!-- 底部操作栏：3.1.8 改毛玻璃 Dock 样式；保存流程、loading、
-            进度条、snackbar 全部不动。没有全量同步入口，不加。 -->
-          <footer class="config-actions csx-window-footer">
+          <!-- 底部操作栏（3.5.0 改回上游：plain Vuetify 底栏，不再是毛玻璃
+            Dock；保存流程、loading、进度条、snackbar 全部不动。
+            没有全量同步入口，不加。 -->
+          <footer class="config-actions">
             <v-progress-linear v-if="saving" class="save-progress" color="primary" indeterminate />
             <v-slide-y-transition>
               <div v-if="saving" class="save-state" aria-live="polite">
@@ -177,7 +188,7 @@
             <div class="actions-spacer"></div>
             <v-btn
               color="primary"
-              class="save-config-button csx-btn csx-btn-primary"
+              class="save-config-button"
               variant="flat"
               elevation="1"
               prepend-icon="mdi-content-save-check-outline"
@@ -258,9 +269,8 @@
 <script setup>
 import {computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {useDisplay} from "vuetify";
-// 3.1.8：见 AppPage.vue——设计系统 CSS 由联邦暴露入口自己 import
-//（设置页以 v-dialog 传送到 body，宿主也可能直接加载 ./Config）。
-import "../styles/csx-theme.css";
+// 3.3.0 阶段 0：自研设计系统已删（styles/csx-theme.css 不存在），
+// 设置页只用 Vuetify 原生样式；视觉换回上游是阶段 3 的事。
 import ConfigSection from "./config/ConfigSection.vue";
 import ConfigSidebar from "./config/ConfigSidebar.vue";
 import ConfigSourceTestDialog from "./config/ConfigSourceTestDialog.vue";
@@ -564,8 +574,9 @@ const sections = computed(() =>
   ),
 )
 
-// 3.1.8 侧栏计数徽标：每 section 下已开启的开关数（type === "switch" 且
-// 当前值为真），用已有配置数据实时计算；常用设置显示其 20 项里的已开数。
+// 侧栏计数：每 section 下已开启的开关数（type === "switch" 且当前值为真），
+// 用已有配置数据实时计算；常用设置显示其 20 项里的已开数。
+// 3.5.0：渲染改回上游 Vuetify v-chip（ConfigSidebar），自研 csx-count-badge 已删。
 const sectionSwitchCounts = computed(() => {
   const counts = {}
   for (const section of sections.value || []) {
@@ -580,8 +591,10 @@ const sectionSwitchCounts = computed(() => {
   return counts
 })
 
-// v1.29.5：设置搜索（Config 页顶部输入框；仅搜静态 227 项，按 label /
+// v1.29.5：设置搜索（Config 页顶部输入框；仅搜静态项，按 label /
 // key / hint 匹配，命中字段按所属任务组展示；搜索时替代当前分组视图）。
+// 静态项总数现为 240（v1.29.5 的 227 之后加了漏斗等字段，见
+// tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS）。
 const searchQuery = ref("")
 const isSearching = computed(() => Boolean(String(searchQuery.value || "").trim()))
 const searchResultSection = computed(() =>
@@ -1713,53 +1726,9 @@ watch(
 </script>
 
 <style scoped>
-.cloud-subscribe-config {
-  display: flex;
-  width: min(62rem, calc(100vw - 32px));
-  max-width: min(62rem, 100%);
-  min-width: 0;
-  height: min(800px, calc(100dvh - 64px));
-  max-height: min(800px, calc(100dvh - 64px));
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-:global(.v-overlay__content:has(.cloud-subscribe-config)) {
-  overflow: hidden !important;
-}
-
-:global(.v-overlay__content:has(.cloud-subscribe-config) > *) {
-  min-height: 0;
-  max-height: 100%;
-  overflow: hidden !important;
-}
-
-.config-shell {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  height: auto;
-  max-height: 100%;
-  min-height: 0;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.config-header {
-  min-width: 0;
-  flex-wrap: nowrap;
-}
-
-.config-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* 3.5.0：样式块去重（此前 .cloud-subscribe-config / .config-shell /
+   .v-overlay__content 各有两份定义，以后一份为准）并删毛玻璃规则：
+   底色只跟 Vuetify 主题变量走，不再做透光模糊。 */
 .cloud-subscribe-config {
   display: flex;
   width: min(62rem, calc(100vw - 32px));
@@ -1799,18 +1768,16 @@ watch(
   background-color: rgb(var(--v-theme-surface)) !important;
 }
 
-/* 毛玻璃主题深度适配：透光柔和优雅，避免纯黑死黑，与普通样式绝不混淆 */
-:global(html[data-theme="transparent"]) .config-shell,
-:global(html[data-theme="glass"]) .config-shell,
-:global(html[data-theme-preference="transparent"]) .config-shell,
-:global(html[class*="transparent-glass"]) .config-shell,
-:global(html[data-glass-appearance]) .config-shell,
-:global(.v-theme--transparent) .config-shell {
-  background-color: rgba(var(--v-theme-surface), var(--transparent-opacity-heavy, 0.78)) !important;
-  backdrop-filter: blur(var(--transparent-blur-heavy, 16px)) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(var(--transparent-blur-heavy, 16px)) saturate(140%) !important;
-  border: 1px solid rgba(var(--v-border-color), 0.16) !important;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35) !important;
+.config-header {
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.config-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .config-layout {
@@ -1842,15 +1809,6 @@ watch(
   padding: 14px 24px 6px;
 }
 
-:global(html[data-theme="transparent"]) .config-main-header,
-:global(html[data-theme="glass"]) .config-main-header,
-:global(html[data-theme-preference="transparent"]) .config-main-header,
-:global(html[class*="transparent-glass"]) .config-main-header,
-:global(html[data-glass-appearance]) .config-main-header,
-:global(.v-theme--transparent) .config-main-header {
-  background: transparent !important;
-}
-
 .config-main-title {
   font-size: 1.05rem;
   font-weight: 600;
@@ -1871,7 +1829,6 @@ watch(
 
 .config-header-btn:hover {
   background-color: rgba(var(--v-theme-on-surface), 0.06) !important;
-  transform: translateY(-0.5px);
 }
 
 .config-main-body {
@@ -1967,16 +1924,6 @@ watch(
   flex-shrink: 0;
 }
 
-:global(html[data-theme="transparent"]) .config-actions,
-:global(html[data-theme="glass"]) .config-actions,
-:global(html[data-theme-preference="transparent"]) .config-actions,
-:global(html[class*="transparent-glass"]) .config-actions,
-:global(html[data-glass-appearance]) .config-actions,
-:global(.v-theme--transparent) .config-actions {
-  background-color: transparent !important;
-  border-top-color: rgba(var(--v-border-color), 0.1) !important;
-}
-
 .actions-spacer {
   flex: 1 1 auto;
 }
@@ -1994,42 +1941,8 @@ watch(
   font-size: 0.875rem;
 }
 
-.save-config-button {
-  min-width: 136px;
-  height: 42px !important;
-  font-weight: 600 !important;
-  font-size: 0.875rem !important;
-  letter-spacing: 0.02em !important;
-  border-radius: 10px !important;
-  background: linear-gradient(135deg, rgb(var(--v-theme-primary)) 0%, #7c4dff 100%) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  box-shadow: 0 4px 14px rgba(var(--v-theme-primary), 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-
-.save-config-button:hover {
-  box-shadow: 0 6px 20px rgba(var(--v-theme-primary), 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
-  transform: translateY(-2px);
-  filter: brightness(1.04);
-}
-
-.save-config-button:active {
-  transform: translateY(0);
-  box-shadow: 0 2px 6px rgba(var(--v-theme-primary), 0.3) !important;
-}
-
-.save-config-button :deep(.v-icon) {
-  transition: transform 0.25s ease;
-}
-
-.save-config-button:hover :deep(.v-icon) {
-  transform: scale(1.12);
-}
-
-.save-config-button:active {
-  transform: translateY(0);
-}
+/* 3.5.0：保存按钮改回上游 plain Vuetify——删紫渐变/白边/光晕阴影/
+   上浮 hover，模板里 color="primary" variant="flat" 即是最终样式。 */
 
 .config-window {
   width: 100%;

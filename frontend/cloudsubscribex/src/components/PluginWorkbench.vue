@@ -1,6 +1,6 @@
 <template>
-  <div :class="['cloud-app-page', 'csx-workbench', { 'is-host-dialog-page': isHostDialogPage }]">
-    <header class="app-header csx-window-header">
+  <div :class="['cloud-app-page', { 'is-host-dialog-page': isHostDialogPage }]">
+    <header class="app-header">
       <v-btn
         v-if="isHostDialogPage"
         class="close-action"
@@ -10,39 +10,26 @@
         title="返回"
         aria-label="返回"
         @click="closeHostDialog" />
-      <div class="app-identity csx-window-header-identity">
-        <div class="csx-squircle-icon" aria-hidden="true">
-          <v-icon icon="mdi-cloud-sync-outline" size="20" />
-        </div>
-        <div class="identity-text csx-window-header-text">
-          <div class="identity-title-row csx-window-header-title-row">
-            <h1 class="text-truncate csx-window-title">网盘订阅助手</h1>
-            <v-chip
-              size="x-small"
-              variant="tonal"
-              color="primary"
-              class="version-chip csx-version-chip font-weight-bold ml-1 cursor-pointer"
-              title="点击清除缓存并重新拉取最新前端包"
-              @click="forceReloadApp">
+      <div class="app-identity">
+        <v-avatar color="primary" variant="tonal" size="42">
+          <v-icon icon="mdi-cloud-sync-outline" size="23" />
+        </v-avatar>
+        <div class="identity-text">
+          <div class="identity-title-row">
+            <h1 class="text-truncate">网盘订阅助手</h1>
+            <v-chip size="x-small" variant="tonal" color="primary" class="version-chip font-weight-bold ml-1">
               v{{ currentVersion }}
             </v-chip>
-            <span
-              :class="['csx-badge', 'csx-badge-clickable', active ? 'csx-badge-amber' : 'csx-badge-green']"
-              :title="active ? '正在同步（点击体检）' : '就绪（点击体检）'"
-              role="button"
-              tabindex="0"
-              @click="doctorVisible = true"
-              @keydown.enter.prevent="doctorVisible = true">
-              <span :class="['csx-badge-dot', { 'csx-pulse-dot': active }]"></span>
-              <span class="status-text">{{ active ? "同步中" : "就绪" }}</span>
-            </span>
+            <v-chip size="x-small" variant="tonal" :color="active ? 'warning' : 'success'">
+              {{ active ? "同步中" : "就绪" }}
+            </v-chip>
           </div>
-          <p class="text-truncate csx-window-subtitle">{{ runtimeSummary }}</p>
+          <p class="text-truncate">{{ runtimeSummary }}</p>
         </div>
       </div>
-      <div class="app-actions csx-window-header-actions">
+      <div class="app-actions">
         <v-btn
-          class="manual-action csx-btn csx-btn-tonal"
+          class="manual-action"
           variant="tonal"
           color="secondary"
           prepend-icon="mdi-link-variant-plus"
@@ -51,7 +38,7 @@
           <span class="action-label">手动添加</span>
         </v-btn>
         <v-btn
-          :class="['sync-action', 'csx-btn', { 'sync-action-active': active }, active ? 'csx-btn-danger' : 'csx-btn-primary']"
+          :class="['sync-action', { 'sync-action-active': active }]"
           :color="active ? 'warning' : 'primary'"
           variant="flat"
           :prepend-icon="active ? 'mdi-stop-circle-outline' : 'mdi-magnify'"
@@ -62,7 +49,7 @@
           <span class="action-label">{{ active ? "停止全部" : immediateSearchLabel }}</span>
         </v-btn>
         <v-btn
-          class="settings-action csx-btn csx-btn-tonal"
+          class="settings-action"
           prepend-icon="mdi-cog-outline"
           variant="tonal"
           color="success"
@@ -75,7 +62,7 @@
           <template #activator="{ props: menuProps }">
             <v-btn
               v-bind="menuProps"
-              class="more-action csx-btn csx-btn-subtle csx-btn-icon"
+              class="more-action"
               variant="tonal"
               color="default"
               icon="mdi-dots-vertical"
@@ -105,6 +92,11 @@
               title="离线任务"
               @click="offlineVisible = true" />
             <v-list-item
+              prepend-icon="mdi-stethoscope"
+              title="体检"
+              subtitle="检查网盘、搜索与目录健康"
+              @click="doctorVisible = true" />
+            <v-list-item
               prepend-icon="mdi-cached"
               title="清理缓存"
               @click="cacheVisible = true" />
@@ -113,136 +105,98 @@
       </div>
     </header>
 
-    <!-- 3.1.8：主体改成 12 列 Bento 网格——运行状态卡（7）+ 失败速览卡（5）
-      → 功能瓷片网格 → 失败记录区（双层卡片，内部仍挂同一个 HistoryTable）。
-      诊断 callout 未做：首页已有数据源（runtime 快照 + page_data）里没有
-      115 登录状态与整理源目录（organize_source_path 已退役），判断不了。 -->
-    <div class="csx-bento-stage csx-workbench-bento">
-      <div class="csx-bezel csx-span-7">
-        <div class="csx-bezel-core">
-          <div class="csx-card-head">
-            <div class="csx-card-head-text">
-              <h2 class="csx-card-title">运行状态</h2>
-              <p class="csx-card-subtitle">订阅搜索与转存的实时运行态</p>
+    <!-- 3.4.0：上游结构——v-tabs 分三页（任务 / 失败记录 / 渠道管理），
+      Bento 网格、运行状态卡、失败速览卡与功能瓷片已删。任务页复用
+      RuntimeCard + StatsGrid + 最近转存（/overview 数据）；失败记录页
+      仍是 HistoryTable；渠道管理页是 ChannelManager，与直达路由共用
+      同一组件（AppPage 按 navKey 分流保留）。 -->
+    <div class="workspace-tabs-wrap">
+      <v-tabs v-model="mainTab" color="primary">
+        <v-tab value="tasks">
+          <v-icon icon="mdi-format-list-checks" size="small" class="mr-2" />
+          订阅任务
+          <v-chip v-if="activeTaskCount" size="x-small" class="ml-2">
+            {{ activeTaskCount }}
+          </v-chip>
+        </v-tab>
+        <v-tab value="history">
+          <v-icon icon="mdi-history" size="small" class="mr-2" />
+          失败记录
+          <v-chip v-if="historyPage.total" size="x-small" class="ml-2">
+            {{ historyPage.total }}
+          </v-chip>
+        </v-tab>
+        <v-tab value="channels">
+          <v-icon icon="mdi-hub-outline" size="small" class="mr-2" />
+          渠道管理
+        </v-tab>
+      </v-tabs>
+    </div>
+
+    <div class="workspace-body">
+      <div v-show="mainTab === 'tasks'" class="workspace-pane task-pane">
+        <section aria-label="转存统计">
+          <StatsGrid :stats="overviewStats" />
+        </section>
+        <RuntimeCard :runtime="runtime" :active="active" @stop-task="confirmStopTask" />
+        <v-card variant="outlined">
+          <v-card-item>
+            <v-card-title class="text-subtitle-1">最近转存</v-card-title>
+            <v-card-subtitle>最近 3 条转存记录（与仪表盘共用 /overview 数据）</v-card-subtitle>
+            <template #append>
+              <v-btn icon="mdi-refresh" variant="text" size="small" :loading="overviewLoading" title="刷新" @click="loadOverview" />
+            </template>
+          </v-card-item>
+          <v-card-text>
+            <div v-if="overviewLoading && !overviewLoaded" class="text-center py-4">
+              <v-progress-circular indeterminate color="primary" size="28" />
             </div>
-            <span :class="['csx-badge', active ? 'csx-badge-amber' : 'csx-badge-green']">
-              <span :class="['csx-badge-dot', { 'csx-pulse-dot': active }]"></span>
-              {{ active ? "运行中" : "空闲" }}
-            </span>
-          </div>
-          <div class="csx-card-body">
-            <div class="csx-inset-list">
-              <div class="csx-inset-row">
-                <span class="csx-inset-row-label">当前任务</span>
-                <span class="csx-inset-row-detail text-truncate">{{ runtime.task || "当前没有订阅处理任务" }}</span>
-              </div>
-              <div class="csx-inset-row">
-                <span class="csx-inset-row-label">进行中任务</span>
-                <span class="csx-inset-row-detail"><span class="csx-tabular">{{ stoppableTaskCount }}</span> 个</span>
-              </div>
-              <div v-if="active" class="csx-inset-row">
-                <span class="csx-inset-row-label">同步进度</span>
-                <span class="csx-inset-row-side" style="flex: 1 1 auto; min-width: 120px;">
-                  <span class="csx-progress-track" style="flex: 1 1 auto;">
-                    <span class="csx-progress-fill" :style="{ width: `${runtimeProgressPct}%` }"></span>
-                  </span>
-                  <span class="csx-inset-row-detail csx-tabular">{{ runtimeProgressPct }}%</span>
-                </span>
+            <v-alert v-else-if="overviewError" type="error" variant="tonal" density="compact" class="text-caption">
+              {{ overviewError }}
+            </v-alert>
+            <div v-else-if="recentHistory.length" class="recent-list">
+              <div v-for="item in recentHistory" :key="item.time + '|' + item.file_name">
+                <v-icon
+                  :icon="item.status === '成功' ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline'"
+                  :color="item.status === '成功' ? 'success' : 'error'"
+                  size="16" />
+                <span>{{ item.title || item.file_name || "未知媒体" }}</span>
+                <small>{{ item.time || "" }}</small>
               </div>
             </div>
-          </div>
-        </div>
+            <div v-else class="text-center text-medium-emphasis py-4">暂无转存记录</div>
+          </v-card-text>
+        </v-card>
       </div>
 
-      <div class="csx-bezel csx-span-5">
-        <div class="csx-bezel-core">
-          <div class="csx-card-head">
-            <div class="csx-card-head-text">
-              <h2 class="csx-card-title">失败记录速览</h2>
-              <p class="csx-card-subtitle">点卡片跳转到下方失败记录</p>
-            </div>
-            <span class="csx-badge csx-badge-red">
-              <span class="csx-tabular">{{ historyPage.total }}</span>&nbsp;条失败
-            </span>
-          </div>
-          <div class="csx-card-body">
-            <button type="button" class="csx-tile" style="flex: 1 1 auto;" @click="scrollToHistory">
-              <span class="csx-tile-icon"><v-icon icon="mdi-alert-circle-outline" size="18" /></span>
-              <span class="csx-tile-title"><span class="csx-tabular">{{ historyPage.total }}</span> 条待处理</span>
-              <span class="csx-tile-subtitle">
-                离线任务{{ offlineSupported ? "已支持" : "未支持" }} · 点此查看失败记录
-              </span>
-            </button>
-          </div>
-        </div>
+      <div v-show="mainTab === 'history'" class="workspace-pane history-pane">
+        <HistoryTable
+          :api="api"
+          :items="failures"
+          :page="historyPage.page"
+          :page-size="historyPage.pageSize"
+          :total="historyPage.total"
+          :total-pages="historyPage.totalPages"
+          :loading="loading"
+          :retrying-key="retryingHistoryKey"
+          :deleting-key="deletingHistoryKey"
+          :status-filter="historyStatus"
+          @refresh="loadPage"
+          @query-change="onHistoryQueryChange"
+          @clear="openClearHistory"
+          @retry="confirmRetryHistory"
+          @retry-failed="confirmRetryFailedHistory"
+          @retry-selected="confirmRetrySelectedHistory"
+          @mark-success="confirmMarkHistorySuccess"
+          @delete="confirmDeleteHistory"
+          @delete-records="confirmDeleteRecords"
+          @selection-change="updateHistorySelection"
+          @open-media="openMediaDetail" />
       </div>
 
-      <div class="csx-tile-grid">
-        <button type="button" class="csx-tile" @click="openManualDialog()">
-          <span class="csx-tile-icon"><v-icon icon="mdi-link-variant-plus" size="18" /></span>
-          <span class="csx-tile-title">手动添加</span>
-          <span class="csx-tile-subtitle">添加单个分享链接或资源</span>
-        </button>
-        <button
-          type="button"
-          class="csx-tile"
-          :disabled="runtime.status === 'stopping'"
-          @click="active ? confirmStopSync() : openImmediateSearchConfirm()">
-          <span class="csx-tile-icon csx-tile-icon-pink">
-            <v-icon :icon="active ? 'mdi-stop-circle-outline' : 'mdi-magnify'" size="18" />
-          </span>
-          <span class="csx-tile-title">{{ active ? "停止全部" : immediateSearchLabel }}</span>
-          <span class="csx-tile-subtitle">{{ active ? "在安全节点停止当前任务" : "立即搜索全部订阅的缺集" }}</span>
-        </button>
-        <button v-if="offlineSupported" type="button" class="csx-tile" @click="offlineVisible = true">
-          <span class="csx-tile-icon"><v-icon icon="mdi-cloud-download-outline" size="18" /></span>
-          <span class="csx-tile-title">离线任务</span>
-          <span class="csx-tile-subtitle">查看网盘离线下载任务</span>
-        </button>
-        <button type="button" class="csx-tile" @click="cacheVisible = true">
-          <span class="csx-tile-icon"><v-icon icon="mdi-cached" size="18" /></span>
-          <span class="csx-tile-title">清理缓存</span>
-          <span class="csx-tile-subtitle">清理搜索与转存缓存</span>
-        </button>
+      <div v-show="mainTab === 'channels'" class="workspace-pane channels-pane">
+        <ChannelManager :api="api" :plugin-id="pluginId" :active="mainTab === 'channels'" />
       </div>
-
-      <section ref="historySectionRef" class="csx-bezel csx-span-12 csx-history-bezel" aria-label="失败记录">
-        <div class="csx-bezel-core">
-          <div class="csx-card-head">
-            <div class="csx-card-head-text">
-              <h2 class="csx-card-title">失败记录</h2>
-              <p class="csx-card-subtitle">需重试或确认的转存记录，默认只看失败</p>
-            </div>
-            <span class="csx-badge csx-badge-red">
-              <span class="csx-tabular">{{ historyPage.total }}</span>&nbsp;条失败
-            </span>
-          </div>
-          <div class="csx-history-body">
-            <HistoryTable
-              :api="api"
-              :items="failures"
-              :page="historyPage.page"
-              :page-size="historyPage.pageSize"
-              :total="historyPage.total"
-              :total-pages="historyPage.totalPages"
-              :loading="loading"
-              :retrying-key="retryingHistoryKey"
-              :deleting-key="deletingHistoryKey"
-              :status-filter="historyStatus"
-              @refresh="loadPage"
-              @query-change="onHistoryQueryChange"
-              @clear="openClearHistory"
-              @retry="confirmRetryHistory"
-              @retry-failed="confirmRetryFailedHistory"
-              @retry-selected="confirmRetrySelectedHistory"
-              @mark-success="confirmMarkHistorySuccess"
-              @delete="confirmDeleteHistory"
-              @delete-records="confirmDeleteRecords"
-              @selection-change="updateHistorySelection"
-              @open-media="openMediaDetail" />
-          </div>
-        </div>
-      </section>
     </div>
 
     <OfflineTasksDialog v-if="offlineSupported" v-show="offlineVisible" v-model="offlineVisible" :api="api" :plugin-id="pluginId" />
@@ -382,6 +336,9 @@ import {computed, defineAsyncComponent, onMounted, onUnmounted, ref} from "vue";
 import {useDisplay} from "vuetify";
 
 import HistoryTable from "./dashboard/HistoryTable.vue";
+import RuntimeCard from "./dashboard/RuntimeCard.vue";
+import StatsGrid from "./dashboard/StatsGrid.vue";
+import ChannelManager from "./dashboard/ChannelManager.vue";
 import DoctorDialog from "./dialogs/DoctorDialog.vue";
 import {useHistoryPageData} from "../composables/usePageData.js";
 import {useRuntimeData} from "../composables/useRuntimeData.js";
@@ -449,20 +406,6 @@ async function toggleTransferPause() {
   }
 }
 
-async function forceReloadApp() {
-  if (typeof window !== "undefined") {
-    try {
-      if ("caches" in window) {
-        const keys = await window.caches.keys();
-        await Promise.all(keys.map((k) => window.caches.delete(k)));
-      }
-    } catch {}
-    const url = new URL(window.location.href);
-    url.searchParams.set("_reload", Date.now().toString());
-    window.location.replace(url.toString());
-  }
-}
-
 const api = props.api
 const display = useDisplay()
 const isMobile = computed(() => display.xs.value)
@@ -473,7 +416,33 @@ const fallbackType = ref("success")
 const snackbarTextStyle = computed(() => ({
   color: `rgb(var(--v-theme-on-${fallbackType.value || "success"}))`,
 }))
+// 3.4.0：上游结构——v-tabs 三页。直达路由进渠道管理时 AppPage 按 navKey
+// 分流到 ChannelManager，不走本组件；插件内 Tab 默认任务页。
+const mainTab = ref(props.navKey === "channels" ? "channels" : "tasks")
 const historyStatus = ref("失败")
+// 转存统计与最近转存：与 Dashboard.vue、仪表盘共用 /overview，不新造数据源。
+const overviewStats = ref([])
+const recentHistory = ref([])
+const overviewLoading = ref(false)
+const overviewLoaded = ref(false)
+const overviewError = ref("")
+
+async function loadOverview() {
+  if (!api?.get || overviewLoading.value) return
+  overviewLoading.value = true
+  overviewError.value = ""
+  try {
+    const result = await api.get(`plugin/${props.pluginId}/overview?include_runtime=false`)
+    if (!result?.success) throw new Error(result?.message || "获取数据失败")
+    overviewStats.value = Array.isArray(result.data?.stats) ? result.data.stats : []
+    recentHistory.value = (result.data?.recent_history || []).slice(0, 3)
+    overviewLoaded.value = true
+  } catch (e) {
+    overviewError.value = e?.message || "获取数据失败"
+  } finally {
+    overviewLoading.value = false
+  }
+}
 const offlineVisible = ref(false)
 const manualVisible = ref(false)
 const stopVisible = ref(false)
@@ -555,6 +524,7 @@ onMounted(() => {
   // v1.23.0：插件主页直接进失败记录页，首屏就按状态查服务端，默认只看失败。
   void updateHistoryQuery({status: "失败", page: 1})
   void loadTransferPause()
+  void loadOverview()
 })
 onUnmounted(() => {
   if (historyRefreshTimer !== null) window.clearTimeout(historyRefreshTimer)
@@ -570,15 +540,18 @@ function onHistoryQueryChange(query) {
 const stoppableTaskCount = computed(
   () => (runtime.tasks || []).filter((task) => ["queued", "running"].includes(task.status)).length,
 )
-// 3.1.8 Bento 运行状态卡：同步进度（runtime.progress 为 0-100，越界时夹紧）。
-const runtimeProgressPct = computed(() => {
-  const value = Number(runtime.progress || 0)
-  if (!Number.isFinite(value)) return 0
-  return Math.max(0, Math.min(100, Math.round(value)))
-})
-const historySectionRef = ref(null)
-function scrollToHistory() {
-  historySectionRef.value?.scrollIntoView({behavior: "smooth", block: "nearest"})
+// 任务 Tab 角标：进行中的任务数（与 Dashboard.vue 的口径一致）。
+const activeTaskCount = computed(
+  () =>
+    (runtime.tasks || []).filter((task) =>
+      ["queued", "running", "stopping", "downloading", "transferring", "postprocessing"].includes(task.status),
+    ).length,
+)
+
+// RuntimeCard 的停止单任务：只打开停止确认框，真正停止走 stopConfirmed。
+function confirmStopTask(task) {
+  stoppingTask.value = task || null
+  stopVisible.value = true
 }
 const selectedHistoryCount = computed(() => Math.max(0, Number(historySelection.value.groupCount || 0)))
 const immediateSearchLabel = computed(() =>
@@ -886,24 +859,21 @@ async function deleteHistory() {
 </script>
 
 <style scoped>
-@import "../styles/tokens.css";
+/* 3.4.0：上游结构样式——plain Vuetify，不自研类名。滚动骨架：全站唯一
+   滚动区是 .workspace-body（顶栏与 Tab 栏固定在外层 flex 列里，不跟内容
+   走）；不锁 html/body 滚动，表格与卡片内部不另设滚动区。 */
 .cloud-app-page {
   display: flex;
   box-sizing: border-box;
   min-width: 0;
-  /* 3.1.8：高度改由外层 .csx-window 定（calc(100dvh - 64px) / 弹窗 100dvh），
-     这里只填满窗壳。 */
   height: 100%;
   max-height: 100%;
   min-height: 0;
   flex-direction: column;
-  gap: 14px;
-  overflow: hidden;
-  padding: 0;
+  gap: 12px;
   color: rgb(var(--v-theme-on-background));
 }
 
-/* 宿主全屏弹窗内没有宿主顶栏，按整屏高度铺满，避免底部留出 64px 空白 */
 .cloud-app-page.is-host-dialog-page {
   height: 100%;
   max-height: 100%;
@@ -947,7 +917,7 @@ async function deleteHistory() {
 
 .version-chip {
   flex-shrink: 0;
-  font-size: 11px !important;
+  font-size: 11px;
   letter-spacing: -0.2px;
   border-radius: 4px;
 }
@@ -960,9 +930,6 @@ async function deleteHistory() {
   letter-spacing: 0;
   white-space: nowrap;
 }
-
-/* 3.1.8：状态徽标改走全局 .csx-badge（六色 pill + 呼吸点），此处只留
-   移动端把徽标收成圆点的规则。 */
 
 .app-identity p {
   margin: 2px 0 0;
@@ -982,26 +949,59 @@ async function deleteHistory() {
   font-size: 0.8rem;
 }
 
-.workspace-window,
+.workspace-tabs-wrap {
+  flex: 0 0 auto;
+  min-width: 0;
+}
 
+.workspace-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
 
+.workspace-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 4px 2px 24px;
+}
 
+.recent-list > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+}
 
+.recent-list span,
+.recent-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
+.recent-list span {
+  font-size: 0.8rem;
+}
 
+.recent-list small {
+  color: rgba(var(--v-theme-on-surface), 0.55);
+  font-size: 0.7rem;
+}
 
-
-
-:global(html:has(.cloud-app-page)),
-:global(body:has(.cloud-app-page)) {
-  overflow: hidden !important;
-  overscroll-behavior: none;
+.dialog-card {
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16);
 }
 
 @media (max-width: 959px) {
   .cloud-app-page {
     gap: 0;
-    padding: 0;
   }
 
   .app-header {
@@ -1009,8 +1009,6 @@ async function deleteHistory() {
   }
 
   .app-actions {
-    display: flex;
-    align-items: center;
     gap: 4px;
   }
 
@@ -1033,33 +1031,7 @@ async function deleteHistory() {
   }
 }
 
-.dialog-card {
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16) !important;
-}
-
-
 @media (max-width: 600px) {
-  .cloud-app-page {
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    padding: 0;
-    padding-bottom: 88px !important;
-  }
-
-  /* 移动端：Bento 本身就是滚动区（overflow-y: auto，见文件末尾基准规则），
-     这里只收紧内边距；不要再写 overflow / grid-template-rows 覆盖——
-     3.1.8 曾在此写 overflow: visible + grid-template-rows: none，但基准
-     规则在文件更后面、同等特异度下把它覆盖掉，覆盖从未生效过。 */
-  .csx-workbench-bento {
-    padding: 12px 12px 16px;
-  }
-
-  /* 弹窗模式下宿主底部导航被弹窗盖住，不再为它预留 88px */
-  .cloud-app-page.is-host-dialog-page {
-    padding-bottom: calc(12px + env(safe-area-inset-bottom)) !important;
-  }
-
   .app-header {
     align-items: center;
     gap: 8px;
@@ -1072,39 +1044,11 @@ async function deleteHistory() {
     min-width: 0;
   }
 
-  .app-identity :deep(.v-avatar) {
-    width: 32px !important;
-    height: 32px !important;
-    flex-shrink: 0;
-  }
-
-  .identity-title-row {
-    gap: 6px;
-  }
-
   .app-identity h1 {
     font-size: 0.95rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .status-text {
-    display: none;
-  }
-
-  .csx-window-header .csx-badge {
-    padding: 3px;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    justify-content: center;
-  }
-
-  .csx-window-header .csx-badge-dot {
-    width: 6px;
-    height: 6px;
-    margin: 0;
   }
 
   .app-identity p {
@@ -1113,11 +1057,11 @@ async function deleteHistory() {
 
   .manual-action,
   .settings-action {
-    display: none !important;
+    display: none;
   }
 
   .app-actions {
-    display: flex !important;
+    display: flex;
     align-items: center;
     gap: 6px;
   }
@@ -1126,75 +1070,20 @@ async function deleteHistory() {
     min-width: 32px;
     width: 32px;
     height: 32px;
-    padding: 0 !important;
+    padding: 0;
     border-radius: 50%;
-    background: transparent !important;
-    box-shadow: none !important;
-  }
-
-  .app-actions :deep(.v-btn__overlay),
-  .app-actions :deep(.v-btn__underlay) {
-    opacity: 0 !important;
   }
 
   .app-actions :deep(.sync-action) {
-    color: rgb(var(--v-theme-primary)) !important;
+    color: rgb(var(--v-theme-primary));
   }
 
   .app-actions :deep(.sync-action-active) {
-    color: rgb(var(--v-theme-warning)) !important;
+    color: rgb(var(--v-theme-warning));
   }
 
-  .app-actions :deep(.settings-action) {
-    min-width: 34px;
-    width: 34px;
-    padding-inline: 0;
-  }
-
-  .app-actions :deep(.settings-action .v-btn__prepend) {
-    margin: 0;
-  }
-
-  .settings-action .action-label {
+  .recent-list small {
     display: none;
   }
-}
-/* 3.1.9：Bento 是首页主体唯一滚动区（顶栏固定在外层 flex 列里，不跟内容走）。
-   3.1.8 的 overflow: hidden + 三行 auto/auto/minmax(0,1fr) 没有滚动区：
-   视口矮时 1fr 行被压到 0、auto 行溢出被截断；≤960px 卡片摞成 4 行、
-   1fr 落到瓷片行、失败记录行溢出容器——都因 overflow: hidden 而不可达，
-   且 html/body 滚动也被本页全局规则锁住，唯一能滚的是 HistoryTable 内部。
-   改为三行全 auto、内容定高、容器纵向滚动；失败记录区给 560px 最小高度
-   （与移动端一致），HistoryTable 内部滚动仍可用；scrollToHistory 的
-   scrollIntoView 也随之恢复（最近可滚动祖先就是 Bento）。
-   另：CSS 里定义的 .csx-window-body（115STRM 的主体滚动区范式）至今没有
-   组件渲染，滚动职责由 Bento 承担，不另加包裹层。 */
-.csx-workbench-bento {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  grid-template-rows: auto auto auto;
-  padding: 18px 20px 24px;
-}
-
-.csx-history-bezel {
-  min-height: 560px;
-}
-
-.csx-history-body {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.csx-history-body :deep(.history-table-root) {
-  flex: 1 1 auto;
-  min-height: 0;
 }
 </style>

@@ -45,6 +45,9 @@ runtime.py``、``core/services/platform.py``、``core/subscribe/service.py``
 孤儿文件处理：``MediaHub.vue`` / ``MediaDrawer.vue`` / ``StatsGrid.vue``
 v1.23.0 起不再被任何页面挂载，用户 2026-11-18 定夺三个文件一并删除；
 扫描不再排除任何文件，本文件另有单测断言这三个文件已不存在。
+3.4.0 例外：``StatsGrid.vue`` 随方案 B 修订版阶段 2 从上游
+（odomu 1.7.x）原样移植回来，由 PluginWorkbench 任务页挂载，不再是
+孤儿文件，故从下面的删除断言里去掉，只剩 MediaHub / MediaDrawer。
 """
 
 from __future__ import annotations
@@ -70,10 +73,11 @@ SRC_DIR = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
 
 # v1.23.0 起已删除的孤儿文件：扫描不再排除任何文件；见
 # test_deleted_orphan_files_are_gone 对删除本身的断言。
+# 3.4.0 起 StatsGrid.vue 不再是孤儿（从上游移植回来，由
+# PluginWorkbench 任务页挂载），故不在此列。
 DELETED_ORPHAN_REL_PATHS = frozenset({
     "components/dashboard/MediaHub.vue",
     "components/dashboard/MediaDrawer.vue",
-    "components/dashboard/StatsGrid.vue",
 })
 
 # 插件 id 在前端里的两种写法：字面量 CloudSubscribeX 与 ${...} 模板变量。
@@ -666,8 +670,9 @@ class GetApiTests(unittest.TestCase):
         )
 
     def test_deleted_orphan_files_are_gone(self):
-        """孤儿文件已删除：MediaHub / MediaDrawer / StatsGrid 不应再存在
-        于 src/ 里（用户 2026-11-18 定夺随 v1.23.0 一并删除）。"""
+        """孤儿文件已删除：MediaHub / MediaDrawer 不应再存在于 src/ 里
+        （用户 2026-11-18 定夺随 v1.23.0 一并删除；StatsGrid.vue 在
+        3.4.0 从上游移植回来由 PluginWorkbench 挂载，不再是孤儿）。"""
         for rel_path in sorted(DELETED_ORPHAN_REL_PATHS):
             self.assertFalse(
                 os.path.exists(os.path.join(SRC_DIR, rel_path)),

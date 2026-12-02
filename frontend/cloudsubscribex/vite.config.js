@@ -41,6 +41,9 @@ export default defineConfig({
                 "./Dashboard": "./src/components/Dashboard.vue",
                 "./AppPage": "./src/components/AppPage.vue",
                 "./AppPageChannels": "./src/components/AppPageChannels.vue",
+                // 3.3.0 阶段 1：侧栏唯一入口“网盘订阅仪表盘”（nav_key=dashboard，
+                // MP 按 nav_key 拼组件名加载 ./AppPageDashboard）。
+                "./AppPageDashboard": "./src/components/AppPageDashboard.vue",
             },
             shared: {
                 vue: {requiredVersion: false, generate: false},
