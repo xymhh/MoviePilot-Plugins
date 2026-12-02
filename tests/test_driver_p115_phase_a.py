@@ -408,7 +408,8 @@ class TestRetryPolicy(unittest.TestCase):
         policy = self.retry.UPLOAD_RETRY_POLICY
         self.assertEqual(policy["init"]["attempts"], 3)
         self.assertEqual(policy["init"]["base_delay"], 2.0)
-        self.assertEqual(policy["part"]["attempts"], 2)
+        # 3.7.8：分片重试由 2 次对齐回 P115DiskX 的 3 次。
+        self.assertEqual(policy["part"]["attempts"], 3)
         self.assertEqual(policy["part"]["base_delay"], 1.0)
         self.assertEqual(policy["file"]["attempts"], 3)
         self.assertEqual(policy["range"]["base_delay"], 0.5)

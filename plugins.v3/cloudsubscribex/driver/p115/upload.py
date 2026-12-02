@@ -82,6 +82,7 @@ class UploadService:
     - ``verify_fn``：``(save_path) -> dict | FileItem | None``，查目标文件
       做上传后校验；不传则只认引擎返回（``verified`` 记为 None）。
     - ``resume_store``：断点续传状态（透传给 engine 的 oss2 路径）。
+  3.7.8 起只记同次 abort 后的状态，不跨次恢复（见 resume.py）。
     - ``upload_engine``：引擎三档（``auto``/``p115oss``/``oss2``，
       默认 ``auto``），透传给 ``engine.upload_with_fallback``。
     - ``verify_enabled``：上传后校验开关（默认 True）；关时只传一次、

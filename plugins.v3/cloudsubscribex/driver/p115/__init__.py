@@ -25,7 +25,8 @@ storage / provider / resume），对外暴露：
   上传后校验开关与重传总次数（含首次）；校验关时上传成功即返回、
   不再校验（默认开，是 3.1.9 堵 0 字节假成功的防线）。
 - ``resume_enabled``（默认 True）：断点续传总开关，仅 oss2 路径生效；
-  关时不建 ``ResumeStore``，oss2 失败整体重传。
+  关时不建 ``ResumeStore``，oss2 失败整体重传。开时也只记同次 abort
+  后的状态，不跨次恢复（3.7.8 砍掉跨次续传，见 resume.py）。
 - ``backoff_429_base_delay``（默认 5.0）、``backoff_429_factor``
   （默认 2.0）、``backoff_429_max_delay``（默认 60.0）：429/限流退避
   三参数（#46 可配，见 ``retry.configure_429_backoff``；改配置后驱动

@@ -438,23 +438,21 @@ def upload_via_oss2(
         local_path, save_path, part_size // 1024 // 1024, max(1, int(concurrency or 1)),
     )
 
-    # 断点续传：恢复已完成分片（part_number -> etag）。
+    # 断点续传（3.7.8：明确砍掉跨次续传）：
+    # 每次 upload_via_oss2 都全新 init_multipart_upload 拿新 upload_id，
+    # 绝不复用旧 upload_id、绝不把旧 etag 交给新 upload_id——旧实现按
+    # object_name 匹配就认旧分片，object_name 每次 init 都可能变，旧
+    # etag 交给新 upload_id 会导致 complete 失败。ResumeStore 只保留
+    # 同次 abort 后的状态记录（失败时保存本次已传分片、成功时清除），
+    # 不作为下一次上传的恢复依据。P115DiskX 本来就没有跨次续传
+    # （upload_id 只在内存里，失败即 abort）。
     completed: Dict[int, str] = {}
-    if resume_store is not None and resume_key:
-        try:
-            saved = resume_store.load(resume_key) or {}
-            if saved.get("upload_id") == upload_id or saved.get("object_name") == object_name:
-                completed = {
-                    int(k): str(v) for k, v in (saved.get("parts") or {}).items()
-                }
-        except Exception:  # noqa: BLE001 - 续传状态损坏即从头传
-            completed = {}
     if resume_store is not None and resume_key:
         try:
             resume_store.save(resume_key, {
                 "upload_id": upload_id, "object_name": object_name,
                 "bucket": bucket_name, "local_path": str(local_path),
-                "size": file_size, "part_size": part_size, "parts": completed,
+                "size": file_size, "part_size": part_size, "parts": {},
             })
         except Exception:  # noqa: BLE001 - 续传状态写失败不阻塞上传
             pass

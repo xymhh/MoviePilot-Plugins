@@ -1,9 +1,15 @@
 # resume.py —— 断点续传状态：upload_id + 已完成分片号持久化。
 """断点续传状态（``ResumeStore``）。
 
-``upload_id`` + 已完成分片号（分片号 → ETag）持久化到一个 JSON 文件，
-供 ``engine`` / ``upload`` 在进程重启 / 插件重载后恢复续传：失败只
-重传失败分片，不整体重来。
+``upload_id`` + 已完成分片号（分片号 → ETag）持久化到一个 JSON 文件。
+
+3.7.8：明确砍掉跨次续传——``engine.upload_via_oss2`` 每次都全新
+``init_multipart_upload`` 拿新 ``upload_id``，绝不复用旧 ``upload_id``、
+绝不把旧 etag 交给新 ``upload_id``（旧实现按 object_name 匹配就认旧
+分片，object_name 每次 init 都可能变，旧 etag 交给新 upload_id 会导致
+complete 失败）。本类只保留同次 abort 后的状态记录（失败时保存本次已传
+分片、成功时清除），不作为下一次上传的恢复依据。P115DiskX 本来就没有
+跨次续传（upload_id 只在内存里，失败即 abort）。
 
 - 路径由构造参数传入；默认在用户数据目录下
   （``~/.local/share/cloudsubscribex/driver-p115-resume.json``）。
