@@ -234,18 +234,26 @@ class TestSearchBox(unittest.TestCase):
 
 
 class TestFieldLevelFolding(unittest.TestCase):
-    def test_sections_filter_fields_not_sections(self):
-        config = _read(CONFIG_VUE)
-        self.assertIn("function filterAdvancedFields(section)", config)
-        self.assertIn("!field?.advanced", config)
-        # 常用设置不参与折叠：sections computed 只对非 common 分组过滤。
-        self.assertIn('section.value === "common" ? section : filterAdvancedFields(section)', config)
+    """3.7.7：全局“显示高级设置”开关已删——高级字段不再经字段级隐藏，
+    而是随所在组收进“高级 · 原标题”默认折叠组（fields.js 的
+    markAdvancedGroups），折叠状态由 ConfigSection 按组记忆。"""
 
-    def test_advanced_switch_and_storage_key_unchanged(self):
-        sidebar = _read(SIDEBAR_VUE)
-        self.assertIn("显示高级设置", sidebar)
+    def test_no_global_advanced_toggle(self):
         config = _read(CONFIG_VUE)
-        self.assertIn('const SHOW_ADVANCED_KEY = "csx-config-show-advanced";', config)
+        sidebar = _read(SIDEBAR_VUE)
+        self.assertNotIn("function filterAdvancedFields(section)", config)
+        self.assertNotIn("filterAdvancedFields", config)
+        self.assertNotIn("showAdvanced", config)
+        self.assertNotIn("csx-config-show-advanced", config)
+        self.assertNotIn('label="显示高级设置"', sidebar)
+        self.assertNotIn("update:showAdvanced", sidebar)
+        self.assertNotIn("sidebar-advanced-toggle", sidebar)
+
+    def test_advanced_groups_built_in_fields_js(self):
+        source = _read(FIELDS_JS)
+        self.assertIn("function markAdvancedGroups(groups)", source)
+        self.assertIn("defaultCollapsed: true", source)
+        self.assertIn("`高级 · ${group.title}`", source)
 
 
 class TestNavGroups(unittest.TestCase):

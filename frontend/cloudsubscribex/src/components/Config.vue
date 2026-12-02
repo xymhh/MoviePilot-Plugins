@@ -17,7 +17,6 @@
       :section-counts-ready="sectionCountsReady"
       :search-query="searchQuery"
       @update:search-query="searchQuery = $event"
-      v-model:show-advanced="showAdvanced"
       :plugin-version="pluginVersion"
       :plugin-author="pluginAuthor"
       :repo-url="repoUrl"
@@ -436,22 +435,10 @@ function restoreConfig() {
   } catch {}
 }
 
-// v1.29.5：高级折叠改为字段级（本地记忆开关）；只影响分组浏览视图的
-// 字段展示，不影响保存、常用设置取字段与搜索。
-const SHOW_ADVANCED_KEY = "csx-config-show-advanced";
-const showAdvanced = ref(false);
-try {
-  showAdvanced.value = window.localStorage?.getItem(SHOW_ADVANCED_KEY) === "1";
-} catch {}
-watch(showAdvanced, (value) => {
-  try {
-    window.localStorage?.setItem(SHOW_ADVANCED_KEY, value ? "1" : "0");
-  } catch {}
-  const visible = sections.value || [];
-  if (!visible.some((s) => s.value === activeTab.value) && visible[0]) {
-    activeTab.value = visible[0].value;
-  }
-});
+// 3.7.7：全局“显示高级设置”开关已删——高级字段不再经字段级隐藏，
+// 而是随所在组收进“高级 · 原标题”默认折叠组（fields.js 的
+// markAdvancedGroups），折叠状态由 ConfigSection 按组记忆
+//（localStorage，分组标题为键）；常用设置取字段与搜索不受影响。
 
 function onNavClick(val, event) {
   activeTab.value = val;
@@ -551,24 +538,10 @@ const options = reactive({
 const baseSections = computed(() => createConfigSections(options, config))
 const commonSection = computed(() => buildCommonSection(baseSections.value))
 const allSections = computed(() => [commonSection.value, ...(baseSections.value || [])])
-// v1.29.5：高级折叠改为字段级——origin 属于旧高级分组的字段（field.advanced）
-// 默认收起，仅当“显示高级设置”打开才显示；只作用于分组浏览视图，
-// 常用设置（common）与搜索结果不受影响。
-function filterAdvancedFields(section) {
-  if (showAdvanced.value) return section;
-  const groups = (section.groups || [])
-    .map((group) => ({
-      ...group,
-      fields: (group.fields || []).filter((field) => !field?.advanced),
-    }))
-    .filter((group) => (group.fields || []).length > 0);
-  return {...section, groups};
-}
-const sections = computed(() =>
-  (allSections.value || []).map((section) =>
-    section.value === "common" ? section : filterAdvancedFields(section),
-  ),
-)
+// 3.7.7：分组浏览视图不再做字段级过滤——高级字段已随所在组收进
+// “高级 · 原标题”默认折叠组（fields.js），sections 即全部 section；
+// 常用设置与搜索本来就不经过滤，不受影响。
+const sections = allSections
 
 // 侧栏计数：每 section 下已开启的开关数（type === "switch" 且当前值为真），
 // 用已有配置数据实时计算；常用设置显示其 19 项里的已开数。

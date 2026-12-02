@@ -32,15 +32,14 @@ CONFIG_SECTION = _read(os.path.join("components", "config", "ConfigSection.vue")
 
 
 class ConfigSidebarLabelTests(unittest.TestCase):
-    """“显示高级设置”在 162px 侧栏里不许再折成两行；标签文案本身不动。"""
+    """3.7.7：全局“显示高级设置”开关已删，侧栏不再有该开关及其样式。"""
 
-    def test_label_text_unchanged(self):
-        self.assertIn('label="显示高级设置"', SIDEBAR)
+    def test_advanced_toggle_removed(self):
+        self.assertNotIn('label="显示高级设置"', SIDEBAR)
+        self.assertNotIn("sidebar-advanced-toggle", SIDEBAR)
 
-    def test_label_does_not_wrap(self):
-        toggle = SIDEBAR.split(".sidebar-advanced-toggle :deep(.v-label) {", 1)[1]
-        toggle = toggle.split("}", 1)[0]
-        self.assertIn("white-space: nowrap", toggle)
+    def test_no_toggle_label_css_left(self):
+        self.assertNotIn(".sidebar-advanced-toggle", SIDEBAR)
 
 
 class ChannelCardTouchTargetTests(unittest.TestCase):

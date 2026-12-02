@@ -4,7 +4,9 @@
     特殊操作由 PluginWorkbench 通过 tabConfigHandlers 提供：
     - 代理测试 / 账户刷新 / 目录选择 / 复制 / 动态选项在页签内直接可用；
     - 扫码登录、搜索源测试、榜单测试、HDHive OAuth 仍需在设置页完成，
-      这里只给提示，不静默失效。 -->
+      这里只给提示，不静默失效。
+    - 3.7.7：行高/留白不在此文件定义——ConfigSection 的 --csx-config-*
+      变量是设置弹窗与七页签的唯一来源，本文件不自带行样式，两处天然一致。 -->
   <div class="tab-config-section">
     <ConfigSection
       :section="section"

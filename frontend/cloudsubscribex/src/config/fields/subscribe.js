@@ -37,7 +37,8 @@ export function createSubscribeSection(options = {}) {
               {title: "动漫番剧", value: "anime_tv"},
             ],
             default: ["all"],
-            hint: "所有订阅渠道通用的媒体类型限制。支持多选，保留“全部”默认订阅所有类型。",
+            hint: "所有订阅渠道通用的媒体类型限制，支持多选",
+            detail: "保留“全部”默认订阅所有类型。",
             cols: 12,
           },
           {

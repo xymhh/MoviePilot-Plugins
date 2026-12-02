@@ -347,13 +347,15 @@ class TestSettingsStructureUnchanged(unittest.TestCase):
         self.assertIn('key === "k"', shortcuts)
         self.assertIn("sidebarRef", CONFIG)
 
-    def test_dirty_badge_and_advanced_toggle_kept(self):
+    def test_dirty_badge_kept_and_advanced_toggle_removed(self):
         self.assertIn("有未保存修改", CONFIG)
         self.assertIn("已同步", CONFIG)
         self.assertIn("restoreConfig", CONFIG)
         self.assertIn("isDirty", CONFIG)
-        self.assertIn('label="显示高级设置"', SIDEBAR)
-        self.assertIn("showAdvanced", CONFIG)
+        # 3.7.7：全局“显示高级设置”开关已删——高级字段改随所在组收进
+        # “高级 · 原标题”默认折叠组（fields.js 的 markAdvancedGroups）。
+        self.assertNotIn('label="显示高级设置"', SIDEBAR)
+        self.assertNotIn("showAdvanced", CONFIG)
 
     def test_rate_limit_429_fields_untouched_in_settings_files(self):
         # 429 字段不在 3.7.5 范围内：设置页文件前后端一行不碰 429。

@@ -213,7 +213,7 @@ class P115DriverDefinition(DriverDefinition):
                             {"title": "p115oss（只走 p115oss，失败不回落）", "value": "p115oss"},
                             {"title": "oss2（只走 oss2，失败不回落）", "value": "oss2"},
                         ],
-                        hint="auto：p115oss 失败自动回落 oss2；选定单一引擎后失败即报，不回落。",
+                        hint="auto：p115oss 失败自动回落 oss2，单引擎失败即报。",
                         cols=6,
                     ),
                     FieldSpec(
@@ -221,7 +221,8 @@ class P115DriverDefinition(DriverDefinition):
                         label="上传后校验",
                         type="switch",
                         default=True,
-                        hint="上传后按大小（有 SHA1 时再按 SHA1）核对目标文件；关闭后上传成功即不再校验。",
+                        hint="上传后按大小核对目标文件，有 SHA1 时再按 SHA1。",
+                        detail="关闭后上传成功即不再校验。",
                         cols=6,
                     ),
                     FieldSpec(
@@ -240,7 +241,8 @@ class P115DriverDefinition(DriverDefinition):
                         label="断点续传",
                         type="switch",
                         default=True,
-                        hint="仅 oss2 路径生效：失败只重传失败分片，不整体重来；p115oss 路径不受此开关影响。",
+                        hint="仅 oss2 路径生效，失败只重传失败分片。",
+                        detail="不整体重来；p115oss 路径不受此开关影响。",
                         cols=6,
                     ),
                     FieldSpec(
@@ -289,7 +291,8 @@ class P115DriverDefinition(DriverDefinition):
                         type="text",
                         default="",
                         placeholder="http://mihomo:7890",
-                        hint="OSS 分片上传走此代理，115 API 直连；留空则直连（驱动内再回落 MP 全局代理）。",
+                        hint="OSS 分片上传走此代理，115 API 直连；留空则直连。",
+                        detail="留空时驱动内再回落 MP 全局代理。",
                         cols=6,
                     ),
                     FieldSpec(
@@ -359,7 +362,8 @@ class P115DriverDefinition(DriverDefinition):
                         default=0,
                         min=0,
                         max=1000,
-                        hint="0=关闭；>0 时上传吞吐压到该值（只限 oss2 分片路径，p115oss 路径不限速）。",
+                        hint="0=关闭；>0 时上传吞吐压到该值，只限 oss2 分片。",
+                        detail="p115oss 路径不限速。",
                         cols=3,
                     ),
                     # #46：背压字段唯一来源在此（转存页 fields/transfer.js
@@ -371,7 +375,8 @@ class P115DriverDefinition(DriverDefinition):
                         default=2,
                         min=0,
                         max=10,
-                        hint="同时在途的非秒传文件数达到该值时暂停新下载，等上传完成再放行；0=关闭（老行为）；仅 organize_after_upload 开启时生效。",
+                        hint="达该值时暂停新下载，仅 organize_after_upload 开时生效",
+                        detail="同时在途的非秒传文件数达到该值时暂停，等上传完成再放行；0=关闭（老行为）。",
                         cols=6,
                     ),
                 ],

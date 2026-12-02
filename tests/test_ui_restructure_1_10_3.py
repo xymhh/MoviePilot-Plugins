@@ -217,22 +217,21 @@ class TestConfigAdvancedFolding(unittest.TestCase):
             self.assertNotIn(f'"{value}"', advanced)
         self.assertIn("advanced: true", source)
 
-    def test_config_filters_advanced_fields_and_common_reads_all(self):
+    def test_config_no_longer_filters_advanced_fields(self):
         source = _read("frontend/cloudsubscribex/src/components/Config.vue")
         self.assertIn("allSections", source)
-        self.assertIn("showAdvanced", source)
-        self.assertIn("csx-config-show-advanced", source)
-        # v1.29.5：字段级折叠由 filterAdvancedFields 在 sections computed
-        # 里做；常用设置不受影响（仍读未折叠的 baseSections）。
-        self.assertIn("function filterAdvancedFields(section)", source)
-        self.assertIn("filterAdvancedFields(section)", source)
-        self.assertIn("!field?.advanced", source)
-        # v1.24.0：高级开关的 v-switch 随侧栏搬到 ConfigSidebar.vue，
-        # 开关状态仍由 Config.vue 的 showAdvanced 持有（v-model:show-advanced）。
+        # 3.7.7：全局高级开关已删——高级字段随所在组收进“高级 · 原标题”
+        # 默认折叠组（fields.js 的 markAdvancedGroups），Config.vue 不再
+        # 做字段级过滤；常用设置仍读未折叠的 baseSections。
+        self.assertNotIn("showAdvanced", source)
+        self.assertNotIn("csx-config-show-advanced", source)
+        self.assertNotIn("function filterAdvancedFields(section)", source)
+        self.assertNotIn("filterAdvancedFields(section)", source)
+        self.assertNotIn("!field?.advanced", source)
         sidebar = _read(
             "frontend/cloudsubscribex/src/components/config/ConfigSidebar.vue"
         )
-        self.assertIn("显示高级设置", sidebar)
+        self.assertNotIn('label="显示高级设置"', sidebar)
         # v1.29.3：向导已删，读全量的语义由“常用设置”继承——
         # pickFields 按 key 取字段必须读未折叠的 baseSections（全部 6 个
         # 任务 section），否则取不到 organize_source_path（网盘整理，高级）与

@@ -102,10 +102,11 @@ class ConfigSplitTest(unittest.TestCase):
         sidebar = _config_child("ConfigSidebar.vue")
         self.assertIn('<aside class="config-sidebar">', sidebar)
         self.assertIn("sidebar-nav-item", sidebar)
-        self.assertIn("显示高级设置", sidebar)
+        # 3.7.7：全局“显示高级设置”开关已删，侧栏不再持有它。
+        self.assertNotIn('label="显示高级设置"', sidebar)
+        self.assertNotIn("update:showAdvanced", sidebar)
         self.assertIn("sidebar-status-panel", sidebar)
         self.assertIn('@click="emit(\'nav-click\'', sidebar)
-        self.assertIn("update:showAdvanced", sidebar)
 
     def test_dialog_children_own_their_dialogs(self):
         source_test = _config_child("ConfigSourceTestDialog.vue")
@@ -160,8 +161,10 @@ class ConfigSplitTest(unittest.TestCase):
         # 改从任务组“追更”的 subtabs 取，逻辑本身仍钉在 Config.vue。
         config = _read(CONFIG)
         self.assertIn("allSections", config)
-        self.assertIn("showAdvanced", config)
-        self.assertIn("csx-config-show-advanced", config)
+        # 3.7.7：全局高级开关已删，showAdvanced 与 csx-config-show-advanced
+        # 不再存在（高级字段改随所在组收进默认折叠组，见 fields.js）。
+        self.assertNotIn("showAdvanced", config)
+        self.assertNotIn("csx-config-show-advanced", config)
         self.assertIn('items: ["tracking"]', config)
         self.assertIn('s.value === "tracking"', config)
         self.assertIn("const autoSubscribeProviderNames = computed(() => {", config)

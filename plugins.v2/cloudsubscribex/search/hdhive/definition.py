@@ -104,7 +104,7 @@ class HDHiveSourceDefinition(SearchSourceDefinition):
             hint=_checkin_hint,
             group_title="HDHive 签到",
             enable_cols=4,
-            mode_hint="HDHive 赌狗模式会将签到奖励乘以 -1～3 的随机倍数，最坏扣除 3 积分。",
+            mode_hint="签到奖励乘以 -1～3 随机倍数，最坏扣 3 积分。",
         )
 
     @classmethod
@@ -181,7 +181,7 @@ class HDHiveSourceDefinition(SearchSourceDefinition):
                 tab="hdhive",
                 title="HDHive 接入",
                 icon="mdi-hexagon-multiple-outline",
-                hint="默认使用功能完整的 WebAPI；OpenAPI 适合已申请应用并完成 OAuth 用户授权的场景。",
+                hint="默认用功能完整的 WebAPI；OpenAPI 需先申请应用并授权。",
                 fields=[
                     FieldSpec(
                         key="hdhive_account_info",
@@ -224,7 +224,7 @@ class HDHiveSourceDefinition(SearchSourceDefinition):
                     FieldSpec(
                         key="hdhive_redirect_uri",
                         label="OAuth Redirect URI",
-                        hint="必须与 HDHive OpenAPI 应用配置完全一致，且不能包含 fragment。",
+                        hint="须与 OpenAPI 应用配置完全一致，不含 fragment。",
                         cols=6,
                         show_condition="config.hdhive_query_mode === 'api'",
                     ),

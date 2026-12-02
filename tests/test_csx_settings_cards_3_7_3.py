@@ -112,15 +112,14 @@ class TestSettingsGroupCards(unittest.TestCase):
 
 
 class TestGroupFoldDefaultExpanded(unittest.TestCase):
-    """可折叠：默认全部展开、能折叠、能展开；手动选择仍记 localStorage。"""
+    """可折叠：默认展开核心组、“高级”组默认折叠；手动选择仍记 localStorage。"""
 
     def test_default_expands_all_groups(self):
         seed = _function_body(SECTION, "seedExpandedGroups")
-        # 无存储记录时把全部可见组都加进展开集合。
-        self.assertIn(
-            "for (const group of visibleGroups.value) next.add(group.title)",
-            seed,
-        )
+        # 3.7.7：无存储记录时默认展开核心组；“高级”组（defaultCollapsed）
+        # 默认折叠，用户点开后按标题记入 localStorage，下次照旧。
+        self.assertIn("!group.defaultCollapsed", seed)
+        self.assertIn("for (const group of visibleGroups.value)", seed)
         # 1.10.5 的“只展开首组与有修改的组”已作废，不得再出现。
         self.assertNotIn("visible[0].title", seed)
         self.assertNotIn("groupHasChanges(group)", seed)
@@ -248,13 +247,16 @@ class TestSettingsStructureUnchanged(unittest.TestCase):
         self.assertIn('key === "k"', shortcuts)
         self.assertIn("sidebarRef.value?.focusSearch?.()", shortcuts)
 
-    def test_dirty_badge_and_advanced_toggle_kept(self):
+    def test_dirty_badge_kept_and_advanced_toggle_removed(self):
         self.assertIn("有未保存修改", CONFIG)
         self.assertIn("已同步", CONFIG)
         self.assertIn("restoreConfig", CONFIG)
         self.assertIn("isDirty", CONFIG)
-        self.assertIn('label="显示高级设置"', SIDEBAR)
-        self.assertIn("showAdvanced", CONFIG)
+        # 3.7.7：全局“显示高级设置”开关已删——高级字段改随所在组收进
+        # “高级 · 原标题”默认折叠组（fields.js 的 markAdvancedGroups）。
+        self.assertNotIn('label="显示高级设置"', SIDEBAR)
+        self.assertNotIn("showAdvanced", CONFIG)
+        self.assertNotIn("showAdvanced", SIDEBAR)
 
     def test_rate_limit_429_fields_untouched_in_settings_files(self):
         # 429 字段不在 3.7.3 范围内：设置页两个文件前后端一行不碰 429。

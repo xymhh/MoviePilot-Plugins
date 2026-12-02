@@ -188,11 +188,13 @@ class MobileNavLayoutTest(unittest.TestCase):
         self.assertIn("height: 44px", sidebar)  # 分组 tab：30px → 44px
         self.assertIn("gap: 4px", sidebar)
 
-    def test_show_advanced_toggle_untouched(self):
-        # v1.29.2 的“显示高级设置”一行显示不动坏。
+    def test_show_advanced_toggle_removed(self):
+        # 3.7.7：全局“显示高级设置”开关已删——高级字段改随所在组收进
+        # “高级 · 原标题”默认折叠组，侧栏不再有该开关及其样式。
         sidebar = _read(SIDEBAR)
-        self.assertIn("显示高级设置", sidebar)
-        self.assertIn("white-space: nowrap", sidebar)
+        self.assertNotIn('label="显示高级设置"', sidebar)
+        self.assertNotIn("update:showAdvanced", sidebar)
+        self.assertNotIn("sidebar-advanced-toggle", sidebar)
 
 
 if __name__ == "__main__":

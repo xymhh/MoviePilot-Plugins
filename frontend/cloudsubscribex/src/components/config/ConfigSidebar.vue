@@ -112,16 +112,9 @@
               </div>
             </template>
           </nav>
-          <!-- 1.10.3：高级设置折叠开关（默认只露常用 6 组） -->
-          <div class="sidebar-advanced-toggle">
-            <v-switch
-              :model-value="showAdvanced"
-              @update:model-value="emit('update:showAdvanced', $event)"
-              density="compact"
-              hide-details
-              color="primary"
-              label="显示高级设置" />
-          </div>
+          <!-- 3.7.7：全局“显示高级设置”开关已删——高级字段改随所在组收进
+            “高级 · 原标题”默认折叠组（fields.js），在主区按组展开，
+            不再由侧栏开关整批隐藏/显示。 -->
           <!-- 电脑端左下角全高状态看板卡片（排版饱满高级，不显空旷） -->
           <div class="sidebar-footer">
             <div class="sidebar-status-panel">
@@ -199,7 +192,6 @@ const props = defineProps({
   // 未就绪时不渲染计数徽标，避免 options 未加载完先给一个偏小的数
   //（3.5.1 曾出现 4→9）。由 Config.vue 的 sectionCountsReady 传入。
   sectionCountsReady: { type: Object, default: () => ({}) },
-  showAdvanced: { type: Boolean, default: false },
   pluginVersion: { type: String, default: "" },
   pluginAuthor: { type: String, default: "" },
   repoUrl: { type: String, default: "" },
@@ -210,7 +202,7 @@ const props = defineProps({
   // 同一个值；主区搜索框已移到这里，不再另设输入框）。
   searchQuery: { type: String, default: "" },
 })
-const emit = defineEmits(["update:showAdvanced", "nav-click", "mobile-group-click", "switch", "close", "update:searchQuery"])
+const emit = defineEmits(["nav-click", "mobile-group-click", "switch", "close", "update:searchQuery"])
 
 const mobileNavItemsRef = ref(null)
 const sidebarSearchInputRef = ref(null)
@@ -434,23 +426,6 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
 }
 
 /* 左下角全高状态看板卡片（占满下方空白，排版饱满高级） */
-.sidebar-advanced-toggle {
-  flex: 0 0 auto;
-  padding: 4px 12px 8px;
-  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-}
-
-.sidebar-advanced-toggle :deep(.v-switch) {
-  font-size: 0.85rem;
-}
-
-/* v1.29.2：侧栏只有 162px 宽，开关标签“显示高级设置”此前会折成两行
-   （“显示高级设/置”）。标签不换行 + 字号略降，保证一行内放得下。 */
-.sidebar-advanced-toggle :deep(.v-label) {
-  font-size: 0.8125rem;
-  white-space: nowrap;
-}
-
 .sidebar-footer {
   flex: 1 1 auto;
   display: flex;
