@@ -9,6 +9,8 @@
   切换；有修改的组标题旁有圆点；展开状态按 section 记 localStorage；
   另加全部展开/收起。恢复默认值改用后端下发的默认值表（以前
   options.defaults 从没赋值过，文本框会被错恢复成空串）。
+  3.7.3：默认改为全部展开（见 tests/test_csx_settings_cards_3_7_3.py），
+  本文件的折叠接线断言（函数名、标题可点、字段行 v-show）仍有效。
 
 运行：``cd <repo> && python -m pytest tests/test_config_settings_ui_1_10_5.py -q``
 
