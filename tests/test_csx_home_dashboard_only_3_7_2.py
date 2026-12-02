@@ -169,12 +169,23 @@ class TestDashboardOnlyHome(unittest.TestCase):
             "仪表盘区不得无条件常显（3.7.1 同屏堆叠已拆）",
         )
         dashboard = re.search(
+            # 3.7.5：DashboardPage 元素改多行写法（新增 module-switch-counts /
+            # module-counts-ready 两个 prop 与 open-cache / immediate-search
+            # 两个 emit），只断言元素与关键属性都在，不再要求单行原文。
             r'<div v-show="mainTab === \'dashboard\'" class="workspace-dashboard">\s*'
-            r"<DashboardPage embedded :api=\"api\" :plugin-id=\"pluginId\" "
-            r"@navigate=\"onDashboardNavigate\" />",
+            r"<DashboardPage\b[^>]*>",
             workbench,
+            flags=re.DOTALL,
         )
         self.assertIsNotNone(dashboard, "仪表盘区应复用 DashboardPage（embedded）")
+        dashboard_tag = dashboard.group(0)
+        for attr in (
+            "embedded",
+            ':api="api"',
+            ':plugin-id="pluginId"',
+            '@navigate="onDashboardNavigate"',
+        ):
+            self.assertIn(attr, dashboard_tag, f"仪表盘元素应带 {attr}")
         for value in ("search", "subscribe", "download", "organize", "strm", "drive", "channels"):
             self.assertIn(
                 f"v-show=\"mainTab === '{value}'\"",
@@ -253,7 +264,9 @@ class TestDashboardNavigation(unittest.TestCase):
     def test_embedded_prop_and_navigate_emit(self):
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
         self.assertIn("embedded: { type: Boolean, default: false }", page)
-        self.assertIn('defineEmits(["navigate"])', page)
+        # 3.7.5：底部快捷行新增 open-cache / immediate-search 两个 emit
+        #（立即搜索发给工作台确认框，清理缓存发给工作台清理缓存弹窗）。
+        self.assertIn('defineEmits(["navigate", "open-cache", "immediate-search"])', page)
         self.assertIn("function navTo(value)", page)
         self.assertIn('if (props.embedded) emit("navigate", value)', page)
         self.assertIn("else goTab(value)", page, "独立仪表盘保持写 sessionStorage")
@@ -261,20 +274,26 @@ class TestDashboardNavigation(unittest.TestCase):
     def test_embedded_hides_header_and_quick_actions(self):
         # 3.7.4：底部「快捷操作」卡已直接删除（入口都在格子/页签里），
         # 不再分嵌入/独立两种形态；标题行仍只在独立仪表盘显示。
+        # 3.7.5：底部按 115STRM 截图改回一排静态快捷按钮（dashboard-quick-row，
+        # 嵌入/独立都是首页的一部分，不再分两种形态）；旧卡的标记仍不得回来。
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
         template = re.sub(r"<!--.*?-->", "", page.split("<script")[0], flags=re.DOTALL)
         self.assertIn('v-if="!props.embedded"', page)
-        self.assertNotIn("快捷操作", template, "底部「快捷操作」卡应已删除")
+        self.assertIn("dashboard-quick-row", template, "底部静态快捷行是首页的一部分")
+        self.assertNotIn("dashboard-page__links", template, "3.7.4 删掉的旧快捷操作卡不得回来")
         self.assertNotIn("打开网盘订阅", template)
 
     def test_embedded_navigation_switches_tab(self):
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
         self.assertIn('@navigate="navTo"', page, "七模块 tile 经 navTo 直切页签")
-        self.assertIn("@click=\"navTo('search')\"", page, "查看全部切搜索页签")
+        # 3.7.5：最近转存（失败记录表）已删，其“查看全部切搜索页签”入口随之删除。
+        self.assertNotIn("@click=\"navTo('search')\"", page)
         self.assertIn("@click=\"navTo('channels')\"", page, "打开渠道管理切渠道页签")
         # 嵌入时 tile/按钮不得带 href 跳路由。
         self.assertIn("href: props.embedded", page)
-        self.assertIn(":href=\"props.embedded ? undefined : '#/plugin-app/CloudSubscribeX/main'\"", page)
+        # 3.7.5：历史卡“查看全部”的字面 :href 已随失败记录表删除；
+        # 主路由只剩 moduleNavItems 里按 tab 计算的 href。
+        self.assertIn('"#/plugin-app/CloudSubscribeX/main"', page)
         self.assertIn(
             ":href=\"props.embedded ? undefined : '#/plugin-app/CloudSubscribeX/channels'\"",
             page,
@@ -299,8 +318,8 @@ class TestDashboardNavigation(unittest.TestCase):
             self.assertIn(call, page, f"嵌入不改数据加载：{call}")
         for endpoint in ("plugin/${pluginId}/overview", "channels/summary", "ui_options?scope=drive"):
             self.assertIn(endpoint, page)
-        # 复用零改动：六个卡片组件仍在。
-        for name in ("AccountCard", "SystemStatusCard", "ModuleNavCard", "StatsGrid", "RuntimeCard", "HistoryTable"):
+        # 复用零改动：五个卡片组件仍在（3.7.5：HistoryTable 随失败记录表删除）。
+        for name in ("AccountCard", "SystemStatusCard", "ModuleNavCard", "StatsGrid", "RuntimeCard"):
             self.assertIn(f"<{name}", page, f"复用组件不动：{name}")
 
     def test_standalone_dashboard_still_not_embedded(self):
@@ -365,13 +384,16 @@ class TestConfigAreaRootCauseFix(unittest.TestCase):
         app = _read(os.path.join(COMPONENTS, "AppPage.vue"))
         self.assertIn("<PluginWorkbench", app)
         self.assertIn("isHostDialogPage", app)
-        history = _read(os.path.join(DASHBOARD_DIR, "HistoryTable.vue"))
-        self.assertIn("#/media?mediaid=tmdb:", history, "媒体详情走宿主路由")
-        # 3.7.4：首页只读化后不再接 open-media（媒体详情入口只在工作台
-        # 表格里），DashboardPage 的 openMediaDetail 已随之删除；只断言
-        # PluginWorkbench 仍保留该接线。
+        # 3.7.5：媒体详情入口随失败记录表删除——HistoryTable.vue 已删，
+        # PluginWorkbench 的 openMediaDetail（window.location.hash 接线）
+        # 已随之删除。
+        self.assertFalse(
+            os.path.exists(os.path.join(DASHBOARD_DIR, "HistoryTable.vue")),
+            "3.7.5 HistoryTable.vue 已删",
+        )
         source = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
-        self.assertIn("window.location.hash = String(link)", source)
+        self.assertNotIn("window.location.hash = String(link)", source)
+        self.assertNotIn("openMediaDetail", source)
 
     def test_no_new_global_styles(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
@@ -407,18 +429,18 @@ class TestBackoffUntouched(unittest.TestCase):
 
 
 class TestVersion373Consistent(unittest.TestCase):
-    def test_version_3_7_4_consistent(self):
+    def test_version_3_7_5_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.4"', version_py)
+        self.assertIn('VERSION = "3.7.5"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.4")
-        notes = entry["history"]["v3.7.4"]
+        self.assertEqual(entry["version"], "3.7.5")
+        notes = entry["history"]["v3.7.5"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("七模块导航", notes)
         self.assertIn("卡片", notes)
-        self.assertNotIn("429", notes, "429 不在 3.7.4 范围内")
+        self.assertNotIn("429", notes, "429 不在 3.7.5 范围内")
 
 
 if __name__ == "__main__":

@@ -147,6 +147,15 @@ ALLOWLIST = {
     # 前端零调用；v2 注册表冻结保留接口（底层 tg 监控、funnel、重复扫描服务仍在）。
     # 3.1.6：失败记录页随插件主入口恢复，前端又调 6 条 /history/* 与
     # /page_data、/sync/pause，不再进 ALLOWLIST。
+    # 3.7.5：失败记录删除，前端不再调 6 条 /history/* 与 /page_data
+    # （/sync/pause 仍在工作台调用，不进 ALLOWLIST）；v2 接口保留。
+    ("/page_data", "GET"): "3.7.5 失败记录删除，前端零调用；v2 接口保留供 CLI history/progress 命令",
+    ("/history/clear", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
+    ("/history/delete", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
+    ("/history/delete_batch", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
+    ("/history/retry", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
+    ("/history/retry_batch", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
+    ("/history/mark_success", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
     ("/tg/status", "GET"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",
     ("/tg/items", "GET"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",
     ("/tg/scan", "POST"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",

@@ -7,14 +7,23 @@
   3.7.4：按 115STRM 视觉对照精简（D04/D07/D08/D11/D14/D18）——卡头去
   36px tonal 气泡改 18px 裸图标、删副文、卡头下 hairline + 淡 tint 底、
   标题 14px/600、tile 改 gap 9px / padding 10px 12px / min-height 44px、
-  卡片圆角统一 12px（与设置组卡片一致）、hover 只换描边色。 -->
+  卡片圆角统一 12px（与设置组卡片一致）、hover 只换描边色。
+  3.7.5：卡头按 115STRM 首页截图改“功能配置概览”+“已启用 n / 7”
+  chip（n 由父组件按 Config.vue sectionSwitchCounts 同一口径数出，
+  未就绪时不渲染）；tile 本身不动（图标 + 名称 + 计数 chip，点按进
+  对应页签独立视图）。 -->
 <template>
   <v-card variant="outlined" class="csx-card">
     <v-card-item class="csx-card-head">
       <template #prepend>
         <v-icon icon="mdi-view-grid-outline" size="18" color="primary" />
       </template>
-      <v-card-title class="csx-card-title">七个模块</v-card-title>
+      <v-card-title class="csx-card-title">功能配置概览</v-card-title>
+      <template #append>
+        <v-chip v-if="enabledCount !== null && enabledCount !== undefined" size="small" variant="tonal" color="default">
+          已启用 {{ enabledCount }} / {{ items.length }}
+        </v-chip>
+      </template>
     </v-card-item>
     <v-card-text>
       <div class="module-nav-grid">
@@ -45,6 +54,8 @@
 defineProps({
   // [{value, title, icon, href, countText, countColor}]，countText 为空时不渲染 chip。
   items: { type: Array, default: () => [] },
+  // 3.7.5：已启用模块数（null/undefined 时不渲染 chip，见 DashboardPage.enabledModuleCount）。
+  enabledCount: { type: Number, default: null },
 })
 const emit = defineEmits(["navigate"])
 </script>

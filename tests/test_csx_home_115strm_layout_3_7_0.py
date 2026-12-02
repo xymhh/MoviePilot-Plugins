@@ -219,10 +219,11 @@ class TestModuleNavCard(unittest.TestCase):
 
     def test_module_nav_counts_from_existing_state(self):
         page = _read_dashboard("DashboardPage.vue")
-        # 计数口径只用已有状态：channels/summary、/overview runtime、最近转存。
+        # 计数口径只用已有状态：channels/summary、/overview runtime。
+        # 3.7.5：最近转存（失败记录表）已删，recentHistory 不再是计数来源。
         self.assertIn("search_enabled", page)
         self.assertIn("activeTaskCount", page)
-        self.assertIn("recentHistory", page)
+        self.assertNotIn("recentHistory", page)
         self.assertIn("accountConnected", page)
 
     def test_module_nav_grid_breakpoints(self):
@@ -241,33 +242,33 @@ class TestModuleNavCard(unittest.TestCase):
 
 
 class TestHistoryOnHome(unittest.TestCase):
-    def test_history_table_top_five_plus_view_all(self):
+    def test_no_history_table_on_home(self):
+        # 3.7.5：最近转存（失败记录表）已删，首页不再挂 HistoryTable、
+        # 不再读 recent_history、没有“查看全部”进失败记录表的入口。
         page = _read_dashboard("DashboardPage.vue")
-        self.assertIn("<HistoryTable", page, "最近转存应复用 HistoryTable")
-        self.assertIn("recent_history", page)
-        self.assertIn(".slice(0, 5)", page, "首页历史只取前 5 条")
-        self.assertIn("查看全部", page)
-        # 3.7.1：查看全部经 navTo 切搜索页签（独立仪表盘时 navTo 调
-        # goTab 写 sessionStorage，嵌入仪表盘区时改发 navigate 直切）。
-        self.assertIn("navTo('search')", page, "查看全部进工作台失败记录表")
-        self.assertIn("else goTab(value)", page)
+        self.assertNotIn("<HistoryTable", page)
+        self.assertNotIn("recent_history", page)
+        self.assertNotIn("recentHistory", page)
+        self.assertNotIn(".slice(0, 5)", page)
+        self.assertNotIn("查看全部", page)
+        self.assertNotIn("navTo('search')", page)
 
-    def test_history_actions_use_existing_endpoints(self):
-        # 3.7.4：首页只读化后只留单行重试/删除，批量操作（重试全部/选中、
-        # 标记成功、批量删除、清空）只在工作台的失败记录表里。
+    def test_no_history_actions_on_home(self):
+        # 3.7.5：首页与工作台都不再调失败记录接口（重试/删除/批量/
+        # 标记成功/清空全部已删；洗版入口 history/upgrade 不在首页）。
         page = _read_dashboard("DashboardPage.vue")
-        for endpoint in ("history/retry", "history/delete"):
-            self.assertIn(endpoint, page, f"首页历史操作应走已有接口 {endpoint}")
-        for endpoint in ("history/retry_batch", "history/delete_batch", "history/clear"):
-            self.assertNotIn(endpoint, page, f"首页不得再调批量接口 {endpoint}")
-        # 批量接口仍在工作台链路里（retry_batch / mark_success 在
-        # PluginWorkbench，delete_batch / clear 在 usePageData）。
         workbench = _read_repo("frontend/cloudsubscribex/src/components/PluginWorkbench.vue")
-        page_data = _read_repo("frontend/cloudsubscribex/src/composables/usePageData.js")
-        for endpoint in ("history/retry_batch", "history/mark_success"):
-            self.assertIn(endpoint, workbench, f"工作台应保留批量接口 {endpoint}")
-        for endpoint in ("history/delete_batch", "history/clear"):
-            self.assertIn(endpoint, page_data, f"工作台应保留批量接口 {endpoint}")
+        for endpoint in (
+            "history/retry",
+            "history/delete",
+            "history/retry_batch",
+            "history/delete_batch",
+            "history/mark_success",
+            "history/clear",
+            "history/summary",
+        ):
+            self.assertNotIn(endpoint, page, f"首页不得再调失败记录接口 {endpoint}")
+            self.assertNotIn(endpoint, workbench, f"工作台不得再调失败记录接口 {endpoint}")
 
     def test_runtime_card_kept_with_stop(self):
         page = _read_dashboard("DashboardPage.vue")
@@ -277,11 +278,11 @@ class TestHistoryOnHome(unittest.TestCase):
 
 
 class TestVersionUntouched(unittest.TestCase):
-    def test_version_3_7_4_consistent(self):
-        # 3.7.4 升版：首页视觉精简。
+    def test_version_3_7_5_consistent(self):
+        # 3.7.5 升版：首页与设置页按 115STRM 截图重做、失败记录删除。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.7.4"', version)
-        self.assertNotIn('"3.7.3"', version)
+        self.assertIn('"3.7.5"', version)
+        self.assertNotIn('"3.7.4"', version)
 
     def test_no_package_or_version_file_change_markers(self):
         # 本测试只读版本文件；实际改动面由 git diff 复核。

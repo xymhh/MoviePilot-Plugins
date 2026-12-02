@@ -17,14 +17,15 @@
         <div class="identity-text">
           <div class="identity-title-row">
             <h1 class="text-truncate">网盘订阅助手</h1>
-            <v-chip size="x-small" variant="tonal" color="primary" class="version-chip font-weight-bold ml-1">
-              v{{ currentVersion }}
-            </v-chip>
-            <v-chip size="x-small" variant="tonal" :color="active ? 'warning' : 'success'">
-              {{ active ? "同步中" : "就绪" }}
+            <!-- 3.7.5：顶栏按 115STRM 首页截图重排——标题 + 已启用徽标。
+              页面在 MP 里能打开即插件已启用（与 DashboardPage 传给
+              SystemStatusCard 的 :plugin-enabled="true" 同一口径）；
+              3.7.4 真机验证确认的残留全部删掉：副文、版本 chip、
+              “同步中/就绪”状态 chip。 -->
+            <v-chip size="small" color="success" variant="tonal" class="enabled-chip">
+              <span class="enabled-dot" />已启用
             </v-chip>
           </div>
-          <p class="text-truncate">{{ runtimeSummary }}</p>
         </div>
       </div>
       <div class="app-actions">
@@ -48,15 +49,28 @@
           @click="active ? confirmStopSync() : openImmediateSearchConfirm()">
           <span class="action-label">{{ active ? "停止全部" : immediateSearchLabel }}</span>
         </v-btn>
+        <!-- 3.7.5：顶栏按 115STRM 首页截图补齐——刷新状态按钮（仪表盘页
+          刷新仪表盘数据，其余页签走 loadPage 刷新当前页）+ 配置中心
+          按钮（点开设置，原“设置”改名）。手动添加 / 立即搜索·停止全部 /
+          更多菜单是全页签共用的工作台入口，保留不动（见汇报偏差）。 -->
+        <v-btn
+          class="refresh-action"
+          variant="tonal"
+          prepend-icon="mdi-refresh"
+          :loading="dashboardRef?.refreshing || false"
+          title="刷新状态"
+          @click="refreshTopBar">
+          <span class="action-label">刷新状态</span>
+        </v-btn>
         <v-btn
           class="settings-action"
           prepend-icon="mdi-cog-outline"
           variant="tonal"
-          color="success"
+          color="primary"
           :loading="configLoading"
-          title="配置"
+          title="配置中心"
           @click="openConfig">
-          <span class="action-label">设置</span>
+          <span class="action-label">配置中心</span>
         </v-btn>
         <v-menu location="bottom end" @update:model-value="handleMoreMenu">
           <template #activator="{ props: menuProps }">
@@ -84,7 +98,7 @@
             <v-list-item
               class="d-md-none"
               prepend-icon="mdi-cog-outline"
-              title="插件设置"
+              title="配置中心"
               @click="openConfig" />
             <v-list-item
               prepend-icon="mdi-cached"
@@ -105,8 +119,9 @@
       仍在唯一滚动区 .workspace-body 内、sticky 吸顶（它是导航，
       不是内容堆叠）。首屏默认仪表盘；3.4.0 的三页（订阅任务 / 失败
       记录 / 渠道管理）已拆分：
-      - 失败记录不再单独成页，按 stage 分流进搜索 / 订阅 / 下载 / 整理
-        四页（TabFailureTable，见 utils/historyStage.js）；
+      - 失败记录曾按 stage 分流进搜索 / 订阅 / 下载 / 整理四页；
+      - 3.7.5：四页的失败记录表全部删除（表组件与数据层一并删除，后端
+        失败记录接口亦删，洗版入口除外），首页“最近转存”同步删除；
       - 订阅页收窄：转存统计与最近转存移出（仪表盘 Dashboard.vue 已有
         同一份 /overview 数据，不再两处并存）；
       - 离线任务由「更多」菜单弹窗移到下载页常驻；
@@ -120,7 +135,16 @@
         行与底部快捷操作卡，导航直接切页签）。只在 mainTab 为 dashboard
         时显示；切到七页签时隐藏，不再与页签同屏。数据随工作台首屏加载。 -->
       <div v-show="mainTab === 'dashboard'" class="workspace-dashboard">
-        <DashboardPage embedded :api="api" :plugin-id="pluginId" @navigate="onDashboardNavigate" />
+        <DashboardPage
+          ref="dashboardRef"
+          embedded
+          :api="api"
+          :plugin-id="pluginId"
+          :module-switch-counts="moduleSwitchCounts"
+          :module-counts-ready="moduleCountsReady"
+          @navigate="onDashboardNavigate"
+          @open-cache="cacheVisible = true"
+          @immediate-search="openImmediateSearchConfirm" />
       </div>
 
       <div class="workspace-tabs-wrap">
@@ -132,9 +156,6 @@
         <v-tab value="search">
           <v-icon icon="mdi-magnify" size="small" class="mr-2" />
           搜索
-          <v-chip v-if="tabFailureCount.search" size="x-small" class="ml-2">
-            {{ tabFailureCount.search }}
-          </v-chip>
         </v-tab>
         <v-tab value="subscribe">
           <v-icon icon="mdi-format-list-checks" size="small" class="mr-2" />
@@ -146,16 +167,10 @@
         <v-tab value="download">
           <v-icon icon="mdi-cloud-download-outline" size="small" class="mr-2" />
           下载
-          <v-chip v-if="tabFailureCount.download" size="x-small" class="ml-2">
-            {{ tabFailureCount.download }}
-          </v-chip>
         </v-tab>
         <v-tab value="organize">
           <v-icon icon="mdi-folder-move-outline" size="small" class="mr-2" />
           整理
-          <v-chip v-if="tabFailureCount.organize" size="x-small" class="ml-2">
-            {{ tabFailureCount.organize }}
-          </v-chip>
         </v-tab>
         <v-tab value="strm">
           <v-icon icon="mdi-file-video-outline" size="small" class="mr-2" />
@@ -181,25 +196,9 @@
           :section="tabSection('search')"
           :dirty="tabDirty"
           :saving="tabSaving"
-          :failures="failuresByTab.search"
-          :loading="loading"
-          :retrying-key="retryingHistoryKey"
-          :deleting-key="deletingHistoryKey"
-          :status-filter="historyStatus"
           @save="saveTabConfig"
           @manual-add="openManualDialog"
-          @immediate-search="openImmediateSearchConfirm"
-          @refresh="loadPage"
-          @query-change="onHistoryQueryChange"
-          @clear="openClearHistory"
-          @retry="confirmRetryHistory"
-          @retry-failed="confirmRetryFailedHistory"
-          @retry-selected="confirmRetrySelectedHistory"
-          @mark-success="confirmMarkHistorySuccess"
-          @delete="confirmDeleteHistory"
-          @delete-records="confirmDeleteRecords"
-          @selection-change="updateHistorySelection"
-          @open-media="openMediaDetail" />
+          @immediate-search="openImmediateSearchConfirm" />
       </div>
 
       <div v-show="mainTab === 'subscribe'" class="workspace-pane subscribe-pane">
@@ -213,24 +212,8 @@
           :section="tabSection('subscribe')"
           :dirty="tabDirty"
           :saving="tabSaving"
-          :failures="failuresByTab.subscribe"
-          :loading="loading"
-          :retrying-key="retryingHistoryKey"
-          :deleting-key="deletingHistoryKey"
-          :status-filter="historyStatus"
           @save="saveTabConfig"
-          @stop-task="confirmStopTask"
-          @refresh="loadPage"
-          @query-change="onHistoryQueryChange"
-          @clear="openClearHistory"
-          @retry="confirmRetryHistory"
-          @retry-failed="confirmRetryFailedHistory"
-          @retry-selected="confirmRetrySelectedHistory"
-          @mark-success="confirmMarkHistorySuccess"
-          @delete="confirmDeleteHistory"
-          @delete-records="confirmDeleteRecords"
-          @selection-change="updateHistorySelection"
-          @open-media="openMediaDetail" />
+          @stop-task="confirmStopTask" />
       </div>
 
       <div v-show="mainTab === 'download'" class="workspace-pane download-pane">
@@ -245,23 +228,7 @@
           :section="tabSection('download')"
           :dirty="tabDirty"
           :saving="tabSaving"
-          :failures="failuresByTab.download"
-          :loading="loading"
-          :retrying-key="retryingHistoryKey"
-          :deleting-key="deletingHistoryKey"
-          :status-filter="historyStatus"
-          @save="saveTabConfig"
-          @refresh="loadPage"
-          @query-change="onHistoryQueryChange"
-          @clear="openClearHistory"
-          @retry="confirmRetryHistory"
-          @retry-failed="confirmRetryFailedHistory"
-          @retry-selected="confirmRetrySelectedHistory"
-          @mark-success="confirmMarkHistorySuccess"
-          @delete="confirmDeleteHistory"
-          @delete-records="confirmDeleteRecords"
-          @selection-change="updateHistorySelection"
-          @open-media="openMediaDetail" />
+          @save="saveTabConfig" />
       </div>
 
       <div v-show="mainTab === 'organize'" class="workspace-pane organize-pane">
@@ -273,23 +240,7 @@
           :section="tabSection('organize')"
           :dirty="tabDirty"
           :saving="tabSaving"
-          :failures="failuresByTab.organize"
-          :loading="loading"
-          :retrying-key="retryingHistoryKey"
-          :deleting-key="deletingHistoryKey"
-          :status-filter="historyStatus"
-          @save="saveTabConfig"
-          @refresh="loadPage"
-          @query-change="onHistoryQueryChange"
-          @clear="openClearHistory"
-          @retry="confirmRetryHistory"
-          @retry-failed="confirmRetryFailedHistory"
-          @retry-selected="confirmRetrySelectedHistory"
-          @mark-success="confirmMarkHistorySuccess"
-          @delete="confirmDeleteHistory"
-          @delete-records="confirmDeleteRecords"
-          @selection-change="updateHistorySelection"
-          @open-media="openMediaDetail" />
+          @save="saveTabConfig" />
       </div>
 
       <div v-show="mainTab === 'strm'" class="workspace-pane strm-pane">
@@ -330,51 +281,13 @@
       @started="manualStarted" />
     <ConfirmDialog
       v-model="searchConfirmVisible"
-      :title="immediateSearchDialogTitle"
+      title="立即搜索全部订阅"
       :loading="searchStarting"
-      :confirm-text="selectedHistoryCount ? '搜索所选' : '搜索全部'"
+      confirm-text="搜索全部"
       persistent
       @confirm="confirmImmediateSearch">
-      <template v-if="selectedHistoryCount">
-        确认立即搜索所选 {{ selectedHistoryCount }} 条失败记录的媒体？
-        <v-alert type="info" variant="tonal" density="compact" class="mt-3">
-          本次仅搜索所选失败记录的媒体，不会搜索其他订阅。
-        </v-alert>
-      </template>
-      <template v-else>确认立即搜索全部订阅？</template>
+      确认立即搜索全部订阅？
     </ConfirmDialog>
-    <ConfirmDialog
-      v-model="retryVisible"
-      title="恢复历史任务"
-      alert-text="将重新检查目标文件、本地缓存和原分享，必要时重新执行跨盘转存及后处理。"
-      confirm-text="确认恢复"
-      :loading="Boolean(retryingHistoryKey)"
-      persistent
-      @confirm="retryHistory">
-      确认恢复“{{ historyUpgradeLabel(retryingRecord ? {records: [retryingRecord]} : null) }}”的转存任务？
-    </ConfirmDialog>
-    <ConfirmDialog
-      v-if="retryBatchVisible"
-      v-model="retryBatchVisible"
-      title="批量重试失败记录"
-      icon="mdi-replay"
-      icon-color="primary"
-      :body="`将重试 ${retryBatchRecords.length} 条失败记录，期间会产生新的搜索与转存任务，是否继续？`"
-      confirm-text="确认重试"
-      confirm-color="primary"
-      :loading="retryingHistoryKey === 'batch'"
-      @confirm="retryFailedBatch" />
-    <ConfirmDialog
-      v-if="markSuccessVisible"
-      v-model="markSuccessVisible"
-      title="批量标记为成功"
-      icon="mdi-check-decagram-outline"
-      icon-color="warning"
-      :body="`将把 ${markSuccessRecords.length} 条「待修复 / 待确认」记录直接标记为成功；之后落盘自检和后处理终态都不会再改写这些记录，是否继续？`"
-      confirm-text="确认标记"
-      confirm-color="warning"
-      :loading="markingHistoryKey === 'batch'"
-      @confirm="markHistorySuccess" />
     <ConfirmDialog
       v-if="stopVisible"
       v-model="stopVisible"
@@ -412,21 +325,6 @@
     </v-dialog>
 
     <ConfirmDialog
-      v-if="clearVisible"
-      v-model="clearVisible"
-      title="清空失败记录"
-      icon="mdi-delete-sweep-outline"
-      icon-color="error"
-      body="确认清理全部失败与待修复记录？处理中的记录不会被清理，网盘文件和 STRM 均会保留，此操作不可逆。后端清空是全局的，不按页签区分模块。"
-      :options="[
-        { key: 'clearPoints', label: '同时清空 HDHive/Dian115 已花费积分记录', color: 'warning' },
-      ]"
-      confirm-text="确认清空"
-      confirm-color="error"
-      :loading="clearing"
-      @confirm="clearHistory" />
-
-    <ConfirmDialog
       v-if="cacheVisible"
       v-model="cacheVisible"
       title="清理缓存"
@@ -440,20 +338,6 @@
       :loading="clearingCache"
       @confirm="clearCache" />
 
-    <ConfirmDialog
-      v-if="deleteVisible"
-      v-model="deleteVisible"
-      title="删除失败记录"
-      icon="mdi-delete-outline"
-      icon-color="error"
-      :body="deletingRecordCount
-        ? `确认删除所选 ${deletingRecordCount} 条失败记录？网盘文件和 STRM 均会保留。`
-        : `确认删除“${deletingRecord?.file_name || '此记录'}”的失败记录？网盘文件和 STRM 均会保留。`"
-      confirm-text="确认删除"
-      confirm-color="error"
-      :loading="Boolean(deletingHistoryKey)"
-      @confirm="deleteHistory" />
-
     <v-snackbar v-model="fallbackVisible" :color="fallbackType" :style="snackbarTextStyle" location="top" timeout="3000">
       {{ fallbackMessage }}
     </v-snackbar>
@@ -461,7 +345,7 @@
 </template>
 
 <script setup>
-import {computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, reactive, ref, watch} from "vue";
+import {computed, defineAsyncComponent, nextTick, onMounted, provide, reactive, ref, watch} from "vue";
 import {useDisplay} from "vuetify";
 
 import ChannelManager from "./dashboard/ChannelManager.vue";
@@ -472,10 +356,8 @@ import DownloadTab from "./tabs/DownloadTab.vue";
 import OrganizeTab from "./tabs/OrganizeTab.vue";
 import StrmTab from "./tabs/StrmTab.vue";
 import DriveTab from "./tabs/DriveTab.vue";
-import {useHistoryPageData} from "../composables/usePageData.js";
 import {useRuntimeData} from "../composables/useRuntimeData.js";
 import {CACHE_CATEGORIES, useCacheActions} from "../composables/useCacheActions.js";
-import {filterFailuresByTab} from "../utils/historyStage.js";
 import {createTabSections} from "../config/tabFields.js";
 
 const Config = defineAsyncComponent(() => import("./Config.vue"))
@@ -501,8 +383,6 @@ function closeHostDialog() {
     console.warn("关闭插件页失败", e)
   }
 }
-
-const currentVersion = typeof __PLUGIN_VERSION__ !== "undefined" ? __PLUGIN_VERSION__ : "3.0.0";
 
 // 全局转存暂停开关（原任务中心按钮，2026-11-05 随任务中心移除后收进「更多」菜单）
 const transferPaused = ref(false)
@@ -570,9 +450,6 @@ function onDashboardNavigate(value) {
 // #46 UI 修复：页签对应的 ui_options scope。切换页签时必须补拉，
 // 否则「网盘驱动」的 driver_schemas 永远不加载，115 设置字段渲染为空。
 const TAB_OPTION_SCOPES = {search: "search", drive: "drive"}
-const historyStatus = ref("失败")
-const historyDirty = ref(true)
-const historySelection = ref({ groupCount: 0, subscribeIds: [], targets: [] })
 
 // ---- 页签级配置（TabConfigSection 的数据层） ----
 // 与设置弹窗同一批字段定义（tabFields.js 的 TAB_LAYOUT），只换挂载点：
@@ -610,6 +487,47 @@ const tabOptions = reactive({
 const tabSections = computed(() => createTabSections(tabOptions, tabConfig))
 function tabSection(value) {
   return tabSections.value.find((s) => s.value === value) || {value, title: value, groups: []}
+}
+
+// 3.7.5：功能配置概览「已启用 n / 7」——口径与 Config.vue 的
+// sectionSwitchCounts 完全一致（字段 type === "switch" 且当前配置值
+// 为真即算一个已开开关），只把统计对象从设置弹窗的 6 个分组换成
+// 七模块页签（tabFields.js 的 TAB_LAYOUT 与设置共用同一批字段定义，
+// 不复制、不新增口径）。模块算已启用当且仅当它的页签分组里至少有
+// 一个开关是开的；n 即 7 个模块里满足该条件的个数。
+// 就绪门控（Config.vue sectionCountsReady 同款思路）：配置模型未加载
+// 完（loadTabConfig）或页签分组还没展开前不显示数字，避免早期 0/7
+// 误导；驱动 / 搜索的动态 schema 开关在对应 scope 加载后才进入统计。
+const moduleSwitchCounts = computed(() => {
+  const counts = {}
+  for (const section of tabSections.value || []) {
+    let count = 0
+    for (const group of section.groups || []) {
+      for (const field of group.fields || []) {
+        if (field?.type === "switch" && field?.key && tabConfig[field.key]) count += 1
+      }
+    }
+    counts[section.value] = count
+  }
+  return counts
+})
+const moduleCountsReady = computed(
+  () =>
+    tabConfigLoaded.value &&
+    (tabSections.value || []).length > 0 &&
+    (tabSections.value || []).every((section) => (section.groups || []).length > 0),
+)
+
+// 3.7.5：顶栏「刷新状态」——仪表盘页直接调 DashboardPage 暴露的
+// refreshAll（overview + summary + 账户三路）；其余页签走工作台
+// loadPage 刷新当前页数据（失败记录 / 任务）。
+const dashboardRef = ref(null)
+function refreshTopBar() {
+  if (mainTab.value === "dashboard" && dashboardRef.value?.refreshAll) {
+    dashboardRef.value.refreshAll()
+    return
+  }
+  void loadPage()
 }
 const tabDirty = computed(() => {
   if (!tabConfigLoaded.value) return false
@@ -986,23 +904,8 @@ const stopping = ref(false)
 const configVisible = ref(false)
 const configLoading = ref(false)
 const configData = ref({})
-const clearVisible = ref(false)
-const clearing = ref(false)
 const cacheVisible = ref(false)
 const clearingCache = ref(false)
-const retryingHistoryKey = ref("")
-const retryVisible = ref(false)
-const retryingRecord = ref(null)
-const retryBatchVisible = ref(false)
-const retryBatchRecords = ref([])
-const markSuccessVisible = ref(false)
-const markSuccessRecords = ref([])
-const markingHistoryKey = ref("")
-const deleteVisible = ref(false)
-const deletingRecord = ref(null)
-const deletingRecords = ref([])
-const deletingRecordCount = ref(0)
-const deletingHistoryKey = ref("")
 const searchConfirmVisible = ref(false)
 const searchStarting = ref(false)
 
@@ -1013,46 +916,7 @@ function notify(text, type = "success") {
   fallbackVisible.value = true
 }
 
-const {
-  failures,
-  historyPage,
-  loading,
-  loadPage,
-  updateHistoryQuery,
-  clearHistory: clearHistoryRequest,
-  deleteHistory: deleteHistoryRequest,
-  deleteHistoryBatch: deleteHistoryBatchRequest,
-} = useHistoryPageData(api, notify, props.pluginId)
 const { clearCache: clearCacheRequest } = useCacheActions(api, props.pluginId)
-let historyRefreshTimer = null
-
-// 失败记录按 stage 分流到四页（utils/historyStage.js）：同一份 /page_data
-// 数据在前端按 stage 切片；后端暂不支持按模块筛选，见 TabFailureTable 注释。
-const failuresByTab = computed(() => ({
-  search: filterFailuresByTab(failures.value, "search"),
-  subscribe: filterFailuresByTab(failures.value, "subscribe"),
-  download: filterFailuresByTab(failures.value, "download"),
-  organize: filterFailuresByTab(failures.value, "organize"),
-}))
-const tabFailureCount = computed(() => ({
-  search: failuresByTab.value.search.length,
-  download: failuresByTab.value.download.length,
-  organize: failuresByTab.value.organize.length,
-}))
-
-function scheduleHistoryRefresh() {
-  historyDirty.value = true
-  if (historyRefreshTimer !== null) {
-    window.clearTimeout(historyRefreshTimer)
-  }
-  historyRefreshTimer = window.setTimeout(async () => {
-    historyRefreshTimer = null
-    if (historyDirty.value) {
-      historyDirty.value = false
-      await loadPage(false)
-    }
-  }, 180)
-}
 
 const {
   offlineSupported,
@@ -1061,14 +925,9 @@ const {
   startSync,
   stopSync: stopSyncRequest,
   stopTask: stopTaskRequest,
-} = useRuntimeData(api, notify, props.pluginId, {
-  onSettled: scheduleHistoryRefresh,
-  onHistoryChanged: scheduleHistoryRefresh,
-})
+} = useRuntimeData(api, notify, props.pluginId)
 
 onMounted(() => {
-  // v1.23.0：插件主页直接进失败记录页，首屏就按状态查服务端，默认只看失败。
-  void updateHistoryQuery({status: "失败", page: 1})
   void loadTransferPause()
   void loadTabConfig()
   void Promise.all([loadTabOptions("base"), loadTabOptions("search")])
@@ -1099,17 +958,6 @@ watch(mainTab, (tab, prev) => {
     })
   }
 })
-onUnmounted(() => {
-  if (historyRefreshTimer !== null) window.clearTimeout(historyRefreshTimer)
-})
-
-// HistoryTable 的筛选 chip（× 清除筛选）走 query-change 回来时，
-// 同步 historyStatus，否则 chip 上仍显示旧筛选。
-function onHistoryQueryChange(query) {
-  historyStatus.value = String(query?.status ?? "")
-  return updateHistoryQuery(query)
-}
-
 const stoppableTaskCount = computed(
   () => (runtime.tasks || []).filter((task) => ["queued", "running"].includes(task.status)).length,
 )
@@ -1126,28 +974,10 @@ function confirmStopTask(task) {
   stoppingTask.value = task || null
   stopVisible.value = true
 }
-const selectedHistoryCount = computed(() => Math.max(0, Number(historySelection.value.groupCount || 0)))
-const immediateSearchLabel = computed(() =>
-  selectedHistoryCount.value ? `搜索所选（${selectedHistoryCount.value}）` : "搜索全部",
-)
-const immediateSearchTitle = computed(() =>
-  selectedHistoryCount.value ? `立即搜索所选 ${selectedHistoryCount.value} 条失败记录的媒体` : "立即搜索全部订阅",
-)
-const immediateSearchDialogTitle = computed(() => (selectedHistoryCount.value ? "搜索所选失败记录" : "搜索全部订阅"))
-const runtimeSummary = computed(() => {
-  if (runtime.status === "starting") return "正在准备订阅任务"
-  if (runtime.status === "stopping") return "正在停止当前任务"
-  if (active.value) return runtime.task || "正在处理订阅任务"
-  return "统一管理订阅搜索、资源转存与运行记录"
-})
-
-function updateHistorySelection(selection) {
-  historySelection.value = {
-    groupCount: Math.max(0, Number(selection?.groupCount || 0)),
-    subscribeIds: Array.isArray(selection?.subscribeIds) ? [...selection.subscribeIds] : [],
-    targets: Array.isArray(selection?.targets) ? [...selection.targets] : [],
-  }
-}
+// 3.7.5：立即搜索只剩“搜索全部”（失败记录表删除后不再有“搜索所选”）。
+// 顶栏副文已随首页一路的顶栏重排删除（见首页截图新测的 assertNotIn）。
+const immediateSearchLabel = "搜索全部"
+const immediateSearchTitle = "立即搜索全部订阅"
 
 function openImmediateSearchConfirm() {
   searchConfirmVisible.value = true
@@ -1157,7 +987,7 @@ async function confirmImmediateSearch() {
   if (searchStarting.value) return
   searchStarting.value = true
   try {
-    const success = await startSync(historySelection.value)
+    const success = await startSync()
     if (success) searchConfirmVisible.value = false
   } finally {
     searchStarting.value = false
@@ -1166,7 +996,6 @@ async function confirmImmediateSearch() {
 
 async function manualStarted(text) {
   notify(text)
-  await loadPage(false)
 }
 
 function openManualDialog() {
@@ -1210,27 +1039,6 @@ async function openConfig() {
   }
 }
 
-function openMediaDetail(link) {
-  window.location.hash = String(link).replace(/^#/, "")
-}
-
-function openClearHistory() {
-  clearVisible.value = true
-}
-
-async function clearHistory({clearPoints}) {
-  clearing.value = true
-  try {
-    const message = await clearHistoryRequest(false, clearPoints);
-    clearVisible.value = false
-    notify(message)
-  } catch (e) {
-    notify(e.message || "清空失败", "error")
-  } finally {
-    clearing.value = false
-  }
-}
-
 async function clearCache(categories) {
   clearingCache.value = true
   try {
@@ -1244,190 +1052,6 @@ async function clearCache(categories) {
   }
 }
 
-function historyKey(record) {
-  return [record.time, record.share_url, record.file_name].join("|")
-}
-
-function confirmRetryHistory(record) {
-  retryingRecord.value = record
-  retryVisible.value = true
-}
-
-async function retryHistory() {
-  const record = retryingRecord.value
-  if (!record || retryingHistoryKey.value) return
-  retryingHistoryKey.value = historyKey(record)
-  try {
-    const result = await api.post(`plugin/${props.pluginId}/history/retry`, {
-      time: record.time,
-      share_url: record.share_url,
-      file_name: record.file_name,
-    })
-    if (!result?.success) throw new Error(result?.message || "重试失败")
-    await loadPage(false)
-    retryVisible.value = false
-    retryingRecord.value = null
-    notify(result.message || "已重新提交处理")
-  } catch (e) {
-    notify(e.message || "重试失败", "error")
-  } finally {
-    retryingHistoryKey.value = ""
-  }
-}
-
-function retryBatchIdentity(record) {
-  return {
-    time: record?.time,
-    share_url: record?.share_url,
-    file_name: record?.file_name,
-  }
-}
-
-function confirmRetryFailedHistory(payload) {
-  const records = (payload?.records || []).map(retryBatchIdentity)
-  if (!records.length) {
-    notify("没有可重试的失败记录", "warning")
-    return
-  }
-  retryBatchRecords.value = records
-  retryBatchVisible.value = true
-}
-
-function confirmRetrySelectedHistory(payload) {
-  const records = (payload?.records || []).map(retryBatchIdentity)
-  if (!records.length) {
-    notify("所选记录没有可重试项", "warning")
-    return
-  }
-  retryBatchRecords.value = records
-  retryBatchVisible.value = true
-}
-
-// 后端单次上限 20 条，超出时前端分批串行提交，避免整批被拒。
-const RETRY_BATCH_CHUNK_SIZE = 20
-
-async function retryFailedBatch() {
-  const records = retryBatchRecords.value
-  if (!records.length || retryingHistoryKey.value) return
-  retryingHistoryKey.value = "batch"
-  try {
-    let submitted = 0
-    let skipped = 0
-    for (let index = 0; index < records.length; index += RETRY_BATCH_CHUNK_SIZE) {
-      const chunk = records.slice(index, index + RETRY_BATCH_CHUNK_SIZE)
-      const result = await api.post(`plugin/${props.pluginId}/history/retry_batch`, { records: chunk })
-      if (!result?.success) throw new Error(result?.message || "批量重试失败")
-      const data = result?.data || {}
-      submitted += Number(data.submitted ?? 0)
-      skipped += Number(data.skipped ?? 0)
-    }
-    notify(`已提交 ${submitted} 条，跳过 ${skipped} 条`)
-    retryBatchVisible.value = false
-    retryBatchRecords.value = []
-    await loadPage(false)
-  } catch (e) {
-    notify(e.message || "批量重试失败", "error")
-  } finally {
-    retryingHistoryKey.value = ""
-  }
-}
-
-// 后端单次上限 2000 条，前端按 200 条串行提交，避免整批被拒。
-const MARK_SUCCESS_CHUNK_SIZE = 200
-
-function markSuccessIdentity(record) {
-  return {
-    record_id: record?.record_id,
-    time: record?.time,
-    share_url: record?.share_url,
-    file_name: record?.file_name,
-    tmdb_id: record?.tmdb_id,
-    season: record?.season,
-    episode: record?.episode,
-  }
-}
-
-function confirmMarkHistorySuccess(payload) {
-  const records = (payload?.records || []).map(markSuccessIdentity)
-  if (!records.length) {
-    notify("所选记录没有可标记的待修复/待确认项", "warning")
-    return
-  }
-  markSuccessRecords.value = records
-  markSuccessVisible.value = true
-}
-
-async function markHistorySuccess() {
-  const records = markSuccessRecords.value
-  if (!records.length || markingHistoryKey.value) return
-  markingHistoryKey.value = "batch"
-  try {
-    let updated = 0
-    let skipped = 0
-    for (let index = 0; index < records.length; index += MARK_SUCCESS_CHUNK_SIZE) {
-      const chunk = records.slice(index, index + MARK_SUCCESS_CHUNK_SIZE)
-      const result = await api.post(`plugin/${props.pluginId}/history/mark_success`, { records: chunk })
-      if (!result?.success) throw new Error(result?.message || "批量标记成功失败")
-      const data = result?.data || {}
-      updated += Number(data.updated ?? 0)
-      skipped += Number(data.skipped ?? 0)
-    }
-    notify(`已标记 ${updated} 条为成功${skipped ? `，跳过 ${skipped} 条` : ""}`)
-    markSuccessVisible.value = false
-    markSuccessRecords.value = []
-    await loadPage(false)
-  } catch (error) {
-    notify(error.message || "批量标记成功失败", "error")
-  } finally {
-    markingHistoryKey.value = ""
-  }
-}
-
-function confirmDeleteHistory(record) {
-  if (record?.status === "处理中") {
-    notify("任务仍在处理，完成后才能删除失败记录", "warning")
-    return
-  }
-  deletingRecord.value = record
-  deletingRecords.value = []
-  deletingRecordCount.value = 0
-  deleteVisible.value = true
-}
-
-function confirmDeleteRecords({ records, recordCount }) {
-  const deletableRecords = (records || []).filter(
-    (record) => record?.status !== "处理中",
-  )
-  if (!deletableRecords.length) {
-    notify("所选记录没有可删除的失败记录", "warning")
-    return
-  }
-  deletingRecord.value = null
-  deletingRecords.value = deletableRecords
-  deletingRecordCount.value = Number(recordCount || deletableRecords.length)
-  deleteVisible.value = true
-}
-
-async function deleteHistory() {
-  const batch = deletingRecordCount.value > 0
-  const record = deletingRecord.value
-  if (!batch && !record) return
-  deletingHistoryKey.value = batch ? "batch" : historyKey(record)
-  try {
-    const message = batch
-      ? await deleteHistoryBatchRequest(deletingRecords.value)
-      : await deleteHistoryRequest(record)
-    deleteVisible.value = false
-    deletingRecord.value = null
-    deletingRecords.value = []
-    deletingRecordCount.value = 0
-    notify(message)
-  } catch (e) {
-    notify(e.message || "删除失败", "error")
-  } finally {
-    deletingHistoryKey.value = ""
-  }
-}
 
 </script>
 
@@ -1492,11 +1116,21 @@ async function deleteHistory() {
   min-width: 0;
 }
 
-.version-chip {
+/* 3.7.5：顶栏已启用徽标——success tonal chip + 6px 绿圆点（115STRM
+   首页截图同款）；版本 chip 与副文已删，对应旧样式一并清掉。 */
+.enabled-chip {
   flex-shrink: 0;
-  font-size: 11px;
-  letter-spacing: -0.2px;
-  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.enabled-dot {
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: rgb(var(--v-theme-success));
+  flex-shrink: 0;
 }
 
 .app-identity h1 {
@@ -1506,13 +1140,6 @@ async function deleteHistory() {
   line-height: 1.3;
   letter-spacing: 0;
   white-space: nowrap;
-}
-
-.app-identity p {
-  margin: 2px 0 0;
-  color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 0.76rem;
-  line-height: 1.4;
 }
 
 .app-actions {

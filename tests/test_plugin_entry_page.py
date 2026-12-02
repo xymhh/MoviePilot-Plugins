@@ -5,24 +5,12 @@
 composables/usePageData.js，以及后端 runtime.py 里 6 个 history 处理器
 与 registration.py 里 6 条 /history/* 路由。3.1.6 把它们恢复回来。
 
-3.1.7：渠道路由回归——宿主按 nav_key 先试 ./AppPage{Channels} 再回退
-./AppPage；真机上回退到 AppPage 时 AppPage 不分流，渠道路由也显示首页。
-修复：AppPage.vue 按 navKey 分流（channels → ChannelManager，
-其余 → PluginWorkbench），与 ./AppPageChannels 暴露并存。本文件只做
-源码级断言（不加载插件本体）：
-
-1. 主入口 AppPage.vue 默认渲染 PluginWorkbench，navKey=channels 时
-   渲染 ChannelManager（3.1.6 的“不含 ChannelManager”断言已随之翻转）；
-2. PluginWorkbench.vue、HistoryTable.vue、usePageData.js 三个文件存在，
-   且 PluginWorkbench 仍用 useHistoryPageData 拉失败记录、
-   按 stage 分流给四个页签的 TabFailureTable（#46 §6，失败记录不再
-   单独成页；HistoryTable 本体由 TabFailureTable 挂载）；
-3. v3 registration.py 里 6 条 /history/* 路由在册（路径 + 方法 + 处理器
-   与恢复前一致），v3 runtime.py 里 6 个处理器与 _retry_index_record_ids
-   在册；
-4. 导航仍只留 channels：已删的 AppPageHistory.vue 不复活；
-5. 渠道路由：vite 仍暴露 ./AppPageChannels，AppPageChannels.vue 仍渲染
-   ChannelManager。
+3.7.5：失败记录删除——上面恢复的失败记录表/数据层/后端接口全部删除
+（见 test_csx_no_failure_records_3_7_5.py 的零残留断言）。本文件的
+历史断言随之翻转：PluginWorkbench 不再挂失败记录表与 usePageData，
+6 条 /history/* 路由与 6 个处理器（含 _retry_index_record_ids）在
+v3 注册表里不再出现；留下的 /page_data（cli.py 仍调）与
+/history/upgrade（洗版入口）仍在。主入口分流与渠道路由的断言不变。
 
 本测试在 3.1.6 代码上必须失败（AppPage 不按 navKey 分流），
 3.1.7 修复后通过。
@@ -46,8 +34,8 @@ APP_PAGE_HISTORY = "frontend/cloudsubscribex/src/components/AppPageHistory.vue"
 REGISTRATION = "plugins.v3/cloudsubscribex/core/api/registration.py"
 RUNTIME = "plugins.v3/cloudsubscribex/core/api/runtime.py"
 
-# 恢复的 6 条路由：(path, method, endpoint)。
-HISTORY_ROUTES = (
+# 3.7.5 删掉的 6 条路由：(path, method, endpoint)。
+DELETED_HISTORY_ROUTES = (
     ("/history/clear", "POST", "api_vue_clear_history"),
     ("/history/delete", "POST", "api_vue_delete_history"),
     ("/history/delete_batch", "POST", "api_vue_delete_history_batch"),
@@ -56,7 +44,7 @@ HISTORY_ROUTES = (
     ("/history/mark_success", "POST", "api_vue_mark_history_success"),
 )
 
-HISTORY_HANDLERS = (
+DELETED_HISTORY_HANDLERS = (
     "api_vue_clear_history",
     "api_vue_delete_history",
     "api_vue_delete_history_batch",
@@ -77,7 +65,7 @@ def _exists(rel_path: str) -> bool:
 
 class TestPluginEntryPage(unittest.TestCase):
     def test_app_page_renders_workbench_by_default_channels_by_nav_key(self):
-        # 3.1.7：主入口按 navKey 分流——缺省/main 进失败记录首页，
+        # 3.1.7：主入口按 navKey 分流——缺省/main 进插件首页，
         # navKey=channels 进渠道管理；3.1.6 的“不含 ChannelManager”已翻转。
         source = _read(APP_PAGE)
         self.assertIn(
@@ -103,56 +91,65 @@ class TestPluginEntryPage(unittest.TestCase):
             "PluginWorkbench 必须是 navKey 非 channels 时的默认分支",
         )
 
-    def test_workbench_and_history_files_exist(self):
-        for rel_path in (WORKBENCH, HISTORY_TABLE, PAGE_DATA):
-            self.assertTrue(_exists(rel_path), f"恢复文件缺失：{rel_path}")
+    def test_workbench_file_exists_and_history_files_deleted(self):
+        # 3.7.5：PluginWorkbench 在，失败记录表文件（HistoryTable、
+        # TabFailureTable、usePageData）已删。
+        self.assertTrue(_exists(WORKBENCH), f"主入口文件缺失：{WORKBENCH}")
+        for rel_path in (
+            HISTORY_TABLE,
+            PAGE_DATA,
+            "frontend/cloudsubscribex/src/components/tabs/TabFailureTable.vue",
+        ):
+            self.assertFalse(
+                _exists(rel_path), f"3.7.5 已删的文件不应存在：{rel_path}"
+            )
 
-    def test_workbench_mounts_history_table_and_page_data(self):
+    def test_workbench_mounts_no_history_table(self):
+        # 3.7.5：PluginWorkbench 不再拉失败记录（useHistoryPageData 已删）、
+        # 不按 stage 分流，四个页签不再挂 TabFailureTable。
         source = _read(WORKBENCH)
-        # #46 §6：HistoryTable 本体由四个页签的 TabFailureTable 挂载，
-        # PluginWorkbench 只负责拉数据（useHistoryPageData）与按 stage 分流。
-        self.assertIn(
-            'import {useHistoryPageData} from "../composables/usePageData.js"',
-            source,
-        )
-        self.assertIn("useHistoryPageData", source)
-        self.assertIn("filterFailuresByTab", source)
+        for marker in (
+            "useHistoryPageData",
+            "usePageData",
+            "TabFailureTable",
+            "filterFailuresByTab",
+        ):
+            self.assertNotIn(marker, source, f"工作台不应再有失败记录接线：{marker}")
         for tab in ("SearchTab", "SubscribeTab", "DownloadTab", "OrganizeTab"):
             tab_source = _read(
                 f"frontend/cloudsubscribex/src/components/tabs/{tab}.vue"
             )
-            self.assertIn("<TabFailureTable", tab_source)
-        failure_table = _read(
-            "frontend/cloudsubscribex/src/components/tabs/TabFailureTable.vue"
-        )
-        self.assertIn(
-            'import HistoryTable from "../dashboard/HistoryTable.vue"',
-            failure_table,
-        )
-        self.assertIn("<HistoryTable", failure_table)
+            self.assertNotIn("<TabFailureTable", tab_source)
 
-    def test_history_routes_registered(self):
+    def test_history_routes_removed(self):
+        # 3.7.5：6 条 /history/* 失败记录路由在 v3 注册表里不再出现；
+        # 留下的 /page_data（cli.py 仍调）与 /history/upgrade（洗版入口）仍在。
         source = _read(REGISTRATION)
-        for path, method, endpoint in HISTORY_ROUTES:
+        for path, method, endpoint in DELETED_HISTORY_ROUTES:
             pattern = re.compile(
                 r'\{\s*"path":\s*"%s",\s*"endpoint":\s*self\.%s,\s*'
                 r'"methods":\s*\["%s"\]'
                 % (re.escape(path), re.escape(endpoint), method),
                 re.DOTALL,
             )
-            self.assertRegex(
-                source, pattern, f"路由缺失：{method} {path} -> {endpoint}"
+            self.assertNotRegex(
+                source, pattern, f"3.7.5 已删路由不应在册：{method} {path}"
             )
+        self.assertIn('"path": "/page_data"', source)
+        self.assertIn('"path": "/history/upgrade"', source)
 
-    def test_history_handlers_implemented(self):
+    def test_history_handlers_removed(self):
+        # 3.7.5：6 个失败记录处理器与重试索引换算辅助在 v3 runtime.py
+        # 里不再出现；洗版入口 api_vue_upgrade_history 留着。
         source = _read(RUNTIME)
-        self.assertIn(
-            "def _retry_index_record_ids(", source, "重试索引换算辅助缺失"
+        self.assertNotIn(
+            "def _retry_index_record_ids(", source, "重试索引换算辅助已随失败记录接口删除"
         )
-        for handler in HISTORY_HANDLERS:
-            self.assertIn(
-                f"def {handler}(", source, f"后端处理器缺失：{handler}"
+        for handler in DELETED_HISTORY_HANDLERS:
+            self.assertNotIn(
+                f"def {handler}(", source, f"3.7.5 已删处理器不应在册：{handler}"
             )
+        self.assertIn("def api_vue_upgrade_history(", source)
 
     def test_deleted_history_nav_page_not_restored(self):
         # 导航只留 channels 的要求不变：AppPageHistory.vue 不复活。

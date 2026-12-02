@@ -38,7 +38,7 @@ WORKBENCH = os.path.join(SRC, "components", "PluginWorkbench.vue")
 TABS_DIR = os.path.join(SRC, "components", "tabs")
 FIELDS_JS = os.path.join(SRC, "config", "fields.js")
 TAB_FIELDS_JS = os.path.join(SRC, "config", "tabFields.js")
-HISTORY_STAGE_JS = os.path.join(SRC, "utils", "historyStage.js")
+# 3.7.5：utils/historyStage.js 已删（失败记录删除），不再有 HISTORY_STAGE_JS。
 STATE_PY = os.path.join(
     REPO_ROOT, "plugins.v3", "cloudsubscribex", "core", "state.py"
 )
@@ -144,7 +144,6 @@ class TestSevenTabsStructure(unittest.TestCase):
             "StrmTab",
             "DriveTab",
             "TabConfigSection",
-            "TabFailureTable",
             "TabSaveBar",
         ):
             self.assertTrue(
@@ -178,7 +177,8 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("<RuntimeCard", template)
         self.assertNotIn("StatsGrid", template)
         self.assertNotIn("最近转存", template)
-        self.assertIn("TabFailureTable", template)
+        # 3.7.5：失败记录表已删，订阅页不再挂 TabFailureTable。
+        self.assertNotIn("TabFailureTable", template)
         self.assertIn("TabConfigSection", template)
 
     def test_no_standalone_history_tab_doctor_or_offline_menu(self):
@@ -206,10 +206,12 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertNotIn("backpressure_threshold", download)
         self.assertNotIn("backpressure_paused", download)
 
-    def test_failure_tables_follow_records_in_four_tabs(self):
+    def test_no_failure_tables_in_four_tabs(self):
+        # 3.7.5：失败记录删除——四个页签不再挂 TabFailureTable，批量操作
+        # 接线（重试/标记成功/删除/选中）随表删除。
         for name in ("SearchTab", "SubscribeTab", "DownloadTab", "OrganizeTab"):
             source = _read(os.path.join(TABS_DIR, f"{name}.vue"))
-            self.assertIn("<TabFailureTable", source, f"{name} 缺失败记录表")
+            self.assertNotIn("<TabFailureTable", source, f"{name} 不应再有失败记录表")
             for prop in (
                 "@retry=\"",
                 "@retry-failed=\"",
@@ -219,8 +221,8 @@ class TestSevenTabsStructure(unittest.TestCase):
                 "@delete-records=\"",
                 "@selection-change=\"",
             ):
-                self.assertIn(prop, source, f"{name} 批量操作未随记录走：{prop}")
-        # STRM / 驱动页没有失败记录表（无对应 stage，见 stage 核对）。
+                self.assertNotIn(prop, source, f"{name} 批量操作应随记录表删除：{prop}")
+        # STRM / 驱动页本来就没有失败记录表，仍没有。
         for name in ("StrmTab", "DriveTab"):
             source = _read(os.path.join(TABS_DIR, f"{name}.vue"))
             self.assertNotIn("TabFailureTable", source)
@@ -234,9 +236,10 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("csxMainTab", dashboard)
         self.assertIn("goTab", dashboard)
 
-    def test_version_stays_3_7_4(self):
+    def test_version_stays_3_7_5(self):
         version = _read(VERSION_PY)
-        self.assertIn('"3.7.4"', version)
+        self.assertIn('"3.7.5"', version)
+        self.assertNotIn('"3.7.4"', version)
         self.assertNotIn('"3.7.3"', version)
         self.assertNotIn('"3.7.2"', version)
         self.assertNotIn('"3.7.1"', version)
@@ -386,8 +389,10 @@ class TestTabFieldUnion(unittest.TestCase):
         self.assertEqual(len(data["searchKeys"]), 13)
 
 
-@unittest.skipIf(shutil.which("node") is None, "node 不可用")
-class TestFailureStageMapping(unittest.TestCase):
+class TestStageEnumKept(unittest.TestCase):
+    """3.7.5：失败记录删除只删前端分流（historyStage.js）与 mock 失败数据
+    （main.js），后端 state.py 的 stage 枚举本身不动；原
+    TestFailureStageMapping 的两个映射/mock 测试随之删除。"""
     def test_stage_enum_does_not_cover_seven_modules(self):
         state = _read(STATE_PY)
         # stage 值是 STAGE_* 常量定义的英文串。
@@ -405,53 +410,6 @@ class TestFailureStageMapping(unittest.TestCase):
         # 没有 organize / strm / drive / channels 对应的 stage 值。
         for missing in ("organize", "strm", "drive", "channels", "download", "subscribe"):
             self.assertNotIn(missing, set(values.values()))
-
-    def test_failure_tab_of_mapping(self):
-        data = _run_node(
-            "import {failureTabOf, filterFailuresByTab} from %r;\n"
-            "const stages = ['searching', 'queued', 'transferring', 'verifying',"
-            " 'postprocessing', 'done', '', 'transfer', 'finalize', 'bogus'];\n"
-            "const records = stages.map((stage, i) => ({record_id: String(i), stage}));\n"
-            "console.log(JSON.stringify({\n"
-            "  mapped: Object.fromEntries(stages.map((s) => [s || '<empty>', failureTabOf({stage: s})])),\n"
-            "  search: filterFailuresByTab(records, 'search').map((r) => r.record_id),\n"
-            "  subscribe: filterFailuresByTab(records, 'subscribe').map((r) => r.record_id),\n"
-            "  download: filterFailuresByTab(records, 'download').map((r) => r.record_id),\n"
-            "  organize: filterFailuresByTab(records, 'organize').map((r) => r.record_id),\n"
-            "  strm: filterFailuresByTab(records, 'strm').map((r) => r.record_id),\n"
-            "}));\n" % HISTORY_STAGE_JS
-        )
-        self.assertEqual(
-            data["mapped"],
-            {
-                "searching": "search",
-                "queued": "subscribe",
-                "transferring": "download",
-                "verifying": "download",
-                "postprocessing": "organize",
-                "done": "subscribe",
-                "<empty>": "subscribe",
-                "transfer": "download",
-                "finalize": "organize",
-                "bogus": "subscribe",
-            },
-        )
-        # 每条记录恰好进一页，不丢不重。
-        grouped = data["search"] + data["subscribe"] + data["download"] + data["organize"] + data["strm"]
-        self.assertEqual(len(grouped), 10)
-        self.assertEqual(len(set(grouped)), 10)
-        self.assertEqual(data["strm"], [])
-
-    def test_mock_failures_use_backend_stages(self):
-        main_js = _read(os.path.join(SRC, "main.js"))
-        stages = re.findall(r'stage: "([a-z_]+)"', main_js)
-        self.assertTrue(stages)
-        for stage in stages:
-            self.assertIn(
-                stage,
-                {"queued", "searching", "transferring", "verifying", "postprocessing", "done"},
-                f"mock stage 非后端枚举值：{stage}",
-            )
 
 
 if __name__ == "__main__":

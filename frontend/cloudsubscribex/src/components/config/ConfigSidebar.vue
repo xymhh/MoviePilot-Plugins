@@ -33,6 +33,21 @@
                 @click="emit('close')" />
             </div>
           </div>
+          <!-- 3.7.5：侧栏顶部 ⌘K 搜索框（115STRM 设置页截图为准）——与主区搜索
+            同一个 searchQuery（Config.vue 传入），⌘K 聚焦到这里。 -->
+          <div class="sidebar-search">
+            <v-text-field
+              ref="sidebarSearchInputRef"
+              :model-value="searchQuery"
+              density="compact"
+              variant="outlined"
+              prepend-inner-icon="mdi-magnify"
+              placeholder="搜索设置 (⌘K)"
+              clearable
+              hide-details
+              @update:model-value="emit('update:searchQuery', $event)"
+              @click:clear="emit('update:searchQuery', '')" />
+          </div>
           <nav class="sidebar-nav" aria-label="配置导航">
             <!-- 电脑端：带精美分组层级 -->
             <template v-if="!isMobile">
@@ -191,10 +206,22 @@ const props = defineProps({
   issuesUrl: { type: String, default: "" },
   authorUrl: { type: String, default: "" },
   showSwitch: { type: Boolean, default: false },
+  // 3.7.5：侧栏顶部 ⌘K 搜索框绑定的查询（与 Config.vue 的 searchQuery
+  // 同一个值；主区搜索框已移到这里，不再另设输入框）。
+  searchQuery: { type: String, default: "" },
 })
-const emit = defineEmits(["update:showAdvanced", "nav-click", "mobile-group-click", "switch", "close"])
+const emit = defineEmits(["update:showAdvanced", "nav-click", "mobile-group-click", "switch", "close", "update:searchQuery"])
 
 const mobileNavItemsRef = ref(null)
+const sidebarSearchInputRef = ref(null)
+
+/** 3.7.5：⌘K 聚焦侧栏搜索框（Config.vue 的快捷键入口）。 */
+function focusSearch() {
+  try {
+    sidebarSearchInputRef.value?.focus?.()
+  } catch {}
+}
+defineExpose({ focusSearch })
 
 /** v1.29.3：手机端第二行子项是横向滚动行。分组切换后 scrollLeft
     会残留（上一分组滚过的位置），首项会被截掉一半；激活项变化后
@@ -289,6 +316,23 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   color: rgba(var(--v-theme-on-surface), 0.42);
   letter-spacing: 0.02em;
   text-align: left;
+}
+
+/* 3.7.5：侧栏顶部 ⌘K 搜索（115STRM 截图为准）——品牌栏之下、导航之上；
+   162px 窄栏内只留短占位文，输入框圆角 8px。 */
+.sidebar-search {
+  flex: 0 0 auto;
+  padding: 10px 8px 2px;
+  box-sizing: border-box;
+}
+
+.sidebar-search :deep(.v-field) {
+  border-radius: 8px;
+}
+
+.sidebar-search :deep(.v-field__input) {
+  font-size: 0.8125rem;
+  min-height: 34px;
 }
 
 /* 结构化分组与导航列表 */
@@ -666,6 +710,10 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   }
   .sidebar-brand-subtitle {
     display: none !important;
+  }
+  /* 3.7.5：移动端侧栏搜索框置于品牌栏之下、两行导航之上，满宽。 */
+  .sidebar-search {
+    padding: 2px 10px 4px;
   }
   .sidebar-nav-item--active::before {
     display: none !important;

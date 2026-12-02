@@ -139,13 +139,13 @@ class WorkbenchUpstreamTests(unittest.TestCase):
             self.assertNotIn("csx-", source)
 
     def test_history_split_into_four_tabs(self):
-        # 失败记录不再单独成页：搜索 / 订阅 / 下载 / 整理四页各挂一个
-        # 按 stage 切片的表（TabFailureTable），批量操作随记录走。
-        # 页签只转发事件（emit('retry', …)），真正处理函数绑在 workbench 上。
+        # 3.7.5：失败记录删除——四个页签的 TabFailureTable 与批量操作接线
+        # （重试/标记成功/删除/清空）全部删除，工作台的分流函数
+        # filterFailuresByTab 与确认处理函数随之删除。
         self.assertNotIn("<HistoryTable", TEMPLATE)
         for name in ("SearchTab", "SubscribeTab", "DownloadTab", "OrganizeTab"):
             source = _read(SRC / "components" / "tabs" / f"{name}.vue")
-            self.assertIn("<TabFailureTable", source, f"{name} 缺失败记录表")
+            self.assertNotIn("<TabFailureTable", source, f"{name} 不应再有失败记录表")
             for prop in (
                 "@retry=\"emit('retry', $event)\"",
                 "@retry-failed=\"emit('retry-failed', $event)\"",
@@ -155,7 +155,7 @@ class WorkbenchUpstreamTests(unittest.TestCase):
                 "@delete-records=\"emit('delete-records', $event)\"",
                 "@clear=\"emit('clear')\"",
             ):
-                self.assertIn(prop, source, f"{name} 接线缺失：{prop}")
+                self.assertNotIn(prop, source, f"{name} 失败记录接线应删除：{prop}")
         for prop in (
             "@retry=\"confirmRetryHistory\"",
             "@retry-failed=\"confirmRetryFailedHistory\"",
@@ -165,8 +165,8 @@ class WorkbenchUpstreamTests(unittest.TestCase):
             "@delete-records=\"confirmDeleteRecords\"",
             "@clear=\"openClearHistory\"",
         ):
-            self.assertIn(prop, WORKBENCH, f"workbench 接线缺失：{prop}")
-        self.assertIn("filterFailuresByTab", WORKBENCH, "分流函数未接线")
+            self.assertNotIn(prop, WORKBENCH, f"workbench 失败记录接线应删除：{prop}")
+        self.assertNotIn("filterFailuresByTab", WORKBENCH, "分流函数已随失败记录表删除")
 
     def test_channels_tab_renders_same_channel_manager(self):
         # Tab 内渲染与直达路由共用同一组件：AppPage 按 navKey 分流保留。
@@ -189,10 +189,14 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         )
         self.assertIn("position: sticky", STYLE)
 
-    def test_version_chip_is_plain_text_and_doctor_moved_to_drive_tab(self):
-        self.assertIn('class="version-chip', TEMPLATE)
-        self.assertNotIn("cursor-pointer", TEMPLATE)
-        self.assertIn('<v-chip size="x-small" variant="tonal" :color="active', TEMPLATE)
+    def test_version_chip_removed_and_doctor_moved_to_drive_tab(self):
+        # 3.7.5：顶栏按 115STRM 首页截图重排，版本 chip 与“同步中/就绪”
+        # 状态 chip 已删（3.7.4 真机验证确认的残留），改为已启用徽标。
+        self.assertNotIn("version-chip", TEMPLATE)
+        self.assertNotIn("currentVersion", WORKBENCH)
+        self.assertNotIn("就绪", TEMPLATE)
+        self.assertNotIn("同步中", TEMPLATE)
+        self.assertIn("已启用", TEMPLATE)
         # #46 §6：体检不在「更多」菜单里（在网盘驱动页卡片），
         # 离线任务不在菜单里（在下载页常驻）。
         self.assertNotIn('title="体检"', TEMPLATE)

@@ -2,8 +2,10 @@
   自上而下：账户卡 + 系统状态（7/5 分栏，≤960px 上下堆叠）→ 七模块
   导航格子（115STRM 首页 ROW 2 功能 tile 的位置，醒目在前，点格子进
   对应页签独立视图）→ 转存统计 StatsGrid（/overview 供数）→ 进行中
-  任务 RuntimeCard → 最近转存 HistoryTable（只取前 5 条 + “查看全部”
-  进工作台，照 115STRM 同步删除历史卡）→ 频道与渠道摘要。
+  任务 RuntimeCard → 频道与渠道摘要。
+  3.7.5：最近转存（失败记录表）已删——表组件与数据层一并删除，后端
+  失败记录接口亦删（洗版入口除外）；仪表盘的转存统计数（总转存 /
+  成功 / 失败计数）不是记录表，留着。
   3.7.3：格子从转存表之后提到状态行之后（此前 3.7.0 的
   顺序是统计 → 进行中 → 最近转存 → 格子，入口埋得太深）；统计与进行中
   任务仍按上游节顺序放在 tile 之后。横向留白写死在自身 scoped 样式里
@@ -11,7 +13,7 @@
   不带 vuetify/styles，3.7.2 窄屏截图上它就是 0，卡片全宽贴边。
   不搬窗口壳、不锁滚动、不设 fixed Dock，沿用 MP 宿主页面滚动
   （v-container + v-card）。数据只用已有接口：/overview、channels/summary、
-  ui_options?scope=drive、account/refresh、history/*、sync/task/stop。
+  ui_options?scope=drive、account/refresh、sync/task/stop。
   3.7.1：embedded 模式——作为 PluginWorkbench 顶部的仪表盘区嵌入时，
   隐藏自己的标题行 + 刷新按钮；导航不再跳路由 /
   写 sessionStorage，改发 navigate 让父组件直接切页签；数据加载
@@ -23,7 +25,14 @@
   卡头去 tonal 气泡改 18px 裸图标、删全部卡头副文；标题行只留 16px/600
   标题 + 刷新按钮；模块计数 chip 统一中性色；历史卡改只读列表（搜索/
   批量操作/复选框/分页器只在工作台）；频道与渠道两张卡合并为一张摘要卡；
-  底部「快捷操作」卡直接删除（入口都在格子/页签里）。 -->
+  底部「快捷操作」卡直接删除（入口都在格子/页签里）。
+  3.7.5：首页按 115STRM 首页截图逐项对照重排——顶栏改到工作台
+  （标题 + 已启用徽标 + 刷新状态 + 配置中心，删副文与版本/就绪
+  chip）；功能配置概览卡头改“功能配置概览”+“已启用 n / 7”（口径
+  见 enabledModuleCount）；「最近转存」历史卡与底部「重试失败」
+  快捷操作随失败记录表删除（见文件头 3.7.5 失败删除注记），底部
+  静态快捷行只留立即搜索 / 智能体检 / 清理缓存 3 个，不 fixed；
+  统计与进行中仍按 3.7.4 的紧凑行保留，不改回大卡片。 -->
 <template>
   <v-container class="dashboard-page" fluid>
     <div v-if="!props.embedded" class="d-flex align-center justify-space-between ga-2">
@@ -63,8 +72,9 @@
     </v-row>
 
     <!-- 七模块导航：115STRM 首页 ROW 2“功能配置概览”8 tile 的位置，
-      状态行之后、统计之前，醒目在前；计数全部取已有状态（见 moduleNavItems 注释）。 -->
-    <ModuleNavCard :items="moduleNavItems" @navigate="navTo" />
+      状态行之后、统计之前，醒目在前；计数全部取已有状态（见 moduleNavItems 注释）。
+      3.7.5：卡头改“功能配置概览”+“已启用 n / 7”（口径见 enabledModuleCount）。 -->
+    <ModuleNavCard :items="moduleNavItems" :enabled-count="enabledModuleCount" @navigate="navTo" />
 
     <!-- 转存统计：复用 StatsGrid，指标口径即 /overview 的 stats
       （总转存 / 今日转存 / 成功 / 失败）。 -->
@@ -94,35 +104,7 @@
       </v-card-text>
     </v-card>
 
-    <!-- 最近转存：HistoryTable 只读一览，只取前 5 条；“查看全部”进工作台
-      的失败记录表（与 TabFailureTable 同一份数据），不在首页做搜索 /
-      批量操作 / 分页。 -->
-    <v-card variant="outlined" class="csx-card">
-      <v-card-item class="csx-card-head">
-        <template #prepend>
-          <v-icon icon="mdi-history" size="18" color="primary" />
-        </template>
-        <v-card-title class="csx-card-title">最近转存</v-card-title>
-        <template #append>
-          <v-btn
-            variant="tonal"
-            size="small"
-            :href="props.embedded ? undefined : '#/plugin-app/CloudSubscribeX/main'"
-            @click="navTo('search')">
-            查看全部
-          </v-btn>
-        </template>
-      </v-card-item>
-      <HistoryTable
-        :api="api"
-        :items="recentHistory"
-        :loading="overviewLoading"
-        :retrying-key="historyBusyKey"
-        :deleting-key="historyBusyKey"
-        read-only
-        @retry="confirmRetryHistory"
-        @delete="confirmDeleteHistory" />
-    </v-card>
+    <!-- 3.7.5：最近转存（失败记录表）已删，见文件头注释。 -->
 
     <!-- 频道监控 + 渠道摘要：3.7.4 起合并为一张摘要卡（此前是 md=6/6 两张卡），
       只读摘要，详情与操作在渠道管理页；两入口本来就都进渠道管理，只留一个按钮。
@@ -170,6 +152,27 @@
       </v-card-text>
     </v-card>
 
+    <!-- 底部快捷操作：静态行（不是 fixed Dock），115STRM 首页底部
+      3 个按钮的位置。只放 3 个常用操作，不全堆：立即搜索（工作台
+      确认框）、智能体检（进网盘驱动页的体检卡片）、清理缓存
+      （工作台清理缓存弹窗）。「重试失败」已随失败记录表删除，
+      其批量重试后端接口已不存在；补全整理 / 转存队列 /
+      诊断导出 / 数据治理在首页没有现成的可调接线，不发明新入口。 -->
+    <div class="dashboard-quick-row" aria-label="快捷操作">
+      <v-btn variant="outlined" class="dashboard-quick-btn" @click="emit('immediate-search')">
+        <v-icon icon="mdi-magnify" size="18" class="mr-2" />
+        立即搜索
+      </v-btn>
+      <v-btn variant="outlined" class="dashboard-quick-btn" @click="navTo('drive')">
+        <v-icon icon="mdi-heart-pulse" size="18" class="mr-2" />
+        智能体检
+      </v-btn>
+      <v-btn variant="outlined" class="dashboard-quick-btn" @click="emit('open-cache')">
+        <v-icon icon="mdi-cached" size="18" class="mr-2" />
+        清理缓存
+      </v-btn>
+    </div>
+
     <ConfirmDialog
       v-model="confirmVisible"
       :title="confirmTitle"
@@ -190,7 +193,6 @@
 import { computed, defineAsyncComponent, onMounted, ref } from "vue"
 import StatsGrid from "./StatsGrid.vue"
 import RuntimeCard from "./RuntimeCard.vue"
-import HistoryTable from "./HistoryTable.vue"
 import AccountCard from "./AccountCard.vue"
 import SystemStatusCard from "./SystemStatusCard.vue"
 import ModuleNavCard from "./ModuleNavCard.vue"
@@ -203,9 +205,14 @@ const props = defineProps({
   // 3.7.1：嵌入 PluginWorkbench 顶部仪表盘区时为 true（隐藏标题行，
   // 导航改发 navigate 直切页签，不跳路由/不写 sessionStorage）。
   embedded: { type: Boolean, default: false },
+  // 3.7.5：七模块各自已开启的开关数（工作台按 Config.vue
+  // sectionSwitchCounts 同一口径，从七模块页签分组里数出），
+  // 与就绪门控一起下发；未就绪时不显示「已启用 n / 7」。
+  moduleSwitchCounts: { type: Object, default: () => ({}) },
+  moduleCountsReady: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(["navigate"])
+const emit = defineEmits(["navigate", "open-cache", "immediate-search"])
 
 const api = props.api
 const pluginId = props.pluginId
@@ -221,7 +228,7 @@ const mainTabs = [
   { value: "channels", title: "渠道管理", icon: "mdi-hub-outline" },
 ]
 
-const overview = ref({ stats: [], runtime: {}, recent_history: [], provider: {} })
+const overview = ref({ stats: [], runtime: {}, provider: {} })
 const overviewLoading = ref(false)
 const overviewLoaded = ref(false)
 const overviewError = ref("")
@@ -240,7 +247,6 @@ const summaryError = ref("")
 const account = ref({})
 const accountLoading = ref(false)
 const accountRefreshing = ref(false)
-const historyBusyKey = ref("")
 
 const noticeVisible = ref(false)
 const noticeMessage = ref("")
@@ -366,12 +372,21 @@ const activeTaskCount = computed(
 )
 const downloadingCount = computed(() => runtimeTasks.value.filter((task) => task.status === "downloading").length)
 const postprocessingCount = computed(() => runtimeTasks.value.filter((task) => task.status === "postprocessing").length)
-const recentHistory = computed(() => (overview.value.recent_history || []).slice(0, 5))
 
+// 3.7.5：「已启用 n / 7」——模块算已启用当且仅当它的页签分组里
+// 至少有一个开关是开的（moduleSwitchCounts 由工作台按 Config.vue
+// sectionSwitchCounts 同一口径数出：type === "switch" 且当前配置值
+// 为真）。未就绪时返回 null，ModuleNavCard 不渲染该 chip，不先给
+// 一个偏小的数（Config.vue sectionCountsReady 同款门控）。
+const enabledModuleCount = computed(() => {
+  if (!props.moduleCountsReady) return null
+  const counts = props.moduleSwitchCounts || {}
+  return mainTabs.reduce((total, tab) => total + (Number(counts[tab.value] || 0) > 0 ? 1 : 0), 0)
+})
 // 七模块导航 tile 的计数口径（全部取已有状态，不新增接口）：
 // 搜索=启用搜索源/总数（channels/summary），订阅=进行中任务数，
-// 下载=离线中任务数，整理=后处理中任务数，STRM=最近转存条数，
-// 网盘驱动=登录状态，渠道管理=启用渠道/总数。
+// 下载=离线中任务数，整理=后处理中任务数，STRM=无计数（最近转存
+// 失败记录表 3.7.5 已删）、网盘驱动=登录状态，渠道管理=启用渠道/总数。
 // 3.7.4：计数 chip 统一中性色（D23），同一「计数」含义不再 5 色混用；
 // 只有状态类徽标（系统状态卡、历史状态 chip）才按状态着色。
 const moduleNavItems = computed(() => {
@@ -382,7 +397,7 @@ const moduleNavItems = computed(() => {
     subscribe: { countText: String(activeTaskCount.value) },
     download: { countText: String(downloadingCount.value) },
     organize: { countText: String(postprocessingCount.value) },
-    strm: { countText: String(recentHistory.value.length) },
+    strm: { countText: "" },
     drive: {
       countText: accountConnected.value ? "已登录" : "未登录",
     },
@@ -402,10 +417,9 @@ const moduleNavItems = computed(() => {
   }))
 })
 
-// ---- 最近转存的单行重试 / 删除：与 PluginWorkbench 同一套后端
-// 接口（history/retry、delete），只在本页用一个 ConfirmDialog 走确认流程。
-// 批量操作（重试全部/选中、标记成功、批量删除、清空）已随首页只读化移出，
-// 只在工作台的失败记录表里（PluginWorkbench）。 ----
+// ---- 停止任务：与 PluginWorkbench 同一套后端接口（sync/task/stop），
+// 只在本页用一个 ConfirmDialog 走确认流程。3.7.5：最近转存的单行
+// 重试 / 删除已随失败记录表删除。 ----
 const confirmVisible = ref(false)
 const confirmTitle = ref("")
 const confirmBody = ref("")
@@ -429,50 +443,6 @@ function openConfirm(action, { title, body, icon, iconColor, confirmText: text, 
   confirmVisible.value = true
 }
 
-function historyKey(record) {
-  return [record?.time, record?.share_url, record?.file_name].join("|")
-}
-
-function retryIdentity(record) {
-  return { time: record?.time, share_url: record?.share_url, file_name: record?.file_name }
-}
-
-function fullIdentity(record) {
-  return {
-    record_id: record?.record_id,
-    time: record?.time,
-    share_url: record?.share_url,
-    file_name: record?.file_name,
-    tmdb_id: record?.tmdb_id,
-    season: record?.season,
-    episode: record?.episode,
-  }
-}
-
-function confirmRetryHistory(record) {
-  openConfirm("retry", {
-    title: "恢复历史任务",
-    body: `确认恢复“${record?.title || record?.file_name || "此记录"}”的转存任务？将重新检查目标文件、本地缓存和原分享，必要时重新执行跨盘转存及后处理。`,
-    records: [record],
-  })
-}
-
-function confirmDeleteHistory(record) {
-  if (String(record?.status || "") === "处理中") {
-    notify("任务仍在处理，完成后才能删除失败记录", "warning")
-    return
-  }
-  openConfirm("delete", {
-    title: "删除失败记录",
-    icon: "mdi-delete-outline",
-    iconColor: "error",
-    body: `确认删除“${record?.file_name || "此记录"}”的失败记录？网盘文件和 STRM 均会保留。`,
-    confirmText: "确认删除",
-    confirmColor: "error",
-    records: [record],
-  })
-}
-
 function confirmStopTask(taskId) {
   openConfirm("stop-task", {
     title: "停止任务",
@@ -488,19 +458,10 @@ function confirmStopTask(taskId) {
 async function runConfirm() {
   if (confirmLoading.value) return
   confirmLoading.value = true
-  historyBusyKey.value = "batch"
   try {
     const action = confirmAction.value
     const records = confirmRecords.value
-    if (action === "retry") {
-      const result = await api.post(`plugin/${pluginId}/history/retry`, retryIdentity(records[0] || {}))
-      if (!result?.success) throw new Error(result?.message || "重试失败")
-      notify(result.message || "已重新提交处理")
-    } else if (action === "delete") {
-      const result = await api.post(`plugin/${pluginId}/history/delete`, fullIdentity(records[0] || {}))
-      if (!result?.success) throw new Error(result?.message || "删除失败")
-      notify(result.message || "失败记录已删除")
-    } else if (action === "stop-task") {
+    if (action === "stop-task") {
       const result = await api.post(`plugin/${pluginId}/sync/task/stop`, {
         task_id: records[0]?.taskId,
       })
@@ -513,7 +474,6 @@ async function runConfirm() {
     notify(e?.message || "操作失败", "error")
   } finally {
     confirmLoading.value = false
-    historyBusyKey.value = ""
   }
 }
 
@@ -522,6 +482,11 @@ onMounted(() => {
   loadSummary()
   loadAccount()
 })
+
+// 3.7.5：顶栏「刷新状态」按钮调 refreshAll；refreshing 供顶栏按钮
+// 的 loading 状态（overview + summary + 账户三路任一在加载即为真）。
+const refreshing = computed(() => overviewLoading.value || summaryLoading.value || accountLoading.value)
+defineExpose({ refreshAll, refreshing })
 </script>
 
 <style scoped>
@@ -552,6 +517,33 @@ onMounted(() => {
   font-size: 16px;
   font-weight: 600;
   line-height: 1.4;
+}
+
+/* 3.7.5：底部快捷操作——静态行（普通 flex 行，随页面滚动，不 fixed、
+   不 sticky、不抄 Dock），与模块 tile 同形的 outlined 按钮：圆角 12px、
+   min-height 44px；桌面 3 个均分、窄屏 2 列。 */
+.dashboard-quick-row {
+  display: flex;
+  gap: 9px;
+}
+
+.dashboard-quick-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+.dashboard-quick-btn:hover {
+  border-color: rgba(var(--v-theme-primary), 0.4);
+}
+
+@media (max-width: 599px) {
+  .dashboard-quick-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
 }
 
 /* 3.7.4：首页统一卡片——outlined 一种样式、圆角 12px（与设置组卡片
