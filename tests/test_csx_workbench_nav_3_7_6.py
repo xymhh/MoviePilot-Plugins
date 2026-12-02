@@ -1,0 +1,439 @@
+"""3.7.6：工作台壳瘦身——顶栏只留头像 + 标题 + 已启用 chip，删整条 v-tabs
+页签切换条，每页签视图顶部加干净标题行（返回仪表盘 + 标题 + 本页独有操作）。
+
+只做静态断言（读源码文本），不启动构建、不碰线上实例：
+
+根因（Howard 手机验 3.7.5，图 1000010709_3_di95 / 1000010710_4_5klo /
+1000010711_5_ptn9）：
+- 顶栏一行挤着返回箭头、云图标、被截断成“网盘…”的标题、已启用 chip、
+  搜索/刷新/更多三个圆按钮（≤600px 时手动添加与配置中心按钮被
+  display:none，只剩三个圆按钮）。
+- 同一条 v-tabs 页签切换条（带左右箭头，窄屏下名称截断成“下”“整”“S”），
+  在仪表盘上出现在页面最底部，在页签视图里 sticky 在顶部。
+- .cloud-app-page 没有任何 padding，≤959px 时 gap: 0，.app-header 只有
+  padding-inline、没有 padding-top——顶栏直接贴着页面顶边；.workspace-pane
+  顶部只有 4px，页签视图顶部顶着。
+
+只改 PluginWorkbench.vue（首页卡片内容与各页签内部归另两路，不管）：
+- 顶栏按钮全删（手动添加 / 立即搜索·停止全部 / 刷新状态 / 配置中心 /
+  更多菜单），标题去截断；isHostDialogPage 的返回箭头保留。
+- 页面顶部加真实留白（.cloud-app-page padding-top：桌面 16px、≤959px 12px）；
+  .workspace-pane 顶部 4px → 16px（≤959px 12px），与 .dashboard-page 同档。
+- v-tabs 整条删，导航只走仪表盘格子；MAIN_TABS 顺序校验、mainTab、
+  watch(mainTab) 滚动置顶、onDashboardNavigate 保留。
+- 每页签标题行：左“‹ 返回仪表盘”（点回 mainTab='dashboard'），中页签标题，
+  右本页独有操作——搜索页手动添加、下载页暂停/恢复转存，其余页签只有
+  返回 + 标题。
+
+被搬走的入口的新家（功能不删，只搬入口）：
+- 手动添加 → 搜索页标题行（调现有 openManualDialog）。
+- 立即搜索 → 只剩首页底部快捷行（DashboardPage @immediate-search 发给
+  工作台确认框）；停止全部 → 首页路在 DashboardPage 里发 @stop-all，
+  工作台接 confirmStopSync。
+- 刷新状态 → 删除，无新家（仪表盘数据随 DashboardPage 自加载，页签数据
+  随页签加载；顶栏刷新按钮调的 refreshAll 其 defineExpose 仍在
+  DashboardPage，归首页路管）。
+- 配置中心 → 首页路在 DashboardPage 里发 @open-config，工作台接 openConfig。
+- 更多菜单里的暂停转存 → 下载页标题行（调现有 toggleTransferPause）；
+  更多菜单里的清理缓存 → 首页底部快捷行已有“清理缓存”（DashboardPage
+  @open-cache → cacheVisible = true），菜单里的重复入口删除。
+
+跨路约定（与另两路对好）：
+- SearchTab 不再传 @manual-add 与 @immediate-search。
+- SubscribeTab 不再传 :runtime、:active、@stop-task（页签路删里面的
+  RuntimeCard，运行中任务只在仪表盘“进行中任务”卡里看）。
+- DownloadTab 不再传 :backpressure（页签路删上传背压卡）。
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import unittest
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+COMPONENTS = os.path.join(
+    REPO_ROOT, "frontend", "cloudsubscribex", "src", "components"
+)
+WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
+
+TAB_TITLES = {
+    "search": "搜索",
+    "subscribe": "订阅",
+    "download": "下载",
+    "organize": "整理",
+    "strm": "STRM",
+    "drive": "网盘驱动",
+    "channels": "渠道管理",
+}
+
+
+def _read(path: str) -> str:
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def _template(source: str) -> str:
+    return re.sub(r"<!--.*?-->", "", source.split("<script")[0], flags=re.DOTALL)
+
+
+def _style(source: str) -> str:
+    return "".join(
+        body
+        for _attrs, body in re.findall(
+            r"<style([^>]*)>(.*?)</style>", source, flags=re.DOTALL
+        )
+    )
+
+
+def _header(template: str) -> str:
+    return template.split("</header>")[0]
+
+
+def _pane_body(template: str, value: str) -> str:
+    start = template.index(f"v-show=\"mainTab === '{value}'\"")
+    return template[start:]
+
+
+class TestHeaderSlimmed(unittest.TestCase):
+    def test_header_keeps_only_avatar_title_enabled_chip(self):
+        workbench = _read(WORKBENCH)
+        header = _header(_template(workbench))
+        # 头像 + 标题 + 已启用 chip 留下。
+        self.assertIn("mdi-cloud-sync-outline", header, "头像云图标保留")
+        self.assertIn("<h1>网盘订阅助手</h1>", header, "标题完整显示")
+        self.assertIn("已启用", header, "已启用 chip 保留")
+        self.assertIn("enabled-chip", header)
+        # 顶栏全部按钮删掉：手动添加、立即搜索/停止全部、刷新状态、
+        # 配置中心、更多菜单（含 v-menu 整块）。
+        for marker in (
+            "manual-action",
+            "sync-action",
+            "refresh-action",
+            "settings-action",
+            "more-action",
+            "v-menu",
+            "mdi-link-variant-plus",
+            "mdi-magnify",
+            "mdi-refresh",
+            "mdi-cog-outline",
+            "mdi-dots-vertical",
+            "mdi-stop-circle-outline",
+            "openManualDialog",
+            "openImmediateSearchConfirm",
+            "confirmStopSync",
+            "refreshTopBar",
+            "openConfig",
+        ):
+            self.assertNotIn(marker, header, f"顶栏不得再有 {marker}")
+        self.assertEqual(
+            header.count("<v-btn"), 1, "顶栏只剩一个 v-btn（宿主弹窗返回箭头）"
+        )
+
+    def test_host_dialog_back_arrow_kept(self):
+        workbench = _read(WORKBENCH)
+        header = _header(_template(workbench))
+        self.assertIn('v-if="isHostDialogPage"', header)
+        self.assertIn('class="close-action"', header)
+        self.assertIn('icon="mdi-arrow-left"', header)
+        self.assertIn("@click=\"closeHostDialog\"", header)
+
+    def test_title_no_longer_truncated(self):
+        workbench = _read(WORKBENCH)
+        self.assertNotIn("text-truncate", workbench, "标题截断类已去掉")
+        self.assertNotIn("text-overflow: ellipsis", workbench, "窄屏省略号规则已去掉")
+        style = _style(workbench)
+        h1_rule = re.search(r"\.app-identity h1\s*\{([^}]*)\}", style)
+        self.assertIsNotNone(h1_rule, "标题样式规则仍在")
+        self.assertNotIn("white-space: nowrap", h1_rule.group(1), "标题不再强制不换行")
+
+    def test_header_button_dead_styles_cleaned(self):
+        workbench = _read(WORKBENCH)
+        style = _style(workbench)
+        for marker in (
+            ".app-actions",
+            ".action-label",
+            ".manual-action",
+            ".settings-action",
+            ".sync-action",
+        ):
+            self.assertNotIn(marker, style, f"死样式应随按钮清掉：{marker}")
+        self.assertNotIn("min-width: 32px", style, "≤600px 圆按钮规则已清掉")
+
+
+class TestPageTopPadding(unittest.TestCase):
+    def test_cloud_app_page_has_real_top_padding(self):
+        workbench = _read(WORKBENCH)
+        style = _style(workbench)
+        page_rule = re.search(r"\.cloud-app-page\s*\{([^}]*)\}", style)
+        self.assertIsNotNone(page_rule)
+        self.assertIn("padding-top: 16px", page_rule.group(1), "桌面顶部留白 16px")
+        # ≤959px 窄屏顶部留白 12px（与 DashboardPage 窄屏顶部同档）。
+        narrow = re.search(
+            r"@media \(max-width: 959px\) \{\s*\.cloud-app-page\s*\{([^}]*)\}",
+            style,
+        )
+        self.assertIsNotNone(narrow, "≤959px 应有 .cloud-app-page 规则")
+        self.assertIn("padding-top: 12px", narrow.group(1), "窄屏顶部留白 12px")
+
+    def test_workspace_pane_top_padding_matches_dashboard(self):
+        workbench = _read(WORKBENCH)
+        style = _style(workbench)
+        pane_rule = re.search(r"\.workspace-pane\s*\{([^}]*)\}", style)
+        self.assertIsNotNone(pane_rule)
+        self.assertIn(
+            "padding: 16px 16px 24px",
+            pane_rule.group(1),
+            "页签视图顶部 4px → 16px，与 .dashboard-page 同档",
+        )
+        self.assertNotIn("padding: 4px", style, "4px 顶部不得回来")
+
+
+class TestTabsBarDeleted(unittest.TestCase):
+    def test_no_v_tabs_bar(self):
+        workbench = _read(WORKBENCH)
+        for marker in (
+            "v-tabs",
+            "v-tab",
+            "workspace-tabs-wrap",
+            "show-arrows",
+            "v-slide-group",
+        ):
+            self.assertNotIn(marker, workbench, f"页签切换条已删：{marker}")
+        style = _style(workbench)
+        self.assertNotIn("position: sticky", style, "页签栏 sticky 规则随之删除")
+        self.assertNotIn("height: 44px", style, "页签 44px 触控规则随之删除")
+
+    def test_active_task_count_deleted_with_tab_badge(self):
+        # activeTaskCount 只在订阅 v-tab 角标里用，角标随页签栏一起删。
+        workbench = _read(WORKBENCH)
+        self.assertNotIn("activeTaskCount", workbench)
+        # DashboardPage 自己的 activeTaskCount 不动（归首页路管）。
+        page = _read(os.path.join(COMPONENTS, "dashboard", "DashboardPage.vue"))
+        self.assertIn("activeTaskCount", page)
+
+    def test_dashboard_ref_deleted_with_refresh_button(self):
+        # dashboardRef 只在已删的刷新按钮里用，绑定随之一并删掉；
+        # DashboardPage 自身的 defineExpose 不动（归首页路管）。
+        workbench = _read(WORKBENCH)
+        self.assertNotIn("dashboardRef", workbench)
+        self.assertNotIn("refreshTopBar", workbench)
+        page = _read(os.path.join(COMPONENTS, "dashboard", "DashboardPage.vue"))
+        self.assertIn("defineExpose({ refreshAll, refreshing })", page)
+
+    def test_main_tabs_order_and_navigation_kept(self):
+        workbench = _read(WORKBENCH)
+        self.assertIn(
+            'const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]',
+            workbench,
+            "MAIN_TABS 顺序校验保留",
+        )
+        self.assertIn("function onDashboardNavigate(value)", workbench)
+        self.assertIn(
+            "mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB",
+            workbench,
+        )
+        watch_body = workbench.split("watch(mainTab, (tab, prev) => {")[1].split("\n})")[0]
+        self.assertIn('tab === "dashboard" || prev === "dashboard"', watch_body)
+        self.assertIn("workspaceBodyRef.value.scrollTop = 0", watch_body)
+
+
+class TestPaneTitleRows(unittest.TestCase):
+    def test_every_tab_pane_has_title_row_with_back_button(self):
+        workbench = _read(WORKBENCH)
+        template = _template(workbench)
+        self.assertEqual(
+            template.count('class="pane-title-row"'),
+            7,
+            "七个页签视图各有一个标题行",
+        )
+        self.assertEqual(
+            template.count("返回仪表盘"), 7, "每页签标题行都有返回仪表盘入口"
+        )
+        for value, title in TAB_TITLES.items():
+            pane = _pane_body(template, value)
+            row = re.search(
+                r'<div class="pane-title-row">(.*?)</div>',
+                pane,
+                flags=re.DOTALL,
+            )
+            self.assertIsNotNone(row, f"{value} 页应有标题行")
+            row_html = row.group(1)
+            self.assertIn(
+                f'<h2 class="pane-title">{title}</h2>',
+                row_html,
+                f"{value} 页标题应是{title}",
+            )
+            self.assertIn(
+                "@click=\"mainTab = 'dashboard'\"",
+                row_html,
+                f"{value} 页返回按钮应点回 mainTab='dashboard'",
+            )
+            self.assertIn("pane-back-btn", row_html)
+            self.assertIn("mdi-chevron-left", row_html)
+
+    def test_search_title_row_has_manual_add(self):
+        workbench = _read(WORKBENCH)
+        pane = _pane_body(_template(workbench), "search")
+        row = re.search(
+            r'<div class="pane-title-row">(.*?)</div>', pane, flags=re.DOTALL
+        ).group(1)
+        self.assertIn("手动添加", row, "手动添加搬到搜索页标题行")
+        self.assertIn('@click="openManualDialog()"', row)
+        self.assertEqual(
+            _template(workbench).count("手动添加"),
+            1,
+            "手动添加只剩搜索页标题行一处",
+        )
+
+    def test_download_title_row_has_pause_toggle(self):
+        workbench = _read(WORKBENCH)
+        pane = _pane_body(_template(workbench), "download")
+        row = re.search(
+            r'<div class="pane-title-row">(.*?)</div>', pane, flags=re.DOTALL
+        ).group(1)
+        self.assertIn("暂停转存", row, "下载页标题行有暂停转存")
+        self.assertIn("恢复转存", row, "文案随 transferPaused 状态切换")
+        self.assertIn('@click="toggleTransferPause"', row)
+        self.assertIn("transferPaused", row)
+        self.assertIn(":disabled=\"transferPauseLoading\"", row)
+
+    def test_other_title_rows_have_no_action_button(self):
+        workbench = _read(WORKBENCH)
+        template = _template(workbench)
+        for value in ("subscribe", "organize", "strm", "drive", "channels"):
+            pane = _pane_body(template, value)
+            row = re.search(
+                r'<div class="pane-title-row">(.*?)</div>', pane, flags=re.DOTALL
+            ).group(1)
+            self.assertNotIn(
+                "pane-action-btn", row, f"{value} 页标题行只有返回按钮 + 标题"
+            )
+            self.assertIn("pane-title-spacer", row, f"{value} 页右侧放空位占位")
+
+    def test_title_row_styles_hardcoded_scoped(self):
+        workbench = _read(WORKBENCH)
+        style = _style(workbench)
+        row_rule = re.search(r"\.pane-title-row\s*\{([^}]*)\}", style)
+        self.assertIsNotNone(row_rule, "标题行样式写死在 scoped 里")
+        self.assertIn("display: grid", row_rule.group(1))
+        title_rule = re.search(r"\.pane-title\s*\{([^}]*)\}", style)
+        self.assertIsNotNone(title_rule)
+        self.assertIn("text-align: center", title_rule.group(1))
+        for _attrs in re.findall(r"<style([^>]*)>", workbench):
+            self.assertIn("scoped", _attrs, "样式必须 scoped")
+
+
+class TestDashboardWiring(unittest.TestCase):
+    def test_dashboard_stop_all_and_open_config_wired(self):
+        workbench = _read(WORKBENCH)
+        dashboard_tag = re.search(
+            r"<DashboardPage\b[^>]*>", workbench, flags=re.DOTALL
+        ).group(0)
+        self.assertIn('@stop-all="confirmStopSync"', dashboard_tag)
+        self.assertIn('@open-config="openConfig"', dashboard_tag)
+        # 既有接线不动。
+        self.assertIn('@navigate="onDashboardNavigate"', dashboard_tag)
+        self.assertIn('@open-cache="cacheVisible = true"', dashboard_tag)
+        self.assertIn('@immediate-search="openImmediateSearchConfirm"', dashboard_tag)
+
+    def test_retained_dialogs_and_handlers(self):
+        workbench = _read(WORKBENCH)
+        for marker in (
+            "<ManualResourceDialog",
+            "<ConfirmDialog",
+            "<DirectoryDialog",
+            "<Config",
+            "cacheVisible",
+            "clearCache",
+            "function openManualDialog()",
+            "function openConfig()",
+            "function confirmStopSync()",
+            "function stopConfirmed()",
+            "function toggleTransferPause()",
+            "function loadTransferPause()",
+            "function openImmediateSearchConfirm()",
+        ):
+            self.assertIn(marker, workbench, f"保留并接线：{marker}")
+        # loadTransferPause 的 onMounted 调用保留（更多菜单的调用已随菜单删掉，
+        # 下载页标题行的暂停按钮靠首屏这次加载拿到初始状态）。
+        mounted = workbench.split("onMounted(() => {")[1].split("\n})")[0]
+        self.assertIn("void loadTransferPause()", mounted)
+        self.assertNotIn("handleMoreMenu", workbench, "更多菜单的回调随菜单删掉")
+
+
+class TestCrossRoadBindings(unittest.TestCase):
+    def test_search_tab_no_longer_gets_manual_add_or_immediate_search(self):
+        workbench = _read(WORKBENCH)
+        tag = re.search(r"<SearchTab\b[^>]*/>", workbench, flags=re.DOTALL).group(0)
+        self.assertNotIn("@manual-add", tag, "手动添加搬到搜索页标题行")
+        self.assertNotIn("@immediate-search", tag, "立即搜索只在首页底部快捷行")
+        for attr in (
+            ':api="api"',
+            ':plugin-id="pluginId"',
+            ':config="tabConfig"',
+            ':options="tabOptions"',
+            ':section="tabSection(\'search\')"',
+            '@save="saveTabConfig"',
+        ):
+            self.assertIn(attr, tag, f"SearchTab 其余绑定不动：{attr}")
+
+    def test_subscribe_tab_no_longer_gets_runtime_or_stop_task(self):
+        workbench = _read(WORKBENCH)
+        tag = re.search(r"<SubscribeTab\b[^>]*/>", workbench, flags=re.DOTALL).group(0)
+        self.assertNotIn(":runtime", tag, "页签路删 RuntimeCard")
+        self.assertNotIn(":active", tag, "页签路删 RuntimeCard")
+        self.assertNotIn("@stop-task", tag, "页签路删 RuntimeCard")
+        for attr in (
+            ':api="api"',
+            ':plugin-id="pluginId"',
+            ':config="tabConfig"',
+            ':section="tabSection(\'subscribe\')"',
+            '@save="saveTabConfig"',
+        ):
+            self.assertIn(attr, tag, f"SubscribeTab 其余绑定不动：{attr}")
+
+    def test_download_tab_no_longer_gets_backpressure(self):
+        workbench = _read(WORKBENCH)
+        tag = re.search(r"<DownloadTab\b[^>]*/>", workbench, flags=re.DOTALL).group(0)
+        self.assertNotIn(":backpressure", tag, "页签路删上传背压卡")
+        for attr in (
+            ':api="api"',
+            ':plugin-id="pluginId"',
+            ':active="mainTab === \'download\'"',
+            ':offline-supported="offlineSupported"',
+            ':config="tabConfig"',
+            '@save="saveTabConfig"',
+        ):
+            self.assertIn(attr, tag, f"DownloadTab 其余绑定不动：{attr}")
+
+
+class TestNavigationPath(unittest.TestCase):
+    def test_tiles_enter_tab_and_back_returns_to_dashboard(self):
+        workbench = _read(WORKBENCH)
+        # 格子进页签：onDashboardNavigate 写 mainTab；返回按钮置回 dashboard。
+        self.assertIn(
+            "mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB",
+            workbench,
+        )
+        template = _template(workbench)
+        self.assertEqual(
+            template.count("@click=\"mainTab = 'dashboard'\""),
+            7,
+            "七个页签标题行都能点回仪表盘",
+        )
+        self.assertIn(
+            'ref(props.navKey === "channels" ? "channels" : "dashboard")',
+            workbench,
+            "首屏默认仪表盘",
+        )
+        for value in TAB_TITLES:
+            self.assertIn(
+                f"v-show=\"mainTab === '{value}'\"",
+                template,
+                f"{value} 页签 pane 仍按 mainTab 互斥显示",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
