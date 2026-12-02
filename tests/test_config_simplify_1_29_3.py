@@ -173,17 +173,19 @@ class CommonSectionTest(unittest.TestCase):
 
 class MobileNavLayoutTest(unittest.TestCase):
     def test_active_nav_item_scrolls_into_view(self):
+        # 3.7.7：单行横滑页签——点页签/从首页格子进入时，当前页签
+        # 自动滚到行中央（inline center，原型同款）。
         sidebar = _read(SIDEBAR)
-        self.assertIn("mobileNavItemsRef", sidebar)
-        self.assertIn('ref="mobileNavItemsRef"', sidebar)
+        self.assertIn("mobileNavTabsRef", sidebar)
+        self.assertIn('ref="mobileNavTabsRef"', sidebar)
         self.assertIn("scrollActiveNavItemIntoView", sidebar)
-        self.assertIn('inline: "nearest"', sidebar)
+        self.assertIn('inline: "center"', sidebar)
         self.assertIn("scroll-padding-inline: 10px", sidebar)
 
-    def test_two_row_nav_tightened(self):
-        # 两行 chip 导航收紧间距，省纵向空间；gap 不动。
+    def test_single_row_nav_tightened(self):
+        # 单行横滑页签收紧间距，省纵向空间；gap 不动。
         # 3.7.0：高度不再收紧——v1.29.3 的 30px/40px 低于移动端触摸目标
-        # 下限，改为 44px（分组 tab 与子项行同高）。
+        # 下限，改为 44px（页签胶囊与此前分组 tab 同高）。
         sidebar = _read(SIDEBAR)
         self.assertIn("height: 44px", sidebar)  # 分组 tab：30px → 44px
         self.assertIn("gap: 4px", sidebar)

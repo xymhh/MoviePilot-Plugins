@@ -45,6 +45,23 @@ TAB_SECTION_VUE = os.path.join(
     "tabs",
     "TabConfigSection.vue",
 )
+SIDEBAR_VUE = os.path.join(
+    REPO_ROOT,
+    "frontend",
+    "cloudsubscribex",
+    "src",
+    "components",
+    "config",
+    "ConfigSidebar.vue",
+)
+CONFIG_VUE = os.path.join(
+    REPO_ROOT,
+    "frontend",
+    "cloudsubscribex",
+    "src",
+    "components",
+    "Config.vue",
+)
 VERSION_PY = os.path.join(
     REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"
 )
@@ -543,15 +560,131 @@ class TestDefaultsAndVersionUntouched(unittest.TestCase):
     def test_version_consistent_and_not_bumped_by_this_lane(self):
         # 升版由协调员在整合时做：本分支不碰 version.py 与
         # package.v3.json，只要求两者一致（发版门禁的比对口径）。
-        # 注意：origin/main（9b8001e）上两处都是 3.7.5——3.7.6 的
-        # 标签已打但升版提交的 diff 里没带上版本文件，这是基线就有的
-        # 出入，不归本分支修；协调员整合时以标签为准统一升版。
+        # origin/main（9b8001e）上两处都是 3.7.6，与任务要求的
+        # “get_plugin_meta 仍 3.7.6”一致。
         version_py = _read(VERSION_PY)
         match = re.search(r'^VERSION = "([^"]+)"', version_py, re.M)
         self.assertIsNotNone(match, "version.py 里找不到 VERSION")
         package = json.loads(_read(PACKAGE_V3))
         json_version = package["CloudSubscribeX"]["version"]
         self.assertEqual(match.group(1), json_version)
+
+
+class TestMobileNavSingleRow(unittest.TestCase):
+    """3.7.7 追加（Howard 确认、原型 v2 通过）：设置页模块导航改成
+    单行横滑页签——七个模块一排胶囊，超宽左右滑；搜索框在页签上方
+    通栏；桌面端左侧边栏不动。原型只作视觉与交互参考，不抄它的数据
+    与开关行为；真实结构以 ConfigSidebar 的移动端分支为准。"""
+
+    def _mobile_css(self):
+        sidebar = _read(SIDEBAR_VUE)
+        return sidebar.split("@media (max-width: 768px)", 1)[1]
+
+    def test_single_row_no_wrap_and_scrollable(self):
+        # 单行不换行、超宽可横滑；两行旧结构（分组行/子项行）已删干净。
+        sidebar = _read(SIDEBAR_VUE)
+        self.assertIn("mobile-nav-tabs", sidebar)
+        self.assertNotIn("mobile-nav-groups", sidebar)
+        self.assertNotIn("mobile-nav-items", sidebar)
+        self.assertNotIn("mobile-group-tab", sidebar)
+        self.assertNotIn("mobile-group-click", sidebar)
+        mobile = self._mobile_css()
+        tabs = re.search(r"\.mobile-nav-tabs \{(.*?)\}", mobile, re.S)
+        self.assertIsNotNone(tabs, "移动端缺 .mobile-nav-tabs 规则")
+        self.assertIn("flex-wrap: nowrap", tabs.group(1))
+        self.assertIn("overflow-x: auto", tabs.group(1))
+        self.assertIn("scrollbar-width: none", tabs.group(1))
+        # 胶囊不压缩、不换行：原型同款一排胶囊。
+        capsule = re.search(
+            r"\.sidebar-nav-item--mobile \{(.*?)\}", mobile, re.S
+        )
+        self.assertIsNotNone(capsule)
+        self.assertIn("flex: 0 0 auto", capsule.group(1))
+        self.assertIn("white-space: nowrap", capsule.group(1))
+        self.assertIn("border-radius: 999px", capsule.group(1))
+        self.assertIn("height: 44px", capsule.group(1))
+
+    def test_seven_module_capsules_in_one_row(self):
+        # 七个模块（常用 + 6 任务组）平铺进同一个容器：侧栏直接按
+        # navGroups 顺序展平，每组一项，不再分两行。
+        # createConfigSections 只产 6 个任务组；常用设置由 Config.vue
+        # 的 buildCommonSection 另建、navGroups 里排第一（7 = 6 + 1）。
+        data = _assembly_data()
+        values = [s["value"] for s in data["sections"]]
+        self.assertEqual(
+            values,
+            [
+                "tracking", "transfer", "playback",
+                "notify", "channels", "drive",
+            ],
+        )
+        config = _read(CONFIG_VUE)
+        self.assertIn("buildCommonSection", config)
+        self.assertRegex(
+            config,
+            r'name: "常用设置",\s*items: \["common"\]',
+            "navGroups 第一组应是常用设置（common），与 6 任务组凑满 7 胶囊",
+        )
+        sidebar = _read(SIDEBAR_VUE)
+        mobile_branch = sidebar.split("<template v-else>", 1)[1].split(
+            "</nav>", 1
+        )[0]
+        self.assertIn('class="mobile-nav-tabs"', mobile_branch)
+        self.assertIn('v-for="group in navGroups"', mobile_branch)
+        self.assertIn('v-for="section in group.items"', mobile_branch)
+        self.assertIn(
+            "@click=\"emit('nav-click', section.value, $event)\"",
+            mobile_branch,
+        )
+
+    def test_active_tab_scrolls_into_view_on_switch_and_entry(self):
+        # 点页签：Config.vue 的 onNavClick 把被点胶囊滚到行中央；
+        # 从首页格子进入（无点击事件）：侧栏监听 activeTab 变化，
+        # 同样把激活项滚到行中央（inline center，原型同款）。
+        sidebar = _read(SIDEBAR_VUE)
+        self.assertIn("scrollActiveNavItemIntoView", sidebar)
+        self.assertIn("mobileNavTabsRef", sidebar)
+        self.assertIn('ref="mobileNavTabsRef"', sidebar)
+        self.assertIn('inline: "center"', sidebar)
+        self.assertRegex(
+            sidebar,
+            r"watch\(\s*\(\) => props\.activeTab,",
+            "激活项变化须触发滚到可见（从首页格子进入时无点击事件）",
+        )
+        config = _read(CONFIG_VUE)
+        nav_click = re.search(
+            r"function onNavClick\(val, event\) \{(.*?)\n\}", config, re.S
+        )
+        self.assertIsNotNone(nav_click)
+        self.assertIn("scrollIntoView", nav_click.group(1))
+        self.assertIn('inline: "center"', nav_click.group(1))
+
+    def test_search_box_above_tabs_full_width(self):
+        # 搜索框在页签上方通栏：模板里 .sidebar-search 在导航之前；
+        # 窄屏下侧栏满宽，搜索框随之满宽。
+        sidebar = _read(SIDEBAR_VUE)
+        self.assertLess(
+            sidebar.index("sidebar-search"),
+            sidebar.index("mobile-nav-tabs"),
+            "搜索框须在页签容器之前（页签上方）",
+        )
+        mobile = self._mobile_css()
+        self.assertIn("width: 100% !important", mobile)
+        search = re.search(r"\.sidebar-search \{(.*?)\}", mobile, re.S)
+        self.assertIsNotNone(search, "移动端缺 .sidebar-search 规则")
+
+    def test_desktop_sidebar_unchanged(self):
+        # 桌面端左侧边栏不动：分组层级结构与 props 原样保留。
+        sidebar = _read(SIDEBAR_VUE)
+        self.assertIn('v-if="!isMobile"', sidebar)
+        self.assertIn("sidebar-nav-group", sidebar)
+        self.assertIn("sidebar-group-title", sidebar)
+        config = _read(CONFIG_VUE)
+        self.assertIn(':nav-groups="navGroups"', config)
+        self.assertIn(':active-tab="activeTab"', config)
+        self.assertNotIn("mobile-group-click", config)
+        self.assertNotIn("mobileGroupName", config)
+        self.assertNotIn("mobileGroupItems", config)
 
 
 if __name__ == "__main__":

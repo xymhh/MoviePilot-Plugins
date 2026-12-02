@@ -207,14 +207,16 @@ class TestNarrowScreenNoOverflow(unittest.TestCase):
         self.assertIn("max-width: calc(100vw - 24px)", dropdown)
 
     def test_mobile_nav_not_lost(self):
-        # 移动端不用抽屉：两行顶部导航（分组行 + 子项行）保留，
-        # 导航不得在窄屏下丢失。
-        self.assertIn("mobile-nav-groups", SIDEBAR)
-        self.assertIn("mobile-nav-items", SIDEBAR)
-        self.assertIn("mobile-group-tab", SIDEBAR)
+        # 移动端不用抽屉：单行横滑页签（3.7.7 原型定版）保留，
+        # 导航不得在窄屏下丢失；分组行/子项行两行已并掉。
+        self.assertIn("mobile-nav-tabs", SIDEBAR)
+        self.assertNotIn("mobile-nav-groups", SIDEBAR)
+        self.assertNotIn("mobile-nav-items", SIDEBAR)
+        self.assertNotIn("mobile-group-tab", SIDEBAR)
         mobile_sidebar = _media_block(SIDEBAR, "@media (max-width: 768px)")
-        self.assertIn(".mobile-nav-groups", mobile_sidebar)
-        self.assertIn(".mobile-nav-items", mobile_sidebar)
+        self.assertIn(".mobile-nav-tabs", mobile_sidebar)
+        self.assertNotIn(".mobile-nav-groups", mobile_sidebar)
+        self.assertNotIn(".mobile-nav-items", mobile_sidebar)
 
 
 class TestSettingsStructureUnchanged(unittest.TestCase):

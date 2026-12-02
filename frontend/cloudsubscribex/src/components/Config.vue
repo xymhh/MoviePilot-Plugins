@@ -11,8 +11,6 @@
       :nav-groups="navGroups"
       :active-tab="activeTab"
       :is-mobile="isMobile"
-      :mobile-group-name="mobileGroupName"
-      :mobile-group-items="mobileGroupItems"
       :section-counts="sectionSwitchCounts"
       :section-counts-ready="sectionCountsReady"
       :search-query="searchQuery"
@@ -24,7 +22,6 @@
       :author-url="authorUrl"
       :show-switch="showSwitch"
       @nav-click="onNavClick"
-      @mobile-group-click="onMobileGroupClick"
       @switch="emit('switch')"
       @close="emit('close')" />
 
@@ -725,23 +722,8 @@ const navGroups = computed(() => {
 });
 // 移动端与 PC 端共用同一份顺序：先按分组次序展开，再平铺渲染，
 // 避免两端出现「选项不同、顺序不同」的问题。
-// 手机端导航（1.7.108）：第一行分组、第二行只显示当前分组的子项。
-const mobileGroupName = computed(() => {
-  const group = (navGroups.value || []).find((row) =>
-    row.items.some((section) => section.value === activeTab.value)
-  );
-  return group?.name || navGroups.value?.[0]?.name || "";
-});
-const mobileGroupItems = computed(() => {
-  const group = (navGroups.value || []).find((row) => row.name === mobileGroupName.value);
-  return group?.items || [];
-});
-function onMobileGroupClick(group) {
-  // 当前页已经属于该分组时只切换高亮，不跳转；否则进入该分组第一项，避免点空。
-  if (group.items.some((section) => section.value === activeTab.value)) return;
-  const first = group.items[0];
-  if (first) onNavClick(first.value);
-}
+// 手机端导航（3.7.7 原型定版）：不再分分组行/子项行两行——每组恰好
+// 一项，侧栏直接把 navGroups 平铺成单行横滑页签（ConfigSidebar）。
 const currentSection = computed(() => {
   return sections.value.find((s) => s.value === activeTab.value) || sections.value[0];
 });

@@ -78,37 +78,30 @@
                 </button>
               </div>
             </template>
-            <!-- 手机端：第一行分组、第二行当前分组的子项（两行固定高度，层级与 PC 一致） -->
+            <!-- 手机端：单行横滑页签（3.7.7 原型定版）——七个模块一排胶囊，
+              不换行、超宽左右滑；分组/子项两行已并掉（每组恰好一项，
+              两行是重复）；桌面端左侧边栏不受影响。 -->
             <template v-else>
-              <div class="mobile-nav-groups">
-                <button
-                  v-for="group in navGroups"
-                  :key="group.name"
-                  type="button"
-                  class="mobile-group-tab"
-                  :class="{ 'mobile-group-tab--active': mobileGroupName === group.name }"
-                  @click="emit('mobile-group-click', group)">
-                  {{ group.name }}
-                </button>
-              </div>
-              <div ref="mobileNavItemsRef" class="mobile-nav-items">
-                <button
-                  v-for="section in mobileGroupItems"
-                  :key="section.value"
-                  type="button"
-                  class="sidebar-nav-item sidebar-nav-item--mobile"
-                  :class="{ 'sidebar-nav-item--active': activeTab === section.value }"
-                  @click="emit('nav-click', section.value, $event)">
-                  <v-icon :icon="section.icon" size="16" class="sidebar-nav-icon" />
-                  <span class="sidebar-nav-title">{{ section.title }}</span>
-                  <v-chip
-                    v-if="sectionCountsReady[section.value] && (sectionCounts[section.value] || 0) > 0"
-                    size="x-small"
-                    variant="tonal"
-                    color="primary">
-                    {{ sectionCounts[section.value] }}
-                  </v-chip>
-                </button>
+              <div ref="mobileNavTabsRef" class="mobile-nav-tabs" aria-label="模块页签">
+                <template v-for="group in navGroups" :key="group.name">
+                  <button
+                    v-for="section in group.items"
+                    :key="section.value"
+                    type="button"
+                    class="sidebar-nav-item sidebar-nav-item--mobile"
+                    :class="{ 'sidebar-nav-item--active': activeTab === section.value }"
+                    @click="emit('nav-click', section.value, $event)">
+                    <v-icon :icon="section.icon" size="16" class="sidebar-nav-icon" />
+                    <span class="sidebar-nav-title">{{ section.title }}</span>
+                    <v-chip
+                      v-if="sectionCountsReady[section.value] && (sectionCounts[section.value] || 0) > 0"
+                      size="x-small"
+                      variant="tonal"
+                      color="primary">
+                      {{ sectionCounts[section.value] }}
+                    </v-chip>
+                  </button>
+                </template>
               </div>
             </template>
           </nav>
@@ -183,8 +176,6 @@ const props = defineProps({
   navGroups: { type: Array, default: () => [] },
   activeTab: { type: String, default: "" },
   isMobile: { type: Boolean, default: false },
-  mobileGroupName: { type: String, default: "" },
-  mobileGroupItems: { type: Array, default: () => [] },
   // 每 section 已开启的开关数（{ sectionValue: count }），0 不显示；
   // 3.5.0 用 Vuetify v-chip 渲染（自研 csx-count-badge 已删）。
   sectionCounts: { type: Object, default: () => ({}) },
@@ -202,9 +193,9 @@ const props = defineProps({
   // 同一个值；主区搜索框已移到这里，不再另设输入框）。
   searchQuery: { type: String, default: "" },
 })
-const emit = defineEmits(["nav-click", "mobile-group-click", "switch", "close", "update:searchQuery"])
+const emit = defineEmits(["nav-click", "switch", "close", "update:searchQuery"])
 
-const mobileNavItemsRef = ref(null)
+const mobileNavTabsRef = ref(null)
 const sidebarSearchInputRef = ref(null)
 
 /** 3.7.5：⌘K 聚焦侧栏搜索框（Config.vue 的快捷键入口）。 */
@@ -215,18 +206,19 @@ function focusSearch() {
 }
 defineExpose({ focusSearch })
 
-/** v1.29.3：手机端第二行子项是横向滚动行。分组切换后 scrollLeft
-    会残留（上一分组滚过的位置），首项会被截掉一半；激活项变化后
-    把它滚到可见位置（inline nearest：已可见就不动）。 */
+/** 3.7.7：手机端单行横滑页签（原型定版）。点页签时 Config.vue 的
+    onNavClick 已把被点胶囊滚到可见；从首页格子进入某模块时没有点
+    击事件，靠这里监听 activeTab 变化——激活项若在可视区外就把它
+    滚到行中央（inline center：原型同款；已可见时浏览器不动它）。 */
 function scrollActiveNavItemIntoView() {
-  const container = mobileNavItemsRef.value
+  const container = mobileNavTabsRef.value
   if (!container) return
   const active = container.querySelector(".sidebar-nav-item--active")
-  if (active) active.scrollIntoView({behavior: "smooth", inline: "nearest", block: "nearest"})
+  if (active) active.scrollIntoView({behavior: "smooth", inline: "center", block: "nearest"})
 }
 
 watch(
-  [() => props.activeTab, () => props.mobileGroupItems],
+  () => props.activeTab,
   () => nextTick(scrollActiveNavItemIntoView),
 )
 onMounted(() => nextTick(scrollActiveNavItemIntoView))
@@ -600,8 +592,8 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
     color: rgba(var(--v-theme-on-surface), 0.75) !important;
     border-radius: 6px !important;
   }
-  /* 1.7.108：两行导航。第一行 4 个分组（互斥高亮），第二行只渲染当前分组的 1~5 个子项，
-     总高度固定 ≈ 88px，把横向滑不到、标题被截断、层级丢失三个问题一起解掉。 */
+  /* 1.7.108：导航本是两行；3.7.7 原型定版并成单行横滑页签——七个模块
+     一排胶囊，超宽左右滑，不换行。 */
   /* v1.29.3：两行 chip 导航收紧间距/高度，省纵向空间；子项行加
      scroll-padding，激活项滚到可见时两端各留 10px，不贴边截断。 */
   .sidebar-nav {
@@ -615,44 +607,16 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   .sidebar-nav::-webkit-scrollbar {
     display: none;
   }
-  .mobile-nav-groups {
+  /* 3.7.7：单行横滑页签——flex 不换行、横向可滚动、滚动条隐藏。 */
+  .mobile-nav-tabs {
     display: flex;
+    flex-wrap: nowrap;
     gap: 4px;
     overflow-x: auto;
     scrollbar-width: none;
     scroll-padding-inline: 10px;
   }
-  .mobile-nav-groups::-webkit-scrollbar {
-    display: none;
-  }
-  /* 3.7.0：移动端触摸目标 44px（两行导航按钮此前 30px / 40px，低于触摸目标下限）。 */
-  .mobile-group-tab {
-    flex: 0 0 auto;
-    height: 44px;
-    padding: 0 12px;
-    border-radius: 999px;
-    border: 1px solid rgba(var(--v-border-color), 0.16);
-    background: transparent;
-    color: rgba(var(--v-theme-on-surface), 0.7);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    white-space: nowrap;
-    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
-  }
-  .mobile-group-tab--active {
-    background: rgba(var(--v-theme-primary), 0.14);
-    border-color: rgba(var(--v-theme-primary), 0.4);
-    color: rgb(var(--v-theme-primary));
-    font-weight: 600;
-  }
-  .mobile-nav-items {
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    scroll-padding-inline: 10px;
-  }
-  .mobile-nav-items::-webkit-scrollbar {
+  .mobile-nav-tabs::-webkit-scrollbar {
     display: none;
   }
   .sidebar-nav-item {
@@ -672,6 +636,8 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
     max-width: 46vw;
     height: 44px;
     white-space: nowrap;
+    /* 3.7.7：单行横滑页签是胶囊形态（原型同款 999px 圆角）。 */
+    border-radius: 999px;
   }
   .sidebar-nav-title {
     overflow: hidden;
@@ -686,7 +652,7 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   .sidebar-brand-subtitle {
     display: none !important;
   }
-  /* 3.7.5：移动端侧栏搜索框置于品牌栏之下、两行导航之上，满宽。 */
+  /* 3.7.5：移动端侧栏搜索框置于品牌栏之下、单行横滑页签之上，满宽。 */
   .sidebar-search {
     padding: 2px 10px 4px;
   }
