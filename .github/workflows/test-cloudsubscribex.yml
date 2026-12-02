@@ -21,6 +21,11 @@ jobs:
       - name: Checkout plugin code
         uses: actions/checkout@v7
 
+      # §8.3 联邦 CSS 门禁：检查已提交的 dist 里的 remoteEntry.js 与
+      # Vuetify 共享基础样式，不需要先构建；纯标准库，失败则直接拦下。
+      - name: Check federation CSS (§8.3)
+        run: python3 .github/scripts/check_federation_css.py
+
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:

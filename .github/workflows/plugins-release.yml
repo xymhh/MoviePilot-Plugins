@@ -180,6 +180,12 @@ jobs:
             exit 1
           fi
 
+      # §8.3 联邦 CSS 门禁：前端刚重建完、打包前检查。脚本扫描全仓库已提交
+      # 的 dist（含刚构建的本插件 dist）里的 remoteEntry.js 与共享基础样式，
+      # 不需要先构建，失败则不打包。
+      - name: Check federation CSS (§8.3)
+        run: python3 .github/scripts/check_federation_css.py
+
       - name: Package plugin source code
         run: |
           # {

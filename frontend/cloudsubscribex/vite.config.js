@@ -60,6 +60,39 @@ export default defineConfig({
             format: "esm",
         }),
     ],
+    css: {
+        postcss: {
+            plugins: [
+                {
+                    // §8.3：联邦插件不得打包/发布 Vuetify、MDI 全局基础样式。
+                    // 来自官方文档推荐配置（Plugin_Development.md §8.3），原样照搬：
+                    // node_modules/vuetify 或 @mdi 来的整棵 CSS 直接清空；
+                    // 其余规则里选择器含 .v- 或 .mdi- 的整条删掉。
+                    postcssPlugin: "vuetify-filter",
+                    Root(root) {
+                        const sourcePath =
+                            root.source?.input?.file?.replaceAll("\\", "/") || "";
+                        if (
+                            sourcePath.includes("/node_modules/vuetify/") ||
+                            sourcePath.includes("/node_modules/@mdi/")
+                        ) {
+                            root.nodes = [];
+                            return;
+                        }
+                        root.walkRules((rule) => {
+                            if (
+                                rule.selector &&
+                                (rule.selector.includes(".v-") ||
+                                    rule.selector.includes(".mdi-"))
+                            ) {
+                                rule.remove();
+                            }
+                        });
+                    },
+                },
+            ],
+        },
+    },
     build: {
         target: "esnext",
         minify: "esbuild",
