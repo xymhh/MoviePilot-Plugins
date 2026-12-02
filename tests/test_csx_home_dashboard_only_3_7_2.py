@@ -286,11 +286,14 @@ class TestDashboardNavigation(unittest.TestCase):
     def test_embedded_navigation_switches_tab(self):
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
         self.assertIn('@navigate="navTo"', page, "七模块 tile 经 navTo 直切页签")
-        self.assertIn("@click=\"navTo('search')\"", page, "查看全部切搜索页签")
+        # 3.7.5：最近转存（失败记录表）已删，其“查看全部切搜索页签”入口随之删除。
+        self.assertNotIn("@click=\"navTo('search')\"", page)
         self.assertIn("@click=\"navTo('channels')\"", page, "打开渠道管理切渠道页签")
         # 嵌入时 tile/按钮不得带 href 跳路由。
         self.assertIn("href: props.embedded", page)
-        self.assertIn(":href=\"props.embedded ? undefined : '#/plugin-app/CloudSubscribeX/main'\"", page)
+        # 3.7.5：历史卡“查看全部”的字面 :href 已随失败记录表删除；
+        # 主路由只剩 moduleNavItems 里按 tab 计算的 href。
+        self.assertIn('"#/plugin-app/CloudSubscribeX/main"', page)
         self.assertIn(
             ":href=\"props.embedded ? undefined : '#/plugin-app/CloudSubscribeX/channels'\"",
             page,
@@ -315,8 +318,8 @@ class TestDashboardNavigation(unittest.TestCase):
             self.assertIn(call, page, f"嵌入不改数据加载：{call}")
         for endpoint in ("plugin/${pluginId}/overview", "channels/summary", "ui_options?scope=drive"):
             self.assertIn(endpoint, page)
-        # 复用零改动：六个卡片组件仍在。
-        for name in ("AccountCard", "SystemStatusCard", "ModuleNavCard", "StatsGrid", "RuntimeCard", "HistoryTable"):
+        # 复用零改动：五个卡片组件仍在（3.7.5：HistoryTable 随失败记录表删除）。
+        for name in ("AccountCard", "SystemStatusCard", "ModuleNavCard", "StatsGrid", "RuntimeCard"):
             self.assertIn(f"<{name}", page, f"复用组件不动：{name}")
 
     def test_standalone_dashboard_still_not_embedded(self):
@@ -381,13 +384,16 @@ class TestConfigAreaRootCauseFix(unittest.TestCase):
         app = _read(os.path.join(COMPONENTS, "AppPage.vue"))
         self.assertIn("<PluginWorkbench", app)
         self.assertIn("isHostDialogPage", app)
-        history = _read(os.path.join(DASHBOARD_DIR, "HistoryTable.vue"))
-        self.assertIn("#/media?mediaid=tmdb:", history, "媒体详情走宿主路由")
-        # 3.7.4：首页只读化后不再接 open-media（媒体详情入口只在工作台
-        # 表格里），DashboardPage 的 openMediaDetail 已随之删除；只断言
-        # PluginWorkbench 仍保留该接线。
+        # 3.7.5：媒体详情入口随失败记录表删除——HistoryTable.vue 已删，
+        # PluginWorkbench 的 openMediaDetail（window.location.hash 接线）
+        # 已随之删除。
+        self.assertFalse(
+            os.path.exists(os.path.join(DASHBOARD_DIR, "HistoryTable.vue")),
+            "3.7.5 HistoryTable.vue 已删",
+        )
         source = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
-        self.assertIn("window.location.hash = String(link)", source)
+        self.assertNotIn("window.location.hash = String(link)", source)
+        self.assertNotIn("openMediaDetail", source)
 
     def test_no_new_global_styles(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))

@@ -209,7 +209,7 @@ export function resKey(res, idx) {
   return `${res.source || "s"}_${res.url || res.title || idx}_${idx}`;
 }
 
-// 展示目录：后端 ui_options / page_data 下发 resource_types、resource_type_aliases、sources
+// 展示目录：后端 ui_options 下发 resource_types、resource_type_aliases、sources
 const displayCatalog = {
   types: [],
   typeIndex: {},

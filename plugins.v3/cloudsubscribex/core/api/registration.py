@@ -111,13 +111,6 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "一键体检：网盘/搜索/TMDB/私有库/目录健康",
             },
             {
-                "path": "/history/summary",
-                "endpoint": self.api_vue_history_summary,
-                "methods": ["GET"],
-                "auth": "bear",
-                "summary": "获取历史记录聚合摘要",
-            },
-            {
                 "path": "/duplicate/list",
                 "endpoint": self.api_duplicate_list,
                 "methods": ["GET"],
@@ -564,27 +557,11 @@ class MoviePilotRegistration(OwnerDelegator):
                 "auth": "bear",
                 "summary": "重试当前网盘离线下载或文件后处理任务",
             },
-            {
-                "path": "/history/clear",
-                "endpoint": self.api_vue_clear_history,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "清空失败记录",
-            },
-            {
-                "path": "/history/delete",
-                "endpoint": self.api_vue_delete_history,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "删除单条失败记录",
-            },
-            {
-                "path": "/history/delete_batch",
-                "endpoint": self.api_vue_delete_history_batch,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "批量删除失败记录",
-            },
+            # 3.7.5：失败记录的 7 条路由已删（/history/summary、/history/clear、
+            # /history/delete、/history/delete_batch、/history/retry、
+            # /history/retry_batch、/history/mark_success；前端失败记录表删除后
+            # 无调用方）。/page_data 保留（cli.py 的 history / progress 命令仍调）；
+            # /history/upgrade 保留（媒体服务器洗版入口，不是失败记录表接口）。
             {
                 "path": "/history/upgrade",
                 "endpoint": self.api_vue_upgrade_history,
@@ -605,27 +582,6 @@ class MoviePilotRegistration(OwnerDelegator):
                 "methods": ["GET"],
                 "auth": "bear",
                 "summary": "搜索路径符合插件配置的媒体服务器内容",
-            },
-            {
-                "path": "/history/retry",
-                "endpoint": self.api_vue_retry_history,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "重试单条失败转存记录",
-            },
-            {
-                "path": "/history/retry_batch",
-                "endpoint": self.api_vue_retry_history_batch,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "批量重试失败转存记录",
-            },
-            {
-                "path": "/history/mark_success",
-                "endpoint": self.api_vue_mark_history_success,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "批量把待修复失败记录标记为成功",
             },
             {
                 "path": "/cache/clear",

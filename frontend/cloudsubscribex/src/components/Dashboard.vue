@@ -43,17 +43,8 @@
             </div>
           </div>
 
-          <div v-if="recentHistory.length" class="recent-list">
-            <div v-for="item in recentHistory" :key="historyKey(item)">
-              <v-icon
-                :icon="item.status === '成功' ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline'"
-                :color="item.status === '成功' ? 'success' : 'error'"
-                size="16" />
-              <span>{{ item.title || item.file_name || "未知媒体" }}</span>
-              <small>{{ item.time || "" }}</small>
-            </div>
-          </div>
-          <div v-else class="dashboard-empty text-medium-emphasis">暂无转存记录</div>
+          <!-- 3.7.5：最近转存（失败记录列表）已删——本组件只留运行状态 +
+            转存统计数（总转存 / 成功 / 失败计数，不是记录表，留着）。 -->
         </template>
       </v-card-text>
 
@@ -85,7 +76,7 @@ const loading = ref(false);
 const loaded = ref(false);
 const error = ref("");
 const refreshedAt = ref(0);
-const overview = ref({runtime: {}, stats: [], recent_history: []});
+const overview = ref({runtime: {}, stats: []});
 let refreshTimer = null;
 let runtimeStream = null;
 let runtimeStreamFailures = 0;
@@ -101,7 +92,6 @@ const refreshSeconds = computed(() => {
   const value = Number(props.refreshInterval || attrs.value.refresh || 0);
   return Number.isFinite(value) ? value : 0;
 })
-const recentHistory = computed(() => (overview.value.recent_history || []).slice(0, 3));
 const activeTaskCount = computed(
   () =>
     (overview.value.runtime?.tasks || []).filter((task) =>
@@ -131,10 +121,6 @@ const refreshedText = computed(() =>
     })}`
     : "",
 )
-
-function historyKey(item) {
-  return [item.time, item.file_name, item.share_url].join("|");
-}
 
 async function loadOverview() {
   if (isCheckinDashboard.value || !props.api?.get || loading.value) return;
@@ -377,48 +363,10 @@ onUnmounted(() => {
   font-size: 1.1rem;
 }
 
-.recent-list {
-  padding-top: 8px;
-}
-
-.recent-list > div {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 7px;
-  min-height: 30px;
-}
-
-.recent-list span,
-.recent-list small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recent-list span {
-  font-size: 0.8rem;
-}
-
-.recent-list small {
-  color: rgba(var(--v-theme-on-surface), 0.55);
-  font-size: 0.7rem;
-}
-
-.dashboard-empty {
-  padding: 20px 0 8px;
-  text-align: center;
-}
-
 .dashboard-actions {
   flex: 0 0 auto;
   min-height: 40px;
   padding: 4px 12px;
 }
 
-@media (max-width: 360px) {
-  .recent-list small {
-    display: none;
-  }
-}
 </style>

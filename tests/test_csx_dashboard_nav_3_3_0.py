@@ -172,11 +172,11 @@ class TestDashboardPage(unittest.TestCase):
         source = _read("components/dashboard/DashboardPage.vue")
         self.assertIn("网盘订阅仪表盘", source)
         # 3.7.0 首页重构：转存概览不再嵌 Dashboard 小组件，改为直接用
-        # StatsGrid（/overview 的 stats）+ RuntimeCard + HistoryTable
-        # 拼首页；Dashboard.vue 只留作 MP 仪表盘小组件。
+        # StatsGrid（/overview 的 stats）+ RuntimeCard 拼首页；Dashboard.vue
+        # 只留作 MP 仪表盘小组件。3.7.5：HistoryTable 随失败记录表删除。
         self.assertIn("<StatsGrid", source, "转存概览应复用 StatsGrid")
         self.assertIn("<RuntimeCard", source, "进行中任务应复用 RuntimeCard")
-        self.assertIn("<HistoryTable", source, "最近转存应复用 HistoryTable")
+        self.assertNotIn("<HistoryTable", source, "3.7.5 最近转存已删")
         self.assertIn("channels/summary", source)
         # 3.7.4：底部「快捷操作」卡已删除，入口改由七模块格子 + 卡片按钮
         # 提供（href 均为绑定式 :href，不再是字面 href）。
