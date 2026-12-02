@@ -10,8 +10,10 @@ Vuetify，按钮上的 csx-btn 各变体全部去掉；唯一有真实定义的�
 逻辑、设置项 232 项（#46 三插件整合后由 240 减到 232）、6 个任务组、接口与后端业务逻辑全部不动。
 
 残留口径（与 3.5.0 设置页测试同款）：注释里提已删的类名不算残留；
-localStorage 键 csx-config-show-advanced 与 csx-config-expanded-groups:
-是功能键（用户已存的折叠 / 高级状态），必须留；4 处 backdrop-filter
+localStorage 键 csx-config-expanded-groups: 是功能键（用户已存的分组
+折叠状态），必须留；3.7.7 起 csx-config-show-advanced 不再是功能键
+（全局“显示高级设置”开关已删，高级字段改随所在组收进默认折叠组），
+旧键残留值无人再读，故从允许残留里拿掉；4 处 backdrop-filter
 经与 Lite 上游逐行比对是 odomu 1.7.x 原样移植（非 CSX 自研），留着，
 本文件把它钉成“与 Lite 一致”而不是删掉。
 #46 三插件整合已把 Lite 前端从仓库删掉，比对源随之消失；3.7.0 起改为把
@@ -124,11 +126,22 @@ GONE_IN_DIALOG = (
     "csx-btn-sm",
 )
 
-# 其余 6 个文件里允许的 csx- 残留：注释里提已删的类名 + 两个功能键。
+# 其余 6 个文件里允许的 csx- 残留：注释里提已删的类名 + 一个功能键
+#（csx-config-expanded-groups:；3.7.7 起 csx-config-show-advanced 已退役）。
 ALLOWED_RESIDUE = {
-    CONFIG: {"csx-*", "csx-theme.css", "csx-config-show-advanced", "csx-count-badge"},
+    CONFIG: {"csx-*", "csx-theme.css", "csx-count-badge"},
     SIDEBAR: {"csx-count-badge"},
-    SECTION: {"csx-config-expanded-groups"},
+    SECTION: {
+        "csx-config-expanded-groups",
+        # 3.7.7：行高/留白统一变量（设置弹窗与七页签共用，见 ConfigSection）。
+        "csx-config-row-pad-y",
+        "csx-config-row-gap",
+        "csx-config-row-label-gap",
+        "csx-config-group-gap",
+        "csx-config-divider-margin",
+        "csx-config-row-pad-y-mobile",
+        "csx-config-row-gap-mobile",
+    },
     APP_PAGE: {"csx-page-host", "csx-window", "csx-aurora"},
     APP_PAGE_CHANNELS: {"csx-page-host", "csx-window"},
     MAIN_JS: {"csx-theme.css"},

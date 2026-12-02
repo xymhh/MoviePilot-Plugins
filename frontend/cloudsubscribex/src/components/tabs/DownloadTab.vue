@@ -12,12 +12,12 @@
     </v-alert>
 
     <!-- 3.7.6：只读状态卡已删；阈值仍是驱动页的配置字段，不受
-      影响。本页只留离线任务 + 下载配置。 -->
+      影响。本页只留离线任务 + 下载管理配置。 -->
 
     <!-- 3.7.5：下载失败记录表已删（表组件与数据层一并删除，后端失败记录
       接口亦删，洗版入口除外）。 -->
-    <section aria-label="下载配置" class="mt-4">
-      <div class="text-subtitle-1 mb-2">下载配置</div>
+    <section aria-label="下载管理配置" class="mt-4">
+      <div class="text-subtitle-1 mb-2">下载管理配置</div>
       <TabConfigSection
         :api="api"
         :section="section"

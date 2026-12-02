@@ -74,7 +74,7 @@
       <div v-show="mainTab === 'search'" class="workspace-pane search-pane">
         <div class="pane-title-row">
           <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">搜索</h2>
+          <h2 class="pane-title">网盘搜索</h2>
           <v-btn class="pane-action-btn" variant="tonal" color="secondary" prepend-icon="mdi-link-variant-plus" @click="openManualDialog()">手动添加</v-btn>
         </div>
         <SearchTab
@@ -91,7 +91,7 @@
       <div v-show="mainTab === 'subscribe'" class="workspace-pane subscribe-pane">
         <div class="pane-title-row">
           <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">订阅</h2>
+          <h2 class="pane-title">订阅管理</h2>
           <span class="pane-title-spacer" />
         </div>
         <SubscribeTab
@@ -108,7 +108,7 @@
       <div v-show="mainTab === 'download'" class="workspace-pane download-pane">
         <div class="pane-title-row">
           <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">下载</h2>
+          <h2 class="pane-title">下载管理</h2>
           <v-btn class="pane-action-btn" variant="tonal" :color="transferPaused ? 'success' : 'warning'" :prepend-icon="transferPaused ? 'mdi-play-circle-outline' : 'mdi-pause-circle-outline'" :disabled="transferPauseLoading" @click="toggleTransferPause">{{ transferPaused ? "恢复转存" : "暂停转存" }}</v-btn>
         </div>
         <DownloadTab
@@ -127,7 +127,7 @@
       <div v-show="mainTab === 'organize'" class="workspace-pane organize-pane">
         <div class="pane-title-row">
           <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">整理</h2>
+          <h2 class="pane-title">整理管理</h2>
           <span class="pane-title-spacer" />
         </div>
         <OrganizeTab
@@ -144,7 +144,7 @@
       <div v-show="mainTab === 'strm'" class="workspace-pane strm-pane">
         <div class="pane-title-row">
           <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">STRM</h2>
+          <h2 class="pane-title">STRM生成</h2>
           <span class="pane-title-spacer" />
         </div>
         <StrmTab
@@ -1101,6 +1101,8 @@ async function clearCache(categories) {
   line-height: 1.3;
   text-align: center;
   min-width: 0;
+  /* 3.7.7：七标题统一 4 字——“STRM生成”在窄屏标题行里不换行不断裂。 */
+  white-space: nowrap;
 }
 
 .pane-action-btn {

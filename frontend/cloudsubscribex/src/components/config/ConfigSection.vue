@@ -125,7 +125,7 @@
                 <span class="group-title text-subtitle-2 font-weight-medium">
                   {{ group.title }}
                 </span>
-                    <span v-if="group.hint" class="group-hint text-caption text-medium-emphasis">
+                    <span v-if="group.hint" class="group-hint text-caption text-medium-emphasis" :title="group.detail || undefined">
                   {{ group.hint }}
                 </span>
                   </div>
@@ -156,6 +156,7 @@
               <v-col
                 v-if="evalShowCondition(field.show, config) && !isFieldEmbedded(group, field)"
                 :cols="12"
+                :title="field.detail || undefined"
                 class="config-field-col">
                 <!-- 3.7.5：扁平列表行——单控件字段走“标题左、控件右”的行壳
                   （标题 + 说明在左，控件在右）；面板/按钮类字段走 v-else
@@ -915,7 +916,11 @@ function seedExpandedGroups() {
   const next = new Set(stored || [])
   if (!stored) {
     // 3.7.3：无手动折叠记录时默认全部展开。
-    for (const group of visibleGroups.value) next.add(group.title)
+    // 3.7.7：但“高级”组（defaultCollapsed）默认折叠——用户点开后按
+    // 标题记入 localStorage，下次照旧；已存过的手动选择优先于默认值。
+    for (const group of visibleGroups.value) {
+      if (!group.defaultCollapsed) next.add(group.title)
+    }
   }
   expandedGroups.value = next
   visitedSubtabs.value = new Set([activeSubtab.value || "main"])
@@ -955,8 +960,12 @@ function ensureFirstGroupExpanded() {
   const visible = visibleGroups.value
   if (!visible.length) return
   if (visible.some((g) => isGroupExpanded(g))) return
+  // 3.7.7：首组是“高级”组时不自动展开——默认折叠就是它的初始状态；
+  // 只在有核心组时展开首个核心组；全是高级组时一个都不自动展开。
+  const firstCore = visible.find((g) => !g.defaultCollapsed)
+  if (!firstCore) return
   const next = new Set(expandedGroups.value)
-  next.add(visible[0].title)
+  next.add(firstCore.title)
   expandedGroups.value = next
 }
 
@@ -1028,6 +1037,16 @@ function mediaLibraryWebhookUrl(field, serverName) {
 
 <style scoped>
 .config-tab-content {
+  /* 3.7.7：行高/留白统一变量——设置弹窗与七页签共用 ConfigSection，
+     两处行高/间距以这里为准，不再各处写死数值；TabConfigSection 不自带
+     行样式（见其文件头注释），故两处天然一致。 */
+  --csx-config-row-pad-y: 12px;
+  --csx-config-row-gap: 16px;
+  --csx-config-row-label-gap: 2px;
+  --csx-config-group-gap: 8px;
+  --csx-config-divider-margin: 8px 0 16px;
+  --csx-config-row-pad-y-mobile: 10px;
+  --csx-config-row-gap-mobile: 8px;
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -1065,7 +1084,7 @@ function mediaLibraryWebhookUrl(field, serverName) {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  margin-bottom: 8px;
+  margin-bottom: var(--csx-config-group-gap);
   padding: 0;
   box-sizing: border-box;
   background: transparent;
@@ -1079,7 +1098,7 @@ function mediaLibraryWebhookUrl(field, serverName) {
 
 /* 3.7.5：组间分隔线（扁平列表的组分隔，不再靠卡片边框）。 */
 .config-group-divider {
-  margin: 8px 0 16px;
+  margin: var(--csx-config-divider-margin);
   border-color: rgba(var(--v-border-color), 0.12);
   opacity: 1;
 }
@@ -1089,10 +1108,10 @@ function mediaLibraryWebhookUrl(field, serverName) {
 .config-field-row {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--csx-config-row-gap);
   width: 100%;
   min-width: 0;
-  padding: 12px 0;
+  padding: var(--csx-config-row-pad-y) 0;
   border-bottom: 1px solid rgba(var(--v-border-color), 0.08);
   box-sizing: border-box;
 }
@@ -1112,7 +1131,7 @@ function mediaLibraryWebhookUrl(field, serverName) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--csx-config-row-label-gap);
 }
 
 .config-field-title {
@@ -1759,15 +1778,15 @@ function mediaLibraryWebhookUrl(field, serverName) {
      12px，不贴边；窄屏下字段行上下堆叠（标题在上、控件在下满宽）。 */
   .config-group {
     padding: 0;
-    margin-bottom: 8px;
+    margin-bottom: var(--csx-config-group-gap);
     border-radius: 0;
   }
 
   .config-field-row {
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
-    padding: 10px 0;
+    gap: var(--csx-config-row-gap-mobile);
+    padding: var(--csx-config-row-pad-y-mobile) 0;
   }
 
   .config-field-control {

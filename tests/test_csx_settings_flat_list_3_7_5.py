@@ -301,13 +301,15 @@ class TestNarrowScreenFlatList(unittest.TestCase):
         self.assertIn("sidebar-search", sidebar)
 
     def test_mobile_nav_not_lost(self):
-        # 移动端不用抽屉：两行顶部导航（分组行 + 子项行）保留。
-        self.assertIn("mobile-nav-groups", SIDEBAR)
-        self.assertIn("mobile-nav-items", SIDEBAR)
-        self.assertIn("mobile-group-tab", SIDEBAR)
+        # 移动端不用抽屉：单行横滑页签（3.7.7 原型定版）保留。
+        self.assertIn("mobile-nav-tabs", SIDEBAR)
+        self.assertNotIn("mobile-nav-groups", SIDEBAR)
+        self.assertNotIn("mobile-nav-items", SIDEBAR)
+        self.assertNotIn("mobile-group-tab", SIDEBAR)
         mobile_sidebar = _media_block(SIDEBAR, "@media (max-width: 768px)")
-        self.assertIn(".mobile-nav-groups", mobile_sidebar)
-        self.assertIn(".mobile-nav-items", mobile_sidebar)
+        self.assertIn(".mobile-nav-tabs", mobile_sidebar)
+        self.assertNotIn(".mobile-nav-groups", mobile_sidebar)
+        self.assertNotIn(".mobile-nav-items", mobile_sidebar)
 
     def test_no_horizontal_overflow_sources(self):
         tab_content = _style_block(SECTION, ".config-tab-content")
@@ -347,13 +349,15 @@ class TestSettingsStructureUnchanged(unittest.TestCase):
         self.assertIn('key === "k"', shortcuts)
         self.assertIn("sidebarRef", CONFIG)
 
-    def test_dirty_badge_and_advanced_toggle_kept(self):
+    def test_dirty_badge_kept_and_advanced_toggle_removed(self):
         self.assertIn("有未保存修改", CONFIG)
         self.assertIn("已同步", CONFIG)
         self.assertIn("restoreConfig", CONFIG)
         self.assertIn("isDirty", CONFIG)
-        self.assertIn('label="显示高级设置"', SIDEBAR)
-        self.assertIn("showAdvanced", CONFIG)
+        # 3.7.7：全局“显示高级设置”开关已删——高级字段改随所在组收进
+        # “高级 · 原标题”默认折叠组（fields.js 的 markAdvancedGroups）。
+        self.assertNotIn('label="显示高级设置"', SIDEBAR)
+        self.assertNotIn("showAdvanced", CONFIG)
 
     def test_rate_limit_429_fields_untouched_in_settings_files(self):
         # 429 字段不在 3.7.5 范围内：设置页文件前后端一行不碰 429。

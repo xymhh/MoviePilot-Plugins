@@ -165,14 +165,14 @@ export const TAB_CONFIG_ONLY_KEYS = [
 export const TAB_LAYOUT = [
   {
     value: "search",
-    title: "搜索",
+    title: "网盘搜索",
     icon: "mdi-magnify",
     sources: [{from: "search"}],
     subtabsFrom: "search",
   },
   {
     value: "subscribe",
-    title: "订阅",
+    title: "订阅管理",
     icon: "mdi-format-list-checks",
     sources: [
       {from: "basic", keys: TRACKING_BASIC_KEYS},
@@ -185,7 +185,7 @@ export const TAB_LAYOUT = [
   },
   {
     value: "download",
-    title: "下载",
+    title: "下载管理",
     icon: "mdi-cloud-download-outline",
     sources: [
       {from: "transfer", keys: DOWNLOAD_TRANSFER_KEYS},
@@ -198,7 +198,7 @@ export const TAB_LAYOUT = [
   },
   {
     value: "organize",
-    title: "整理",
+    title: "整理管理",
     icon: "mdi-folder-move-outline",
     sources: [
       {from: "organize"},
@@ -207,7 +207,7 @@ export const TAB_LAYOUT = [
   },
   {
     value: "strm",
-    title: "STRM",
+    title: "STRM生成",
     icon: "mdi-file-video-outline",
     sources: [
       {from: "strm"},

@@ -212,11 +212,11 @@ const pluginId = props.pluginId
 
 // 与 PluginWorkbench.vue 的 MAIN_TABS 同一份顺序与文案。
 const mainTabs = [
-  { value: "search", title: "搜索", icon: "mdi-magnify" },
-  { value: "subscribe", title: "订阅", icon: "mdi-format-list-checks" },
-  { value: "download", title: "下载", icon: "mdi-cloud-download-outline" },
-  { value: "organize", title: "整理", icon: "mdi-folder-move-outline" },
-  { value: "strm", title: "STRM", icon: "mdi-file-video-outline" },
+  { value: "search", title: "网盘搜索", icon: "mdi-magnify" },
+  { value: "subscribe", title: "订阅管理", icon: "mdi-format-list-checks" },
+  { value: "download", title: "下载管理", icon: "mdi-cloud-download-outline" },
+  { value: "organize", title: "整理管理", icon: "mdi-folder-move-outline" },
+  { value: "strm", title: "STRM生成", icon: "mdi-file-video-outline" },
   { value: "drive", title: "网盘驱动", icon: "mdi-cloud-cog-outline" },
   { value: "channels", title: "渠道管理", icon: "mdi-hub-outline" },
 ]

@@ -5,10 +5,10 @@
       3.7.5：订阅失败记录表已删（表组件与数据层一并删除，后端失败记录
       接口亦删，洗版入口除外）。
       3.7.6：顶部的运行中任务卡已删，运行中任务只在仪表盘「进行中任务」
-      卡里看，不两处并存；停止单任务的操作随它走。本页只留订阅配置。 -->
+      卡里看，不两处并存；停止单任务的操作随它走。本页只留订阅管理配置。 -->
 
-    <section aria-label="订阅配置" class="mt-4">
-      <div class="text-subtitle-1 mb-2">订阅配置</div>
+    <section aria-label="订阅管理配置" class="mt-4">
+      <div class="text-subtitle-1 mb-2">订阅管理配置</div>
       <TabConfigSection
         :api="api"
         :section="section"
