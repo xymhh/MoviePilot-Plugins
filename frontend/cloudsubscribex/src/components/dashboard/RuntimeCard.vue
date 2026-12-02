@@ -754,7 +754,7 @@ function displayTotal(task) {
 }
 
 .task-detail-toggle :deep(.v-icon) {
-  font-size: 13px !important;
+  font-size: 14px !important;
 }
 
 .task-detail-toggle:hover {
@@ -1074,7 +1074,7 @@ function displayTotal(task) {
     min-width: 0;
     height: 22px;
     padding: 0 6px;
-    font-size: 10.5px;
+    font-size: 11px;
     gap: 3px;
     justify-content: center;
     border-radius: 999px;
