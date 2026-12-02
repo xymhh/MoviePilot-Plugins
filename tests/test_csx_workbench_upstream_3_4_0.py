@@ -95,11 +95,11 @@ class WorkbenchUpstreamTests(unittest.TestCase):
             "MAIN_TABS 顺序校验保留",
         )
         for value, label in (
-            ("search", "搜索"),
-            ("subscribe", "订阅"),
-            ("download", "下载"),
-            ("organize", "整理"),
-            ("strm", "STRM"),
+            ("search", "网盘搜索"),
+            ("subscribe", "订阅管理"),
+            ("download", "下载管理"),
+            ("organize", "整理管理"),
+            ("strm", "STRM生成"),
             ("drive", "网盘驱动"),
             ("channels", "渠道管理"),
         ):

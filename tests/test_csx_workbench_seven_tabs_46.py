@@ -124,7 +124,7 @@ class TestSevenTabsStructure(unittest.TestCase):
             workbench,
             "MAIN_TABS 顺序校验保留",
         )
-        for label in ("仪表盘", "搜索", "订阅", "下载", "整理", "STRM", "网盘驱动", "渠道管理"):
+        for label in ("仪表盘", "网盘搜索", "订阅管理", "下载管理", "整理管理", "STRM生成", "网盘驱动", "渠道管理"):
             self.assertIn(label, template)
         positions = [
             template.index(f"v-show=\"mainTab === '{value}'\"")

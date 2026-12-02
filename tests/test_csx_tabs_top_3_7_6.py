@@ -46,11 +46,11 @@ RUNTIME_CARD = os.path.join(DASHBOARD_DIR, "RuntimeCard.vue")
 
 # 六个页签的配置 section aria-label（TabConfigSection 绑定一律不动）。
 TAB_SECTIONS = (
-    (SEARCH_TAB, "搜索配置"),
-    (SUBSCRIBE_TAB, "订阅配置"),
-    (DOWNLOAD_TAB, "下载配置"),
-    (ORGANIZE_TAB, "整理配置"),
-    (STRM_TAB, "STRM 配置"),
+    (SEARCH_TAB, "网盘搜索配置"),
+    (SUBSCRIBE_TAB, "订阅管理配置"),
+    (DOWNLOAD_TAB, "下载管理配置"),
+    (ORGANIZE_TAB, "整理管理配置"),
+    (STRM_TAB, "STRM生成配置"),
     (DRIVE_TAB, "网盘驱动配置"),
 )
 
@@ -108,7 +108,7 @@ class TestSearchEntryCardRemoved(unittest.TestCase):
 
     def test_search_config_section_kept(self):
         template = _template(_read(SEARCH_TAB))
-        self.assertIn('<section aria-label="搜索配置"', template)
+        self.assertIn('<section aria-label="网盘搜索配置"', template)
         self.assertIn("<TabConfigSection", template)
         self.assertIn('@save="emit(\'save\')"', template)
 
@@ -137,7 +137,7 @@ class TestRuntimeCardRemoved(unittest.TestCase):
 
     def test_subscribe_config_section_kept(self):
         template = _template(_read(SUBSCRIBE_TAB))
-        self.assertIn('<section aria-label="订阅配置"', template)
+        self.assertIn('<section aria-label="订阅管理配置"', template)
         self.assertIn("<TabConfigSection", template)
         self.assertIn('@save="emit(\'save\')"', template)
 
@@ -169,7 +169,7 @@ class TestBackpressureCardRemoved(unittest.TestCase):
 
     def test_download_config_section_kept(self):
         template = _template(_read(DOWNLOAD_TAB))
-        self.assertIn('<section aria-label="下载配置"', template)
+        self.assertIn('<section aria-label="下载管理配置"', template)
         self.assertIn("<TabConfigSection", template)
         self.assertIn('@save="emit(\'save\')"', template)
 
@@ -186,7 +186,7 @@ class TestAggregateBannerRemoved(unittest.TestCase):
 
     def test_organize_config_section_kept(self):
         template = _template(_read(ORGANIZE_TAB))
-        self.assertIn('<section aria-label="整理配置"', template)
+        self.assertIn('<section aria-label="整理管理配置"', template)
         self.assertIn("<TabConfigSection", template)
         self.assertIn('@save="emit(\'save\')"', template)
 
@@ -195,7 +195,7 @@ class TestAggregateBannerRemoved(unittest.TestCase):
         template = _template(_read(STRM_TAB))
         self.assertIn('<section aria-label="分享 STRM 失效清理"', template)
         self.assertIn("<ShareStrmCleaner", template)
-        self.assertIn('<section aria-label="STRM 配置"', template)
+        self.assertIn('<section aria-label="STRM生成配置"', template)
         self.assertIn("<TabConfigSection", template)
         self.assertIn('@save="emit(\'save\')"', template)
 
