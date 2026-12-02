@@ -13,6 +13,8 @@
 - 任务名 ``Extract MediaInfo``；同一台服务器 300 秒冷却（5 分钟内最多触发一次）；
 - 按 Emby 视角路径查 ``/emby/Items`` 精确匹配文件，找不到时最多 4 次尝试
   （首次 + 3 次重试）；Timer 首次 10 秒、重试 15 秒；等待队列上限 256。
+- #46 strm：文件已找到、只是触发 POST 失败时，有限延迟重试一次
+  （15 秒后），仍失败就放弃，不无限制重试。
 """
 
 from __future__ import annotations
@@ -96,6 +98,9 @@ class EmbyMediainfoTrigger:
         self._lock = RLock()
         self._timers: Dict[str, Timer] = {}
         self._task_recent: Dict[str, float] = {}
+        #: #46 strm：已为某条路径做过一次“触发失败”延迟重试的键
+        #: （name\0path）；重试过一次仍失败就放弃，不无限制重试。
+        self._trigger_retried: set = set()
         self._closed = False
 
     # ------------------------------------------------------------------ 连接
@@ -204,6 +209,7 @@ class EmbyMediainfoTrigger:
             self._closed = True
             timers = list(self._timers.values())
             self._timers.clear()
+            self._trigger_retried.clear()
         for timer in timers:
             timer.cancel()
 
@@ -286,6 +292,12 @@ class EmbyMediainfoTrigger:
             logger.warning(f"Emby 媒体信息提取配置无效或服务未连接：{name}")
             return
         host, api_key, _user_id = connection
+        # #46 strm：冷却期内直接跳过（不查 Items 也不触发），避免冷却期
+        # 的 False 被下面“触发失败重试”误判成 POST 失败而多一次重试。
+        last = self.last_triggered_at(name)
+        if last is not None and time.time() - last < MEDIAINFO_TASK_COOLDOWN_SECONDS:
+            logger.debug(f"Emby 媒体信息提取冷却期内，跳过触发：{name}")
+            return
         file_path = self.map_to_server_path(path)
         response, error = self._emby_request(
             f"{host}/emby/Items",
@@ -340,4 +352,29 @@ class EmbyMediainfoTrigger:
             return
 
         if self.trigger_extract_task(name, host, api_key):
+            with self._lock:
+                self._trigger_retried.discard(f"{name}\0{path.as_posix()}")
             logger.info(f"已触发 Emby 媒体信息提取任务：{name} <- {file_path}")
+            return
+        # #46 strm：文件已找到、只是触发 POST 失败（Emby 繁忙/瞬断）时，
+        # 有限延迟重试一次（15 秒后，attempt=2 走重试档）；已重试过一次
+        # 仍失败就放弃，不无限制重试。找不到文件的重试仍走上面的
+        # MEDIAINFO_MAX_ATTEMPTS 预算，两者不叠加。
+        retry_key = f"{name}\0{path.as_posix()}"
+        with self._lock:
+            already_retried = retry_key in self._trigger_retried
+            if not already_retried:
+                self._trigger_retried.add(retry_key)
+        if not already_retried:
+            logger.warning(
+                f"Emby 媒体信息提取触发失败，15 秒后有限重试一次："
+                f"{name} <- {file_path}"
+            )
+            self.schedule(name, path, attempt=2)
+        else:
+            with self._lock:
+                self._trigger_retried.discard(retry_key)
+            logger.warning(
+                f"Emby 媒体信息提取触发失败（已重试一次），放弃："
+                f"{name} <- {file_path}"
+            )
