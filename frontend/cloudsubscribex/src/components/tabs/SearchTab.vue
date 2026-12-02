@@ -27,8 +27,13 @@
     </v-card>
 
     <section aria-label="搜索失败记录" class="mt-4">
-      <div class="text-subtitle-1 mb-2">搜索失败记录</div>
-      <TabFailureTable
+      <button type="button" class="failure-toggle" @click="failuresOpen = !failuresOpen">
+        <span class="text-subtitle-1">搜索失败记录</span>
+        <v-chip v-if="failures.length" size="x-small" variant="tonal" color="error">{{ failures.length }}</v-chip>
+        <v-spacer />
+        <v-icon :icon="failuresOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="20" />
+      </button>
+      <TabFailureTable v-show="failuresOpen"
         :api="api"
         :failures="failures"
         :loading="loading"
@@ -64,6 +69,7 @@
 
 <script setup>
 import TabConfigSection from "./TabConfigSection.vue";
+import {onMounted, ref} from "vue";
 import TabFailureTable from "./TabFailureTable.vue";
 
 const props = defineProps({
@@ -79,6 +85,10 @@ const props = defineProps({
   retryingKey: { type: String, default: "" },
   deletingKey: { type: String, default: "" },
   statusFilter: { type: String, default: "" },
+})
+const failuresOpen = ref(true)
+onMounted(() => {
+  if (window.innerWidth <= 768) failuresOpen.value = false
 })
 const emit = defineEmits([
   "save",
@@ -97,3 +107,18 @@ const emit = defineEmits([
   "open-media",
 ])
 </script>
+
+<style scoped>
+.failure-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+</style>

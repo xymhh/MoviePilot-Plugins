@@ -1186,4 +1186,20 @@ function displayTotal(task) {
     display: none !important; /* 手机端隐藏耗时，大幅简化并节省空间 */
   }
 }
+
+/* #46 移动端：空状态不再占半屏。 */
+@media (max-width: 959px) {
+  .idle-state {
+    min-height: 96px;
+    padding: 12px;
+  }
+  .idle-state :deep(.v-icon) {
+    font-size: 26px !important;
+    height: 26px !important;
+    width: 26px !important;
+  }
+  .idle-state .text-subtitle-2 {
+    margin-top: 6px !important;
+  }
+}
 </style>
