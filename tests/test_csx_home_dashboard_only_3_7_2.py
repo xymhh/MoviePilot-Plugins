@@ -1,35 +1,24 @@
-"""3.7.1：主页同屏总览（仪表盘在上、七页签在下）+ 配置区空白根因修复
-的静态接线测试。
+"""3.7.2：主页只留仪表盘，七页签拆成独立视图（翻版 3.7.1 同屏总览测试）。
 
 只做静态断言（读源码文本），不启动构建、不碰线上实例：
 
-版式（推翻“首位新增总览页签”）：同一屏上仪表盘在上、七个页签在下，
-不要两层。115STRM 首页版式来自删除提交 8faffeb 之前的 Page.vue
-（2572 行）：顶栏 → 提示条 → 账户 + 系统状态（7/5）→ 8 格功能总览
-→ FUSE + 同步删除历史行 → 路径拓扑 → 提示条 → 底部快捷 Dock。
-3.7.1 只搬版式与信息架构：复用 3.7.0 已建的 plain-Vuetify 组件
-（AccountCard/SystemStatusCard/StatsGrid/RuntimeCard/HistoryTable/
-ModuleNavCard），不重造；不带回苹果风视觉；不抄固定 Dock；格子切
-到七个页签，复用现成的 sessionStorage 首 tab 接线。
+版式（Howard 否了 3.7.1 的同屏堆叠，“全放在首页这也叫 UI”）：
+首页只留仪表盘（DashboardPage 嵌入），七页签是分开的视图、由
+仪表盘模块格子或页签栏进入，不再与仪表盘同屏堆叠。页签栏最前面
+加一个“仪表盘”页签；首屏默认仪表盘；仪表盘↔页签切换时滚回顶部，
+页签之间切换不置顶。
 
-根因（写进 PR 正文的结论，测试锁死）：
-- 配置区空白不是 3.7.0 新引入、不是 §8.3 filter 误伤：3.7.0 对
-  ConfigSection/ConfigSidebar 只改了 44px 触摸目标与下拉 max-width/
-  省略；构建后 dist 里配置区依赖的规则在 3.6.6→3.7.0 间逐条相同。
-  本文件用 filter 口径复算：ConfigSection / PluginWorkbench /
-  TabConfigSection 三个文件里没有任何一条会被 vuetify-filter 剥掉
-  的规则（:global 解包后以 html/body/:root/*/ .v-/.mdi- 开头者）。
-- 真正根因是 #46（3.6.0）把设置弹窗的内部滚动结构嵌进七页签，
-  工作台挂载链全是高度 auto，.config-section-scroll 被压成 0；
-  3.6.5 只在 ≤959px 修过同一塌陷，桌面端没修。修复：工作台内
-  （PluginWorkbench scoped :deep）一律自然撑开，由唯一滚动区
-  .workspace-body 统一滚动；设置弹窗挂载链是定高，内部滚动保留。
+保留（3.7.1 的根因修复与接线，一行不许回退）：
+- 配置区空白根因是桌面端高度塌陷（3.6.5 只修了 ≤959px 移动端），
+  不是 §8.3 filter 误伤：工作台内（PluginWorkbench scoped :deep）
+  一律自然撑开，由唯一滚动区 .workspace-body 统一滚动；设置弹窗
+  挂载链是定高，内部滚动保留。
 - 详情弹窗：插件详情弹窗与主页是同一 PluginWorkbench 组件
   （AppPage 按 onClose 分流，isHostDialogPage 只换高度与返回按钮），
   同法已修；媒体详情是宿主路由（#/media?mediaid=tmdb:...），
   openMediaDetail 只改 location.hash，插件内无容器可修。
 
-429 字段不在 3.7.1 范围内：ConfigSection 不补 step，definition.py
+429 字段不在 3.7.2 范围内：ConfigSection 不补 step，definition.py
 三项不补 step；默认值/min/max 不动（测试锁死未改）。
 """
 
@@ -140,64 +129,127 @@ def _stripped_rules(source: str) -> list[str]:
     return stripped
 
 
-class TestDashboardOnTop(unittest.TestCase):
-    def test_dashboard_section_above_tabs_same_screen(self):
+class TestDashboardOnlyHome(unittest.TestCase):
+    def test_dashboard_tab_first_and_seven_tabs_order_unchanged(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
         template = re.sub(
             r"<!--.*?-->", "", workbench.split("<script")[0], flags=re.DOTALL
         )
-        # 仪表盘区、页签栏、七页签 pane 都在唯一滚动区 .workspace-body 里，
-        # 且仪表盘区在页签栏之前；不要再有独立的总览页签（两层结构已推翻）。
-        self.assertNotIn('<v-tab value="overview">', template)
-        self.assertNotIn("overview-pane", template)
+        # 页签栏最前面加一个“仪表盘”页签，其余七页签顺序、图标、角标全部不动。
+        values = re.findall(r'<v-tab value="([^"]+)">', template)
+        self.assertEqual(
+            values,
+            ["dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels"],
+        )
+        dashboard_tab = re.search(
+            r'<v-tab value="dashboard">\s*'
+            r'<v-icon icon="mdi-view-dashboard" size="small" class="mr-2" />\s*'
+            r"仪表盘\s*</v-tab>",
+            template,
+        )
+        self.assertIsNotNone(dashboard_tab, "首位应是仪表盘页签（mdi-view-dashboard）")
+        self.assertIn("mdi-format-list-checks", template, "订阅页签图标不动")
+        self.assertIn("mdi-hub-outline", template, "渠道管理页签图标不动")
+
+    def test_dashboard_and_panes_mutually_exclusive(self):
+        workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
+        template = re.sub(
+            r"<!--.*?-->", "", workbench.split("<script")[0], flags=re.DOTALL
+        )
+        # 仪表盘区与七个页签 pane 都在唯一滚动区 .workspace-body 里，
+        # 但互斥显示：同一屏不同时出现，不再是 3.7.1 的同屏堆叠。
         body = template.split('class="workspace-body"')[1]
-        dashboard_at = body.find("workspace-dashboard")
-        tabs_at = body.find("workspace-tabs-wrap")
-        search_at = body.find("search-pane")
-        self.assertGreater(dashboard_at, -1, "工作台内应有仪表盘区")
-        self.assertGreater(tabs_at, dashboard_at, "仪表盘区应在页签栏之上")
-        self.assertGreater(search_at, tabs_at, "七页签 pane 应在页签栏之下")
+        self.assertIn(
+            '<div v-show="mainTab === \'dashboard\'" class="workspace-dashboard">',
+            body,
+            "仪表盘区只在 mainTab 为 dashboard 时显示",
+        )
+        self.assertNotIn(
+            '<div class="workspace-dashboard">', body,
+            "仪表盘区不得无条件常显（3.7.1 同屏堆叠已拆）",
+        )
         dashboard = re.search(
-            r'<div class="workspace-dashboard">\s*'
+            r'<div v-show="mainTab === \'dashboard\'" class="workspace-dashboard">\s*'
             r"<DashboardPage embedded :api=\"api\" :plugin-id=\"pluginId\" "
             r"@navigate=\"onDashboardNavigate\" />",
             workbench,
         )
         self.assertIsNotNone(dashboard, "仪表盘区应复用 DashboardPage（embedded）")
-        # 七页签顺序、默认订阅页、sessionStorage 首 tab 接线都不动。
-        values = re.findall(r'<v-tab value="([^"]+)">', template)
-        self.assertEqual(
-            values,
-            ["search", "subscribe", "download", "organize", "strm", "drive", "channels"],
-        )
+        for value in ("search", "subscribe", "download", "organize", "strm", "drive", "channels"):
+            self.assertIn(
+                f"v-show=\"mainTab === '{value}'\"",
+                body,
+                f"{value} 页签 pane 仍按 mainTab 互斥显示",
+            )
+
+    def test_default_tab_is_dashboard(self):
+        workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
+        # 首屏默认仪表盘；navKey 为 channels 时仍进渠道管理；
+        # sessionStorage csxMainTab 指名七页签之一时仍优先（接线不动）。
         self.assertIn(
-            'ref(props.navKey === "channels" ? "channels" : "subscribe")', workbench
+            'ref(props.navKey === "channels" ? "channels" : "dashboard")', workbench
         )
         self.assertIn('"csxMainTab"', workbench)
-        self.assertIn("MAIN_TABS", workbench)
+        self.assertIn("MAIN_TABS.includes(saved)", workbench)
+        self.assertIn('window.sessionStorage?.removeItem("csxMainTab")', workbench)
+        self.assertIn("const DEFAULT_TAB", workbench)
+
+    def test_default_tab_constant_is_subscribe(self):
+        workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
+        # 七页签内部默认订阅页保留：导航目标无效 / 未指名时落到订阅页。
+        self.assertIn('const DEFAULT_TAB = "subscribe"', workbench)
+        self.assertIn("MAIN_TABS.includes(value) ? value : DEFAULT_TAB", workbench)
 
     def test_tabs_sticky_within_single_scroll_area(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
         style = "".join(body for _attrs, body in _style_blocks(workbench))
         tabs_wrap = re.search(r"\.workspace-tabs-wrap\s*\{([^}]*)\}", style)
         self.assertIsNotNone(tabs_wrap, "页签栏应有样式规则")
-        self.assertIn("position: sticky", tabs_wrap.group(1), "页签栏随仪表盘区进滚动区后应吸顶")
+        self.assertIn("position: sticky", tabs_wrap.group(1), "页签栏仍在滚动区内吸顶（它是导航，不是内容堆叠）")
         self.assertIn("top: 0", tabs_wrap.group(1))
         body_rule = re.search(r"\.workspace-body\s*\{([^}]*)\}", style)
         self.assertIsNotNone(body_rule)
         self.assertIn("overflow-y: auto", body_rule.group(1), "唯一滚动区仍是 .workspace-body")
 
-    def test_dashboard_tiles_switch_tabs_directly(self):
+    def test_dashboard_tab_switch_scrolls_to_top(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
+        # 仪表盘↔页签切换时滚回顶部（仪表盘很长，不置 0 会落到页签内容中间）；
+        # 页签之间切换不置 0，保持现有行为。
+        self.assertIn('ref="workspaceBodyRef"', workbench)
+        self.assertIn("const workspaceBodyRef = ref(null)", workbench)
+        watch_body = workbench.split("watch(mainTab, (tab, prev) => {")[1].split("\n})")[0]
+        self.assertIn('tab === "dashboard" || prev === "dashboard"', watch_body)
+        self.assertIn("nextTick(() => {", watch_body)
+        self.assertIn("workspaceBodyRef.value.scrollTop = 0", watch_body)
+        self.assertNotIn("scrollIntoView", workbench, "3.7.1 的页签栏 scrollIntoView 已由 scrollTop 置 0 取代")
+
+    def test_mobile_tab_reachability_kept(self):
+        # 3.6.3–3.6.6 的移动端修复不回退：页签箭头、44px 触控、保存条静态
+        # + safe-area；390px 下页签栏可横向滚动、不挤出横向溢出。
+        workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
+        template = workbench.split("<script")[0]
+        self.assertIn("show-arrows", template, "七页签 + 仪表盘页签仍需显式箭头")
+        style = "".join(body for _attrs, body in _style_blocks(workbench))
+        self.assertIn("height: 44px", style, "页签触控高度 44px 保留")
+        self.assertIn("min-width: 40px", style, "页签箭头触控宽度保留")
+        self.assertIn("env(safe-area-inset-bottom", style, "保存条 safe-area 保留")
+        body_rule = re.search(r"\.workspace-body\s*\{([^}]*)\}", style)
+        self.assertIn("overflow-x: hidden", body_rule.group(1), "工作区不得横向溢出")
+
+
+class TestDashboardNavigation(unittest.TestCase):
+    def test_dashboard_tiles_switch_to_standalone_tab_views(self):
+        workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
+        # 格子点按进独立页签视图：tile 目标直接切页签，不跳路由、不写
+        # sessionStorage；仪表盘区随 mainTab 离开 dashboard 而隐藏。
         self.assertIn("function onDashboardNavigate(value)", workbench)
-        self.assertIn("if (!MAIN_TABS.includes(value)) return", workbench)
-        self.assertIn("mainTab.value = value", workbench)
-        # 切页签后把页签栏滚到视口顶（仪表盘区很长，不滚会停在原地）。
-        self.assertIn("tabsWrapRef.value?.scrollIntoView?.({block: \"start\"})", workbench)
-        self.assertIn('ref="tabsWrapRef"', workbench)
+        self.assertIn("mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB", workbench)
+        self.assertIn(
+            '<div v-show="mainTab === \'dashboard\'" class="workspace-dashboard">',
+            workbench,
+            "切到页签后仪表盘区隐藏，不再同屏",
+        )
 
-
-class TestDashboardEmbedded(unittest.TestCase):
     def test_embedded_prop_and_navigate_emit(self):
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
         self.assertIn("embedded: {type: Boolean, default: false}", page)
@@ -333,7 +385,7 @@ class TestConfigAreaRootCauseFix(unittest.TestCase):
 
 class TestBackoffUntouched(unittest.TestCase):
     def test_no_step_change_for_backoff_fields(self):
-        # 429 字段不在 3.7.1 范围内：前后端都不动 step。
+        # 429 字段不在 3.7.2 范围内：前后端都不动 step。
         section = _read(os.path.join(CONFIG_DIR, "ConfigSection.vue"))
         self.assertNotIn(":step=", section, "数字字段渲染器不得补 step")
         definition = _read(DEFINITION_PY)
@@ -354,19 +406,19 @@ class TestBackoffUntouched(unittest.TestCase):
             )
 
 
-class TestVersion371Consistent(unittest.TestCase):
-    def test_version_3_7_1_consistent(self):
+class TestVersion372Consistent(unittest.TestCase):
+    def test_version_3_7_2_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.1"', version_py)
+        self.assertIn('VERSION = "3.7.2"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.1")
-        notes = entry["history"]["v3.7.1"]
+        self.assertEqual(entry["version"], "3.7.2")
+        notes = entry["history"]["v3.7.2"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
-        self.assertIn("仪表盘在上", notes)
-        self.assertIn("配置区", notes)
-        self.assertNotIn("429", notes, "429 不在 3.7.1 范围内")
+        self.assertIn("只留仪表盘", notes)
+        self.assertIn("独立视图", notes)
+        self.assertNotIn("429", notes, "429 不在 3.7.2 范围内")
 
 
 if __name__ == "__main__":

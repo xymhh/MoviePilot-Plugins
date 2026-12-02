@@ -266,11 +266,11 @@ class TestHistoryOnHome(unittest.TestCase):
 
 
 class TestVersionUntouched(unittest.TestCase):
-    def test_version_3_7_1_consistent(self):
-        # 3.7.1 升版：主页同屏总览 + 配置区空白修复。
+    def test_version_3_7_2_consistent(self):
+        # 3.7.2 升版：主页只留仪表盘，七页签拆成独立视图。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.7.1"', version)
-        self.assertNotIn('"3.7.0"', version)
+        self.assertIn('"3.7.2"', version)
+        self.assertNotIn('"3.7.1"', version)
 
     def test_no_package_or_version_file_change_markers(self):
         # 本测试只读版本文件；实际改动面由 git diff 复核。

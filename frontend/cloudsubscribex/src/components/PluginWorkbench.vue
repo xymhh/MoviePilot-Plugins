@@ -95,27 +95,34 @@
       </div>
     </header>
 
-    <!-- 3.7.1：同屏上下结构——仪表盘在上（DashboardPage 嵌入，115STRM
-      首页版式：账户 + 系统状态 → 转存统计 → 进行中任务 → 最近转存 →
-      七模块导航 → 频道监控 / 渠道摘要）、七页签在下（搜索 / 订阅 /
-      下载 / 整理 / STRM / 网盘驱动 / 渠道管理），都在唯一滚动区
-      .workspace-body 里；页签栏 sticky 吸顶，往下翻页签仍可达。
-      3.4.0 的三页（订阅任务 / 失败记录 / 渠道管理）已拆分：
+    <!-- 3.7.2：首页只留仪表盘（DashboardPage 嵌入，115STRM 首页版式：
+      账户 + 系统状态 → 转存统计 → 进行中任务 → 最近转存 → 七模块
+      导航 → 频道监控 / 渠道摘要），七页签是分开的视图、由格子 /
+      导航进入，不再与仪表盘同屏堆叠。仪表盘区与七个 .workspace-pane
+      互斥显示（v-show 按 mainTab 切换）；页签栏 .workspace-tabs-wrap
+      仍在唯一滚动区 .workspace-body 内、sticky 吸顶（它是导航，
+      不是内容堆叠）。首屏默认仪表盘；3.4.0 的三页（订阅任务 / 失败
+      记录 / 渠道管理）已拆分：
       - 失败记录不再单独成页，按 stage 分流进搜索 / 订阅 / 下载 / 整理
         四页（TabFailureTable，见 utils/historyStage.js）；
       - 订阅页收窄：转存统计与最近转存移出（仪表盘 Dashboard.vue 已有
         同一份 /overview 数据，不再两处并存）；
       - 离线任务由「更多」菜单弹窗移到下载页常驻；
       - 体检由「更多」菜单弹窗移到网盘驱动页卡片，菜单入口取消。 -->
-    <div class="workspace-body">
+    <div ref="workspaceBodyRef" class="workspace-body">
       <!-- 仪表盘区：复用 3.7.0 DashboardPage（embedded：隐藏自己的标题
-        行与底部快捷操作卡，导航直接切页签）。数据随工作台首屏加载。 -->
-      <div class="workspace-dashboard">
+        行与底部快捷操作卡，导航直接切页签）。只在 mainTab 为 dashboard
+        时显示；切到七页签时隐藏，不再与页签同屏。数据随工作台首屏加载。 -->
+      <div v-show="mainTab === 'dashboard'" class="workspace-dashboard">
         <DashboardPage embedded :api="api" :plugin-id="pluginId" @navigate="onDashboardNavigate" />
       </div>
 
-      <div ref="tabsWrapRef" class="workspace-tabs-wrap">
+      <div class="workspace-tabs-wrap">
       <v-tabs v-model="mainTab" color="primary" show-arrows>
+        <v-tab value="dashboard">
+          <v-icon icon="mdi-view-dashboard" size="small" class="mr-2" />
+          仪表盘
+        </v-tab>
         <v-tab value="search">
           <v-icon icon="mdi-magnify" size="small" class="mr-2" />
           搜索
@@ -448,7 +455,7 @@
 </template>
 
 <script setup>
-import {computed, defineAsyncComponent, onMounted, onUnmounted, provide, reactive, ref, watch} from "vue";
+import {computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, reactive, ref, watch} from "vue";
 import {useDisplay} from "vuetify";
 
 import ChannelManager from "./dashboard/ChannelManager.vue";
@@ -538,19 +545,20 @@ const snackbarTextStyle = computed(() => ({
 }))
 
 // #46 §6：七页签。直达路由进渠道管理时 AppPage 按 navKey 分流到
-// ChannelManager，不走本组件；插件内 Tab 默认订阅页。仪表盘
-// DashboardPage 的七页签快捷入口经 sessionStorage 指名首屏页签。
+// ChannelManager，不走本组件；3.7.2：首页只留仪表盘，七页签是分开的
+// 视图、由仪表盘格子 / 导航进入。仪表盘 DashboardPage 的七页签快捷
+// 入口经 sessionStorage 指名首屏页签；未指名时首屏是仪表盘。
 const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]
-const mainTab = ref(props.navKey === "channels" ? "channels" : "subscribe")
-const tabsWrapRef = ref(null)
+const DEFAULT_TAB = "subscribe"
+const mainTab = ref(props.navKey === "channels" ? "channels" : "dashboard")
+const workspaceBodyRef = ref(null)
 
-// 3.7.1：仪表盘区内导航（七模块 tile / 查看全部 / 打开渠道管理）：
-// 直接切页签，不跳路由、不写 sessionStorage；切后把页签栏滚到视口顶，
-// 让新页签的内容紧跟在视口里（仪表盘区本身很长，不滚会停在原地）。
+// 3.7.2：仪表盘区内导航（七模块 tile / 查看全部 / 打开渠道管理）：
+// 直接切页签，不跳路由、不写 sessionStorage；无效目标落到订阅页
+// （DEFAULT_TAB），不直接 return。切页签后的滚到顶由 watch(mainTab)
+// 统一处理（仪表盘↔页签切换时把 .workspace-body 的 scrollTop 置 0）。
 function onDashboardNavigate(value) {
-  if (!MAIN_TABS.includes(value)) return
-  mainTab.value = value
-  tabsWrapRef.value?.scrollIntoView?.({block: "start"})
+  mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB
 }
 
 // #46 UI 修复：页签对应的 ui_options scope。切换页签时必须补拉，
@@ -1058,7 +1066,8 @@ onMounted(() => {
   void loadTransferPause()
   void loadTabConfig()
   void Promise.all([loadTabOptions("base"), loadTabOptions("search")])
-  // 仪表盘七页签快捷入口经 sessionStorage 指名首屏页签（见 DashboardPage）。
+  // 仪表盘七页签快捷入口经 sessionStorage 指名首屏页签（见 DashboardPage）；
+  // 未指名时首屏是仪表盘（mainTab 初始值），不是订阅页。
   try {
     const saved = window.sessionStorage?.getItem("csxMainTab")
     if (saved && MAIN_TABS.includes(saved) && props.navKey !== "channels") {
@@ -1066,15 +1075,23 @@ onMounted(() => {
     }
     window.sessionStorage?.removeItem("csxMainTab")
   } catch (_) {
-    // sessionStorage 不可用时忽略，默认订阅页。
+    // sessionStorage 不可用时忽略，默认仪表盘。
   }
   const initialScope = TAB_OPTION_SCOPES[mainTab.value]
   if (initialScope) void loadTabOptions(initialScope).catch(() => {})
 })
 
-watch(mainTab, (tab) => {
+watch(mainTab, (tab, prev) => {
   const scope = TAB_OPTION_SCOPES[tab]
   if (scope) void loadTabOptions(scope).catch(() => {})
+  // 3.7.2：仪表盘↔页签切换时，nextTick 后把 .workspace-body 的
+  // scrollTop 置 0（仪表盘很长，不置 0 会落到页签内容中间）；页签
+  // 之间切换不置 0，保持现有行为。
+  if (tab === "dashboard" || prev === "dashboard") {
+    nextTick(() => {
+      if (workspaceBodyRef.value) workspaceBodyRef.value.scrollTop = 0
+    })
+  }
 })
 onUnmounted(() => {
   if (historyRefreshTimer !== null) window.clearTimeout(historyRefreshTimer)
@@ -1502,8 +1519,8 @@ async function deleteHistory() {
 .workspace-tabs-wrap {
   flex: 0 0 auto;
   min-width: 0;
-  /* 3.7.1：页签栏随仪表盘区一起进 .workspace-body 后 sticky 吸顶——
-     仪表盘区很长，往下翻时页签仍留在视口顶可达；底色盖住下方滚过
+  /* 3.7.2：页签栏在 .workspace-body 内 sticky 吸顶——仪表盘区与
+     页签内容都很长，往下翻时页签仍留在视口顶可达；底色盖住下方滚过
      的内容，不用 fixed Dock。 */
   position: sticky;
   top: 0;
