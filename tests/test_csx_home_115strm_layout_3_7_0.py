@@ -263,12 +263,11 @@ class TestHistoryOnHome(unittest.TestCase):
 
 
 class TestVersionUntouched(unittest.TestCase):
-    def test_version_stays_3_6_6(self):
-        # main 现为 3.6.6（3.6.1–3.6.6 未同步改旧版断言，那几处旧断言
-        # 在 HEAD 已 stale，不属本分支范围）；本分支不升版，只断言不动。
+    def test_version_3_7_0_consistent(self):
+        # 整合步骤统一升版到 3.7.0：首页重构 + 设置页重构 + §8.3 合规 + 3.5.2 扫清。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.6.6"', version)
-        self.assertNotIn('"3.7.0"', version, "3.7.0 由整合步骤统一升，本分支不动版本")
+        self.assertIn('"3.7.0"', version)
+        self.assertNotIn('"3.6.6"', version)
 
     def test_no_package_or_version_file_change_markers(self):
         # 本测试只读版本文件；实际改动面由 git diff 复核。

@@ -166,6 +166,73 @@ class TestVuetifyFilterConfigured(unittest.TestCase):
         self.assertIn("css:", config)
         self.assertIn("postcss", config)
 
+    def test_vuetify_filter_anchored_not_substring(self):
+        """filter 只删裸全局选择器，不剥 scoped :deep() 覆盖。
+
+        官方推荐 filter 是“选择器含 .v- 就删”，会连 §8.3 第 5 条明确认可的
+        scoped :deep() 局部覆盖（如 [data-v-xxx] .v-icon）一并剥掉；
+        本仓库有 65 处此类覆盖。改用与门禁脚本 GLOBAL_SELECTOR_PATTERN
+        同义的锚定正则（只看选择器开头），裸 .v- 开头的规则照删，
+        scoped 覆盖保留。"""
+        config = _read(VITE_CONFIG)
+        self.assertIn("GLOBAL_SELECTOR_RE", config)
+        self.assertNotIn(
+            'rule.selector.includes(".v-")',
+            config,
+            "不得用子串匹配删规则，会误删 scoped :deep() 覆盖",
+        )
+        self.assertNotIn(
+            'rule.selector.includes(".mdi-")',
+            config,
+            "不得用子串匹配删规则，会误删 scoped :deep() 覆盖",
+        )
+
+
+    def test_vuetify_filter_unwraps_global(self):
+        """filter 判定前必须解包 :global(...)。
+
+        PostCSS 跑在 Vue SFC 的 scoped 改写之前，此时选择器还是
+        :global(.v-...) 包裹形态；不解包就漏网（实测不解包时 7 条
+        裸 .v- 规则残留进 dist，见 test_dist_css_has_no_global_selectors）。
+        """
+        config = _read(VITE_CONFIG)
+        self.assertIn("unwrapGlobal", config)
+        self.assertIn(":global(", config)
+
+
+class TestDistCssHasNoGlobalSelectors(unittest.TestCase):
+    # 与 .github/scripts/check_federation_css.py 的
+    # GLOBAL_SELECTOR_PATTERN 同义：只看选择器开头。
+    GLOBAL_SELECTOR_RE = re.compile(
+        r"^(html\b|body\b|:root\b|\*\s*(?:$|[,>+~.#[:])"
+        r"|\.v-|\.mdi-|\.rounded(?:\b|-)"
+        r"|\.elevation-\d+\b)"
+    )
+
+    def test_dist_css_has_no_global_selectors(self):
+        """已构建的 v3 dist CSS 里不得有裸全局选择器。
+
+        这是门禁脚本在 remoteEntry.js 引用 CSS 上的检查在 dist 全量
+        上的等价断言；scoped [data-v-xxx] 覆盖不在此列（开头是属性
+        选择器，不命中本正则）。
+        """
+        dist = os.path.join(
+            REPO_ROOT, "plugins.v3", "cloudsubscribex", "dist", "assets"
+        )
+        css_files = glob.glob(os.path.join(dist, "*.css"))
+        self.assertTrue(css_files, "v3 dist 下没有任何 CSS，构建产物缺失？")
+        offenders = []
+        for css_file in css_files:
+            text = _read(css_file)
+            text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+            for chunk in text.split("{"):
+                selector_group = chunk.rsplit("}", 1)[-1]
+                for part in selector_group.split(","):
+                    normalized = re.sub(r"\s+", " ", part).strip()
+                    if normalized and self.GLOBAL_SELECTOR_RE.match(normalized):
+                        offenders.append(f"{os.path.basename(css_file)}: {normalized[:100]}")
+        self.assertEqual(offenders, [], f"dist CSS 仍含裸全局选择器：{offenders[:5]}")
+
 
 class TestCheckFederationCssScript(unittest.TestCase):
     def test_check_script_passes(self):

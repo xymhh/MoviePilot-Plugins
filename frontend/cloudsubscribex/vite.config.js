@@ -65,9 +65,21 @@ export default defineConfig({
             plugins: [
                 {
                     // §8.3：联邦插件不得打包/发布 Vuetify、MDI 全局基础样式。
-                    // 来自官方文档推荐配置（Plugin_Development.md §8.3），原样照搬：
-                    // node_modules/vuetify 或 @mdi 来的整棵 CSS 直接清空；
-                    // 其余规则里选择器含 .v- 或 .mdi- 的整条删掉。
+                    // 官方文档推荐配置（Plugin_Development.md §8.3）的两段逻辑：
+                    // node_modules/vuetify 或 @mdi 来的整棵 CSS 直接清空（照搬）；
+                    // 其余规则只删“裸全局选择器”——判定口径与门禁脚本
+                    // .github/scripts/check_federation_css.py 的
+                    // GLOBAL_SELECTOR_PATTERN 完全一致（锚定选择器开头）。
+                    // 与推荐 filter 的一处有意差别：推荐写法是“选择器含 .v-
+                    // 或 .mdi- 就删”，会连 §8.3 第 5 条明确认可的 scoped
+                    // :deep() 局部覆盖（如 [data-v-xxx] .v-icon）一并剥掉，
+                    // 本仓库有 65 处此类覆盖；锚定写法只删裸 .v-/.mdi-
+                    // 开头的规则（如 :global(.v-overlay__content)），
+                    // scoped 覆盖保留，门禁脚本仍能通过。
+                    // 另有一处编译时序细节：PostCSS 跑在 Vue SFC 的 scoped
+                    // 改写之前，此时 :global(X) 还没被解包成裸 X；判定前
+                    // 必须先把 :global(...) 解包，否则 :global(.v-...) 会
+                    // 漏网（实测：不解包时 7 条裸 .v- 规则残留进 dist）。
                     postcssPlugin: "vuetify-filter",
                     Root(root) {
                         const sourcePath =
@@ -79,14 +91,41 @@ export default defineConfig({
                             root.nodes = [];
                             return;
                         }
-                        root.walkRules((rule) => {
-                            if (
-                                rule.selector &&
-                                (rule.selector.includes(".v-") ||
-                                    rule.selector.includes(".mdi-"))
-                            ) {
-                                rule.remove();
+                        // 与 check_federation_css.py 的 GLOBAL_SELECTOR_PATTERN 同义。
+                        const GLOBAL_SELECTOR_RE =
+                            /^(html\b|body\b|:root\b|\*\s*(?:$|[,>+~.#[:])|\.v-|\.mdi-|\.rounded(?:\b|-)|\.elevation-\d+\b)/;
+                        // :global(X) 编译后就是裸 X；括号配对解包，支持 :has() 嵌套。
+                        const unwrapGlobal = (selector) => {
+                            let out = "";
+                            let i = 0;
+                            while (i < selector.length) {
+                                if (selector.startsWith(":global(", i)) {
+                                    i += ":global(".length;
+                                    let depth = 1;
+                                    const start = i;
+                                    while (i < selector.length && depth > 0) {
+                                        if (selector[i] === "(") depth += 1;
+                                        else if (selector[i] === ")") depth -= 1;
+                                        i += 1;
+                                    }
+                                    out += selector.slice(start, i - 1);
+                                } else {
+                                    out += selector[i];
+                                    i += 1;
+                                }
                             }
+                            return out;
+                        };
+                        root.walkRules((rule) => {
+                            if (!rule.selector) return;
+                            const hit = unwrapGlobal(rule.selector)
+                                .split(",")
+                                .some((part) =>
+                                    GLOBAL_SELECTOR_RE.test(
+                                        part.trim().replace(/\s+/g, " "),
+                                    ),
+                                );
+                            if (hit) rule.remove();
                         });
                     },
                 },

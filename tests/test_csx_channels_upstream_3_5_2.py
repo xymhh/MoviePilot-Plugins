@@ -7,13 +7,16 @@
 Vuetify，按钮上的 csx-btn 各变体全部去掉；唯一有真实定义的自研规则
 .csx-bulk-bar（圆角 14px）随批量操作条一起删。
 验收红线：渠道列表、启用状态、搜索源开关、抽屉 / 弹窗的打开关闭与保存
-逻辑、设置项 240 项、6 个任务组、接口与后端业务逻辑全部不动。
+逻辑、设置项 232 项（#46 三插件整合后由 240 减到 232）、6 个任务组、接口与后端业务逻辑全部不动。
 
 残留口径（与 3.5.0 设置页测试同款）：注释里提已删的类名不算残留；
 localStorage 键 csx-config-show-advanced 与 csx-config-expanded-groups:
 是功能键（用户已存的折叠 / 高级状态），必须留；4 处 backdrop-filter
 经与 Lite 上游逐行比对是 odomu 1.7.x 原样移植（非 CSX 自研），留着，
 本文件把它钉成“与 Lite 一致”而不是删掉。
+#46 三插件整合已把 Lite 前端从仓库删掉，比对源随之消失；3.7.0 起改为把
+4 行上游原文钉死在本文件里（逐行核对过，与 3.5.1 时 Lite 的行一致），
+仍是留着不删的意思。
 """
 
 import os
@@ -32,7 +35,22 @@ from test_csx_settings_upstream_3_5_0 import (  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
-LITE_SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribelite", "src")
+# 3.7.0：Lite 前端已随 #46 下线，4 行上游原文钉死在这里（与 3.5.1 时 Lite
+# frontend/cloudsubscribelite/src 下同名文件的 backdrop-filter 行逐行一致）。
+EXPECTED_BACKDROP_LINES = {
+    os.path.join("components", "config", "AccountInfo.vue"): [
+        "  backdrop-filter: blur(10px) !important;",
+    ],
+    os.path.join("components", "config", "CheckinTimeline.vue"): [
+        "  /* 外层 .config-shell 已有毛玻璃，内层再叠加 backdrop-filter 会在半透明主题下逐帧重算，",
+    ],
+    os.path.join("components", "dashboard", "HistoryTable.vue"): [
+        "  backdrop-filter: blur(1px);",
+    ],
+    os.path.join("components", "dashboard", "StatsGrid.vue"): [
+        "  backdrop-filter: blur(8px);",
+    ],
+}
 CHANNEL_DIR = os.path.join(SRC, "components", "dashboard", "channel")
 
 MANAGER = os.path.join(SRC, "components", "dashboard", "ChannelManager.vue")
@@ -185,24 +203,17 @@ class TestNoSelfStyledClasses(unittest.TestCase):
             )
 
     def test_backdrop_filter_is_upstream_lite_not_csx(self):
-        """4 处 backdrop-filter 与 Lite 上游逐行一致（odomu 1.7.x 原样移植），
-        不是 CSX 自研：删了反而偏离上游，所以留着并钉住一致性。"""
-        for rel in (
-            os.path.join("components", "config", "AccountInfo.vue"),
-            os.path.join("components", "config", "CheckinTimeline.vue"),
-            os.path.join("components", "dashboard", "HistoryTable.vue"),
-            os.path.join("components", "dashboard", "StatsGrid.vue"),
-        ):
+        """4 处 backdrop-filter 是 odomu 1.7.x 原样移植的上游行，不是 CSX 自研：
+        删了反而偏离上游，所以留着并钉住原文。Lite 前端已随 #46 下线，比对
+        源改为本文件顶部的 EXPECTED_BACKDROP_LINES（与 3.5.1 时 Lite 同名
+        文件的行逐行一致）。"""
+        for rel, expected_lines in EXPECTED_BACKDROP_LINES.items():
             csx_lines = [
                 line for line in _read(os.path.join(SRC, rel)).splitlines()
                 if "backdrop-filter" in line
             ]
-            lite_lines = [
-                line for line in _read(os.path.join(LITE_SRC, rel)).splitlines()
-                if "backdrop-filter" in line
-            ]
             self.assertEqual(
-                csx_lines, lite_lines, f"{rel} 的 backdrop-filter 与 Lite 上游不一致"
+                csx_lines, expected_lines, f"{rel} 的 backdrop-filter 偏离上游原文"
             )
 
 
@@ -329,7 +340,7 @@ class TestChannelBehaviourKept(unittest.TestCase):
         self.assertIn(":loading=\"saving\"", dialog)
         self.assertIn("保存", dialog)
 
-    def test_settings_240_keys_and_groups_unchanged(self):
+    def test_settings_232_keys_and_groups_unchanged(self):
         data = _run_node(
             _sections_script(
                 "const allKeys = sections.flatMap((s) => (s.groups || [])"
@@ -344,8 +355,8 @@ class TestChannelBehaviourKept(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS, "6 个任务组设置数变了")
-        self.assertEqual(data["totalKeys"], 240)
-        self.assertEqual(data["uniqueKeys"], 240)
+        self.assertEqual(data["totalKeys"], len(BASELINE_KEYS))  # #46 后 240→232
+        self.assertEqual(data["uniqueKeys"], len(BASELINE_KEYS))
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
 
 
