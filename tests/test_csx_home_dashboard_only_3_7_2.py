@@ -406,19 +406,19 @@ class TestBackoffUntouched(unittest.TestCase):
             )
 
 
-class TestVersion372Consistent(unittest.TestCase):
-    def test_version_3_7_2_consistent(self):
+class TestVersion373Consistent(unittest.TestCase):
+    def test_version_3_7_3_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.2"', version_py)
+        self.assertIn('VERSION = "3.7.3"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.2")
-        notes = entry["history"]["v3.7.2"]
+        self.assertEqual(entry["version"], "3.7.3")
+        notes = entry["history"]["v3.7.3"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
-        self.assertIn("只留仪表盘", notes)
-        self.assertIn("独立视图", notes)
-        self.assertNotIn("429", notes, "429 不在 3.7.2 范围内")
+        self.assertIn("七模块导航", notes)
+        self.assertIn("卡片", notes)
+        self.assertNotIn("429", notes, "429 不在 3.7.3 范围内")
 
 
 if __name__ == "__main__":

@@ -97,7 +97,8 @@
     <div class="config-section-scroll">
       <transition name="tab-fade" mode="out-in">
         <div :key="activeSubtab || 'main'" class="subtab-pane">
-          <!-- 1.10.5：分组折叠。默认只展开首组与有修改的组，点标题切换。 -->
+          <!-- 1.10.5：分组折叠。3.7.3：每组是可折叠卡片，默认全部展开，
+            点标题切换；有修改的组标题旁有圆点。 -->
           <div v-if="visibleGroups.length > 1" class="group-fold-toolbar">
             <span class="group-fold-count">{{ visibleGroups.length }} 组</span>
             <div class="group-fold-actions">
@@ -535,7 +536,7 @@
               </v-col>
             </template>
           </v-row>
-          <v-divider v-if="index < visibleGroups.length - 1" class="group-divider" />
+          <!-- 3.7.3：组与组之间由卡片边框分隔，不再画 v-divider。 -->
         </section>
       </template>
         </div>
@@ -884,8 +885,9 @@ const visibleGroups = computed(() => {
 
 // ---------------------------------------------------------------- 分组折叠（1.10.5）
 // 展开状态按分组标题记在 localStorage（按 section 区分）；没存过时默认
-// 展开首组与有修改的组；首次切进某个 subtab 时若该 tab 一组都没展开，
-// 也先展开首组（之后完全按用户手动折叠的选择来）。
+// 全部展开（3.7.3：Howard 要求每组都是可折叠卡片、默认展开；1.10.5
+// 的“只展开首组与有修改的组”就此作废）；首次切进某个 subtab 时若该
+// tab 一组都没展开，也先展开首组（之后完全按用户手动折叠的选择来）。
 const GROUP_FOLD_STORAGE_PREFIX = "csx-config-expanded-groups:"
 const expandedGroups = ref(new Set())
 const visitedSubtabs = ref(new Set())
@@ -917,11 +919,8 @@ function seedExpandedGroups() {
   const stored = readStoredFoldState()
   const next = new Set(stored || [])
   if (!stored) {
-    const visible = visibleGroups.value
-    if (visible.length) next.add(visible[0].title)
-    for (const group of visible) {
-      if (groupHasChanges(group)) next.add(group.title)
-    }
+    // 3.7.3：无手动折叠记录时默认全部展开。
+    for (const group of visibleGroups.value) next.add(group.title)
   }
   expandedGroups.value = next
   visitedSubtabs.value = new Set([activeSubtab.value || "main"])
@@ -1064,11 +1063,19 @@ function mediaLibraryWebhookUrl(field, serverName) {
   height: 0;
 }
 
+/* 3.7.3：每组渲染为卡片——边框 + 底色 + 圆角 + 内边距；组与组之间
+   靠卡片边框与间距分隔（v-divider 已删）。只改呈现，不改字段与结构；
+   box-sizing 写死 border-box，padding 不得把卡片顶出父级宽度。 */
 .config-group {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  margin-bottom: 26px;
+  margin-bottom: 16px;
+  padding: 14px 16px 16px;
+  box-sizing: border-box;
+  background: rgba(var(--v-theme-on-surface), 0.02);
+  border: 1px solid rgba(var(--v-border-color), 0.12);
+  border-radius: 12px;
 }
 
 .config-group:last-child {
@@ -1681,6 +1688,14 @@ function mediaLibraryWebhookUrl(field, serverName) {
 }
 
 @media (max-width: 720px) {
+  /* 3.7.3：390px 窄屏下卡片内边距收紧到 12px——卡片边 12px + 内容区
+     边 12px，内容离视口边共 24px，不贴边；卡片宽 100% 不顶出。 */
+  .config-group {
+    padding: 12px 12px 14px;
+    margin-bottom: 14px;
+    border-radius: 10px;
+  }
+
   .subtab-arrow-btn {
     display: none !important;
   }
