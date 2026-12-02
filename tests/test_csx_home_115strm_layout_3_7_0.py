@@ -302,11 +302,11 @@ class TestHistoryOnHome(unittest.TestCase):
 
 
 class TestVersionUntouched(unittest.TestCase):
-    def test_version_3_7_7_consistent(self):
-        # 3.7.7 升版：标题统一与设置收拢（七标题 4 字、说明一句话、高级默认折叠、单行横滑页签）。
+    def test_version_3_7_8_consistent(self):
+        # 3.7.8 升版：P115DiskX 驱动完整移植（直接查询、u115 降级、黑名单、app/web 交替、续传砍跨次）。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.7.7"', version)
-        self.assertNotIn('"3.7.6"', version)
+        self.assertIn('"3.7.8"', version)
+        self.assertNotIn('"3.7.7"', version)
 
     def test_no_package_or_version_file_change_markers(self):
         # 本测试只读版本文件；实际改动面由 git diff 复核。

@@ -36,7 +36,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 
 from test_driver_p115_phase_a import (
     FakeP115Client,
-    _direct_query_fns,
     _install_direct_query,
     _raw_file_item,
 )
