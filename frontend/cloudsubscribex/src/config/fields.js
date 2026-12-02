@@ -17,6 +17,9 @@ import {createEmbyProxySection} from "./fields/emby.js";
 // ~/workspace/figma-settings-redesign/GROUPING.md，227 项零丢失零新增）。
 // 3.5.0：静态项现为 240（其后加了漏斗等字段，见
 // tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS）。
+// #46 §6：七页签的字段排布另见 ./tabFields.js 的 TAB_LAYOUT——同样
+// 只按 key 挑字段重组同一批 legacy 定义，不复制定义；设置弹窗仍用
+// 下面这 6 组（全部设置兜底），页签是按模块的第二种呈现，不是第二份定义。
 // 字段定义仍由各 create*Section 产出（每 key 只定义一次），这里只按 key
 // 挑字段重组，不复制定义；同一任务组内同名子分组自动合并（追更的两个
 // “运行设置”合为一组）。后端动态下发的网盘驱动 / 搜索渠道 schema 不动，
@@ -142,7 +145,7 @@ const TASK_LAYOUT = [
   },
 ];
 
-function assembleTaskSection(task, legacy) {
+export function assembleTaskSection(task, legacy) {
   const groupsByTitle = new Map();
   const groups = [];
   for (const source of task.sources) {
@@ -178,12 +181,12 @@ function assembleTaskSection(task, legacy) {
   return section;
 }
 
-export function createConfigSections(options, config = {}) {
+export function createLegacySections(options, config = {}) {
   const cloudDriveItems = createCloudDriveItems(options);
   const resourceTypeItems = createResourceTypeItems(options, config);
   // 字段定义的唯一来源：13 个旧 section 创建函数（调用顺序与 v1.29.4 一致，
   // 只产出定义，不再直接决定页面分组）。
-  const legacy = {
+  return {
     basic: createBasicSection(cloudDriveItems, options),
     transfer: createTransferSection(options),
     organize: createOrganizeSection(),
@@ -198,5 +201,8 @@ export function createConfigSections(options, config = {}) {
     upgrade: createUpgradeSection(options),
     notify: createNotifySection(options),
   };
-  return TASK_LAYOUT.map((task) => assembleTaskSection(task, legacy));
+}
+
+export function createConfigSections(options, config = {}) {
+  return TASK_LAYOUT.map((task) => assembleTaskSection(task, createLegacySections(options, config)));
 }

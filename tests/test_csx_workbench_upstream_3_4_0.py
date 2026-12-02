@@ -1,16 +1,25 @@
 """3.4.0 方案 B 阶段 2 回归测试：插件主 UI 改回上游结构 + 体检说真话。
 
+#46 §6（七页签）更新：3.4.0 的三页（任务 / 失败记录 / 渠道管理）已拆成
+七页（搜索 / 订阅 / 下载 / 整理 / STRM / 网盘驱动 / 渠道管理），
+失败记录按 stage 分流进四页，体检挂网盘驱动页，离线任务常驻下载页。
+本文件的静态断言按七页签改写；字段并集与 stage 映射见
+tests/test_csx_workbench_seven_tabs_46.py。
+
 静态部分（读源码文本，不拉起前端）：
-1. PluginWorkbench 是 v-container + v-tabs 三页（任务 / 失败记录 / 渠道管理），
-   默认任务页（直达渠道管理仍走 AppPage 的 navKey 分流）；
+1. PluginWorkbench 是 v-container + v-tabs 七页，默认订阅页
+   （直达渠道管理仍走 AppPage 的 navKey 分流）；
 2. Bento 网格、运行状态卡、失败速览卡、功能瓷片、自研徽标与全部 csx-* 类名消失；
-3. 任务页复用上游移植的 RuntimeCard + StatsGrid（odomu 1.7.x 原样搬入）与
-   已有 /overview 数据；失败记录页仍是 HistoryTable；渠道管理页是
-   ChannelManager（组件不动，Tab 内渲染与直达路由共用）；
+3. 订阅页复用上游移植的 RuntimeCard（odomu 1.7.x 原样搬入）与
+   已有 /overview 数据（转存统计与最近转存已移回仪表盘）；
+   失败记录按 stage 分流进搜索 / 订阅 / 下载 / 整理四页
+   （TabFailureTable）；渠道管理页是 ChannelManager（组件不动，
+   Tab 内渲染与直达路由共用）；
 4. 滚动骨架：全站唯一滚动区是 .workspace-body，顶栏与 Tab 栏固定在外层，
    不锁 html/body，不恢复 overflow: hidden !important 全局锁；
 5. 版本号是纯文本（点版本号不再清缓存重载），状态是 Vuetify 原生 v-chip，
-   体检入口在“更多”菜单里。
+   体检不在“更多”菜单里（在网盘驱动页卡片），离线任务不在菜单里
+   （在下载页常驻）。
 
 行为部分（体检 _check_drive，桩 owner，不连真机）：
 6. 网盘管理器未建 / 驱动未注册 → ERROR；
@@ -74,14 +83,24 @@ def _load_doctor():
 
 
 class WorkbenchUpstreamTests(unittest.TestCase):
-    def test_tabs_three_pages_default_tasks(self):
+    def test_tabs_seven_pages_default_subscribe(self):
         self.assertIn("<v-tabs v-model=\"mainTab\"", TEMPLATE)
-        for value, label in (("tasks", "订阅任务"), ("history", "失败记录"), ("channels", "渠道管理")):
+        for value, label in (
+            ("search", "搜索"),
+            ("subscribe", "订阅"),
+            ("download", "下载"),
+            ("organize", "整理"),
+            ("strm", "STRM"),
+            ("drive", "网盘驱动"),
+            ("channels", "渠道管理"),
+        ):
             self.assertIn(f'<v-tab value="{value}">', TEMPLATE, f"缺 {label} Tab")
             self.assertIn(label, TEMPLATE)
-        # 默认任务页；只有直达渠道管理（navKey=channels）才默认渠道页。
+        self.assertNotIn('<v-tab value="history">', TEMPLATE, "失败记录不再单独成页")
+        self.assertNotIn('<v-tab value="tasks">', TEMPLATE, "旧 tasks 页已拆为订阅页")
+        # 默认订阅页；只有直达渠道管理（navKey=channels）才默认渠道页。
         self.assertIn(
-            'ref(props.navKey === "channels" ? "channels" : "tasks")', WORKBENCH
+            'ref(props.navKey === "channels" ? "channels" : "subscribe")', WORKBENCH
         )
 
     def test_bento_tiles_and_self_made_classes_gone(self):
@@ -100,29 +119,51 @@ class WorkbenchUpstreamTests(unittest.TestCase):
             self.assertNotIn(gone, TEMPLATE, f"自研结构未删干净：{gone}")
         self.assertNotIn("forceReloadApp", WORKBENCH, "点版本号清缓存重载已删除")
 
-    def test_tasks_tab_reuses_upstream_cards_and_overview(self):
-        self.assertIn("<RuntimeCard", TEMPLATE)
-        self.assertIn(":runtime=\"runtime\"", TEMPLATE)
-        self.assertIn("@stop-task=\"confirmStopTask\"", TEMPLATE)
-        self.assertIn("<StatsGrid :stats=\"overviewStats\" />", TEMPLATE)
-        self.assertIn("overview?include_runtime=false", WORKBENCH)
-        self.assertIn("最近转存", TEMPLATE)
+    def test_subscribe_tab_reuses_upstream_runtime_card(self):
+        # 订阅页复用上游移植的 RuntimeCard；转存统计与最近转存已移出
+        # （仪表盘 Dashboard.vue 已有同一份 /overview 数据）。
+        subscribe = _read(SRC / "components" / "tabs" / "SubscribeTab.vue")
+        template = re.sub(r"<!--.*?-->", "", subscribe.split("<script")[0], flags=re.DOTALL)
+        self.assertIn("<RuntimeCard", template)
+        self.assertIn(":runtime=\"runtime\"", template)
+        self.assertIn("@stop-task=\"confirmStopTask\"", WORKBENCH)
+        self.assertNotIn("<StatsGrid", template)
+        self.assertNotIn("最近转存", template)
         # 上游移植文件存在、标明来源、无自研类名。
         for source, marker in ((RUNTIME_CARD, "runtime-panel"), (STATS_GRID, "stats-grid")):
             self.assertIn(marker, source)
             self.assertIn("odomu 1.7.x", source, "移植文件应标明上游来源")
             self.assertNotIn("csx-", source)
 
-    def test_history_tab_keeps_history_table(self):
-        self.assertIn("<HistoryTable", TEMPLATE)
+    def test_history_split_into_four_tabs(self):
+        # 失败记录不再单独成页：搜索 / 订阅 / 下载 / 整理四页各挂一个
+        # 按 stage 切片的表（TabFailureTable），批量操作随记录走。
+        # 页签只转发事件（emit('retry', …)），真正处理函数绑在 workbench 上。
+        self.assertNotIn("<HistoryTable", TEMPLATE)
+        for name in ("SearchTab", "SubscribeTab", "DownloadTab", "OrganizeTab"):
+            source = _read(SRC / "components" / "tabs" / f"{name}.vue")
+            self.assertIn("<TabFailureTable", source, f"{name} 缺失败记录表")
+            for prop in (
+                "@retry=\"emit('retry', $event)\"",
+                "@retry-failed=\"emit('retry-failed', $event)\"",
+                "@retry-selected=\"emit('retry-selected', $event)\"",
+                "@mark-success=\"emit('mark-success', $event)\"",
+                "@delete=\"emit('delete', $event)\"",
+                "@delete-records=\"emit('delete-records', $event)\"",
+                "@clear=\"emit('clear')\"",
+            ):
+                self.assertIn(prop, source, f"{name} 接线缺失：{prop}")
         for prop in (
-            ":items=\"failures\"",
             "@retry=\"confirmRetryHistory\"",
+            "@retry-failed=\"confirmRetryFailedHistory\"",
+            "@retry-selected=\"confirmRetrySelectedHistory\"",
             "@mark-success=\"confirmMarkHistorySuccess\"",
             "@delete=\"confirmDeleteHistory\"",
+            "@delete-records=\"confirmDeleteRecords\"",
             "@clear=\"openClearHistory\"",
         ):
-            self.assertIn(prop, TEMPLATE, f"HistoryTable 接线缺失：{prop}")
+            self.assertIn(prop, WORKBENCH, f"workbench 接线缺失：{prop}")
+        self.assertIn("filterFailuresByTab", WORKBENCH, "分流函数未接线")
 
     def test_channels_tab_renders_same_channel_manager(self):
         # Tab 内渲染与直达路由共用同一组件：AppPage 按 navKey 分流保留。
@@ -142,12 +183,19 @@ class WorkbenchUpstreamTests(unittest.TestCase):
             TEMPLATE.index("workspace-tabs-wrap"), TEMPLATE.index("workspace-body")
         )
 
-    def test_version_chip_is_plain_text_and_doctor_in_more_menu(self):
+    def test_version_chip_is_plain_text_and_doctor_moved_to_drive_tab(self):
         self.assertIn('class="version-chip', TEMPLATE)
         self.assertNotIn("cursor-pointer", TEMPLATE)
         self.assertIn('<v-chip size="x-small" variant="tonal" :color="active', TEMPLATE)
-        self.assertIn('title="体检"', TEMPLATE)
-        self.assertIn("mdi-stethoscope", TEMPLATE)
+        # #46 §6：体检不在「更多」菜单里（在网盘驱动页卡片），
+        # 离线任务不在菜单里（在下载页常驻）。
+        self.assertNotIn('title="体检"', TEMPLATE)
+        self.assertNotIn("mdi-stethoscope", TEMPLATE)
+        self.assertNotIn('title="离线任务"', TEMPLATE)
+        drive = _read(SRC / "components" / "tabs" / "DriveTab.vue")
+        self.assertIn("<DoctorPanel", drive)
+        download = _read(SRC / "components" / "tabs" / "DownloadTab.vue")
+        self.assertIn("<OfflineTasksPanel", download)
 
 
 class DoctorDriveTruthTests(unittest.TestCase):

@@ -37,6 +37,9 @@
           </v-row>
 
           <template v-if="form.type === 'tg_channel'">
+            <v-alert type="info" variant="tonal" density="compact" class="mb-2">
+              TG 登录与全局监控配置（扫描间隔、画质偏好）在设置页「渠道」分组；频道监控页集成后从渠道管理页进入。
+            </v-alert>
             <v-row dense>
               <v-col cols="12">
                 <v-text-field
