@@ -171,7 +171,12 @@ class TestDashboardPage(unittest.TestCase):
     def test_dashboard_page_has_overview_and_links(self):
         source = _read("components/dashboard/DashboardPage.vue")
         self.assertIn("网盘订阅仪表盘", source)
-        self.assertIn("<Dashboard", source, "转存概览应复用现有 Dashboard 卡片")
+        # 3.7.0 首页重构：转存概览不再嵌 Dashboard 小组件，改为直接用
+        # StatsGrid（/overview 的 stats）+ RuntimeCard + HistoryTable
+        # 拼首页；Dashboard.vue 只留作 MP 仪表盘小组件。
+        self.assertIn("<StatsGrid", source, "转存概览应复用 StatsGrid")
+        self.assertIn("<RuntimeCard", source, "进行中任务应复用 RuntimeCard")
+        self.assertIn("<HistoryTable", source, "最近转存应复用 HistoryTable")
         self.assertIn("channels/summary", source)
         self.assertIn(
             'href="#/plugin-app/CloudSubscribeX/main"',
