@@ -1,6 +1,11 @@
 <!-- 3.4.0：上游移植——odomu 1.7.x / Lite 的 RuntimeCard 原样搬入，只改本注释；
   任务字段（title/season/status/task_kind/phase/postprocess_steps 等）与 CSX
-  runtime 序列化口径一致（core/services/runtime.py），不改逻辑。 -->
+  runtime 序列化口径一致（core/services/runtime.py），不改逻辑。
+  3.7.4：按 115STRM 视觉对照精简（D10/D13/D15/D19/D20/D22/D25/D26/D27）
+  ——进度条统一 8px 蓝粉渐变，删五段变色与流光动画；任务行高 44px、
+  行内字只留 14/12 两档、chip 不小于 11px；洗版 chip 与百分比文字去色，
+  单行着色只剩 leading 图标 + 状态 chip；空态改 120px + 28px 图标；
+  数字统一 tabular-nums、路径统一等宽。 -->
 <template>
   <div class="runtime-panel">
     <div v-if="tasks.length" class="task-list">
@@ -15,7 +20,7 @@
                 : 'mdi-television-classic'
           "
           :color="taskColor(task.status)"
-          size="small" />
+          size="18" />
         <div class="task-content">
           <div class="task-line">
             <span class="task-name text-body-2 font-weight-medium">{{ task.title }}</span>
@@ -24,12 +29,12 @@
             </span>
             <v-chip
               v-if="task.task_kind === 'pt_upgrade' || task.task_kind === 'cloud_upgrade'"
-              size="x-small"
-              variant="outlined"
-              :color="task.task_kind === 'pt_upgrade' ? 'warning' : 'primary'">
+              size="small"
+              variant="tonal"
+              color="default">
               {{ task.task_kind === "pt_upgrade" ? "PT 洗版" : "网盘洗版" }}
             </v-chip>
-            <v-chip :color="taskStatusColor(task)" size="x-small" variant="tonal" class="task-status-chip">
+            <v-chip :color="taskStatusColor(task)" size="small" variant="tonal" class="task-status-chip">
               <v-progress-circular v-if="task.search_active" indeterminate size="10" width="2" class="mr-1" />
               <span class="task-status-label">{{ taskStatusBaseText(task) }}</span>
             </v-chip>
@@ -70,27 +75,15 @@
           <!-- 进度条与百分比：横向一体化显示 -->
           <div v-if="shouldShowProgress(task)" class="task-progress-container d-flex align-center ga-2">
             <v-progress-linear
-              :class="[
-                'task-progress',
-                'flex-grow-1',
-                {
-                  'task-progress--active':
-                    task.postprocess_active ||
-                    ['downloading', 'transferring', 'postprocessing'].includes(task.status) ||
-                    Boolean(task.transfer_active) ||
-                    Boolean(task.search_active),
-                },
-              ]"
+              class="task-progress flex-grow-1"
               :model-value="taskProgress(task)"
-              :style="progressStyle(task)"
               :indeterminate="isProgressIndeterminate(task)"
-              :color="taskColor(task.status)"
-              height="3"
+              color="primary"
+              height="8"
               rounded />
             <span
               v-if="hasDeterminateProgress(task)"
-              class="task-progress-percent text-caption font-weight-bold flex-shrink-0"
-              :style="{ color: `rgb(var(--v-theme-${taskColor(task.status)}))` }">
+              class="task-progress-percent text-caption font-weight-bold flex-shrink-0">
               {{ Math.round(taskProgress(task)) }}%
             </span>
           </div>
@@ -180,12 +173,12 @@
           :loading="task.status === 'stopping'"
           title="停止此任务"
           @click="emit('stop-task', task.id)" />
-        <v-icon v-else :icon="resultIcon(task.status, task.task_kind)" :color="taskColor(task.status)" size="small" />
+        <v-icon v-else :icon="resultIcon(task.status, task.task_kind)" :color="taskColor(task.status)" size="18" />
       </div>
     </div>
     <div v-else class="idle-state text-medium-emphasis">
-      <v-progress-circular v-if="active" indeterminate size="44" width="3" color="primary" />
-      <v-icon v-else icon="mdi-check-circle-outline" color="success" size="44" />
+      <v-progress-circular v-if="active" indeterminate size="28" width="3" color="primary" />
+      <v-icon v-else icon="mdi-check-circle-outline" color="success" size="28" />
       <div class="text-subtitle-2 font-weight-medium mt-3">
         {{ active ? runtime.task || "正在准备订阅任务" : "当前没有订阅任务" }}
       </div>
@@ -549,38 +542,6 @@ function taskColor(status) {
   )
 }
 
-const progressColors = [
-  { progress: 0, color: [66, 165, 245] },
-  { progress: 35, color: [38, 198, 218] },
-  { progress: 65, color: [255, 179, 0] },
-  { progress: 85, color: [102, 187, 106] },
-  { progress: 100, color: [46, 125, 50] },
-]
-
-function progressColor(progress) {
-  const value = Math.max(0, Math.min(100, Number(progress || 0)))
-  const upperIndex = progressColors.findIndex((item) => value <= item.progress)
-  if (upperIndex <= 0) return `rgb(${progressColors[0].color.join(", ")})`
-  const lower = progressColors[upperIndex - 1]
-  const upper = progressColors[upperIndex]
-  const ratio = (value - lower.progress) / (upper.progress - lower.progress)
-  const color = lower.color.map((channel, index) => Math.round(channel + (upper.color[index] - channel) * ratio))
-  return `rgb(${color.join(", ")})`
-}
-
-function progressStyle(task) {
-  if (["failed"].includes(task?.status)) {
-    return { "--task-progress-gradient": "linear-gradient(90deg, #ff8a80, #d32f2f)" }
-  }
-  if (["stopping", "stopped", "canceled"].includes(task?.status)) {
-    return { "--task-progress-gradient": "linear-gradient(90deg, #ffd54f, #fb8c00)" }
-  }
-  const progress = taskProgress(task)
-  return {
-    "--task-progress-gradient": `linear-gradient(90deg, ${progressColor(progress)}, ${progressColor(Math.min(100, progress + 18))})`,
-  }
-}
-
 function shouldShowProgress(task) {
   if (!task) return false
   // 等待调度或排队中不显示进度条和动画，解决大量排队任务时的严重卡顿
@@ -724,8 +685,8 @@ function displayTotal(task) {
   grid-template-columns: 20px minmax(0, 1fr) 26px;
   align-items: flex-start;
   gap: 8px;
-  min-height: 34px;
-  padding: 5px 10px 4px;
+  min-height: 44px;
+  padding: 10px 12px;
 }
 
 .task-leading-icon {
@@ -745,18 +706,12 @@ function displayTotal(task) {
 }
 
 .task-name {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.32;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.task-line :deep(.v-chip) {
-  height: 17px !important;
-  font-size: 9.5px !important;
-  padding: 0 4px !important;
 }
 
 .runtime-header > .d-flex {
@@ -772,7 +727,7 @@ function displayTotal(task) {
 }
 
 .task-phase {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.32;
   color: rgba(var(--v-theme-on-surface), 0.82) !important;
   min-width: 0;
@@ -840,6 +795,7 @@ function displayTotal(task) {
 .task-current-file {
   min-width: 0;
   overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .task-process-row {
@@ -873,7 +829,7 @@ function displayTotal(task) {
 .search-phase-chip {
   flex: 0 0 auto;
   height: 18px !important;
-  font-size: 10px !important;
+  font-size: 11px !important;
   padding: 0 6px !important;
 }
 
@@ -896,7 +852,7 @@ function displayTotal(task) {
   align-items: center;
   gap: 4px;
   height: 22px;
-  border-radius: 5px;
+  border-radius: 999px;
   padding: 0 7px;
   font-size: 11px;
   line-height: 1;
@@ -904,14 +860,12 @@ function displayTotal(task) {
   background: rgba(var(--v-theme-surface-variant), 0.28);
   color: rgba(var(--v-theme-on-surface), 0.88);
   border: 1px solid rgba(var(--v-border-color), 0.14);
-  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: border-color 0.18s ease;
   user-select: none;
 }
 
 .task-channel-badge:hover {
-  transform: translateY(-1px);
   border-color: rgba(var(--v-border-color), 0.32);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
 .task-channel-icon {
@@ -926,7 +880,7 @@ function displayTotal(task) {
 .task-channel-tag {
   display: inline-flex;
   align-items: center;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -958,7 +912,7 @@ function displayTotal(task) {
 .task-channel-time {
   display: inline-flex;
   align-items: center;
-  font-size: 9.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   opacity: 0.75;
   color: rgba(var(--v-theme-on-surface), 0.75);
@@ -1017,45 +971,23 @@ function displayTotal(task) {
 .task-transfer {
   flex: 0 0 auto;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .task-progress {
   margin-top: 0;
 }
 
+/* 3.7.4：进度条全站统一——8px 蓝粉渐变（与存储进度条同一条），
+   不再按进度五段变色、不再按失败/停止换红/琥珀渐变、不再流光动画。 */
 .task-progress :deep(.v-progress-linear__determinate) {
-  background: var(--task-progress-gradient) !important;
-  transition:
-    width 0.35s ease,
-    background 0.35s ease;
-}
-
-.task-progress--active :deep(.v-progress-linear__determinate) {
-  background-image:
-    linear-gradient(110deg, transparent 22%, rgba(255, 255, 255, 0.72) 48%, transparent 72%),
-    var(--task-progress-gradient) !important;
-  background-position:
-    -120px 0,
-    0 0;
-  background-size:
-    120px 100%,
-    100% 100%;
-  background-repeat: no-repeat;
-  animation: task-progress-shimmer 1.15s linear infinite;
-}
-
-@keyframes task-progress-shimmer {
-  to {
-    background-position:
-      120px 0,
-      0 0;
-  }
+  background: linear-gradient(90deg, rgb(var(--v-theme-primary)), #f5abb9) !important;
 }
 
 .idle-state {
   display: flex;
   flex: 1 1 auto;
-  min-height: 220px;
+  min-height: 120px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -1071,7 +1003,7 @@ function displayTotal(task) {
 }
 
 .task-progress-percent {
-  font-size: 11px !important;
+  font-size: 12px !important;
   font-variant-numeric: tabular-nums;
   min-width: 32px;
   text-align: right;
@@ -1122,7 +1054,7 @@ function displayTotal(task) {
   .task-transfer {
     flex-shrink: 0;
     white-space: nowrap;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   /* 手机端搜索渠道紧凑布局，简化瘦身并自适应拉伸占满一行 */
@@ -1145,7 +1077,7 @@ function displayTotal(task) {
     font-size: 10.5px;
     gap: 3px;
     justify-content: center;
-    border-radius: 6px;
+    border-radius: 999px;
     white-space: nowrap;
   }
 
@@ -1172,7 +1104,7 @@ function displayTotal(task) {
   }
 
   .task-channel-tag {
-    font-size: 10px;
+    font-size: 11px;
     margin-left: 0 !important;
     flex-shrink: 0;
   }
@@ -1187,16 +1119,16 @@ function displayTotal(task) {
   }
 }
 
-/* #46 移动端：空状态不再占半屏。 */
+/* #46 移动端：空状态不再占半屏；3.7.4：与桌面统一 120px + 28px 图标。 */
 @media (max-width: 959px) {
   .idle-state {
-    min-height: 96px;
+    min-height: 120px;
     padding: 12px;
   }
   .idle-state :deep(.v-icon) {
-    font-size: 26px !important;
-    height: 26px !important;
-    width: 26px !important;
+    font-size: 28px !important;
+    height: 28px !important;
+    width: 28px !important;
   }
   .idle-state .text-subtitle-2 {
     margin-top: 6px !important;
