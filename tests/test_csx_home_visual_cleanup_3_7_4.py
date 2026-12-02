@@ -393,9 +393,11 @@ class TestRowSpacing(unittest.TestCase):
         self.assertNotIn("转存概览与频道监控状态", page)
 
     def test_quick_actions_card_deleted(self):
-        # 模板（注释已剥离）里不得再有快捷操作卡与两个入口按钮。
+        # 模板（注释已剥离）里不得再有 3.7.4 删掉的快捷操作卡与两个入口按钮。
+        # 3.7.5：底部按 115STRM 截图改回一排静态快捷按钮（DashboardPage 的
+        # dashboard-quick-row，见 test_csx_home_115strm_screenshot_3_7_5），
+        # 所以“快捷操作”四字本身不再禁，只禁旧卡的标记。
         template = _template(_read(DASHBOARD_PAGE))
-        self.assertNotIn("快捷操作", template, "底部「快捷操作」卡应直接删除，不抄固定 Dock")
         self.assertNotIn("dashboard-page__links", template)
         self.assertNotIn("打开网盘订阅", template)
 

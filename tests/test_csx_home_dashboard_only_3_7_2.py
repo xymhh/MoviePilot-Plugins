@@ -169,12 +169,23 @@ class TestDashboardOnlyHome(unittest.TestCase):
             "仪表盘区不得无条件常显（3.7.1 同屏堆叠已拆）",
         )
         dashboard = re.search(
+            # 3.7.5：DashboardPage 元素改多行写法（新增 module-switch-counts /
+            # module-counts-ready 两个 prop 与 open-cache / immediate-search
+            # 两个 emit），只断言元素与关键属性都在，不再要求单行原文。
             r'<div v-show="mainTab === \'dashboard\'" class="workspace-dashboard">\s*'
-            r"<DashboardPage embedded :api=\"api\" :plugin-id=\"pluginId\" "
-            r"@navigate=\"onDashboardNavigate\" />",
+            r"<DashboardPage\b[^>]*>",
             workbench,
+            flags=re.DOTALL,
         )
         self.assertIsNotNone(dashboard, "仪表盘区应复用 DashboardPage（embedded）")
+        dashboard_tag = dashboard.group(0)
+        for attr in (
+            "embedded",
+            ':api="api"',
+            ':plugin-id="pluginId"',
+            '@navigate="onDashboardNavigate"',
+        ):
+            self.assertIn(attr, dashboard_tag, f"仪表盘元素应带 {attr}")
         for value in ("search", "subscribe", "download", "organize", "strm", "drive", "channels"):
             self.assertIn(
                 f"v-show=\"mainTab === '{value}'\"",
@@ -253,7 +264,9 @@ class TestDashboardNavigation(unittest.TestCase):
     def test_embedded_prop_and_navigate_emit(self):
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
         self.assertIn("embedded: { type: Boolean, default: false }", page)
-        self.assertIn('defineEmits(["navigate"])', page)
+        # 3.7.5：底部快捷行新增 open-cache / immediate-search 两个 emit
+        #（立即搜索发给工作台确认框，清理缓存发给工作台清理缓存弹窗）。
+        self.assertIn('defineEmits(["navigate", "open-cache", "immediate-search"])', page)
         self.assertIn("function navTo(value)", page)
         self.assertIn('if (props.embedded) emit("navigate", value)', page)
         self.assertIn("else goTab(value)", page, "独立仪表盘保持写 sessionStorage")
@@ -261,10 +274,13 @@ class TestDashboardNavigation(unittest.TestCase):
     def test_embedded_hides_header_and_quick_actions(self):
         # 3.7.4：底部「快捷操作」卡已直接删除（入口都在格子/页签里），
         # 不再分嵌入/独立两种形态；标题行仍只在独立仪表盘显示。
+        # 3.7.5：底部按 115STRM 截图改回一排静态快捷按钮（dashboard-quick-row，
+        # 嵌入/独立都是首页的一部分，不再分两种形态）；旧卡的标记仍不得回来。
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
         template = re.sub(r"<!--.*?-->", "", page.split("<script")[0], flags=re.DOTALL)
         self.assertIn('v-if="!props.embedded"', page)
-        self.assertNotIn("快捷操作", template, "底部「快捷操作」卡应已删除")
+        self.assertIn("dashboard-quick-row", template, "底部静态快捷行是首页的一部分")
+        self.assertNotIn("dashboard-page__links", template, "3.7.4 删掉的旧快捷操作卡不得回来")
         self.assertNotIn("打开网盘订阅", template)
 
     def test_embedded_navigation_switches_tab(self):

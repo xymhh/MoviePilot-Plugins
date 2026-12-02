@@ -191,7 +191,12 @@ class TestDashboardPage(unittest.TestCase):
             "入口应链到渠道管理",
         )
         # 仪表盘页只做概览与链接，不放操作按钮。
-        self.assertNotIn("立即搜索", source)
+        # 3.7.5：底部按 115STRM 截图加一排静态快捷按钮（立即搜索是其中之一），
+        # 上面这条旧规则作废；快捷操作只复用已有接线（立即搜索发
+        # immediate-search 给工作台确认框，不直接调搜索接口）。
+        self.assertIn("dashboard-quick-row", source)
+        self.assertIn("立即搜索", source)
+        self.assertIn("emit('immediate-search')", source)
         self.assertNotIn("openImmediateSearch", source)
         # 失败要显示错误文案，不许空白。
         self.assertIn("状态加载失败", source)

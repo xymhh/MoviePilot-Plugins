@@ -255,10 +255,15 @@ class TestHistoryOnHome(unittest.TestCase):
     def test_history_actions_use_existing_endpoints(self):
         # 3.7.4：首页只读化后只留单行重试/删除，批量操作（重试全部/选中、
         # 标记成功、批量删除、清空）只在工作台的失败记录表里。
+        # 3.7.5：底部快捷操作「重试失败」复用已有批量接口 history/retry_batch
+        #（只对首页可见的最近 5 条里的可重试失败记录，单次 20 条分批，
+        # 与工作台 retryFailedBatch 同一做法）；delete_batch / clear 仍禁。
         page = _read_dashboard("DashboardPage.vue")
-        for endpoint in ("history/retry", "history/delete"):
+        for endpoint in ("history/retry", "history/delete", "history/retry_batch"):
             self.assertIn(endpoint, page, f"首页历史操作应走已有接口 {endpoint}")
-        for endpoint in ("history/retry_batch", "history/delete_batch", "history/clear"):
+        self.assertIn("confirmRetryFailedRecent", page, "批量重试只走快捷操作入口")
+        self.assertIn("RETRY_BATCH_CHUNK_SIZE = 20", page)
+        for endpoint in ("history/delete_batch", "history/clear"):
             self.assertNotIn(endpoint, page, f"首页不得再调批量接口 {endpoint}")
         # 批量接口仍在工作台链路里（retry_batch / mark_success 在
         # PluginWorkbench，delete_batch / clear 在 usePageData）。
