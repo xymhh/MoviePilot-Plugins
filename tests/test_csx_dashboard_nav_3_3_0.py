@@ -178,15 +178,17 @@ class TestDashboardPage(unittest.TestCase):
         self.assertIn("<RuntimeCard", source, "进行中任务应复用 RuntimeCard")
         self.assertIn("<HistoryTable", source, "最近转存应复用 HistoryTable")
         self.assertIn("channels/summary", source)
+        # 3.7.4：底部「快捷操作」卡已删除，入口改由七模块格子 + 卡片按钮
+        # 提供（href 均为绑定式 :href，不再是字面 href）。
         self.assertIn(
-            'href="#/plugin-app/CloudSubscribeX/main"',
+            "#/plugin-app/CloudSubscribeX/main",
             source,
-            "快捷入口应链到网盘订阅",
+            "入口应链到网盘订阅",
         )
         self.assertIn(
-            'href="#/plugin-app/CloudSubscribeX/channels"',
+            "#/plugin-app/CloudSubscribeX/channels",
             source,
-            "快捷入口应链到渠道管理",
+            "入口应链到渠道管理",
         )
         # 仪表盘页只做概览与链接，不放操作按钮。
         self.assertNotIn("立即搜索", source)
@@ -231,19 +233,19 @@ class TestChannelsRouteKept(unittest.TestCase):
 
 
 class TestVersion330Consistent(unittest.TestCase):
-    # 3.7.3：首页 115STRM 式重排 + 设置组改卡片升版，断言随之翻转（原 test_version_3_7_2_consistent）。
-    def test_version_3_7_3_consistent(self):
+    # 3.7.4：首页视觉精简升版，断言随之翻转（原 test_version_3_7_3_consistent）。
+    def test_version_3_7_4_consistent(self):
         with open(
             os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"),
             encoding="utf-8",
         ) as handle:
             version_py = handle.read()
-        self.assertIn('VERSION = "3.7.3"', version_py)
+        self.assertIn('VERSION = "3.7.4"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.3")
-        notes = entry["history"]["v3.7.3"]
+        self.assertEqual(entry["version"], "3.7.4")
+        notes = entry["history"]["v3.7.4"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 

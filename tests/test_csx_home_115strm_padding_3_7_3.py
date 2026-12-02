@@ -39,6 +39,9 @@
   默认首屏仪表盘、sessionStorage 首 tab 接线不动；集成时升版到 3.7.3
   （本文件版本断言随之翻到 3.7.3）。
 - 复用 3.7.0 的 plain-Vuetify 组件，不重造；不带回苹果风视觉，不抄 Dock。
+  3.7.4：首页视觉精简（卡片统一 12px、去气泡副文、历史只读、颜色收敛），
+  本文件版本断言随之翻到 3.7.4，节顺序断言去掉已删的底部快捷操作卡、
+  频道/渠道改为合并后的一张摘要卡。
 
 窄屏验证方式（云浏览器测不了窄屏，集成后进 PR 正文）：
 - 本文件断言 390px 下的全部留白事实：各区域 ≤959px 横向 gutter ≥12px、
@@ -285,6 +288,8 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
         # 格子 → 统计 → 进行中 → 最近转存 → 频道/渠道 → 快捷操作。
         page = _read(DASHBOARD_PAGE)
         template = _template(page)
+        # 3.7.4：频道/渠道两张卡合并为一张「频道与渠道」摘要卡，底部
+        # 「快捷操作」卡直接删除；其余节顺序不动。
         order = [
             ("<AccountCard", "账户卡"),
             ("<SystemStatusCard", "系统状态卡"),
@@ -292,9 +297,7 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
             ("<StatsGrid", "转存统计"),
             ("<RuntimeCard", "进行中任务"),
             ("<HistoryTable", "最近转存"),
-            ("dashboard-page__tg", "频道监控"),
-            ("dashboard-page__channels", "渠道摘要"),
-            ("快捷操作", "底部快捷操作"),
+            ("频道与渠道", "频道与渠道摘要卡"),
         ]
         positions = []
         for marker, label in order:
@@ -304,7 +307,7 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
         self.assertEqual(
             positions,
             sorted(positions),
-            "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中 → 最近转存 → 频道/渠道 → 快捷操作",
+            "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中 → 最近转存 → 频道与渠道",
         )
 
     def test_account_system_row_still_7_5_side_by_side(self):
@@ -313,7 +316,7 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
         page = _read(DASHBOARD_PAGE)
         template = _template(page)
         row = re.search(
-            r"<v-row class=\"mb-4\">\s*<v-col cols=\"12\" md=\"7\" class=\"d-flex\">"
+            r"<v-row>\s*<v-col cols=\"12\" md=\"7\" class=\"d-flex\">"
             r".*?<AccountCard.*?md=\"5\".*?<SystemStatusCard.*?</v-row>",
             template,
             flags=re.DOTALL,
@@ -369,13 +372,13 @@ class TestKeptBehavior373(unittest.TestCase):
             self.assertNotIn(":global(", source, f"{os.path.basename(path)} 不得新增 :global 规则")
             self.assertNotIn("position: fixed", source, "不得带回 fixed Dock/悬浮条")
 
-    def test_version_3_7_3_consistent(self):
-        # 3.7.3 集成升版：version.py / package.v3.json 与本文件断言一起翻到 3.7.3。
+    def test_version_3_7_4_consistent(self):
+        # 3.7.4 集成升版：version.py / package.v3.json 与本文件断言一起翻到 3.7.4。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.3"', version_py)
+        self.assertIn('VERSION = "3.7.4"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.7.3")
+        self.assertEqual(package["CloudSubscribeX"]["version"], "3.7.4")
 
 
 if __name__ == "__main__":
