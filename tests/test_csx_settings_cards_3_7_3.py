@@ -1,4 +1,8 @@
-"""3.7.3：设置页重做——配置项按组渲染为卡片，可折叠，默认展开。
+"""3.7.5 已取代本文件的卡片断言：设置组按 115STRM 截图改回扁平列表
+（见 tests/test_csx_settings_flat_list_3_7_5.py）；本文件保留折叠、
+窄屏、结构断言，卡片相关断言随结构翻转（3.7.4“旧断言随结构翻转”先例）。
+
+3.7.3：设置页重做——配置项按组渲染为卡片，可折叠，默认展开。
 
 改前（3.7.2）：ConfigSection 的 `.config-group` 只是 plain 分组外框
 （margin-bottom + 标题 + 组间 v-divider），不是卡片；折叠默认只展开
@@ -78,24 +82,25 @@ def _function_body(source: str, name: str) -> str:
 
 
 class TestSettingsGroupCards(unittest.TestCase):
-    """每组渲染为卡片：边框 + 底色 + 圆角 + 内边距，组间不再画 divider。"""
+    """3.7.5：每组是扁平列表（无卡片样式），组间画分隔线（3.7.3 卡片作废）。"""
 
-    def test_group_renders_as_card(self):
+    def test_group_renders_as_flat_list(self):
         self.assertIn('<section class="config-group">', SECTION)
-        card = _style_block(SECTION, ".config-group")
-        self.assertIn("background: rgba(var(--v-theme-on-surface), 0.02)", card)
-        self.assertIn("border: 1px solid rgba(var(--v-border-color), 0.12)", card)
-        self.assertIn("border-radius: 12px", card)
-        self.assertIn("padding: 14px 16px 16px", card)
-        self.assertIn("box-sizing: border-box", card)
-        self.assertIn("max-width: 100%", card)
-        self.assertIn("min-width: 0", card)
+        group = _style_block(SECTION, ".config-group")
+        self.assertIn("background: transparent", group)
+        self.assertIn("border: none", group)
+        self.assertIn("border-radius: 0", group)
+        self.assertIn("padding: 0", group)
+        self.assertIn("box-sizing: border-box", group)
+        self.assertIn("max-width: 100%", group)
+        self.assertIn("min-width: 0", group)
+        self.assertNotIn("border-radius: 12px", group)
+        self.assertNotIn("padding: 14px 16px 16px", group)
 
-    def test_no_divider_between_groups(self):
-        # 卡片之间靠边框与间距分隔，组间 v-divider 已删（此前唯一的
-        # 一处在模板里，无任何样式定义，删了不留死类名）。
-        self.assertNotIn("<v-divider", SECTION)
-        self.assertNotIn("group-divider", SECTION)
+    def test_divider_between_groups(self):
+        # 扁平列表组间画分隔线（3.7.3 卡片边框分隔已作废）。
+        self.assertIn("<v-divider", SECTION)
+        self.assertIn("config-group-divider", SECTION)
 
     def test_no_global_css_added(self):
         # §8.3 合规：只允许 scoped/局部覆盖，不新增全局 CSS。
@@ -166,17 +171,20 @@ class TestNarrowScreenNoOverflow(unittest.TestCase):
         window_section = _style_block(mobile, ".config-window-section")
         # 左右各 12px：390px 屏上内容离视口边 12px，不贴边。
         self.assertIn("padding: 8px 12px 16px", window_section)
-        search_bar = _style_block(mobile, ".config-search-bar")
-        self.assertIn("padding: 8px 12px 0", search_bar)
+        # 3.7.5：搜索框已移到侧栏顶部，移动端侧栏搜索框满宽置顶。
+        sidebar_mobile = _media_block(SIDEBAR, "@media (max-width: 768px)")
+        sidebar_search = _style_block(sidebar_mobile, ".sidebar-search")
+        self.assertIn("padding: 2px 10px 4px", sidebar_search)
         actions = _style_block(mobile, ".config-actions")
         self.assertIn("padding-inline: 12px", actions)
 
-    def test_mobile_card_padding_keeps_side_margin(self):
+    def test_mobile_group_has_no_card_padding(self):
         mobile = _media_block(SECTION, "@media (max-width: 720px)")
-        card = _style_block(mobile, ".config-group")
-        # 卡片内边距左右 12px：卡片边 12px + 内容区边 12px，
-        # 390px 屏上字段离视口边共 24px。
-        self.assertIn("padding: 12px 12px 14px", card)
+        group = _style_block(mobile, ".config-group")
+        # 3.7.5 扁平列表：组无卡片内边距，字段离视口边只剩内容区 12px。
+        self.assertIn("padding: 0", group)
+        self.assertIn("border-radius: 0", group)
+        self.assertNotIn("padding: 12px 12px 14px", group)
 
     def test_no_horizontal_overflow_sources(self):
         # 内容区与卡片不得撑出父级宽度。
@@ -228,13 +236,17 @@ class TestSettingsStructureUnchanged(unittest.TestCase):
         self.assertIn('value: "common"', CONFIG)
 
     def test_search_and_shortcuts_kept(self):
-        self.assertIn("config-search-bar", CONFIG)
+        # 3.7.5：搜索框已移到侧栏顶部（ConfigSidebar 的 sidebar-search），
+        # 与 Config.vue 共用同一个 searchQuery；⌘K 聚焦侧栏搜索框。
+        self.assertIn("sidebar-search", SIDEBAR)
+        self.assertIn('placeholder="搜索设置 (⌘K)"', SIDEBAR)
+        self.assertNotIn("config-search-bar", CONFIG)
         self.assertIn("searchQuery", CONFIG)
         self.assertIn("isSearching", CONFIG)
         shortcuts = _function_body(CONFIG, "handleConfigShortcuts")
         self.assertIn('key === "s"', shortcuts)
         self.assertIn('key === "k"', shortcuts)
-        self.assertIn("searchInputRef", CONFIG)
+        self.assertIn("sidebarRef.value?.focusSearch?.()", shortcuts)
 
     def test_dirty_badge_and_advanced_toggle_kept(self):
         self.assertIn("有未保存修改", CONFIG)

@@ -3,9 +3,9 @@
     <!-- 表单外层触发器输入框：严格单行不换行，杜绝标签过多撑破下边缘溢出 -->
     <v-text-field
       :model-value="selectedList.length > 0 ? ' ' : ''"
-      :label="field.label"
-      :hint="field.hint"
-      :persistent-hint="Boolean(field.hint)"
+      :label="hideLabel ? undefined : field.label"
+      :hint="hideLabel ? undefined : field.hint"
+      :persistent-hint="hideLabel ? false : Boolean(field.hint)"
       :placeholder="selectedList.length === 0 ? (field.placeholder || '点击选择...') : ''"
       :disabled="disabled"
       readonly
@@ -293,6 +293,12 @@ const props = defineProps({
     default: () => ({}),
   },
   disabled: {
+    type: Boolean,
+    default: false,
+  },
+  // 3.7.5：扁平列表行内使用时不画触发框的 label/hint（行标题就是
+  // label），弹窗标题仍用 field.label。
+  hideLabel: {
     type: Boolean,
     default: false,
   },

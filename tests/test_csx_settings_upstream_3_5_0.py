@@ -372,7 +372,8 @@ class TestNativeVuetifyReplacements(unittest.TestCase):
 class TestSettingsBehaviourKept(unittest.TestCase):
     def test_search_shortcuts_and_dirty_wiring(self):
         config = _read(CONFIG_VUE)
-        self.assertIn('v-model="searchQuery"', config)
+        # 3.7.5：搜索框按 115STRM 截图移到侧栏顶部，与 Config.vue 共用 searchQuery。
+        self.assertIn(':search-query="searchQuery"', config)
         self.assertIn("handleConfigShortcuts", config)
         self.assertIn("event.metaKey || event.ctrlKey", config)
         self.assertIn('key === "s"', config)

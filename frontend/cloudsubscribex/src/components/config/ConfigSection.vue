@@ -156,388 +156,368 @@
               <v-col
                 v-if="evalShowCondition(field.show, config) && !isFieldEmbedded(group, field)"
                 :cols="12"
-                :sm="field.cols || 6"
-                :md="field.cols || 6"
                 class="config-field-col">
-                <AccountInfo
-                  v-if="field.type === 'account'"
-                  :account="getAccountInfo(field)"
-                  :compact="Boolean(field.compact)"
-                  :loading="refreshingAccounts.includes(field.accountKey)"
-                  :refreshable="Boolean(field.accountKey)"
-                  @refresh="emit('refresh-account', field.accountKey)" />
-                <v-alert v-else-if="field.type === 'info'" type="info" variant="tonal" density="compact">
-                  <div class="text-body-2 font-weight-medium mb-1">
-                    {{ field.label }}
+                <!-- 3.7.5：扁平列表行——单控件字段走“标题左、控件右”的行壳
+                  （标题 + 说明在左，控件在右）；面板/按钮类字段走 v-else
+                  整行原样渲染。 -->
+                <div v-if="isRowField(field)" class="config-field-row">
+                  <div class="config-field-label">
+                    <span class="config-field-title">{{ field.label }}</span>
+                    <span v-if="field.hint" class="config-field-hint">{{ field.hint }}</span>
                   </div>
-                  <div v-for="line in field.lines || []" :key="line" class="text-caption mb-1">• {{ line }}</div>
-                </v-alert>
-                <div v-else-if="field.type === 'media-library-webhook'" class="media-library-webhook">
-                  <v-alert
-                    v-if="!(field.items || []).length"
-                    type="warning"
-                    variant="tonal"
-                    density="compact"
-                    text="尚未配置 Emby 媒体服务器，暂时无法生成通知地址。" />
-                  <v-text-field
-                    v-for="item in field.items || []"
-                    v-else
-                    :key="item.value"
-                    :model-value="mediaLibraryWebhookUrl(field, item.value)"
-                    :label="`${item.title || item.value} Webhook URL`"
-                    readonly
-                    density="compact"
-                    variant="outlined"
-                    hide-details="auto">
-                    <template #append-inner>
-                      <div class="media-library-webhook__actions">
-                        <v-btn
-                          icon="mdi-content-copy"
-                          variant="text"
-                          color="primary"
-                          size="small"
-                          title="复制 Webhook URL"
-                          @click="emit('copy-text', mediaLibraryWebhookUrl(field, item.value))" />
-                      </div>
-                    </template>
-                  </v-text-field>
-                </div>
-                <v-btn
-                  v-else-if="field.type === 'test-source' && !isFieldEmbedded(group, field)"
-                  color="primary"
-                  variant="tonal"
-                  prepend-icon="mdi-flask-outline"
-                  :loading="testingSource === field.source"
-                  :disabled="
-                    !isTestSourceConfigured(field.source) || (Boolean(testingSource) && testingSource !== field.source)
-                  "
-                  :title="testSourceTitle(field.source)"
-                  @click="emit('test-source', field.source)">
-                  {{ field.label }}
-                </v-btn>
-                <v-btn
-                  v-else-if="field.type === 'test-auto-subscribe'"
-                  color="primary"
-                  variant="tonal"
-                  prepend-icon="mdi-flask-outline"
-                  :loading="testingAutoSubscribe === field.provider"
-                  :disabled="
-                    !isAutoSubscribeConfigured(field.provider) ||
-                    (Boolean(testingAutoSubscribe) && testingAutoSubscribe !== field.provider)
-                  "
-                  :title="autoSubscribeTestTitle(field.provider)"
-                  @click="emit('test-auto-subscribe', field.provider)">
-                  {{ field.label }}
-                </v-btn>
-                <div v-else-if="field.type === 'hdhive-oauth'" class="hdhive-oauth-panel">
-                  <div class="d-flex align-center flex-wrap ga-2 mb-2">
-                    <v-chip size="small" variant="tonal" :color="config.hdhive_access_token ? 'success' : 'warning'">
-                      {{ config.hdhive_access_token ? "已获取用户 Token" : "尚未完成用户授权" }}
-                    </v-chip>
-                    <span class="text-caption text-medium-emphasis">授权范围：query unlock write</span>
-                  </div>
-                  <v-text-field
-                    v-if="config.hdhive_response_mode !== 'postmessage'"
-                    v-model="config.hdhive_oauth_callback"
-                    label="授权完成后的完整回调 URL"
-                    hint="请粘贴同时包含 code 和 state 的完整地址；插件会校验 state 后在服务端换取 Token。"
-                    persistent-hint
-                    clearable
-                    density="compact"
-                    variant="outlined"
-                    hide-details="auto"
-                    class="mb-2" />
-                  <div class="d-flex flex-wrap ga-2">
-                    <v-btn
+                  <div class="config-field-control">
+                    <VCronField
+                      v-if="field.type === 'cron'"
+                      v-model="config[field.key]"
+                      :placeholder="field.placeholder"
+                      density="compact" />
+                    <v-switch
+                      v-else-if="field.type === 'switch'"
+                      v-model="config[field.key]"
+                      :disabled="Boolean(field.disabled?.(config))"
                       color="primary"
-                      variant="tonal"
-                      prepend-icon="mdi-open-in-new"
-                      :loading="hdhiveOauthAction === 'start'"
-                      :disabled="Boolean(hdhiveOauthAction) && hdhiveOauthAction !== 'start'"
-                      @click="emit('hdhive-oauth-start')">
-                      打开 HDHive 授权页
-                    </v-btn>
-                    <v-btn
-                      v-if="config.hdhive_response_mode !== 'postmessage'"
-                      color="success"
-                      variant="tonal"
-                      prepend-icon="mdi-shield-check-outline"
-                      :loading="hdhiveOauthAction === 'exchange'"
-                      :disabled="Boolean(hdhiveOauthAction) || !String(config.hdhive_oauth_callback || '').trim()"
-                      @click="emit('hdhive-oauth-exchange')">
-                      校验回调并完成授权
-                    </v-btn>
-                  </div>
-                </div>
-                <div v-else-if="field.type === 'cleanup-residue'" class="d-flex align-center flex-wrap ga-2">
-                  <v-btn
-                    color="warning"
-                    variant="tonal"
-                    prepend-icon="mdi-broom"
-                    :loading="residueCleaning"
-                    :disabled="residueCleaning"
-                    @click="cleanupResidue(field)">
-                    {{ field.label }}
-                  </v-btn>
-                  <span v-if="field.hint" class="text-caption text-medium-emphasis">{{ field.hint }}</span>
-                </div>
-                <CheckinTimeline
-                  v-else-if="field.type === 'checkin-timeline'"
-                  :api="api"
-                  :providers="field.providers"
-                  :config="config"
-                  @result="emit('checkin-result', $event)" />
-                <RegionMediaMapField
-                  v-else-if="field.type === 'region-media-map' || field.type === 'priority-order'"
-                  v-model="config[field.key]"
-                  :field="field" />
-                <VCronField
-                  v-else-if="field.type === 'cron'"
-                  v-model="config[field.key]"
-                  :label="field.label"
-                  :hint="field.hint"
-                  :placeholder="field.placeholder"
-                  :persistent-hint="Boolean(field.hint)"
-                  density="compact" />
-                <v-switch
-                  v-else-if="field.type === 'switch'"
-                  v-model="config[field.key]"
-                  :label="field.label"
-                  :hint="field.hint"
-                  :persistent-hint="Boolean(field.hint)"
-                  :disabled="Boolean(field.disabled?.(config))"
-                  color="primary"
-                  density="compact"
-                  hide-details="auto"
-                  class="config-switch" />
-                <div v-else-if="field.type === 'online-documents'" class="online-documents">
-                  <div v-if="field.hint" class="text-caption text-medium-emphasis mb-3">{{ field.hint }}</div>
-                  <div
-                    v-for="(document, documentIndex) in onlineDocuments(field.key)"
-                    :key="documentIndex"
-                    class="online-document-row">
-                    <v-text-field
-                      v-model="document.url"
-                      label="文档地址"
-                      placeholder="https://docs.qq.com/..."
+                      density="compact"
+                      hide-details="auto"
+                      class="config-switch" />
+                    <MultiSelectDialogField
+                      v-else-if="(field.type === 'select' || field.type === 'multi-select') && field.multiple"
+                      hide-label
+                      v-model="config[field.key]"
+                      :field="field"
+                      :disabled="Boolean(field.disabled?.(config))"
+                      @load-options="emit('load-options', $event)"
+                      @refresh-options="emit('refresh-options', $event)" />
+                    <v-autocomplete
+                      v-else-if="field.type === 'select' && field.searchable"
+                      v-model="config[field.key]"
+                      v-model:search="selectSearch[field.key]"
+                      :items="filteredSelectItems(field)"
+                      :disabled="Boolean(field.disabled?.(config))"
+                      :no-filter="true"
+                      no-data-text="没有匹配的订阅"
                       density="compact"
                       variant="outlined"
                       hide-details="auto" />
                     <v-select
-                      v-model="document.resource_types"
-                      label="资源类型"
-                      :items="onlineDocumentTypeItems(field)"
-                      item-title="title"
-                      item-value="value"
-                      multiple
-                      chips
-                      closable-chips
+                      v-else-if="field.type === 'select'"
+                      v-model="config[field.key]"
+                      :items="field.items"
+                      :disabled="Boolean(field.disabled?.(config))"
                       density="compact"
                       variant="outlined"
                       hide-details="auto" />
-                    <v-btn
-                      icon="mdi-plus"
-                      variant="text"
-                      color="primary"
-                      title="在下方添加文档"
-                      @click="addOnlineDocument(field.key, documentIndex)" />
-                    <v-btn
-                      icon="mdi-delete-outline"
-                      variant="text"
-                      color="error"
-                      title="删除此文档"
-                      @click="removeOnlineDocument(field.key, documentIndex)" />
+                    <v-textarea
+                      v-else-if="field.type === 'textarea'"
+                      v-model="config[field.key]"
+                      :placeholder="field.placeholder"
+                      :disabled="Boolean(field.disabled?.(config))"
+                      auto-grow
+                      rows="2"
+                      density="compact"
+                      variant="outlined"
+                      hide-details="auto" />
+                    <v-combobox
+                      v-else-if="field.type === 'combobox'"
+                      v-model="config[field.key]"
+                      :items="field.items || []"
+                      :loading="Boolean(field.loading)"
+                      :multiple="field.multiple !== false"
+                      :return-object="Boolean(field.returnObject)"
+                      chips
+                      closable-chips
+                      clearable
+                      density="compact"
+                      variant="outlined"
+                      hide-details="auto" />
+                    <v-text-field
+                      v-else-if="field.type === 'cloud-directory' || field.type === 'local-directory'"
+                      v-model="config[field.key]"
+                      :placeholder="field.placeholder"
+                      density="compact"
+                      variant="outlined"
+                      hide-details="auto">
+                      <template #append-inner>
+                        <v-btn
+                          :icon="field.type === 'local-directory' ? 'mdi-folder-open-outline' : 'mdi-folder-search-outline'"
+                          variant="text"
+                          color="primary"
+                          size="small"
+                          :title="field.type === 'local-directory' ? '浏览并选择本地目录' : '浏览网盘目录'"
+                          @click="emit('browse-directory', field.key, field.driveProvider, field.type === 'local-directory')" />
+                      </template>
+                    </v-text-field>
+                    <v-text-field
+                      v-else-if="field.type === 'proxy'"
+                      v-model="config[field.key]"
+                      :name="field.key"
+                      autocomplete="off"
+                      :placeholder="field.placeholder"
+                      clearable
+                      density="compact"
+                      variant="outlined"
+                      hide-details="auto">
+                      <template #append-inner>
+                        <v-btn
+                          icon="mdi-lan-connect"
+                          variant="text"
+                          color="primary"
+                          size="small"
+                          title="测试代理连通性、延迟和出口"
+                          :loading="testingProxy"
+                          :disabled="testingProxy || !hasText(config[field.key])"
+                          @click="emit('test-proxy')" />
+                      </template>
+                    </v-text-field>
+                    <v-text-field
+                      v-else-if="field.type === 'auto-subscribe-proxy'"
+                      v-model="config[field.key]"
+                      :name="field.key"
+                      autocomplete="off"
+                      :placeholder="field.placeholder"
+                      clearable
+                      density="compact"
+                      variant="outlined"
+                      hide-details="auto">
+                      <template #append-inner>
+                        <v-btn
+                          icon="mdi-lan-connect"
+                          variant="text"
+                          color="primary"
+                          size="small"
+                          title="测试榜单代理连通性和延迟"
+                          :loading="testingAutoSubscribeProxy"
+                          :disabled="testingAutoSubscribeProxy || !hasText(config[field.key])"
+                          @click="emit('test-auto-subscribe-proxy')" />
+                      </template>
+                    </v-text-field>
+                    <v-text-field
+                      v-else-if="field.type === 'number'"
+                      v-model.number="config[field.key]"
+                      type="number"
+                      :min="field.min"
+                      :max="field.max"
+                      :suffix="field.suffix"
+                      :placeholder="field.placeholder"
+                      :clearable="field.clearable"
+                      density="compact"
+                      variant="outlined"
+                      hide-details="auto" />
+                    <v-text-field
+                      v-else
+                      v-model="config[field.key]"
+                      :type="field.type || 'text'"
+                      :name="field.key"
+                      :autocomplete="field.type === 'password' ? 'new-password' : field.autocomplete || 'off'"
+                      :placeholder="field.placeholder"
+                      :disabled="Boolean(field.disabled?.(config))"
+                      density="compact"
+                      variant="outlined"
+                      hide-details="auto">
+                      <template v-if="field.scanProvider || getAssociatedTestSource(group, field)" #append-inner>
+                        <v-btn
+                          v-if="field.scanProvider"
+                          icon="mdi-qrcode-scan"
+                          variant="text"
+                          color="primary"
+                          size="small"
+                          title="扫码登录"
+                          @click="emit('scan', field.scanProvider)" />
+                        <v-btn
+                          v-if="getAssociatedTestSource(group, field)"
+                          icon="mdi-flask-outline"
+                          variant="text"
+                          color="primary"
+                          size="small"
+                          :loading="testingSource === getAssociatedTestSource(group, field).source"
+                          :disabled="
+                            !isTestSourceConfigured(getAssociatedTestSource(group, field).source) ||
+                            (Boolean(testingSource) && testingSource !== getAssociatedTestSource(group, field).source)
+                          "
+                          :title="testSourceTitle(getAssociatedTestSource(group, field).source) || '测试搜索'"
+                          @click="emit('test-source', getAssociatedTestSource(group, field).source)" />
+                      </template>
+                    </v-text-field>
                   </div>
                 </div>
-                <MultiSelectDialogField
-                  v-else-if="(field.type === 'select' || field.type === 'multi-select') && field.multiple"
-                  v-model="config[field.key]"
-                  :field="field"
-                  :disabled="Boolean(field.disabled?.(config))"
-                  @load-options="emit('load-options', $event)"
-                  @refresh-options="emit('refresh-options', $event)" />
-                <v-autocomplete
-                  v-else-if="field.type === 'select' && field.searchable"
-                  v-model="config[field.key]"
-                  v-model:search="selectSearch[field.key]"
-                  :label="field.label"
-                  :items="filteredSelectItems(field)"
-                  :hint="field.hint"
-                  :persistent-hint="Boolean(field.hint)"
-                  :disabled="Boolean(field.disabled?.(config))"
-                  :no-filter="true"
-                  no-data-text="没有匹配的订阅"
-                  density="compact"
-                  variant="outlined"
-                  hide-details="auto" />
-                <v-select
-                  v-else-if="field.type === 'select'"
-                  v-model="config[field.key]"
-                  :label="field.label"
-                  :items="field.items"
-                  :hint="field.hint"
-                  :persistent-hint="Boolean(field.hint)"
-                  :disabled="Boolean(field.disabled?.(config))"
-                  density="compact"
-                  variant="outlined"
-                  hide-details="auto" />
-                <v-textarea
-                  v-else-if="field.type === 'textarea'"
-                  v-model="config[field.key]"
-                  :label="field.label"
-                  :hint="field.hint"
-                  :placeholder="field.placeholder"
-                  :persistent-hint="Boolean(field.hint)"
-                  :disabled="Boolean(field.disabled?.(config))"
-                  auto-grow
-                  rows="2"
-                  density="compact"
-                  variant="outlined"
-                  hide-details="auto" />
-                <v-combobox
-                  v-else-if="field.type === 'combobox'"
-                  v-model="config[field.key]"
-                  :label="field.label"
-                  :items="field.items || []"
-                  :hint="field.hint"
-                  :persistent-hint="Boolean(field.hint)"
-                  :loading="Boolean(field.loading)"
-                  :multiple="field.multiple !== false"
-                  :return-object="Boolean(field.returnObject)"
-                  chips
-                  closable-chips
-                  clearable
-                  density="compact"
-                  variant="outlined"
-                  hide-details="auto" />
-                <v-text-field
-                  v-else-if="field.type === 'cloud-directory' || field.type === 'local-directory'"
-                  v-model="config[field.key]"
-                  :label="field.label"
-                  :hint="field.hint"
-                  :placeholder="field.placeholder"
-                  :persistent-hint="Boolean(field.hint)"
-                  density="compact"
-                  variant="outlined"
-                  hide-details="auto">
-                  <template #append-inner>
+                <template v-else>
+                  <AccountInfo
+                    v-if="field.type === 'account'"
+                    :account="getAccountInfo(field)"
+                    :compact="Boolean(field.compact)"
+                    :loading="refreshingAccounts.includes(field.accountKey)"
+                    :refreshable="Boolean(field.accountKey)"
+                    @refresh="emit('refresh-account', field.accountKey)" />
+                  <v-alert v-else-if="field.type === 'info'" type="info" variant="tonal" density="compact">
+                    <div class="text-body-2 font-weight-medium mb-1">
+                      {{ field.label }}
+                    </div>
+                    <div v-for="line in field.lines || []" :key="line" class="text-caption mb-1">• {{ line }}</div>
+                  </v-alert>
+                  <div v-else-if="field.type === 'media-library-webhook'" class="media-library-webhook">
+                    <v-alert
+                      v-if="!(field.items || []).length"
+                      type="warning"
+                      variant="tonal"
+                      density="compact"
+                      text="尚未配置 Emby 媒体服务器，暂时无法生成通知地址。" />
+                    <v-text-field
+                      v-for="item in field.items || []"
+                      v-else
+                      :key="item.value"
+                      :model-value="mediaLibraryWebhookUrl(field, item.value)"
+                      :label="`${item.title || item.value} Webhook URL`"
+                      readonly
+                      density="compact"
+                      variant="outlined"
+                      hide-details="auto">
+                      <template #append-inner>
+                        <div class="media-library-webhook__actions">
+                          <v-btn
+                            icon="mdi-content-copy"
+                            variant="text"
+                            color="primary"
+                            size="small"
+                            title="复制 Webhook URL"
+                            @click="emit('copy-text', mediaLibraryWebhookUrl(field, item.value))" />
+                        </div>
+                      </template>
+                    </v-text-field>
+                  </div>
+                  <v-btn
+                    v-else-if="field.type === 'test-source' && !isFieldEmbedded(group, field)"
+                    color="primary"
+                    variant="tonal"
+                    prepend-icon="mdi-flask-outline"
+                    :loading="testingSource === field.source"
+                    :disabled="
+                      !isTestSourceConfigured(field.source) || (Boolean(testingSource) && testingSource !== field.source)
+                    "
+                    :title="testSourceTitle(field.source)"
+                    @click="emit('test-source', field.source)">
+                    {{ field.label }}
+                  </v-btn>
+                  <v-btn
+                    v-else-if="field.type === 'test-auto-subscribe'"
+                    color="primary"
+                    variant="tonal"
+                    prepend-icon="mdi-flask-outline"
+                    :loading="testingAutoSubscribe === field.provider"
+                    :disabled="
+                      !isAutoSubscribeConfigured(field.provider) ||
+                      (Boolean(testingAutoSubscribe) && testingAutoSubscribe !== field.provider)
+                    "
+                    :title="autoSubscribeTestTitle(field.provider)"
+                    @click="emit('test-auto-subscribe', field.provider)">
+                    {{ field.label }}
+                  </v-btn>
+                  <div v-else-if="field.type === 'hdhive-oauth'" class="hdhive-oauth-panel">
+                    <div class="d-flex align-center flex-wrap ga-2 mb-2">
+                      <v-chip size="small" variant="tonal" :color="config.hdhive_access_token ? 'success' : 'warning'">
+                        {{ config.hdhive_access_token ? "已获取用户 Token" : "尚未完成用户授权" }}
+                      </v-chip>
+                      <span class="text-caption text-medium-emphasis">授权范围：query unlock write</span>
+                    </div>
+                    <v-text-field
+                      v-if="config.hdhive_response_mode !== 'postmessage'"
+                      v-model="config.hdhive_oauth_callback"
+                      label="授权完成后的完整回调 URL"
+                      hint="请粘贴同时包含 code 和 state 的完整地址；插件会校验 state 后在服务端换取 Token。"
+                      persistent-hint
+                      clearable
+                      density="compact"
+                      variant="outlined"
+                      hide-details="auto"
+                      class="mb-2" />
+                    <div class="d-flex flex-wrap ga-2">
+                      <v-btn
+                        color="primary"
+                        variant="tonal"
+                        prepend-icon="mdi-open-in-new"
+                        :loading="hdhiveOauthAction === 'start'"
+                        :disabled="Boolean(hdhiveOauthAction) && hdhiveOauthAction !== 'start'"
+                        @click="emit('hdhive-oauth-start')">
+                        打开 HDHive 授权页
+                      </v-btn>
+                      <v-btn
+                        v-if="config.hdhive_response_mode !== 'postmessage'"
+                        color="success"
+                        variant="tonal"
+                        prepend-icon="mdi-shield-check-outline"
+                        :loading="hdhiveOauthAction === 'exchange'"
+                        :disabled="Boolean(hdhiveOauthAction) || !String(config.hdhive_oauth_callback || '').trim()"
+                        @click="emit('hdhive-oauth-exchange')">
+                        校验回调并完成授权
+                      </v-btn>
+                    </div>
+                  </div>
+                  <div v-else-if="field.type === 'cleanup-residue'" class="d-flex align-center flex-wrap ga-2">
                     <v-btn
-                      :icon="field.type === 'local-directory' ? 'mdi-folder-open-outline' : 'mdi-folder-search-outline'"
-                      variant="text"
-                      color="primary"
-                      size="small"
-                      :title="field.type === 'local-directory' ? '浏览并选择本地目录' : '浏览网盘目录'"
-                      @click="emit('browse-directory', field.key, field.driveProvider, field.type === 'local-directory')" />
-                  </template>
-                </v-text-field>
-                <v-text-field
-                  v-else-if="field.type === 'proxy'"
-                  v-model="config[field.key]"
-                  :name="field.key"
-                  autocomplete="off"
-                  :label="field.label"
-                  :hint="field.hint"
-                  :placeholder="field.placeholder"
-                  :persistent-hint="Boolean(field.hint)"
-                  clearable
-                  density="compact"
-                  variant="outlined"
-                  hide-details="auto">
-                  <template #append-inner>
-                    <v-btn
-                      icon="mdi-lan-connect"
-                      variant="text"
-                      color="primary"
-                      size="small"
-                      title="测试代理连通性、延迟和出口"
-                      :loading="testingProxy"
-                      :disabled="testingProxy || !hasText(config[field.key])"
-                      @click="emit('test-proxy')" />
-                  </template>
-                </v-text-field>
-                <v-text-field
-                  v-else-if="field.type === 'auto-subscribe-proxy'"
-                  v-model="config[field.key]"
-                  :name="field.key"
-                  autocomplete="off"
-                  :label="field.label"
-                  :hint="field.hint"
-                  :placeholder="field.placeholder"
-                  :persistent-hint="Boolean(field.hint)"
-                  clearable
-                  density="compact"
-                  variant="outlined"
-                  hide-details="auto">
-                  <template #append-inner>
-                    <v-btn
-                      icon="mdi-lan-connect"
-                      variant="text"
-                      color="primary"
-                      size="small"
-                      title="测试榜单代理连通性和延迟"
-                      :loading="testingAutoSubscribeProxy"
-                      :disabled="testingAutoSubscribeProxy || !hasText(config[field.key])"
-                      @click="emit('test-auto-subscribe-proxy')" />
-                  </template>
-                </v-text-field>
-                <v-text-field
-                  v-else-if="field.type === 'number'"
-                  v-model.number="config[field.key]"
-                  :label="field.label"
-                  type="number"
-                  :min="field.min"
-                  :max="field.max"
-                  :suffix="field.suffix"
-                  :hint="field.hint"
-                  :placeholder="field.placeholder"
-                  :clearable="field.clearable"
-                  :persistent-hint="Boolean(field.hint)"
-                  density="compact"
-                  variant="outlined"
-                  hide-details="auto" />
-                <v-text-field
-                  v-else
-                  v-model="config[field.key]"
-                  :label="field.label"
-                  :type="field.type || 'text'"
-                  :name="field.key"
-                  :autocomplete="field.type === 'password' ? 'new-password' : field.autocomplete || 'off'"
-                  :hint="field.hint"
-                  :placeholder="field.placeholder"
-                  :persistent-hint="Boolean(field.hint)"
-                  :disabled="Boolean(field.disabled?.(config))"
-                  density="compact"
-                  variant="outlined"
-                  hide-details="auto">
-                  <template v-if="field.scanProvider || getAssociatedTestSource(group, field)" #append-inner>
-                    <v-btn
-                      v-if="field.scanProvider"
-                      icon="mdi-qrcode-scan"
-                      variant="text"
-                      color="primary"
-                      size="small"
-                      title="扫码登录"
-                      @click="emit('scan', field.scanProvider)" />
-                    <v-btn
-                      v-if="getAssociatedTestSource(group, field)"
-                      icon="mdi-flask-outline"
-                      variant="text"
-                      color="primary"
-                      size="small"
-                      :loading="testingSource === getAssociatedTestSource(group, field).source"
-                      :disabled="
-                        !isTestSourceConfigured(getAssociatedTestSource(group, field).source) ||
-                        (Boolean(testingSource) && testingSource !== getAssociatedTestSource(group, field).source)
-                      "
-                      :title="testSourceTitle(getAssociatedTestSource(group, field).source) || '测试搜索'"
-                      @click="emit('test-source', getAssociatedTestSource(group, field).source)" />
-                  </template>
-                </v-text-field>
+                      color="warning"
+                      variant="tonal"
+                      prepend-icon="mdi-broom"
+                      :loading="residueCleaning"
+                      :disabled="residueCleaning"
+                      @click="cleanupResidue(field)">
+                      {{ field.label }}
+                    </v-btn>
+                    <span v-if="field.hint" class="text-caption text-medium-emphasis">{{ field.hint }}</span>
+                  </div>
+                  <CheckinTimeline
+                    v-else-if="field.type === 'checkin-timeline'"
+                    :api="api"
+                    :providers="field.providers"
+                    :config="config"
+                    @result="emit('checkin-result', $event)" />
+                  <RegionMediaMapField
+                    v-else-if="field.type === 'region-media-map' || field.type === 'priority-order'"
+                    v-model="config[field.key]"
+                    :field="field" />
+                  <div v-else-if="field.type === 'online-documents'" class="online-documents">
+                    <div v-if="field.hint" class="text-caption text-medium-emphasis mb-3">{{ field.hint }}</div>
+                    <div
+                      v-for="(document, documentIndex) in onlineDocuments(field.key)"
+                      :key="documentIndex"
+                      class="online-document-row">
+                      <v-text-field
+                        v-model="document.url"
+                        label="文档地址"
+                        placeholder="https://docs.qq.com/..."
+                        density="compact"
+                        variant="outlined"
+                        hide-details="auto" />
+                      <v-select
+                        v-model="document.resource_types"
+                        label="资源类型"
+                        :items="onlineDocumentTypeItems(field)"
+                        item-title="title"
+                        item-value="value"
+                        multiple
+                        chips
+                        closable-chips
+                        density="compact"
+                        variant="outlined"
+                        hide-details="auto" />
+                      <v-btn
+                        icon="mdi-plus"
+                        variant="text"
+                        color="primary"
+                        title="在下方添加文档"
+                        @click="addOnlineDocument(field.key, documentIndex)" />
+                      <v-btn
+                        icon="mdi-delete-outline"
+                        variant="text"
+                        color="error"
+                        title="删除此文档"
+                        @click="removeOnlineDocument(field.key, documentIndex)" />
+                    </div>
+                  </div>
+                </template>
               </v-col>
             </template>
           </v-row>
-          <!-- 3.7.3：组与组之间由卡片边框分隔，不再画 v-divider。 -->
         </section>
+        <!-- 3.7.5：扁平列表——组与组之间画分隔线（3.7.3 的卡片边框分隔作废）。 -->
+        <v-divider v-if="index < visibleGroups.length - 1" class="config-group-divider" />
       </template>
         </div>
       </transition>
@@ -757,6 +737,21 @@ function isFieldEmbedded(group, field) {
         f.testSource,
     ),
   );
+}
+
+// 3.7.5：扁平列表行字段——单控件 + 标题/说明的字段走“标题左、控件右”
+// 的行壳；面板/按钮类字段（账号、提示、测试按钮、授权、签到时间线、
+// 区域映射、在线文档等）仍按原样整行渲染；未见过的类型默认走行壳，
+// 与旧的默认文本分支行为一致。
+const ROW_EXCLUDED_FIELD_TYPES = new Set([
+  "account", "info", "media-library-webhook", "test-source",
+  "test-auto-subscribe", "hdhive-oauth", "cleanup-residue",
+  "checkin-timeline", "region-media-map", "priority-order",
+  "online-documents",
+])
+
+function isRowField(field) {
+  return !ROW_EXCLUDED_FIELD_TYPES.has(field?.type)
 }
 
 const activeSubtab = ref(props.section.subtabs?.[0]?.value || "")
@@ -1063,23 +1058,95 @@ function mediaLibraryWebhookUrl(field, serverName) {
   height: 0;
 }
 
-/* 3.7.3：每组渲染为卡片——边框 + 底色 + 圆角 + 内边距；组与组之间
-   靠卡片边框与间距分隔（v-divider 已删）。只改呈现，不改字段与结构；
-   box-sizing 写死 border-box，padding 不得把卡片顶出父级宽度。 */
+/* 3.7.5：扁平分组列表（115STRM 设置页截图为准）——3.7.3 的卡片作废：
+   无底色、无边框、无圆角、无内边距；组与组之间用下方的 v-divider 分隔，
+   只改呈现，不改字段与结构；box-sizing 写死 border-box。 */
 .config-group {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  margin-bottom: 16px;
-  padding: 14px 16px 16px;
+  margin-bottom: 8px;
+  padding: 0;
   box-sizing: border-box;
-  background: rgba(var(--v-theme-on-surface), 0.02);
-  border: 1px solid rgba(var(--v-border-color), 0.12);
-  border-radius: 12px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
 }
 
 .config-group:last-child {
-  margin-bottom: 10px;
+  margin-bottom: 0;
+}
+
+/* 3.7.5：组间分隔线（扁平列表的组分隔，不再靠卡片边框）。 */
+.config-group-divider {
+  margin: 8px 0 16px;
+  border-color: rgba(var(--v-border-color), 0.12);
+  opacity: 1;
+}
+
+/* 3.7.5：字段行（115STRM 截图为准）——标题 + 说明在左，控件在右；
+   行与行之间 hairline 分隔；单列满宽，不再两列排布。 */
+.config-field-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(var(--v-border-color), 0.08);
+  box-sizing: border-box;
+}
+
+.config-field-col:has(> .config-field-row) {
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.config-field-col:last-child > .config-field-row {
+  border-bottom: none;
+}
+
+.config-field-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.config-field-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.config-field-hint {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: rgba(var(--v-theme-on-surface), 0.58);
+  overflow-wrap: anywhere;
+}
+
+.config-field-control {
+  flex: 0 0 320px;
+  width: 320px;
+  max-width: 55%;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.config-field-control > * {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 开关本身不撑满控件列：贴右对齐，标题留在左侧。 */
+.config-field-control > .config-switch {
+  width: auto;
+  margin-left: auto;
 }
 
 /* 现代连贯一体化二级 Tab 选项卡（Line Tab）设计 */
@@ -1688,12 +1755,25 @@ function mediaLibraryWebhookUrl(field, serverName) {
 }
 
 @media (max-width: 720px) {
-  /* 3.7.3：390px 窄屏下卡片内边距收紧到 12px——卡片边 12px + 内容区
-     边 12px，内容离视口边共 24px，不贴边；卡片宽 100% 不顶出。 */
+  /* 3.7.5：扁平列表无卡片内边距——组边 0 + 内容区边 12px，字段离视口边
+     12px，不贴边；窄屏下字段行上下堆叠（标题在上、控件在下满宽）。 */
   .config-group {
-    padding: 12px 12px 14px;
-    margin-bottom: 14px;
-    border-radius: 10px;
+    padding: 0;
+    margin-bottom: 8px;
+    border-radius: 0;
+  }
+
+  .config-field-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 0;
+  }
+
+  .config-field-control {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
   }
 
   .subtab-arrow-btn {
