@@ -232,11 +232,11 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("csxMainTab", dashboard)
         self.assertIn("goTab", dashboard)
 
-    def test_version_stays_3_7_0(self):
+    def test_version_stays_3_7_1(self):
         version = _read(VERSION_PY)
-        self.assertIn('"3.7.0"', version)
+        self.assertIn('"3.7.1"', version)
+        self.assertNotIn('"3.7.0"', version)
         self.assertNotIn('"3.6.6"', version)
-        self.assertNotIn('"3.5.2"', version)
 
 
 class TestChannelFormTakeover(unittest.TestCase):

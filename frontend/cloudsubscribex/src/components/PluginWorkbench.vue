@@ -95,15 +95,26 @@
       </div>
     </header>
 
-    <!-- #46 §6：v-tabs 七页（搜索 / 订阅 / 下载 / 整理 / STRM / 网盘驱动 /
-      渠道管理）。3.4.0 的三页（订阅任务 / 失败记录 / 渠道管理）已拆分：
+    <!-- 3.7.1：同屏上下结构——仪表盘在上（DashboardPage 嵌入，115STRM
+      首页版式：账户 + 系统状态 → 转存统计 → 进行中任务 → 最近转存 →
+      七模块导航 → 频道监控 / 渠道摘要）、七页签在下（搜索 / 订阅 /
+      下载 / 整理 / STRM / 网盘驱动 / 渠道管理），都在唯一滚动区
+      .workspace-body 里；页签栏 sticky 吸顶，往下翻页签仍可达。
+      3.4.0 的三页（订阅任务 / 失败记录 / 渠道管理）已拆分：
       - 失败记录不再单独成页，按 stage 分流进搜索 / 订阅 / 下载 / 整理
         四页（TabFailureTable，见 utils/historyStage.js）；
       - 订阅页收窄：转存统计与最近转存移出（仪表盘 Dashboard.vue 已有
         同一份 /overview 数据，不再两处并存）；
       - 离线任务由「更多」菜单弹窗移到下载页常驻；
       - 体检由「更多」菜单弹窗移到网盘驱动页卡片，菜单入口取消。 -->
-    <div class="workspace-tabs-wrap">
+    <div class="workspace-body">
+      <!-- 仪表盘区：复用 3.7.0 DashboardPage（embedded：隐藏自己的标题
+        行与底部快捷操作卡，导航直接切页签）。数据随工作台首屏加载。 -->
+      <div class="workspace-dashboard">
+        <DashboardPage embedded :api="api" :plugin-id="pluginId" @navigate="onDashboardNavigate" />
+      </div>
+
+      <div ref="tabsWrapRef" class="workspace-tabs-wrap">
       <v-tabs v-model="mainTab" color="primary" show-arrows>
         <v-tab value="search">
           <v-icon icon="mdi-magnify" size="small" class="mr-2" />
@@ -146,9 +157,8 @@
           渠道管理
         </v-tab>
       </v-tabs>
-    </div>
+      </div>
 
-    <div class="workspace-body">
       <div v-show="mainTab === 'search'" class="workspace-pane search-pane">
         <SearchTab
           :api="api"
@@ -442,6 +452,7 @@ import {computed, defineAsyncComponent, onMounted, onUnmounted, provide, reactiv
 import {useDisplay} from "vuetify";
 
 import ChannelManager from "./dashboard/ChannelManager.vue";
+import DashboardPage from "./dashboard/DashboardPage.vue";
 import SearchTab from "./tabs/SearchTab.vue";
 import SubscribeTab from "./tabs/SubscribeTab.vue";
 import DownloadTab from "./tabs/DownloadTab.vue";
@@ -531,6 +542,16 @@ const snackbarTextStyle = computed(() => ({
 // DashboardPage 的七页签快捷入口经 sessionStorage 指名首屏页签。
 const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]
 const mainTab = ref(props.navKey === "channels" ? "channels" : "subscribe")
+const tabsWrapRef = ref(null)
+
+// 3.7.1：仪表盘区内导航（七模块 tile / 查看全部 / 打开渠道管理）：
+// 直接切页签，不跳路由、不写 sessionStorage；切后把页签栏滚到视口顶，
+// 让新页签的内容紧跟在视口里（仪表盘区本身很长，不滚会停在原地）。
+function onDashboardNavigate(value) {
+  if (!MAIN_TABS.includes(value)) return
+  mainTab.value = value
+  tabsWrapRef.value?.scrollIntoView?.({block: "start"})
+}
 
 // #46 UI 修复：页签对应的 ui_options scope。切换页签时必须补拉，
 // 否则「网盘驱动」的 driver_schemas 永远不加载，115 设置字段渲染为空。
@@ -1481,6 +1502,13 @@ async function deleteHistory() {
 .workspace-tabs-wrap {
   flex: 0 0 auto;
   min-width: 0;
+  /* 3.7.1：页签栏随仪表盘区一起进 .workspace-body 后 sticky 吸顶——
+     仪表盘区很长，往下翻时页签仍留在视口顶可达；底色盖住下方滚过
+     的内容，不用 fixed Dock。 */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: rgb(var(--v-theme-background));
 }
 
 .workspace-body {
@@ -1490,6 +1518,28 @@ async function deleteHistory() {
   overflow-x: hidden;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+/* 3.7.1 根因修复：工作台内嵌的 ConfigSection 不得用内部滚动。
+   设置弹窗的挂载链是定高（min(800px, 100dvh - 56px)），height: 100%
+   能落到实处、内部滚动正常；工作台挂载链（.workspace-body →
+   .workspace-pane → .tab-pane → .tab-config-section）全是高度 auto，
+   .config-tab-content 的 height: 100% 落空、.config-section-scroll
+   的 flex: 1 1 0 + overflow auto 把自动最小尺寸压成 0，配置区视口
+   0 高——DOM 在也看不见、内层滚动滚不出内容（3.6.5 在 ≤959px 修过
+   同一塌陷，桌面端当时没修；3.7.0 的 filter 与 ConfigSection 改动
+   均未动配置区规则，构建后 dist 逐条比对 3.6.6 相同）。工作台内
+   一律自然撑开，由唯一滚动区 .workspace-body 统一滚动；设置弹窗
+   与渠道编辑弹窗不在 .workspace-pane 内，不受影响。 */
+.workspace-pane :deep(.config-tab-content) {
+  height: auto;
+  overflow: visible;
+}
+
+.workspace-pane :deep(.config-section-scroll) {
+  flex: 0 0 auto;
+  height: auto;
+  overflow: visible;
 }
 
 .workspace-pane {

@@ -5,10 +5,14 @@
   历史卡）→ 七模块导航卡 → 频道监控 / 渠道摘要 → 底部快捷操作。
   不搬窗口壳、不锁滚动、不设 fixed Dock，沿用 MP 宿主页面滚动
   （v-container + v-card）。数据只用已有接口：/overview、channels/summary、
-  ui_options?scope=drive、account/refresh、history/*、sync/task/stop。 -->
+  ui_options?scope=drive、account/refresh、history/*、sync/task/stop。
+  3.7.1：embedded 模式——作为 PluginWorkbench 顶部的仪表盘区嵌入时，
+  隐藏自己的标题行 + 刷新按钮、删底部快捷操作卡；导航不再跳路由 /
+  写 sessionStorage，改发 navigate 让父组件直接切页签；数据加载
+  （loadOverview/loadSummary/loadAccount）原样保留，随工作台首屏加载。 -->
 <template>
   <v-container class="dashboard-page" fluid>
-    <div class="d-flex align-center justify-space-between ga-2 mb-4">
+    <div v-if="!props.embedded" class="d-flex align-center justify-space-between ga-2 mb-4">
       <div class="min-w-0">
         <div class="text-h6">网盘订阅仪表盘</div>
         <div class="text-caption text-medium-emphasis">转存概览与频道监控状态</div>
@@ -88,8 +92,8 @@
           <v-btn
             variant="tonal"
             size="small"
-            href="#/plugin-app/CloudSubscribeX/main"
-            @click="goTab('search')">
+            :href="props.embedded ? undefined : '#/plugin-app/CloudSubscribeX/main'"
+            @click="navTo('search')">
             查看全部
           </v-btn>
         </template>
@@ -118,12 +122,16 @@
     </v-card>
 
     <!-- 七模块导航：计数全部取已有状态（见 moduleNavItems 注释）。 -->
-    <ModuleNavCard :items="moduleNavItems" class="mb-4" @navigate="goTab" />
+    <ModuleNavCard :items="moduleNavItems" class="mb-4" @navigate="navTo" />
 
+    <!-- 频道监控 + 渠道摘要：3.7.1 起 md=6/6 并排（取代 3.7.0 的上下堆叠），
+      ≤960px 上下堆叠；只读摘要，详情与操作在渠道管理页。 -->
+    <v-row class="mb-4">
+      <v-col cols="12" md="6" class="d-flex">
     <!-- 频道监控状态：只读摘要，详情与操作在渠道管理页。
       注意：CSX v3 没有 TG 状态端点（只有 v2 旧版有），这里用已有的
       channels/summary（tg_monitor_enabled / tg_total / tg_enabled）。 -->
-    <v-card class="dashboard-page__tg mb-4" variant="outlined">
+    <v-card class="dashboard-page__tg flex-grow-1" variant="outlined">
       <v-card-item>
         <template #prepend>
           <v-avatar color="primary" variant="tonal" size="36">
@@ -143,15 +151,17 @@
           <v-btn
             variant="tonal"
             size="small"
-            href="#/plugin-app/CloudSubscribeX/channels">
+            :href="props.embedded ? undefined : '#/plugin-app/CloudSubscribeX/channels'"
+            @click="navTo('channels')">
             打开渠道管理
           </v-btn>
         </template>
       </v-card-item>
     </v-card>
-
+      </v-col>
+      <v-col cols="12" md="6" class="d-flex">
     <!-- 渠道状态摘要：只读，详情与操作在渠道管理页。 -->
-    <v-card class="dashboard-page__channels mb-4" variant="outlined">
+    <v-card class="dashboard-page__channels flex-grow-1" variant="outlined">
       <v-card-item>
         <template #prepend>
           <v-avatar color="primary" variant="tonal" size="36">
@@ -171,15 +181,19 @@
           <v-btn
             variant="tonal"
             size="small"
-            href="#/plugin-app/CloudSubscribeX/channels">
+            :href="props.embedded ? undefined : '#/plugin-app/CloudSubscribeX/channels'"
+            @click="navTo('channels')">
             打开渠道管理
           </v-btn>
         </template>
       </v-card-item>
     </v-card>
+      </v-col>
+    </v-row>
 
-    <!-- 底部快捷操作：平铺在内容末尾，不用 fixed Dock。 -->
-    <v-card variant="outlined">
+    <!-- 底部快捷操作：平铺在内容末尾，不用 fixed Dock；嵌入仪表盘区时
+      顶栏已有手动添加 / 搜索全部 / 设置，重复，删除。 -->
+    <v-card v-if="!props.embedded" variant="outlined">
       <v-card-item>
         <v-card-title class="text-subtitle-1">快捷操作</v-card-title>
       </v-card-item>
@@ -223,7 +237,12 @@ const ConfirmDialog = defineAsyncComponent(() => import("../dialogs/ConfirmDialo
 const props = defineProps({
   api: {type: [Object, Function], default: () => ({})},
   pluginId: {type: String, default: "CloudSubscribeX"},
+  // 3.7.1：嵌入 PluginWorkbench 顶部仪表盘区时为 true（隐藏标题行与底部
+  // 快捷操作卡，导航改发 navigate 直切页签，不跳路由/不写 sessionStorage）。
+  embedded: {type: Boolean, default: false},
 });
+
+const emit = defineEmits(["navigate"]);
 
 const api = props.api;
 const pluginId = props.pluginId;
@@ -277,6 +296,14 @@ function goTab(value) {
   } catch (_) {
     // sessionStorage 不可用时忽略，仍进插件主页默认订阅页。
   }
+}
+
+// 3.7.1：统一导航出口。独立仪表盘页保持原行为（写 sessionStorage 后
+// 跟随 href 跳工作台）；嵌入仪表盘区时 tile 没有 href，改发 navigate
+// 让父组件直接切页签，不跳路由、不写 sessionStorage。
+function navTo(value) {
+  if (props.embedded) emit("navigate", value);
+  else goTab(value);
 }
 
 async function loadOverview() {
@@ -417,8 +444,9 @@ const moduleNavItems = computed(() => {
   };
   return mainTabs.map((tab) => ({
     ...tab,
-    href:
-      tab.value === "channels"
+    href: props.embedded
+      ? undefined
+      : tab.value === "channels"
         ? "#/plugin-app/CloudSubscribeX/channels"
         : "#/plugin-app/CloudSubscribeX/main",
     countText: byValue[tab.value]?.countText ?? "",

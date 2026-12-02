@@ -242,7 +242,10 @@ class TestHistoryOnHome(unittest.TestCase):
         self.assertIn("recent_history", page)
         self.assertIn(".slice(0, 5)", page, "首页历史只取前 5 条")
         self.assertIn("查看全部", page)
-        self.assertIn("goTab('search')", page, "查看全部进工作台失败记录表")
+        # 3.7.1：查看全部经 navTo 切搜索页签（独立仪表盘时 navTo 调
+        # goTab 写 sessionStorage，嵌入仪表盘区时改发 navigate 直切）。
+        self.assertIn("navTo('search')", page, "查看全部进工作台失败记录表")
+        self.assertIn("else goTab(value)", page)
 
     def test_history_actions_use_existing_endpoints(self):
         page = _read_dashboard("DashboardPage.vue")
@@ -263,11 +266,11 @@ class TestHistoryOnHome(unittest.TestCase):
 
 
 class TestVersionUntouched(unittest.TestCase):
-    def test_version_3_7_0_consistent(self):
-        # 整合步骤统一升版到 3.7.0：首页重构 + 设置页重构 + §8.3 合规 + 3.5.2 扫清。
+    def test_version_3_7_1_consistent(self):
+        # 3.7.1 升版：主页同屏总览 + 配置区空白修复。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.7.0"', version)
-        self.assertNotIn('"3.6.6"', version)
+        self.assertIn('"3.7.1"', version)
+        self.assertNotIn('"3.7.0"', version)
 
     def test_no_package_or_version_file_change_markers(self):
         # 本测试只读版本文件；实际改动面由 git diff 复核。

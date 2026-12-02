@@ -177,11 +177,14 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         self.assertNotIn("overflow: hidden !important", STYLE)
         self.assertNotIn("html:has", STYLE)
         self.assertNotIn("body:has", STYLE)
-        # 顶栏与 Tab 栏在滚动区之前、固定在外层 flex 列里。
-        self.assertLess(TEMPLATE.index("<header"), TEMPLATE.index("workspace-body"))
+        # 3.7.1：顶栏固定在外层 flex 列里；仪表盘区与 Tab 栏都在唯一滚动区
+        # .workspace-body 内（仪表盘在上、页签在下同屏），Tab 栏 sticky 吸顶。
+        self.assertLess(TEMPLATE.index("<header"), TEMPLATE.index('<div class="workspace-body">'))
         self.assertLess(
-            TEMPLATE.index("workspace-tabs-wrap"), TEMPLATE.index("workspace-body")
+            TEMPLATE.index('<div class="workspace-body">'),
+            TEMPLATE.index('class="workspace-tabs-wrap"'),
         )
+        self.assertIn("position: sticky", STYLE)
 
     def test_version_chip_is_plain_text_and_doctor_moved_to_drive_tab(self):
         self.assertIn('class="version-chip', TEMPLATE)
