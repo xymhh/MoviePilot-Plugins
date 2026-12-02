@@ -10,9 +10,16 @@
       </v-chip>
       <v-spacer />
       <span v-if="checkedAt" class="doctor-meta">{{ checkedAt }} · {{ elapsedMs }} ms</span>
+      <v-btn
+        v-if="collapsible"
+        :icon="collapsed ? 'mdi-chevron-down' : 'mdi-chevron-up'"
+        variant="text"
+        size="x-small"
+        :aria-label="collapsed ? '展开体检结果' : '收起体检结果'"
+        @click="collapsed = !collapsed" />
     </div>
 
-    <div class="doctor-body">
+    <div v-show="!collapsed || !collapsible" class="doctor-body">
       <div v-if="loading" class="doctor-loading">
         <v-progress-circular indeterminate size="20" width="2" />
         <span>正在逐项检查…</span>
@@ -40,7 +47,7 @@
       </template>
     </div>
 
-    <div class="doctor-actions d-flex align-center px-4 py-2">
+    <div v-show="!collapsed || !collapsible" class="doctor-actions d-flex align-center px-4 py-2">
       <span class="doctor-legend">
         <i class="doctor-dot is-ok" />正常
         <i class="doctor-dot is-warn" />注意
@@ -61,7 +68,12 @@ const props = defineProps({
   pluginId: { type: String, default: "CloudSubscribeX" },
   // 为 true 时挂载即跑一次（驱动页卡片激活时传 active）。
   autoRun: { type: Boolean, default: false },
+  // #46 UI 修复：驱动页把体检默认收起，只留一行摘要，避免占满首屏。
+  collapsible: { type: Boolean, default: false },
+  defaultCollapsed: { type: Boolean, default: false },
 });
+
+const collapsed = ref(props.defaultCollapsed);
 
 const loading = ref(false);
 const error = ref("");

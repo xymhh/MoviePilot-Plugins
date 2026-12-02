@@ -438,7 +438,7 @@
 </template>
 
 <script setup>
-import {computed, defineAsyncComponent, onMounted, onUnmounted, provide, reactive, ref} from "vue";
+import {computed, defineAsyncComponent, onMounted, onUnmounted, provide, reactive, ref, watch} from "vue";
 import {useDisplay} from "vuetify";
 
 import ChannelManager from "./dashboard/ChannelManager.vue";
@@ -531,6 +531,10 @@ const snackbarTextStyle = computed(() => ({
 // DashboardPage 的七页签快捷入口经 sessionStorage 指名首屏页签。
 const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]
 const mainTab = ref(props.navKey === "channels" ? "channels" : "subscribe")
+
+// #46 UI 修复：页签对应的 ui_options scope。切换页签时必须补拉，
+// 否则「网盘驱动」的 driver_schemas 永远不加载，115 设置字段渲染为空。
+const TAB_OPTION_SCOPES = {search: "search", drive: "drive"}
 const historyStatus = ref("失败")
 const historyDirty = ref(true)
 const historySelection = ref({ groupCount: 0, subscribeIds: [], targets: [] })
@@ -1043,6 +1047,13 @@ onMounted(() => {
   } catch (_) {
     // sessionStorage 不可用时忽略，默认订阅页。
   }
+  const initialScope = TAB_OPTION_SCOPES[mainTab.value]
+  if (initialScope) void loadTabOptions(initialScope).catch(() => {})
+})
+
+watch(mainTab, (tab) => {
+  const scope = TAB_OPTION_SCOPES[tab]
+  if (scope) void loadTabOptions(scope).catch(() => {})
 })
 onUnmounted(() => {
   if (historyRefreshTimer !== null) window.clearTimeout(historyRefreshTimer)
