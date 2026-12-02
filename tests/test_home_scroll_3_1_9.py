@@ -173,7 +173,8 @@ class HomeScrollTests(unittest.TestCase):
                 )
 
     def test_header_stays_outside_scroll_region(self):
-        # 顶栏与 Tab 栏是滚动区的外层 flex 兄弟、固定不动，不跟内容一起滚走。
+        # 3.7.1：顶栏仍是滚动区的外层 flex 兄弟、固定不动；Tab 栏随仪表盘区
+        # 一起进滚动区（仪表盘在上、页签在下同屏），改由 sticky 吸顶保持可达。
         template = WORKBENCH.split("<script")[0]
         self.assertLess(
             template.index("<header"),
@@ -181,10 +182,11 @@ class HomeScrollTests(unittest.TestCase):
             "顶栏应在滚动区之前（同级），不得包进滚动区",
         )
         self.assertLess(
-            template.index("workspace-tabs-wrap"),
-            template.index("workspace-body"),
-            "Tab 栏应在滚动区之前（同级），不得包进滚动区",
+            template.index('<div class="workspace-body">'),
+            template.index('class="workspace-tabs-wrap"'),
+            "Tab 栏应在滚动区之内（仪表盘区之下），由 sticky 吸顶",
         )
+        self.assertIn("position: sticky", STYLE, "Tab 栏进滚动区后必须 sticky 吸顶")
 
     def test_app_page_renders_workbench_without_window_shell(self):
         # 3.3.0 阶段 0：AppPage 去 .csx-window 窗壳，改成 plain v-container；
