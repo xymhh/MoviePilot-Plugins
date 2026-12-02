@@ -39,7 +39,7 @@ class Yun139DriverDefinition(DriverDefinition):
                         key="yun139_authorization",
                         label="Authorization 令牌",
                         type="password",
-                        hint="从移动云盘网页请求头复制完整 Authorization 值，也可点击右侧二维码扫码登录。",
+                        hint="从网页请求头复制完整 Authorization 值，或扫码登录。",
                         scan_provider="yun139",
                         cols=12,
                     ),

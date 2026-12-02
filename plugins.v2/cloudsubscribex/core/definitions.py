@@ -15,6 +15,10 @@ class FieldSpec:
     label: str = ""
     type: str = "text"  # text, password, number, switch, select, cloud-directory, account, test-source 等
     hint: str = ""
+    # 3.7.7：说明一句话化——hint 只留一句话（≤40 字），多余的操作细节
+    # 放 detail，前端行 hover 时以原生 tooltip 展示；与前端 fields.js
+    # 的 field.detail 同口径。
+    detail: str = ""
     cols: int = 12
     placeholder: str = ""
     default: Any = None
@@ -47,6 +51,8 @@ class FieldSpec:
         }
         if self.hint:
             data["hint"] = self.hint
+        if self.detail:
+            data["detail"] = self.detail
         if self.placeholder:
             data["placeholder"] = self.placeholder
         if self.default is not None:

@@ -172,24 +172,26 @@ class TestSingleSectionRendering(unittest.TestCase):
 
 class TestMobileLayout(unittest.TestCase):
     def test_mobile_nav_is_horizontal_selector(self):
-        # 小屏：左侧栏变顶部两行横向选择器（分组行 + 子项行），均可横向滚动。
+        # 小屏：左侧栏变顶部单行横滑页签（3.7.7 原型定版）——七个模块
+        # 一排胶囊，不换行、超宽左右滑；分组行/子项行两行已并掉。
         template = _template(SIDEBAR_VUE)
-        self.assertIn("mobile-nav-groups", template)
-        self.assertIn("mobile-nav-items", template)
+        self.assertIn("mobile-nav-tabs", template)
+        self.assertNotIn("mobile-nav-groups", template)
+        self.assertNotIn("mobile-nav-items", template)
+        self.assertNotIn("mobile-group-tab", template)
         sidebar = _read(SIDEBAR_VUE)
         self.assertIn("@media (max-width: 768px)", sidebar)
         mobile = sidebar.split("@media (max-width: 768px)", 1)[1]
         self.assertIn("overflow-x: auto", mobile)
+        self.assertIn("flex-wrap: nowrap", mobile)
         self.assertIn("width: 100% !important", mobile)
         config = _read(CONFIG_VUE)
         self.assertIn("flex-direction: column !important", config)
 
     def test_mobile_touch_targets_44px(self):
-        # 3.7.0：移动端触摸目标 44px（导航两行、二级页签、“更多”触发器）。
+        # 3.7.0：移动端触摸目标 44px（导航胶囊、二级页签、“更多”触发器）。
+        # 3.7.7：分组 tab 已并入单行横滑页签，不再单独存在。
         sidebar = _read(SIDEBAR_VUE)
-        group_tab = re.search(r"\.mobile-group-tab \{(.*?)\}", sidebar, re.S)
-        self.assertIsNotNone(group_tab)
-        self.assertIn("height: 44px;", group_tab.group(1))
         mobile_item = re.search(
             r"\.sidebar-nav-item--mobile \{(.*?)\}", sidebar, re.S
         )

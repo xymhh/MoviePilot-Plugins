@@ -25,8 +25,10 @@ import {createEmbyProxySection} from "./fields/emby.js";
 // “运行设置”合为一组）。后端动态下发的网盘驱动 / 搜索渠道 schema 不动，
 // 仍按原方式挂接（drive → 网盘与基础，search → 渠道）。
 // origin 属于旧高级分组（organize/checkin/strm/emby/drive/upgrade）的
-// 字段打上 advanced: true，由 Config.vue 在分组浏览视图里按“显示高级
-// 设置”开关做字段级折叠；常用设置与搜索不受折叠影响。
+// 字段打上 advanced: true；assembleTaskSection 把全高级的组收成
+// “高级 · 原标题”默认折叠组，由 ConfigSection 的分组折叠记忆展开，
+// 不再经 Config.vue 的全局开关做字段级隐藏（3.7.7 收拢；常用设置与
+// 搜索不受折叠影响）。
 const ADVANCED_FIELD_ORIGINS = new Set(["organize", "checkin", "strm", "emby", "drive", "upgrade"]);
 
 // 每项 source：from = 旧 section value；keys 缺省时整组搬迁；groupTitle
@@ -145,6 +147,24 @@ const TASK_LAYOUT = [
   },
 ];
 
+// 3.7.7：高级收拢——组内字段若全是 advanced（旧高级分组来源：
+// organize/checkin/strm/emby/drive/upgrade，见 ADVANCED_FIELD_ORIGINS），
+// 整组改名“高级 · 原标题”并默认折叠（defaultCollapsed），由 ConfigSection
+// 的分组折叠记忆（localStorage，按标题记）记住展开状态；核心组不动。
+// 只改呈现：字段一个不少、key/默认值/类型全不动，字段本身仍带
+// advanced: true 标记（高级计数与搜索口径不变）。全高级组与核心组在
+// 现状里天然不混排（见 tests/test_csx_settings_tidy_3_7_7.py 的断言），
+// 故此处按“整组全高级”判定即可，无需组内拆分。
+function markAdvancedGroups(groups) {
+  return (groups || []).map((group) => {
+    const fields = group.fields || [];
+    if (fields.length && fields.every((field) => field?.advanced)) {
+      return {...group, title: `高级 · ${group.title}`, defaultCollapsed: true};
+    }
+    return group;
+  });
+}
+
 export function assembleTaskSection(task, legacy) {
   const groupsByTitle = new Map();
   const groups = [];
@@ -173,7 +193,12 @@ export function assembleTaskSection(task, legacy) {
       }
     }
   }
-  const section = {value: task.value, title: task.title, icon: task.icon, groups};
+  const section = {
+    value: task.value,
+    title: task.title,
+    icon: task.icon,
+    groups: markAdvancedGroups(groups),
+  };
   if (task.subtabsFrom) {
     const subtabs = legacy[task.subtabsFrom]?.subtabs;
     if (Array.isArray(subtabs) && subtabs.length) section.subtabs = subtabs;

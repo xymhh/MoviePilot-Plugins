@@ -2,8 +2,9 @@
 // （静态项现为 232，见 tests/test_config_regroup_1_29_5.py；#46 删 8 个与 definition.py 重复的上传字段，240−8=232）。
 // 只搜静态字段：网盘驱动与搜索渠道的后端动态 schema 不进搜索（已定，
 // 以后端能返回可搜索 label 清单为前提再扩展）。命中字段按所属任务组
-// 展示；常用设置是各任务组字段的复用视图，不重复搜。搜索不受“显示高级
-// 设置”折叠影响——它是显式查找，不是浏览。
+// 展示；常用设置是各任务组字段的复用视图，不重复搜。搜索不受“高级”组
+// 默认折叠影响——它是显式查找，不是浏览，命中组强制展开（见
+// buildSearchResultSection）。
 
 export const SEARCH_RESULT_SECTION_VALUE = "search-results";
 
@@ -61,7 +62,9 @@ export function buildSearchResultSection(sections, query) {
   for (const section of matched) {
     for (const group of section.groups) {
       fieldCount += group.fields.length;
-      groups.push({...group, title: `${section.title} · ${group.title}`});
+      // 3.7.7：搜索是显式查找，不是浏览——命中组去掉 defaultCollapsed，
+      // 否则“高级”组的结果默认收着，用户搜到了也看不见。
+      groups.push({...group, defaultCollapsed: false, title: `${section.title} · ${group.title}`});
     }
   }
   return {
