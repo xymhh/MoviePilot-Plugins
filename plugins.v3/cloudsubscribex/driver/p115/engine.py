@@ -27,6 +27,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .cache import calc_sha1
 from .retry import UPLOAD_RETRY_POLICY, retry_delay, is_rate_limit_error
+from .tools import get_ios_ua_app
 
 logger = logging.getLogger(__name__)
 
@@ -119,8 +120,11 @@ def _split_save_path(save_path: Any) -> Tuple[str, str]:
 
 
 def _resolve_pid(client: Any, parent_dir: str) -> int:
-    """用 ``fs_dir_getid`` 解析父目录 ID（不建目录，建目录归上层）。"""
-    resp = client.fs_dir_getid(parent_dir)
+    """用 ``fs_dir_getid`` 解析父目录 ID（不建目录，建目录归上层）。
+
+    带 iOS UA（web 接口，app=False；P115DiskX 的 get_pid 路同款）。
+    """
+    resp = client.fs_dir_getid(parent_dir, **get_ios_ua_app(app=False))
     _check_response(resp)
     data = resp.get("data") if isinstance(resp, dict) else None
     pid = None
@@ -278,8 +282,10 @@ def _get_oss_token(client: Any) -> Tuple[str, str, str, str, datetime]:
 
     endpoint 固定用 http（与 P115DiskX 同款；p115oss 路径的 https 是
     ``client.upload_file`` 内部的 OSS endpoint，与这里无关）。
+    ``upload_gettoken`` 带 iOS UA（P115DiskX ``_get_oss_token`` 同款）；
+    ``upload_file_init`` 不带（P115DiskX 的 init 调用也不带 UA）。
     """
-    token_resp = client.upload_gettoken()
+    token_resp = client.upload_gettoken(**get_ios_ua_app(app=False))
     _check_response(token_resp)
     endpoint = "http://oss-cn-shenzhen.aliyuncs.com"
     expiration_raw = str(token_resp.get("Expiration") or "")

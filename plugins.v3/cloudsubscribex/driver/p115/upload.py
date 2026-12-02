@@ -33,6 +33,7 @@ from typing import Any, Callable, Dict, Optional
 from .cache import IdPathCache, Sha1Cache
 from .engine import _check_response, _read_range_hash, upload_with_fallback
 from .retry import UPLOAD_RETRY_POLICY, retry_delay, is_rate_limit_error
+from .tools import get_ios_ua_app
 
 logger = logging.getLogger(__name__)
 
@@ -177,11 +178,16 @@ class UploadService:
         return digest.hexdigest().upper()
 
     def _resolve_pid(self, parent_dir: str, create: bool = True) -> int:
-        """解析目标父目录 ID（带缓存；缺失且 create 时建目录）。"""
+        """解析目标父目录 ID（带缓存；缺失且 create 时建目录）。
+
+        ``fs_dir_getid`` 带 iOS UA（web 接口，app=False）。
+        """
         cached = self.id_cache.get_id_by_dir(parent_dir)
         if cached:
             return int(cached)
-        resp = self._paced_call(self.client.fs_dir_getid, parent_dir)
+        resp = self._paced_call(
+            self.client.fs_dir_getid, parent_dir, **get_ios_ua_app(app=False)
+        )
         _check_response(resp)
         data = resp.get("data") if isinstance(resp, dict) else None
         pid = None
