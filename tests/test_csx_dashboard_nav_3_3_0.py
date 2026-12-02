@@ -177,7 +177,13 @@ class TestDashboardPage(unittest.TestCase):
         self.assertIn("<StatsGrid", source, "转存概览应复用 StatsGrid")
         self.assertIn("<RuntimeCard", source, "进行中任务应复用 RuntimeCard")
         self.assertNotIn("<HistoryTable", source, "3.7.5 最近转存已删")
-        self.assertIn("channels/summary", source)
+        # 3.7.6：渠道摘要卡已删，汇总加载随之删除——channels/summary 与
+        # loadSummary 不再是 DashboardPage 的数据来源；数据只剩
+        # loadOverview + loadAccount 两路。
+        self.assertNotIn("channels/summary", source)
+        self.assertNotIn("loadSummary", source)
+        self.assertIn("loadOverview", source, "转存概览仍走 /overview")
+        self.assertIn("loadAccount", source, "账户卡仍走 ui_options?scope=drive")
         # 3.7.4：底部「快捷操作」卡已删除，入口改由七模块格子 + 卡片按钮
         # 提供（href 均为绑定式 :href，不再是字面 href）。
         self.assertIn(
@@ -198,8 +204,10 @@ class TestDashboardPage(unittest.TestCase):
         self.assertIn("立即搜索", source)
         self.assertIn("emit('immediate-search')", source)
         self.assertNotIn("openImmediateSearch", source)
-        # 失败要显示错误文案，不许空白。
-        self.assertIn("状态加载失败", source)
+        # 失败要显示错误文案，不许空白。3.7.6：“状态加载失败”字面量已随
+        # 汇总加载删除，错误仍经 overviewError 由 v-alert 显示。
+        self.assertIn("overviewError", source)
+        self.assertIn("overviewError.value", source)
 
     def test_dashboard_page_uses_existing_api_only(self):
         # CSX v3 没有 /tg/status 端点（只有 v2 旧版有）：仪表盘页不得编造
@@ -238,19 +246,19 @@ class TestChannelsRouteKept(unittest.TestCase):
 
 
 class TestVersion330Consistent(unittest.TestCase):
-    # 3.7.5：首页与设置页按 115STRM 截图重做、失败记录删除升版，断言随之翻转（原 test_version_3_7_4_consistent）。
-    def test_version_3_7_5_consistent(self):
+    # 3.7.6：手机端布局清理升版，断言随之翻转（原 test_version_3_7_5_consistent）。
+    def test_version_3_7_6_consistent(self):
         with open(
             os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"),
             encoding="utf-8",
         ) as handle:
             version_py = handle.read()
-        self.assertIn('VERSION = "3.7.5"', version_py)
+        self.assertIn('VERSION = "3.7.6"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.5")
-        notes = entry["history"]["v3.7.5"]
+        self.assertEqual(entry["version"], "3.7.6")
+        notes = entry["history"]["v3.7.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 

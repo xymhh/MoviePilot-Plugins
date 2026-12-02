@@ -195,7 +195,7 @@ class TestChannelCardRemoved376(unittest.TestCase):
         self.assertIn("loadAccount()", page)
         self.assertIn("function refreshAll()", page)
         refreshing = re.search(r"const refreshing = computed\((.*?)\)\n", page)
-        self.assertIsNotNone(refreshing, "refreshing expose 应保留（工作台顶栏读它）")
+        self.assertIsNotNone(refreshing, "refreshing expose 应保留")
         self.assertNotIn("summary", refreshing.group(1), "refreshing 不得再含 summary 一路")
         self.assertIn("overviewLoading", refreshing.group(1))
         self.assertIn("accountLoading", refreshing.group(1))
@@ -203,11 +203,14 @@ class TestChannelCardRemoved376(unittest.TestCase):
     def test_no_other_component_used_dashboard_summary(self):
         # DashboardPage 的 summary 只服务于本页的卡与格子：工作台不读它，
         # ChannelManager 是独立组件，自己调汇总接口。
+        # 3.7.6：工作台顶栏刷新按钮随瘦身删除，dashboardRef/refreshAll/
+        # refreshing 的调用一并取消（仪表盘 onMounted 自加载，账号卡自带
+        # 刷新按钮）；DashboardPage 的 expose 保留作兼容。
         workbench = _read(WORKBENCH)
         self.assertNotIn("dashboardRef.value?.summary", workbench)
         self.assertNotIn("dashboardRef?.summary", workbench)
-        self.assertIn("dashboardRef.value?.refreshAll", workbench, "工作台仍调 refreshAll")
-        self.assertIn("dashboardRef?.refreshing", workbench, "工作台仍读 refreshing")
+        self.assertNotIn("dashboardRef", workbench, "工作台 3.7.6 起不再调 refreshAll/refreshing")
+        self.assertNotIn("refreshTopBar", workbench, "顶栏刷新入口已删")
         manager = _read(CHANNEL_MANAGER)
         self.assertIn("channels/summary", manager, "ChannelManager 自己的汇总加载不受影响")
 

@@ -83,8 +83,17 @@ def _load_doctor():
 
 
 class WorkbenchUpstreamTests(unittest.TestCase):
-    def test_tabs_seven_pages_default_subscribe(self):
-        self.assertIn("<v-tabs v-model=\"mainTab\"", TEMPLATE)
+    def test_tabs_seven_pages_default_dashboard(self):
+        # 3.7.6：v-tabs 整条删，导航只走仪表盘格子——MAIN_TABS 顺序校验
+        # 保留；navKey 非 channels 时默认 mainTab 是 dashboard（不再是
+        # 订阅页），无效导航目标仍落到订阅页（DEFAULT_TAB）。
+        self.assertNotIn("<v-tabs", TEMPLATE, "3.7.6 页签切换条已删")
+        self.assertNotIn("<v-tab", TEMPLATE, "3.7.6 页签切换条已删")
+        self.assertIn(
+            'const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]',
+            WORKBENCH,
+            "MAIN_TABS 顺序校验保留",
+        )
         for value, label in (
             ("search", "搜索"),
             ("subscribe", "订阅"),
@@ -94,13 +103,12 @@ class WorkbenchUpstreamTests(unittest.TestCase):
             ("drive", "网盘驱动"),
             ("channels", "渠道管理"),
         ):
-            self.assertIn(f'<v-tab value="{value}">', TEMPLATE, f"缺 {label} Tab")
+            self.assertIn(f"v-show=\"mainTab === '{value}'\"", TEMPLATE, f"缺 {label} 页签 pane")
             self.assertIn(label, TEMPLATE)
-        self.assertNotIn('<v-tab value="history">', TEMPLATE, "失败记录不再单独成页")
-        self.assertNotIn('<v-tab value="tasks">', TEMPLATE, "旧 tasks 页已拆为订阅页")
+        self.assertNotIn("失败记录", TEMPLATE, "失败记录不再单独成页")
+        self.assertIn("v-show=\"mainTab === 'dashboard'\"", TEMPLATE, "首位应是仪表盘 pane")
         # 3.7.2：首屏默认仪表盘页签；只有直达渠道管理（navKey=channels）才默认渠道页。
         # 七页签内部默认仍是订阅页（DEFAULT_TAB，见 onDashboardNavigate）。
-        self.assertIn('<v-tab value="dashboard">', TEMPLATE, "首位应是仪表盘页签")
         self.assertIn(
             'ref(props.navKey === "channels" ? "channels" : "dashboard")', WORKBENCH
         )
@@ -123,13 +131,14 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         self.assertNotIn("forceReloadApp", WORKBENCH, "点版本号清缓存重载已删除")
 
     def test_subscribe_tab_reuses_upstream_runtime_card(self):
-        # 订阅页复用上游移植的 RuntimeCard；转存统计与最近转存已移出
-        # （仪表盘 Dashboard.vue 已有同一份 /overview 数据）。
+        # 3.7.6：订阅页不再复用 RuntimeCard（运行中任务只在仪表盘看）——
+        # RuntimeCard、:runtime="runtime" 与 stop-task 接线一并删除；
+        # 上游移植文件本身仍在，RuntimeCard 只在仪表盘用。
         subscribe = _read(SRC / "components" / "tabs" / "SubscribeTab.vue")
         template = re.sub(r"<!--.*?-->", "", subscribe.split("<script")[0], flags=re.DOTALL)
-        self.assertIn("<RuntimeCard", template)
-        self.assertIn(":runtime=\"runtime\"", template)
-        self.assertIn("@stop-task=\"confirmStopTask\"", WORKBENCH)
+        self.assertNotIn("<RuntimeCard", template, "3.7.6 订阅页不再挂 RuntimeCard")
+        self.assertNotIn(":runtime=\"runtime\"", template, "3.7.6 订阅页不再传 runtime prop")
+        self.assertNotIn("@stop-task", subscribe, "3.7.6 订阅页不再有 stop-task 接线")
         self.assertNotIn("<StatsGrid", template)
         self.assertNotIn("最近转存", template)
         # 上游移植文件存在、标明来源、无自研类名。
@@ -137,6 +146,10 @@ class WorkbenchUpstreamTests(unittest.TestCase):
             self.assertIn(marker, source)
             self.assertIn("odomu 1.7.x", source, "移植文件应标明上游来源")
             self.assertNotIn("csx-", source)
+        # RuntimeCard 只在仪表盘用：DashboardPage 仍挂它。
+        dashboard = _read(SRC / "components" / "dashboard" / "DashboardPage.vue")
+        self.assertIn("<RuntimeCard", dashboard, "运行中任务只在仪表盘看")
+        self.assertIn(':runtime="overview.runtime', dashboard)
 
     def test_history_split_into_four_tabs(self):
         # 3.7.5：失败记录删除——四个页签的 TabFailureTable 与批量操作接线
@@ -180,14 +193,15 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         self.assertNotIn("overflow: hidden !important", STYLE)
         self.assertNotIn("html:has", STYLE)
         self.assertNotIn("body:has", STYLE)
-        # 3.7.2：顶栏固定在外层 flex 列里；仪表盘区与 Tab 栏都在唯一滚动区
-        # .workspace-body 内（仪表盘与七页签互斥显示，不再同屏堆叠），Tab 栏 sticky 吸顶。
+        # 3.7.6：页签切换条已删，不再断言页签栏位置与 sticky；顶栏固定
+        # 在外层 flex 列里（滚动区之外），.workspace-body 是唯一滚动区——
+        # 样式里只此一处 overflow-y: auto，其余容器无内部滚动。
         self.assertLess(TEMPLATE.index("<header"), TEMPLATE.index('class="workspace-body"'))
-        self.assertLess(
-            TEMPLATE.index('class="workspace-body"'),
-            TEMPLATE.index('class="workspace-tabs-wrap"'),
-        )
-        self.assertIn("position: sticky", STYLE)
+        self.assertNotIn("workspace-tabs-wrap", TEMPLATE, "3.7.6 页签切换条已删")
+        self.assertNotIn("workspace-tabs-wrap", STYLE, "3.7.6 页签切换条样式已删")
+        self.assertNotIn("position: sticky", STYLE, "3.7.6 不再有页签栏 sticky")
+        self.assertEqual(STYLE.count("overflow-y: auto"), 1, "唯一滚动区只能是 .workspace-body")
+        self.assertNotIn("overflow-y: scroll", STYLE, "其余容器不得另设滚动区")
 
     def test_version_chip_removed_and_doctor_moved_to_drive_tab(self):
         # 3.7.5：顶栏按 115STRM 首页截图重排，版本 chip 与“同步中/就绪”

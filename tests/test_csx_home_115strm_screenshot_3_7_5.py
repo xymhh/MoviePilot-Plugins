@@ -102,36 +102,54 @@ class TestTopBar(unittest.TestCase):
         self.assertNotIn("同步中", template)
 
     def test_top_bar_has_enabled_badge_refresh_and_config_center(self):
+        # 3.7.6：顶栏只留标题 + 已启用徽标，刷新状态与配置中心按钮已删；
+        # 配置中心改在首页底部快捷行（DashboardPage 发 open-config）。
         template = _template(_read(WORKBENCH))
         self.assertIn("网盘订阅助手", template, "顶栏标题保留")
         self.assertIn("已启用", template, "顶栏应有已启用徽标")
         self.assertIn("enabled-chip", template)
-        self.assertIn("刷新状态", template, "顶栏应有刷新状态按钮")
-        self.assertIn("@click=\"refreshTopBar\"", template)
-        self.assertIn("配置中心", template, "设置按钮改名配置中心（点开设置）")
-        self.assertIn("@click=\"openConfig\"", template)
+        self.assertNotIn("刷新状态", template, "3.7.6 顶栏不再有刷新状态按钮")
+        self.assertNotIn("refreshTopBar", _read(WORKBENCH), "3.7.6 顶栏刷新接线已删")
+        self.assertNotIn("配置中心", template, "3.7.6 顶栏不再有配置中心按钮")
+        self.assertNotIn('@click="openConfig"', template, "3.7.6 顶栏不再直开设置弹窗")
+        page = _read(DASHBOARD_PAGE)
+        self.assertIn("配置中心", _template(page), "配置中心改在底部快捷行")
+        self.assertIn("emit('open-config')", page, "快捷行配置中心发 open-config 给工作台")
 
     def test_refresh_button_refreshes_dashboard_or_current_tab(self):
+        # 3.7.6：顶栏刷新按钮已删，工作台不再经 dashboardRef 调仪表盘；
+        # 仪表盘自加载（onMounted 调 loadOverview/loadAccount），账号卡
+        # 自带刷新按钮。
         workbench = _read(WORKBENCH)
-        self.assertIn("dashboardRef", workbench, "刷新状态要调到仪表盘的 refreshAll")
-        self.assertIn("refreshAll", workbench)
-        self.assertIn("defineExpose({ refreshAll, refreshing })", _read(DASHBOARD_PAGE))
-        self.assertIn("void loadPage()", workbench, "非仪表盘页签时刷新当前页")
+        self.assertNotIn("dashboardRef", workbench, "3.7.6 工作台不再持有仪表盘 ref")
+        self.assertNotIn("refreshTopBar", workbench, "3.7.6 顶栏刷新按钮已删")
+        self.assertNotIn("loadPage", workbench, "3.7.6 不再有按页签刷新当前页的接线")
+        page = _read(DASHBOARD_PAGE)
+        self.assertIn("defineExpose({ refreshAll, refreshing })", page)
+        self.assertIn("onMounted(() => {", page)
+        self.assertIn("loadOverview()", page, "仪表盘首屏自加载 /overview")
+        self.assertIn("loadAccount()", page, "仪表盘首屏自加载账户")
 
 
 class TestAccountAndStatusSideBySide(unittest.TestCase):
     """截图项 2：账号卡宽左 + 系统状态卡窄右并排（md 7/5）。"""
 
     def test_account_7_and_status_5_side_by_side(self):
+        # 3.7.6：首行不再用 v-row/v-col，改普通 flex div（.dashboard-top-row），
+        # 7/5 分栏比写死为 flex: 7 1 0 / 5 1 0。
         template = _template(_read(DASHBOARD_PAGE))
-        self.assertIn('<v-col cols="12" md="7"', template)
-        self.assertIn('<v-col cols="12" md="5"', template)
+        self.assertNotIn("<v-row", template, "3.7.6 首行不再用 v-row")
+        self.assertNotIn("<v-col", template, "3.7.6 首行不再用 v-col")
+        self.assertIn('class="dashboard-top-row"', template, "首行应是普通 flex div")
         self.assertIn("<AccountCard", template)
         self.assertIn("<SystemStatusCard", template)
         # 账号在前（宽左）、状态在后（窄右），顺序不能反。
         self.assertLess(
             template.index("<AccountCard"), template.index("<SystemStatusCard")
         )
+        style = _style_text(_read(DASHBOARD_PAGE))
+        self.assertIn("flex: 7 1 0", style, "账户列仍是 7 份")
+        self.assertIn("flex: 5 1 0", style, "系统状态列仍是 5 份")
 
 
 class TestModuleOverviewCard(unittest.TestCase):
@@ -165,13 +183,31 @@ class TestModuleOverviewCard(unittest.TestCase):
         tile = _template(_read(MODULE_NAV_CARD))
         self.assertIn(":icon=\"item.icon\"", tile, "格子有图标")
         self.assertIn("module-nav-tile-title", tile, "格子有名称")
-        self.assertIn("countText", tile, "格子有状态 chip")
+        # 3.7.6：格子去全部数字徽标，改三段式（图标 + 名称 + 已启用/未启用），
+        # 未就绪时中性占位 "—"。
+        self.assertNotIn("countText", tile, "3.7.6 格子不再有数字徽标")
+        self.assertNotIn("countColor", tile, "3.7.6 格子不再有数字徽标")
+        self.assertIn("module-nav-tile-status", tile, "格子有启用状态段")
+        card = _read(MODULE_NAV_CARD)
+        self.assertIn('"已启用"', card)
+        self.assertIn('"未启用"', card)
+        self.assertIn('"—"', card, "未就绪时渲染中性占位")
         self.assertIn("@click=\"emit('navigate', item.value)\"", tile, "格子点进对应页签独立视图")
         self.assertIn("@navigate=\"navTo\"", _template(page), "复用现有导航接线")
 
     def test_tile_chips_stay_neutral(self):
-        # 3.7.4 D23：计数 chip 统一中性色，不因加“已启用 n / 7”带回多色。
-        self.assertIn('countColor: "default"', _read(DASHBOARD_PAGE))
+        # 3.7.6：数字徽标全删，格子状态只展示启用状态（已启用/未启用，
+        # 未就绪中性占位 "—"），不再有计数 chip 与 countColor。
+        page = _read(DASHBOARD_PAGE)
+        self.assertNotIn("countColor", page, "3.7.6 格子不再有计数 chip 颜色")
+        self.assertNotIn("countText", page, "3.7.6 格子不再有数字徽标")
+        card = _read(MODULE_NAV_CARD)
+        self.assertNotIn("countColor", card)
+        self.assertNotIn("countText", card)
+        self.assertIn("module-nav-tile-status", card, "格子状态段只展示启用状态")
+        self.assertIn('"已启用"', card, "状态只展示启用状态")
+        self.assertIn('"未启用"', card)
+        self.assertIn('"—"', card, "未就绪是中性占位")
 
 
 class TestHistoryCleanList(unittest.TestCase):
@@ -244,7 +280,9 @@ class TestQuickActionRow(unittest.TestCase):
         self.assertIn("min-height: 44px", style)
         self.assertIn("border-radius: 12px", style)
         template = _template(_read(DASHBOARD_PAGE))
-        self.assertEqual(template.count("dashboard-quick-btn"), 3, "快捷行应正好 3 个按钮，不全堆")
+        # 3.7.6：快捷行 3 个变 4 个，补「配置中心」（发 open-config）。
+        self.assertEqual(template.count("dashboard-quick-btn"), 4, "快捷行应正好 4 个按钮：立即搜索/智能体检/清理缓存/配置中心")
+        self.assertIn("配置中心", template)
 
 
 class TestStatsAndRuntimeCompactRows(unittest.TestCase):
@@ -273,13 +311,35 @@ class TestKeptBehavior375(unittest.TestCase):
     """保留：单屏仪表盘 + 七页签独立视图、配置区空白修复、3.7.3 gutter、版本升到 3.7.5。"""
 
     def test_dashboard_tab_first_and_default_unchanged(self):
-        template = _template(_read(WORKBENCH))
-        values = re.findall(r'<v-tab value="([^"]+)">', template)
-        self.assertEqual(
-            values,
-            ["dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels"],
-            "页签栏首位仍是仪表盘，其余七页签顺序不动",
+        # 3.7.6：v-tabs 整条删，导航只走仪表盘格子——MAIN_TABS 顺序校验
+        # 保留，仪表盘是逻辑首位、默认 mainTab 是 dashboard；每页签顶部
+        # 有标题行（返回仪表盘 + 页签标题），格子点按经 onDashboardNavigate 切页签。
+        workbench = _read(WORKBENCH)
+        template = _template(workbench)
+        self.assertNotIn("<v-tabs", template, "3.7.6 页签切换条已删")
+        self.assertNotIn("<v-tab", template, "3.7.6 页签切换条已删")
+        self.assertIn(
+            'const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]',
+            workbench,
+            "MAIN_TABS 顺序校验保留",
         )
+        self.assertIn('ref(props.navKey === "channels" ? "channels" : "dashboard")', workbench)
+        self.assertIn('"csxMainTab"', workbench)
+        self.assertIn("function onDashboardNavigate(value)", workbench)
+        self.assertIn("mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB", workbench)
+        # 仪表盘 pane 在七页签 pane 之前（逻辑首位），七页签 pane 按 MAIN_TABS 顺序排列。
+        positions = [
+            template.index(f"v-show=\"mainTab === '{value}'\"")
+            for value in ("dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels")
+        ]
+        self.assertEqual(
+            positions,
+            sorted(positions),
+            "仪表盘 pane 应在首位，七页签 pane 按 MAIN_TABS 顺序排列",
+        )
+        # 每页签顶部标题行：返回仪表盘入口 + 页签标题。
+        self.assertIn("pane-title-row", template)
+        self.assertEqual(template.count("返回仪表盘"), 7, "七页签每页顶部都应有返回仪表盘入口")
 
     def test_config_area_root_cause_fix_untouched(self):
         style = _style_text(_read(WORKBENCH))
@@ -312,15 +372,15 @@ class TestKeptBehavior375(unittest.TestCase):
         for banned in ("AppleBentoCard", "apple-theme", "aurora", "position: fixed"):
             self.assertNotIn(banned, workbench_text, f"PluginWorkbench.vue 不得带回 {banned}")
 
-    def test_version_3_7_5_consistent(self):
-        # 3.7.5 整合升版：version.py / package.v3.json 与断言一起翻到 3.7.5。
+    def test_version_3_7_6_consistent(self):
+        # 3.7.6 整合升版：version.py / package.v3.json 与断言一起翻到 3.7.6。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.5"', version_py)
+        self.assertIn('VERSION = "3.7.6"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.5")
-        notes = entry["history"]["v3.7.5"]
+        self.assertEqual(entry["version"], "3.7.6")
+        notes = entry["history"]["v3.7.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 

@@ -79,20 +79,35 @@ class TestNewComponentsExist(unittest.TestCase):
 class TestHomeLayoutGrid(unittest.TestCase):
     def test_account_system_row_is_7_5(self):
         source = _read_dashboard("DashboardPage.vue")
-        self.assertIn("<v-row", source, "首页首行应用 v-row 分栏")
+        # 3.7.6：首行不再用 v-row/v-col（宿主间距链失效，窄屏顶边只剩约
+        # 8px），改普通 flex div；7/5 分栏比写死在 scoped 样式里。
+        self.assertNotIn("<v-row", source, "3.7.6 首行不再用 v-row")
+        self.assertNotIn("<v-col", source, "3.7.6 首行不再用 v-col")
+        self.assertIn('class="dashboard-top-row"', source, "首行应是普通 flex div")
         account = re.search(
-            r"<v-col\s+cols=\"12\"\s+md=\"7\"[^>]*>\s*<AccountCard", source
+            r'<div class="dashboard-top-col dashboard-top-col--main">\s*<AccountCard',
+            source,
         )
-        self.assertIsNotNone(account, "账户卡应为 cols=12 md=7")
+        self.assertIsNotNone(account, "账户卡应在 7 份主列")
         status = re.search(
-            r"<v-col\s+cols=\"12\"\s+md=\"5\"[^>]*>\s*<SystemStatusCard", source
+            r'<div class="dashboard-top-col dashboard-top-col--side">\s*<SystemStatusCard',
+            source,
         )
-        self.assertIsNotNone(status, "系统状态卡应为 cols=12 md=5")
+        self.assertIsNotNone(status, "系统状态卡应在 5 份侧列")
+        style = "".join(body for _attrs, body in _style_blocks(source))
+        self.assertIn("flex: 7 1 0", style, "主列仍是 7 份")
+        self.assertIn("flex: 5 1 0", style, "侧列仍是 5 份")
 
     def test_home_uses_plain_vuetify(self):
         source = _read_dashboard("DashboardPage.vue")
-        for tag in ("<v-container", "<v-row", "<v-col", "<v-card", "<v-btn"):
+        # 3.7.6：首行改普通 flex div，不再用 v-row/v-col；其余仍是 plain
+        # Vuetify（v-container/v-card/v-btn），无自研栅格与自定义主题类。
+        for tag in ("<v-container", "<v-card", "<v-btn"):
             self.assertIn(tag, source, f"首页缺 plain Vuetify 组件 {tag}")
+        self.assertNotIn("<v-row", source, "3.7.6 首行不再用 v-row")
+        self.assertNotIn("<v-col", source, "3.7.6 首行不再用 v-col")
+        self.assertNotIn("csx-theme", source, "首页不得带回自研主题")
+        self.assertNotIn("tokens.css", source, "首页不得带回自研主题")
 
     def test_no_window_shell_or_fixed_dock(self):
         for name in ("DashboardPage.vue", *NEW_COMPONENTS):
@@ -219,12 +234,21 @@ class TestModuleNavCard(unittest.TestCase):
 
     def test_module_nav_counts_from_existing_state(self):
         page = _read_dashboard("DashboardPage.vue")
-        # 计数口径只用已有状态：channels/summary、/overview runtime。
-        # 3.7.5：最近转存（失败记录表）已删，recentHistory 不再是计数来源。
-        self.assertIn("search_enabled", page)
+        # 3.7.6：格子去全部数字徽标，只展示启用状态——父组件按单模块开关
+        # 计数下发 enabled 布尔（未就绪为 null），不再有 search_enabled /
+        # countText / countColor。
+        self.assertNotIn("search_enabled", page)
+        self.assertNotIn("countText", page)
+        self.assertNotIn("countColor", page)
+        self.assertIn("enabled:", page, "格子应传 enabled 布尔")
         self.assertIn("activeTaskCount", page)
         self.assertNotIn("recentHistory", page)
         self.assertIn("accountConnected", page)
+        card = _read_dashboard("ModuleNavCard.vue")
+        self.assertIn("module-nav-tile-status", card, "格子状态段只展示启用状态")
+        self.assertIn('"已启用"', card)
+        self.assertIn('"未启用"', card)
+        self.assertIn('"—"', card, "未就绪时渲染中性占位，不先给错误的未启用")
 
     def test_module_nav_grid_breakpoints(self):
         card = _read_dashboard("ModuleNavCard.vue")
@@ -278,11 +302,11 @@ class TestHistoryOnHome(unittest.TestCase):
 
 
 class TestVersionUntouched(unittest.TestCase):
-    def test_version_3_7_5_consistent(self):
-        # 3.7.5 升版：首页与设置页按 115STRM 截图重做、失败记录删除。
+    def test_version_3_7_6_consistent(self):
+        # 3.7.6 升版：手机端布局清理（首行 flex、格子只展示启用状态、删频道与渠道卡）。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.7.5"', version)
-        self.assertNotIn('"3.7.4"', version)
+        self.assertIn('"3.7.6"', version)
+        self.assertNotIn('"3.7.5"', version)
 
     def test_no_package_or_version_file_change_markers(self):
         # 本测试只读版本文件；实际改动面由 git diff 复核。

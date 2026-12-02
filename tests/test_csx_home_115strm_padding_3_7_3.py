@@ -207,9 +207,12 @@ class TestWorkbenchGutters(unittest.TestCase):
     def test_header_tabs_panes_share_gutter(self):
         workbench = _read(WORKBENCH)
         style = _style_text(workbench)
+        # 3.7.6：页签切换条已删，.workspace-tabs-wrap 不再有样式规则；
+        # 顶栏与七页签 pane 的横向 gutter 仍写死 16px，页面顶部留白改由
+        # .cloud-app-page 的 padding-top: 16px 保证。
+        self.assertNotIn(".workspace-tabs-wrap", workbench, "3.7.6 页签切换条已删")
         for selector, label in (
             (".app-header", "顶栏"),
-            (".workspace-tabs-wrap", "页签栏"),
             (".workspace-pane", "七页签 pane"),
         ):
             body = _rule_body(style, selector)
@@ -218,15 +221,21 @@ class TestWorkbenchGutters(unittest.TestCase):
             self.assertIn("left", sides, f"{label}必须显式声明横向 padding")
             self.assertEqual(sides["left"], 16, f"{label}桌面横向 gutter 应为 16px")
             self.assertEqual(sides["right"], 16)
+        page_body = _rule_body(style, ".cloud-app-page")
+        self.assertIsNotNone(page_body, ".cloud-app-page 应有样式规则")
+        self.assertIn("padding-top: 16px", page_body, "桌面页面顶部留白应写死 16px")
 
     def test_workbench_narrow_gutters_12px(self):
         workbench = _read(WORKBENCH)
         style = _style_text(workbench)
         bodies = _media_bodies(style, NARROW_QUERY)
         self.assertTrue(bodies, "应有 ≤959px 媒体查询")
+        # 3.7.6：页签栏已删，不再断言其窄屏 padding；顶栏与七页签 pane
+        # 的窄屏横向 gutter 仍是 12px，页面顶部留白改由 .cloud-app-page
+        # 的 padding-top: 12px 保证。
+        self.assertNotIn(".workspace-tabs-wrap", workbench, "3.7.6 页签切换条已删")
         for selector, label in (
             (".app-header", "顶栏"),
-            (".workspace-tabs-wrap", "页签栏"),
             (".workspace-pane", "七页签 pane"),
         ):
             sides: dict[str, float] = {}
@@ -237,6 +246,16 @@ class TestWorkbenchGutters(unittest.TestCase):
             self.assertIn("left", sides, f"≤959px 下{label}仍须显式横向 padding")
             self.assertEqual(sides["left"], 12, f"390px 下{label}左右留 12px，不贴边")
             self.assertEqual(sides["right"], 12)
+        page_tops = []
+        for media_body in bodies:
+            rule = _rule_body(media_body, ".cloud-app-page")
+            if rule is not None:
+                page_tops.append(rule)
+        self.assertTrue(page_tops, "≤959px 下 .cloud-app-page 应有规则")
+        self.assertTrue(
+            any("padding-top: 12px" in rule for rule in page_tops),
+            "390px 下页面顶部留白应写死 12px",
+        )
 
     def test_gutters_do_not_double_count(self):
         # 留白各写一次、不叠加：.workspace-body 不写横向 padding，
@@ -285,19 +304,18 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
     def test_sections_follow_upstream_order(self):
         # 上游 Page.vue 自上而下：账户 7/5 + 系统状态 → 功能 tile →
         # FUSE + 同步删除历史 → 路径拓扑；CSX 对应：账户/系统 → 七模块
-        # 格子 → 统计 → 进行中 → 频道/渠道。3.7.5：最近转存（失败记录表）
-        # 已删，不在顺序里。
+        # 格子 → 统计 → 进行中 → 底部快捷行。3.7.5：最近转存（失败记录表）
+        # 已删，不在顺序里。3.7.6：频道与渠道摘要卡已删，底部快捷行
+        # 补第 4 个「配置中心」，是首页最后一节。
         page = _read(DASHBOARD_PAGE)
         template = _template(page)
-        # 3.7.4：频道/渠道两张卡合并为一张「频道与渠道」摘要卡，底部
-        # 「快捷操作」卡直接删除；其余节顺序不动。
         order = [
             ("<AccountCard", "账户卡"),
             ("<SystemStatusCard", "系统状态卡"),
             ("<ModuleNavCard", "七模块导航格子"),
             ("<StatsGrid", "转存统计"),
             ("<RuntimeCard", "进行中任务"),
-            ("频道与渠道", "频道与渠道摘要卡"),
+            ("dashboard-quick-row", "底部快捷行"),
         ]
         positions = []
         for marker, label in order:
@@ -307,22 +325,40 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
         self.assertEqual(
             positions,
             sorted(positions),
-            "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中 → 频道与渠道",
+            "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中 → 快捷行",
         )
         self.assertNotIn("<HistoryTable", template, "3.7.5 最近转存已删")
+        self.assertNotIn("频道与渠道", template, "3.7.6 频道与渠道摘要卡已删")
 
     def test_account_system_row_still_7_5_side_by_side(self):
         # 上游 ROW 1：7/5 分栏（≤900px 堆叠）；CSX 用 Vuetify md 断点
         # （960px，最接近的标准断点），不是上下堆大卡片。
+        # 3.7.6：首行不再用 v-row/v-col，改普通 flex div（.dashboard-top-row），
+        # 7/5 分栏比写死为 flex: 7 1 0 / 5 1 0，≤959px 改上下堆叠。
         page = _read(DASHBOARD_PAGE)
         template = _template(page)
+        self.assertNotIn("<v-row", template, "3.7.6 首行不再用 v-row")
+        self.assertNotIn("<v-col", template, "3.7.6 首行不再用 v-col")
         row = re.search(
-            r"<v-row>\s*<v-col cols=\"12\" md=\"7\" class=\"d-flex\">"
-            r".*?<AccountCard.*?md=\"5\".*?<SystemStatusCard.*?</v-row>",
+            r'<div class="dashboard-top-row">\s*'
+            r'<div class="dashboard-top-col dashboard-top-col--main">\s*<AccountCard'
+            r".*?"
+            r'<div class="dashboard-top-col dashboard-top-col--side">\s*<SystemStatusCard',
             template,
             flags=re.DOTALL,
         )
-        self.assertIsNotNone(row, "账户 7 / 系统状态 5 应并排（md=7/5），≤960px 才堆叠")
+        self.assertIsNotNone(row, "账户 7 / 系统状态 5 应并排（flex 7/5），≤959px 才堆叠")
+        style = _style_text(page)
+        self.assertIn("flex: 7 1 0", style, "账户列仍是 7 份")
+        self.assertIn("flex: 5 1 0", style, "系统状态列仍是 5 份")
+        bodies = _media_bodies(style, NARROW_QUERY)
+        self.assertTrue(
+            any(
+                "flex-direction: column" in (_rule_body(body, ".dashboard-top-row") or "")
+                for body in bodies
+            ),
+            "≤959px 下首行应上下堆叠",
+        )
 
     def test_module_nav_still_seven_tiles(self):
         page = _read(DASHBOARD_PAGE)
@@ -350,17 +386,35 @@ class TestKeptBehavior373(unittest.TestCase):
         self.assertIn("overflow: visible", scroll)
 
     def test_dashboard_tab_first_and_default_unchanged(self):
+        # 3.7.6：v-tabs 整条删，导航只走仪表盘格子——MAIN_TABS 顺序校验
+        # 保留，仪表盘是逻辑首位、默认 mainTab 是 dashboard；每页签顶部
+        # 有标题行（返回仪表盘 + 页签标题），格子点按经 onDashboardNavigate 切页签。
         workbench = _read(WORKBENCH)
         template = _template(workbench)
-        values = re.findall(r'<v-tab value="([^"]+)">', template)
-        self.assertEqual(
-            values,
-            ["dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels"],
-            "页签栏首位仍是仪表盘，其余七页签顺序不动",
+        self.assertNotIn("<v-tabs", template, "3.7.6 页签切换条已删")
+        self.assertNotIn("<v-tab", template, "3.7.6 页签切换条已删")
+        self.assertIn(
+            'const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]',
+            workbench,
+            "MAIN_TABS 顺序校验保留",
         )
         self.assertIn('ref(props.navKey === "channels" ? "channels" : "dashboard")', workbench)
         self.assertIn('"csxMainTab"', workbench)
         self.assertIn("function onDashboardNavigate(value)", workbench)
+        self.assertIn("mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB", workbench)
+        # 仪表盘 pane 在七页签 pane 之前（逻辑首位），七页签 pane 按 MAIN_TABS 顺序排列。
+        positions = [
+            template.index(f"v-show=\"mainTab === '{value}'\"")
+            for value in ("dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels")
+        ]
+        self.assertEqual(
+            positions,
+            sorted(positions),
+            "仪表盘 pane 应在首位，七页签 pane 按 MAIN_TABS 顺序排列",
+        )
+        # 每页签顶部标题行：返回仪表盘入口 + 页签标题。
+        self.assertIn("pane-title-row", template)
+        self.assertEqual(template.count("返回仪表盘"), 7, "七页签每页顶部都应有返回仪表盘入口")
 
     def test_no_new_global_css(self):
         # §8.3 合规：不新增全局 CSS，只允许 scoped/局部覆盖。
@@ -373,13 +427,13 @@ class TestKeptBehavior373(unittest.TestCase):
             self.assertNotIn(":global(", source, f"{os.path.basename(path)} 不得新增 :global 规则")
             self.assertNotIn("position: fixed", source, "不得带回 fixed Dock/悬浮条")
 
-    def test_version_3_7_5_consistent(self):
-        # 3.7.5 集成升版：version.py / package.v3.json 与本文件断言一起翻到 3.7.5。
+    def test_version_3_7_6_consistent(self):
+        # 3.7.6 集成升版：version.py / package.v3.json 与本文件断言一起翻到 3.7.6。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.5"', version_py)
+        self.assertIn('VERSION = "3.7.6"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.7.5")
+        self.assertEqual(package["CloudSubscribeX"]["version"], "3.7.6")
 
 
 if __name__ == "__main__":

@@ -114,17 +114,31 @@ class TestSevenTabsStructure(unittest.TestCase):
     def test_tabs_dashboard_first_seven_pages_in_order_default_dashboard(self):
         workbench = _read(WORKBENCH)
         template = re.sub(r"<!--.*?-->", "", workbench.split("<script")[0], flags=re.DOTALL)
-        self.assertIn("<v-tabs v-model=\"mainTab\"", template)
-        values = re.findall(r'<v-tab value="([^"]+)">', template)
-        self.assertEqual(
-            values,
-            ["dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels"],
+        # 3.7.6：v-tabs 整条删，导航只走仪表盘格子——MAIN_TABS 顺序校验
+        # 保留，仪表盘是逻辑首位、默认 mainTab 是 dashboard；每页签顶部
+        # 有标题行（返回仪表盘 + 页签标题）。
+        self.assertNotIn("<v-tabs", template, "3.7.6 页签切换条已删")
+        self.assertNotIn("<v-tab", template, "3.7.6 页签切换条已删")
+        self.assertIn(
+            'const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]',
+            workbench,
+            "MAIN_TABS 顺序校验保留",
         )
         for label in ("仪表盘", "搜索", "订阅", "下载", "整理", "STRM", "网盘驱动", "渠道管理"):
             self.assertIn(label, template)
+        positions = [
+            template.index(f"v-show=\"mainTab === '{value}'\"")
+            for value in ("dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels")
+        ]
+        self.assertEqual(
+            positions,
+            sorted(positions),
+            "仪表盘 pane 应在首位，七页签 pane 按 MAIN_TABS 顺序排列",
+        )
+        self.assertIn("pane-title-row", template, "每页签顶部应有标题行")
+        self.assertEqual(template.count("返回仪表盘"), 7, "七页签每页顶部都应有返回仪表盘入口")
         # 没有独立的失败记录页签。
-        self.assertNotIn('<v-tab value="history">', template)
-        self.assertNotIn("失败记录", template.split("<v-tabs")[1].split("</v-tabs>")[0])
+        self.assertNotIn("失败记录", template)
         # 3.7.2：首屏默认仪表盘；只有直达渠道管理才默认渠道页。
         # 七页签内部默认仍是订阅页（DEFAULT_TAB，见 onDashboardNavigate）。
         self.assertIn(
@@ -174,12 +188,20 @@ class TestSevenTabsStructure(unittest.TestCase):
     def test_subscribe_tab_narrowed_no_stats_or_recent(self):
         subscribe = _read(os.path.join(TABS_DIR, "SubscribeTab.vue"))
         template = re.sub(r"<!--.*?-->", "", subscribe.split("<script")[0], flags=re.DOTALL)
-        self.assertIn("<RuntimeCard", template)
+        # 3.7.6：订阅页的 RuntimeCard 已删（运行中任务只在仪表盘看），
+        # runtime/active props 与 stop-task emit 一并删除。
+        self.assertNotIn("<RuntimeCard", template, "3.7.6 订阅页不再挂 RuntimeCard")
+        self.assertNotIn("RuntimeCard", subscribe, "3.7.6 订阅页不再有 RuntimeCard")
+        self.assertNotIn(":runtime=", template, "3.7.6 订阅页不再传 runtime prop")
+        self.assertNotIn("@stop-task", template, "3.7.6 订阅页不再有 stop-task emit")
         self.assertNotIn("StatsGrid", template)
         self.assertNotIn("最近转存", template)
         # 3.7.5：失败记录表已删，订阅页不再挂 TabFailureTable。
         self.assertNotIn("TabFailureTable", template)
         self.assertIn("TabConfigSection", template)
+        # 运行中任务只在仪表盘看：DashboardPage 仍挂 RuntimeCard。
+        dashboard = _read(os.path.join(SRC, "components", "dashboard", "DashboardPage.vue"))
+        self.assertIn("<RuntimeCard", dashboard, "运行中任务只在仪表盘看")
 
     def test_no_standalone_history_tab_doctor_or_offline_menu(self):
         workbench = _read(WORKBENCH)
@@ -200,9 +222,10 @@ class TestSevenTabsStructure(unittest.TestCase):
         download = _read(os.path.join(TABS_DIR, "DownloadTab.vue"))
         self.assertIn("<OfflineTasksPanel", download)
         self.assertIn(":show-close=\"false\"", download)
-        # 背压只读展示，不另加阈值配置字段。
-        self.assertIn("backpressure", download)
-        self.assertIn("上传背压", download)
+        # 3.7.6：下载页的“上传背压”卡已删（backpressure prop 一并删除），
+        # 离线任务面板保留。
+        self.assertNotIn("backpressure", download, "3.7.6 上传背压卡已删")
+        self.assertNotIn("上传背压", download, "3.7.6 上传背压卡已删")
         self.assertNotIn("backpressure_threshold", download)
         self.assertNotIn("backpressure_paused", download)
 
@@ -236,9 +259,10 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("csxMainTab", dashboard)
         self.assertIn("goTab", dashboard)
 
-    def test_version_stays_3_7_5(self):
+    def test_version_stays_3_7_6(self):
         version = _read(VERSION_PY)
-        self.assertIn('"3.7.5"', version)
+        self.assertIn('"3.7.6"', version)
+        self.assertNotIn('"3.7.5"', version)
         self.assertNotIn('"3.7.4"', version)
         self.assertNotIn('"3.7.3"', version)
         self.assertNotIn('"3.7.2"', version)
