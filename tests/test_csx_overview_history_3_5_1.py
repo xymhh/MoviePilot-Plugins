@@ -18,6 +18,7 @@ cloudsubscribex 包；setUpClass 里 DB 链（manager / repositories）
 复用 v2 测试同款加载方式（v2/v3 的 database 源码一致），v3 的
 storage / retry_index / platform_overview 则在 csx351 名下加载。
 """
+import datetime
 import os
 import sys
 import tempfile
@@ -26,6 +27,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+
+import pytz
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -241,16 +244,26 @@ class OverviewHistoryTests(unittest.TestCase):
         self.store.initialize()
         self.repo = self.store.repositories.retry_index
 
-    def _seed(self):
+    def _seed(self, day: str = "2026-12-02"):
+        """播 4 行：day 当天 3 行（失败/成功/处理中各 1），前一天 1 行。
+
+        day 默认 2026-12-02（显式传日期的 history_overview 用例保持原样）；
+        走 wall-clock 的 api_platform_overview 用例传当天日期，否则一过
+        午夜（Asia/Shanghai）“今日转存”就对不上——3.7.8 CI 曾因此挂 1 项。
+        """
+        yesterday = (
+            datetime.datetime.strptime(day, "%Y-%m-%d")
+            - datetime.timedelta(days=1)
+        ).strftime("%Y-%m-%d")
         rows = [
             # 今天失败 1 条
             retry_index_module.record_to_index_row(
-                _failed_record(), "失败"
+                _failed_record(time=f"{day} 10:00:00"), "失败"
             ),
             # 昨天失败 1 条
             retry_index_module.record_to_index_row(
                 _failed_record(
-                    time="2026-12-01 09:00:00",
+                    time=f"{yesterday} 09:00:00",
                     file_name="Show - S01E02.mkv",
                     source_file_name="Show - S01E02.mkv",
                     episode=2,
@@ -260,7 +273,7 @@ class OverviewHistoryTests(unittest.TestCase):
             # 今天待修复（status 成功）1 条
             retry_index_module.record_to_index_row(
                 _failed_record(
-                    time="2026-12-02 11:00:00",
+                    time=f"{day} 11:00:00",
                     file_name="Show - S01E03.mkv",
                     source_file_name="Show - S01E03.mkv",
                     episode=3, status="成功", stage="finalize",
@@ -272,7 +285,7 @@ class OverviewHistoryTests(unittest.TestCase):
             # 今天处理中 1 条
             retry_index_module.record_to_index_row(
                 _failed_record(
-                    time="2026-12-02 08:00:00",
+                    time=f"{day} 08:00:00",
                     file_name="Show - S01E04.mkv",
                     source_file_name="Show - S01E04.mkv",
                     episode=4, status="处理中", stage="retry",
@@ -329,8 +342,15 @@ class OverviewHistoryTests(unittest.TestCase):
 
     def test_platform_overview_returns_success(self):
         """仪表盘首卡与“最近转存”走的同一条路：api_platform_overview
-        必须返回 success 且含 stats + recent_history；第二调走缓存。"""
-        self._seed()
+        必须返回 success 且含 stats + recent_history；第二调走缓存。
+
+        种子日期取服务同一算法的“今天”（settings.TZ=Asia/Shanghai），
+        不能写死 2026-12-02——一过午夜今日转存就对不上。
+        """
+        today = datetime.datetime.now(
+            pytz.timezone("Asia/Shanghai")
+        ).strftime("%Y-%m-%d")
+        self._seed(day=today)
         service = _make_overview_stub(self.store)
         first = service.api_platform_overview(include_runtime=False)
         self.assertTrue(first["success"])
