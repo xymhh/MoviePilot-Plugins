@@ -111,24 +111,26 @@ def _run_node(script):
 
 
 class TestSevenTabsStructure(unittest.TestCase):
-    def test_tabs_seven_pages_in_order_default_subscribe(self):
+    def test_tabs_dashboard_first_seven_pages_in_order_default_dashboard(self):
         workbench = _read(WORKBENCH)
         template = re.sub(r"<!--.*?-->", "", workbench.split("<script")[0], flags=re.DOTALL)
         self.assertIn("<v-tabs v-model=\"mainTab\"", template)
         values = re.findall(r'<v-tab value="([^"]+)">', template)
         self.assertEqual(
             values,
-            ["search", "subscribe", "download", "organize", "strm", "drive", "channels"],
+            ["dashboard", "search", "subscribe", "download", "organize", "strm", "drive", "channels"],
         )
-        for label in ("搜索", "订阅", "下载", "整理", "STRM", "网盘驱动", "渠道管理"):
+        for label in ("仪表盘", "搜索", "订阅", "下载", "整理", "STRM", "网盘驱动", "渠道管理"):
             self.assertIn(label, template)
         # 没有独立的失败记录页签。
         self.assertNotIn('<v-tab value="history">', template)
         self.assertNotIn("失败记录", template.split("<v-tabs")[1].split("</v-tabs>")[0])
-        # 默认订阅页；只有直达渠道管理才默认渠道页。
+        # 3.7.2：首屏默认仪表盘；只有直达渠道管理才默认渠道页。
+        # 七页签内部默认仍是订阅页（DEFAULT_TAB，见 onDashboardNavigate）。
         self.assertIn(
-            'ref(props.navKey === "channels" ? "channels" : "subscribe")', workbench
+            'ref(props.navKey === "channels" ? "channels" : "dashboard")', workbench
         )
+        self.assertIn('const DEFAULT_TAB = "subscribe"', workbench)
         # 仪表盘快捷入口经 sessionStorage 指名首屏页签。
         self.assertIn('"csxMainTab"', workbench)
         self.assertIn("MAIN_TABS", workbench)
@@ -232,11 +234,11 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("csxMainTab", dashboard)
         self.assertIn("goTab", dashboard)
 
-    def test_version_stays_3_7_1(self):
+    def test_version_stays_3_7_2(self):
         version = _read(VERSION_PY)
-        self.assertIn('"3.7.1"', version)
+        self.assertIn('"3.7.2"', version)
+        self.assertNotIn('"3.7.1"', version)
         self.assertNotIn('"3.7.0"', version)
-        self.assertNotIn('"3.6.6"', version)
 
 
 class TestChannelFormTakeover(unittest.TestCase):

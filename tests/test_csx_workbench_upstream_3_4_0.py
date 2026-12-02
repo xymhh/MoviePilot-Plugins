@@ -98,10 +98,13 @@ class WorkbenchUpstreamTests(unittest.TestCase):
             self.assertIn(label, TEMPLATE)
         self.assertNotIn('<v-tab value="history">', TEMPLATE, "失败记录不再单独成页")
         self.assertNotIn('<v-tab value="tasks">', TEMPLATE, "旧 tasks 页已拆为订阅页")
-        # 默认订阅页；只有直达渠道管理（navKey=channels）才默认渠道页。
+        # 3.7.2：首屏默认仪表盘页签；只有直达渠道管理（navKey=channels）才默认渠道页。
+        # 七页签内部默认仍是订阅页（DEFAULT_TAB，见 onDashboardNavigate）。
+        self.assertIn('<v-tab value="dashboard">', TEMPLATE, "首位应是仪表盘页签")
         self.assertIn(
-            'ref(props.navKey === "channels" ? "channels" : "subscribe")', WORKBENCH
+            'ref(props.navKey === "channels" ? "channels" : "dashboard")', WORKBENCH
         )
+        self.assertIn('const DEFAULT_TAB = "subscribe"', WORKBENCH)
 
     def test_bento_tiles_and_self_made_classes_gone(self):
         self.assertNotIn("csx-", WORKBENCH, "PluginWorkbench 不得再含任何 csx-* 类名")
@@ -177,11 +180,11 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         self.assertNotIn("overflow: hidden !important", STYLE)
         self.assertNotIn("html:has", STYLE)
         self.assertNotIn("body:has", STYLE)
-        # 3.7.1：顶栏固定在外层 flex 列里；仪表盘区与 Tab 栏都在唯一滚动区
-        # .workspace-body 内（仪表盘在上、页签在下同屏），Tab 栏 sticky 吸顶。
-        self.assertLess(TEMPLATE.index("<header"), TEMPLATE.index('<div class="workspace-body">'))
+        # 3.7.2：顶栏固定在外层 flex 列里；仪表盘区与 Tab 栏都在唯一滚动区
+        # .workspace-body 内（仪表盘与七页签互斥显示，不再同屏堆叠），Tab 栏 sticky 吸顶。
+        self.assertLess(TEMPLATE.index("<header"), TEMPLATE.index('class="workspace-body"'))
         self.assertLess(
-            TEMPLATE.index('<div class="workspace-body">'),
+            TEMPLATE.index('class="workspace-body"'),
             TEMPLATE.index('class="workspace-tabs-wrap"'),
         )
         self.assertIn("position: sticky", STYLE)
