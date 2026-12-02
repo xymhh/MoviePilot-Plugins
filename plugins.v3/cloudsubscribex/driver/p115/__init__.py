@@ -19,6 +19,13 @@ storage / provider / resume），对外暴露：
   ``settings.PROXY_HOST``，仍为空则直连。115 API 永不走代理。
 - ``partsize_mb``（默认 64）、``upload_concurrency``（默认 2）。
 - ``breaker_threshold``（默认 5）、``breaker_cooldown_seconds``（默认 300）。
+- ``upload_engine``（默认 ``"auto"``）：``auto``=p115oss 首选、失败回落
+  oss2；``p115oss``/``oss2``=只走该引擎，失败即报、不回落。
+- ``verify_enabled``（默认 True）、``verify_retries``（默认 2）：
+  上传后校验开关与重传总次数（含首次）；校验关时上传成功即返回、
+  不再校验（默认开，是 3.1.9 堵 0 字节假成功的防线）。
+- ``resume_enabled``（默认 True）：断点续传总开关，仅 oss2 路径生效；
+  关时不建 ``ResumeStore``，oss2 失败整体重传。
 - ``timeout_enabled``（默认 True）、``timeout_default``（默认
   ``{"connect": 30, "pool": 15, "read": 60, "write": 60}``）、
   ``timeout_slow``（默认 ``{"connect": 30, "pool": 15, "read": 300,
@@ -60,6 +67,10 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "timeout_enabled": True,
     "timeout_default": {"connect": 30, "pool": 15, "read": 60, "write": 60},
     "timeout_slow": {"connect": 30, "pool": 15, "read": 300, "write": 300},
+    "upload_engine": "auto",
+    "verify_enabled": True,
+    "verify_retries": 2,
+    "resume_enabled": True,
     "transfer_dir": "/Alist/影视/moviepilot/转存",
     "library_dir": "/Alist/影视/moviepilot/媒体库",
     "resume_path": None,
@@ -145,6 +156,17 @@ class P115Driver:
         self.partsize_mb = max(5, min(int(merged.get("partsize_mb") or 64), 512))
         self.upload_concurrency = max(1, min(int(merged.get("upload_concurrency") or 1), 16))
 
+        # 3.2.0：上传引擎三档 + 上传后校验 + 断点续传（非法值回落默认值）。
+        engine = str(merged.get("upload_engine") or "auto").strip().lower()
+        self.upload_engine = engine if engine in {"auto", "p115oss", "oss2"} else "auto"
+        self.verify_enabled = bool(merged.get("verify_enabled", True))
+        try:
+            verify_retries = int(merged.get("verify_retries", 2))
+        except (TypeError, ValueError):
+            verify_retries = 2
+        self.verify_retries = max(1, min(verify_retries, 5))
+        self.resume_enabled = bool(merged.get("resume_enabled", True))
+
         # client：超时两档（关闭时传 {}，见模块 docstring）。
         cookies = merged.get("cookie") or ""
         default_timeout, slow_timeout = _timeout_dicts(merged)
@@ -175,8 +197,12 @@ class P115Driver:
             cooldown_seconds=float(merged.get("breaker_cooldown_seconds") or 300),
         )
 
-        # resume：断点续传状态。
-        self.resume_store = ResumeStore(merged.get("resume_path"))
+        # resume：断点续传状态。开关关时不建 ResumeStore（oss2 路径
+        # 见 resume_store is None 即跳过续传）；开时 resume_path 为空
+        # 即默认路径（~/.local/share/cloudsubscribex/driver-p115-resume.json）。
+        self.resume_store = (
+            ResumeStore(merged.get("resume_path")) if self.resume_enabled else None
+        )
 
         # 接口层：upload → storage → provider（storage 依赖 upload）。
         self.upload_service = UploadService(
@@ -191,6 +217,9 @@ class P115Driver:
             http_pool=self.http_pool,
             proxies=self.proxies,
             resume_store=self.resume_store,
+            upload_engine=self.upload_engine,
+            verify_enabled=self.verify_enabled,
+            verify_retries=self.verify_retries,
             verify_fn=None,  # 下面 storage 建好后再接上，避免循环引用
         )
         self.storage = P115Storage(

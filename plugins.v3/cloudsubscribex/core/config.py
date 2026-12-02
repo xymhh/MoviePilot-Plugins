@@ -54,6 +54,15 @@ CONCURRENCY_AND_COOLDOWN_PARAMS: Dict[str, Dict[str, Any]] = {
         "kind": "speed",
         "note": "同时转存任务数（并行度）；也约束同一时刻对 115 的并发压力",
     },
+    "cross_transfer_backpressure_threshold": {
+        "default": 2,
+        "kind": "risk",
+        "note": (
+            "上传背压阈值：同时在途的非秒传文件数达到该值时暂停新下载，"
+            "等上传完成再放行；0=关闭（老行为）；仅 organize_after_upload "
+            "开启时生效"
+        ),
+    },
     "subscription_concurrency": {
         "default": 2,
         "kind": "speed",
@@ -380,6 +389,7 @@ class UIConfig:
             "cross_transfer_download_path": "/tmp",
             "cross_transfer_download_threads": 16,
             "cross_transfer_max_concurrent": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_max_concurrent"]["default"],
+            "cross_transfer_backpressure_threshold": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_backpressure_threshold"]["default"],
             "cross_transfer_aria2_enabled": False,
             "cross_transfer_aria2_connections": 64,
             "cross_transfer_aria2_max_concurrent": 2,
@@ -390,6 +400,12 @@ class UIConfig:
             "cross_transfer_upload_partsize_mb": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"],
             "cross_transfer_upload_breaker_threshold": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_breaker_threshold"]["default"],
             "cross_transfer_upload_breaker_cooldown_seconds": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_breaker_cooldown_seconds"]["default"],
+            # 3.2.0：115 上传引擎三档 + 上传后校验 + 断点续传（网盘页“上传引擎”组）。
+            # 校验默认开，是 3.1.9 堵 0 字节假成功的防线，不可改默认。
+            "upload_engine": "auto",
+            "upload_verify_enabled": True,
+            "upload_verify_retries": 2,
+            "upload_resume_enabled": True,
             "cross_transfer_rapid_miss_action": "abort",
             # 真实上传 115 的代理（空=直连，只作用于 115 上传/API）
             "cross_transfer_upload_proxy": "",
@@ -453,6 +469,10 @@ class UIConfig:
             "funnel_scan_dry_run": True,
             "upgrade_mode": "largest",
             "episode_dedup_enabled": True,
+            # media_exists 守卫：转存入口查媒体服务器（Emby/Jellyfin/Plex），
+            # 已在库但不在当前季目录的集直接跳过（宝珠 E21 经 MP 整理进另一目录
+            # 后又被重复下载的盲点）；默认开，115STRM 默认关是它的弱点。
+            "media_exists_guard_enabled": True,
             "verify_landed_enabled": True,
             "prefer_template_named_version": True,
             "quality_min_gain_percent": 10,

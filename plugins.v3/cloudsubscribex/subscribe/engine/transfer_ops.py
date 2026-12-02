@@ -8,7 +8,7 @@ import threading
 import time
 from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from app.core.config import global_vars
 from app.core.context import MediaInfo
@@ -69,6 +69,61 @@ class TransferOpsMixin(OwnerDelegator):
     """转存执行：秒传/跨盘/失败记录/结果核验/暂存清理。"""
 
 
+    def _media_exists_library_episodes(
+            self,
+            mediainfo: MediaInfo,
+            season: int,
+    ) -> Set[int]:
+        """media_exists 守卫的数据源：媒体服务器里该季已有的集号。
+
+        直接调 MP 核心 ``chain.media_exists(mediainfo)``（115STRM
+        intercept_if_exists_in_library 同款调用）：不传 server，全库
+        按剧名/TMDB 查，返回首个命中服务的 ``ExistMediaInfo.seasons``
+        （季→集号，整部剧，不只当前季目录）。只认严格结构：
+        ``seasons`` 必须是 dict、对应季的值必须是集号列表，否则按
+        未查到处理。开关关、无 chain、查询异常、返回 None 或结构
+        不符预期时一律返回空集合——守卫不生效，全部放行（fail-open，
+        与 115STRM 一致），绝不因一次查库失败卡住正常整理。
+        注意：该查询只看到媒体服务器已刮削入库的集；Emby 还没扫到
+        的新入库集不在结果里，守卫拦不住（下轮扫到后再拦）。
+        """
+        if not bool(getattr(self, "_media_exists_guard_enabled", True)):
+            return set()
+        try:
+            season_no = int(season)
+        except (TypeError, ValueError):
+            return set()
+        chain = getattr(self, "_chain", None)
+        if chain is None:
+            return set()
+        try:
+            exist_info = chain.media_exists(mediainfo=mediainfo)
+        except Exception as error:  # noqa: BLE001 - 查库异常 fail-open
+            logger.warning(
+                f"媒体库守卫查询异常（放行全部）：{error}", exc_info=True
+            )
+            return set()
+        if exist_info is None:
+            return set()
+        seasons = getattr(exist_info, "seasons", None)
+        if not isinstance(seasons, dict):
+            logger.warning("媒体库守卫返回结构不符合预期（放行全部）")
+            return set()
+        episodes = seasons.get(season_no)
+        if episodes is None:
+            episodes = seasons.get(str(season_no))
+        if not isinstance(episodes, (list, tuple, set, frozenset)):
+            return set()
+        library: Set[int] = set()
+        for value in episodes:
+            try:
+                number = int(value)
+            except (TypeError, ValueError):
+                continue
+            if number > 0:
+                library.add(number)
+        return library
+
     def _filter_entry_dedup_items(
             self,
             matched_items: List[Dict[str, Any]],
@@ -78,13 +133,23 @@ class TransferOpsMixin(OwnerDelegator):
     ) -> Tuple[List[Dict[str, Any]], Dict[int, Dict[str, Any]]]:
         """入口预检（Phase 3a 第 2 项）：已在库的项直接跳过。
 
-        复用 ``_collect_episode_versions``（一次季目录列目录 + 基线
-        并集，走 ``_season_listing_cache``）+ ``_episode_dedup_decision``；
-        决策 skip 的项不下载不转存，返回的 results 里 success=True、
-        skip_history=True，调用方按已处理计入（不记失败、不重试、
-        不进落盘自检、不发转存通知）。proceed/replace 的项原样放行
-        （replace 的旧版删除仍由 finalize/洗版路径按原有流程处理，
-        这里只做入口跳过）。
+        三层（按顺序，前两层是旧逻辑，第三层是 media_exists 守卫）：
+        1. ``_collect_episode_versions``（一次季目录列目录 + 基线
+           并集，走 ``_season_listing_cache``）+ ``_episode_dedup_decision``；
+           决策 skip 的项不下载不转存，返回的 results 里 success=True、
+           skip_history=True，调用方按已处理计入（不记失败、不重试、
+           不进落盘自检、不发转存通知）。proceed/replace 的项原样放行
+           （replace 的旧版删除仍由 finalize/洗版路径按原有流程处理，
+           这里只做入口跳过）。
+        2. media_exists 守卫（``_media_exists_library_episodes``）：
+           补前两层的盲点——入口判重只认一个现算季目录、12 小时漏斗窗
+           只覆盖 CSX 漏斗入库，经 MP 核心整理链进另一目录的文件
+           （如宝珠 E21 进「电视剧」）两边都看不见，下一轮又下一份。
+           守卫只拦「在媒体服务器库里、但不在当前季目录」的集：
+           该集已在库（Emby/Jellyfin/Plex 任一）→ 跳过（与判重同口径）；
+           部分在库 → 只处理不在库的集。已在当前季目录的集不受守卫
+           影响（洗版 replace 照旧），开关 ``media_exists_guard_enabled``
+           默认开，关时恢复老行为。
         判重关闭、查不到版本、查库异常时全部放行（fail-open）；
         最终兜底仍是 trigger_mp_organize 内的 MP 查库（第 12 项）。
         返回 (kept_items, {原下标: 跳过结果})。
@@ -93,19 +158,21 @@ class TransferOpsMixin(OwnerDelegator):
         if not items:
             return items, {}
         try:
-            if not self._owner.episode_dedup._episode_dedup_active():
-                return items, {}
+            dedup_active = self._owner.episode_dedup._episode_dedup_active()
         except Exception as error:
             logger.debug(f"入口判重开关不可用（放行全部）：{error}", exc_info=True)
-            return items, {}
-        try:
-            versions = self._owner.episode_dedup._collect_episode_versions(
-                subscribe, mediainfo, season
-            )
-        except Exception as error:
-            logger.debug(f"入口判重查库失败（放行全部）：{error}", exc_info=True)
-            return items, {}
-        if not versions:
+            dedup_active = False
+        versions: Dict[int, Any] = {}
+        if dedup_active:
+            try:
+                versions = self._owner.episode_dedup._collect_episode_versions(
+                    subscribe, mediainfo, season
+                )
+            except Exception as error:
+                logger.debug(f"入口判重查库失败（放行全部）：{error}", exc_info=True)
+                versions = {}
+        library_episodes = self._media_exists_library_episodes(mediainfo, season)
+        if not versions and not library_episodes:
             return items, {}
         kept: List[Dict[str, Any]] = []
         skipped: Dict[int, Dict[str, Any]] = {}
@@ -116,6 +183,27 @@ class TransferOpsMixin(OwnerDelegator):
                 kept.append(item)
                 continue
             if episode_no not in versions:
+                if episode_no in library_episodes:
+                    file_dict = item.get("file") or {}
+                    logger.info(
+                        f"{getattr(mediainfo, 'title', '')} "
+                        f"S{int(season):02d}E{episode_no:02d} 媒体库守卫跳过："
+                        "该集已在媒体服务器入库（不在当前季目录），不重复下载"
+                    )
+                    skipped[index] = {
+                        "item": item,
+                        "file_id": str(file_dict.get("id") or ""),
+                        "success": True,
+                        "pending_key": "",
+                        "failure_reason": "",
+                        "skip_history": True,
+                        "dedup_reason": "媒体库已存在该集",
+                        "media_exists_reason": "媒体库已存在该集",
+                        # 管线 confirm 阶段不给跳过项做落盘自检（没转存），landed
+                        # 恒为 None，与 _run_ingest_pipeline 的结果口径一致。
+                        "landed": None,
+                    }
+                    continue
                 kept.append(item)
                 continue
             file_dict = item.get("file") or {}
@@ -943,6 +1031,13 @@ class TransferOpsMixin(OwnerDelegator):
     ) -> Tuple[str, str]:
         """算媒体库目标路径（开关开时用；调用方没预算过就这里兜底）。
 
+        新契约（3.2.0 Q6，Howard 2026-12-02 定）：CSX 只在下载时重
+        命名，整理只移动、不改名。因此这里返回的组织名必须与文件现有
+        名字（``target_name`` 入参，即文件当前的名字）一致；不一致、
+        为空或算不出时一律返回 ("", "")，调用方回落 MP 整理，由 MP
+        按自己的模板改名入库——CSX 绝不替未改名文件起一个新名字，也
+        绝不把它原名移进媒体库。
+
         1.35.0：历史重试 / 字幕等路径不经过 ``_ingest_stage_transfer``，
         拿不到预存的 ``_organize_target``，之前就整批回落 MP 整理（线上
         2026-11-25 实测：所有文件都进了转存目录、没进媒体库）。这里用
@@ -950,11 +1045,26 @@ class TransferOpsMixin(OwnerDelegator):
         """
         if not self._organize_after_upload_enabled():
             return "", ""
+        current_name = str(target_name or "").strip()
         stashed_dir = str((file_item or {}).get("_organize_target") or "").strip()
         if stashed_dir:
-            return stashed_dir, str(
-                (file_item or {}).get("_organize_name") or target_name
+            # 预存的组织名必须与文件现有名字一致才可用：不一致说明预存
+            # 的是旧计划名、文件实际没按它保存，空名即回落 MP 整理。
+            stashed_name = str(
+                (file_item or {}).get("_organize_name") or ""
             ).strip()
+            if not stashed_name:
+                logger.warning(
+                    "整理目标已预存目录但缺少组织名，本次回落 MP 整理"
+                )
+                return "", ""
+            if stashed_name != current_name:
+                logger.warning(
+                    "预存组织名与文件现有名字不一致，本次回落 MP 整理："
+                    f"预存 {stashed_name}，现有 {current_name}"
+                )
+                return "", ""
+            return stashed_dir, stashed_name
         try:
             from .utils import resolve_effective_mediainfo
 
@@ -984,7 +1094,21 @@ class TransferOpsMixin(OwnerDelegator):
                 "整理目标未解析：命名服务未给出目录，本次回落 MP 整理"
             )
             return "", ""
-        return str(target_dir), str(final_name or target_name).strip()
+        # 组织名为空，或与文件现有名字不一致时一律回落 MP 整理：
+        # 前者是命名服务算不出（3.2.0 Q2），后者是文件未经下载改名
+        # （3.2.0 Q6）——两种都不许用下载原名顶替，也不得由 CSX 改名。
+        if not str(final_name or "").strip():
+            logger.warning(
+                "整理目标未解析：命名服务未给出组织名，本次回落 MP 整理"
+            )
+            return "", ""
+        if str(final_name).strip() != current_name:
+            logger.warning(
+                "组织名与文件现有名字不一致，本次回落 MP 整理："
+                f"组织名 {str(final_name).strip()}，现有 {current_name}"
+            )
+            return "", ""
+        return str(target_dir), str(final_name).strip()
 
     def _staging_root(self) -> str:
         """待整理目录：显式配置优先，空则回退 115 转存目录。"""
@@ -1018,6 +1142,9 @@ class TransferOpsMixin(OwnerDelegator):
         ``trigger_mp_organize``，线上表现为「文件都进了转存目录、没进媒体库」。
         这里把直存路径也接上：目标路径由 ``_resolve_organize_target`` 现算，
         算不出或整理失败才回落 MP 整理。
+        3.2.0 Q6：本插件整理只移动、不改名——组织名必须与保存名一致
+        （文件已在下载时改好名），不一致时直接回落 MP 整理，不调
+        organize_one（它也会拒绝，但这里回落 MP 才是正确出路）。
         """
         if self._organize_after_upload_enabled():
             item_hint = {"episode": (media or {}).get("episode")}
@@ -1025,10 +1152,16 @@ class TransferOpsMixin(OwnerDelegator):
                 item_hint, media, file_name,
             )
             service = self._organize_service() if target_dir else None
-            if target_dir and service is not None:
+            # 组织名为空时不许用保存名（下载原名）顶替（3.2.0 Q2），
+            # 组织名与保存名不一致时不许由 CSX 改名（3.2.0 Q6）——
+            # 两种都直接回落 MP 整理。
+            if (
+                target_dir and target_name and service is not None
+                and str(target_name).strip() == str(file_name or "").strip()
+            ):
                 result = service.organize_one(
                     str(save_dir or ""), str(file_name or ""),
-                    target_dir, target_name or str(file_name or ""),
+                    target_dir, target_name,
                     episode=int((media or {}).get("episode") or 0),
                 )
                 if result.get("success"):
@@ -1039,10 +1172,17 @@ class TransferOpsMixin(OwnerDelegator):
                         "reason": "organized",
                         "target": str(result.get("target") or ""),
                     }
-                return False, {
-                    "reason": "organize_failed",
-                    "message": str(result.get("message") or "整理失败"),
-                }
+                if str(result.get("reason") or "") == "name_mismatch":
+                    # organize_one 拒绝改名：未改名文件，回落 MP 整理。
+                    logger.warning(
+                        "本插件整理拒绝改名，回落 MP 整理："
+                        f"{file_name}（目标 {target_name}）"
+                    )
+                else:
+                    return False, {
+                        "reason": "organize_failed",
+                        "message": str(result.get("message") or "整理失败"),
+                    }
         return self._owner.mp_organize.trigger_mp_organize(
             save_dir, file_name, mediainfo=media, season=season,
         )
@@ -1073,7 +1213,26 @@ class TransferOpsMixin(OwnerDelegator):
                 "message": "本地文件路径为空，未上传待整理目录",
             }
         target_dir = str(target_dir or "").strip().rstrip("/")
-        target_name = str(target_name or "").strip() or local.name
+        target_name = str(target_name or "").strip()
+        # 组织名为空时拒绝入库（3.2.0 Q2）：不许用本地源文件名（下载原名）
+        # 顶替，文件留在待整理目录，下一轮重试可复用。
+        if not target_name:
+            return False, {
+                "reason": "no_target_name",
+                "message": "未解析到组织文件名，文件未进媒体库",
+            }
+        # 3.2.0 Q6：上传即落盘名，组织名必须与本地文件名一致（文件已在
+        # 下载时改好名）。不一致说明文件未经下载改名：拒绝上传，文件留
+        # 在本地、由调用方回落 MP 整理——绝不用组织名替它改名上传，也
+        # 不用原名上传进待整理目录再由 CSX 原名入库。
+        if target_name != local.name:
+            return False, {
+                "reason": "name_mismatch",
+                "message": (
+                    "组织名与本地文件名不一致，CSX 不再改名上传："
+                    f"{local.name}（组织名 {target_name}），请走 MP 整理"
+                ),
+            }
         if not target_dir:
             return False, {
                 "reason": "no_target_dir",
@@ -1309,15 +1468,47 @@ class TransferOpsMixin(OwnerDelegator):
                             effective_media[key] = value
                 if not effective_media.get("media_type") and media_type:
                     effective_media["media_type"] = media_type
-                task = self._transfer_service.create_from_cloud_file(
-                    source.key, item, self._cloud_drive.key, save_path, target_name,
-                    fallback=True,
-                    parent_task_id=parent_task_id,
-                    media=effective_media or None,
-                    # P2：跨盘只下载到本地，不向目标盘上传；下载完成后
-                    # 下方触发 MP 整理，由 MP 把本地文件上传进媒体库。
-                    download_only=True,
+                # 上传背压（Q4，3.2.0）：下载前先用源 sha1 探秒传。命中
+                # 不计背压；未命中先占一个非秒传在途位，满了就等空位
+                # （最长 30 分钟），超时本次记 failed、下一轮再试；没
+                # 有 sha1 或大小未知时不探，门在 TransferService._run
+                # 里仍会按任务 key 计数。占位由 _run 的 finally 统一
+                # 释放；只有 create 在占位后就抛错（任务没建起来）时
+                # 这里自己释放，免得占位空挂到 1 小时超龄。
+                probe_key = None
+                probe_sha1 = str(item.sha1 or source_sha1 or "").strip()
+                probe_size = int(getattr(item, "size", 0) or 0)
+                gate = getattr(
+                    self._transfer_service, "backpressure_gate", None
                 )
+                if gate is not None and probe_sha1 and probe_size > 0:
+                    probe_key = f"sha1:{probe_sha1.upper()}"
+                    try:
+                        probe_hit = self._transfer_service.probe_rapid_upload(
+                            probe_sha1, probe_size,
+                            f"{save_path}/{target_name or item.name}",
+                        )
+                    except Exception:  # noqa: BLE001 - 探针异常按未命中处理
+                        probe_hit = False
+                    if probe_hit:
+                        gate.probe_hit(probe_key)
+                        probe_key = None
+                    elif not gate.probe_miss(probe_key):
+                        return self._fail_transfer(file_item, "等待上传超时")
+                try:
+                    task = self._transfer_service.create_from_cloud_file(
+                        source.key, item, self._cloud_drive.key, save_path, target_name,
+                        fallback=True,
+                        parent_task_id=parent_task_id,
+                        media=effective_media or None,
+                        # P2：跨盘只下载到本地，不向目标盘上传；下载完成后
+                        # 下方触发 MP 整理，由 MP 把本地文件上传进媒体库。
+                        download_only=True,
+                    )
+                except Exception:
+                    if probe_key is not None and gate is not None:
+                        gate.release(probe_key)
+                    raise
                 success = self._transfer_service.wait(
                     task["id"], cancel_check=should_stop
                 )
@@ -1376,11 +1567,13 @@ class TransferOpsMixin(OwnerDelegator):
                         organize_dir, organize_name = self._resolve_organize_target(
                             file_item, effective_media, result_name or target_name,
                         )
-                        if organize_dir:
+                        # 组织名为空时不许用下载结果名顶替（3.2.0 Q2），
+                        # 直接回落 MP 整理。
+                        if organize_dir and organize_name:
                             ok, mp_info = self._organize_uploaded_file(
                                 local_path,
                                 organize_dir,
-                                organize_name or result_name,
+                                organize_name,
                                 episode=int(file_item.get("episode") or 0),
                                 task_key=str(completed_task.get("id") or ""),
                             )
@@ -1392,6 +1585,22 @@ class TransferOpsMixin(OwnerDelegator):
                                     f"{mp_info.get('target') or result_name}"
                                 )
                                 return True
+                            if (
+                                isinstance(mp_info, dict)
+                                and mp_info.get("reason") == "name_mismatch"
+                                and local_parts and local_parts.name
+                            ):
+                                # 3.2.0 Q6：组织名与本地文件名不一致，文件
+                                # 未经下载改名——不记失败，直接把本地文件
+                                # 交 MP 整理，由 MP 按自己的模板改名入库。
+                                logger.warning(
+                                    "组织名与本地文件名不一致，回落 MP 整理："
+                                    f"{local_parts.name}（组织名 {organize_name}）"
+                                )
+                                ok, mp_info = self._owner.mp_organize.trigger_mp_organize(
+                                    str(local_parts.parent), local_parts.name,
+                                    media=effective_media,
+                                )
                         elif local_parts and local_parts.name:
                             ok, mp_info = self._owner.mp_organize.trigger_mp_organize(
                                 str(local_parts.parent), local_parts.name,
@@ -1523,19 +1732,23 @@ class TransferOpsMixin(OwnerDelegator):
             return False
         # P1：单文件同盘直存（历史重试、手动单传）成功后同样交 MP 整理；
         # 字幕等非视频文件由 trigger 内部的扩展名守卫拦下。
-        if self._owner.mp_organize._mp_organize_enabled():
-            saved_name = str(target_name or file_item.get("name") or "")
-            ok, mp_info = self._owner.mp_organize.trigger_mp_organize(
-                save_path, saved_name, media=media,
-                season=(
-                    media.get("season") if isinstance(media, dict) else None
-                ),
-            )
-            if ok and mp_info:
-                # 触发成功才记身份：finalize 改走 MP 跟踪，不再 2 分钟判失败；
-                # 触发失败不影响本次直存结果（文件已在 115 /转存/，老定位找得到）。
-                file_item["mp_organize"] = mp_info
-                file_item["_mp_organized"] = True
+        # 1.35.3 / 3.2.0 Q2：与跨盘分支对齐，按 organize_after_upload
+        # 分流——开关开时走本插件整理（_organize_after_save 内含 MP
+        # 回落），开关关时行为不变（仍走 MP 整理）。
+        saved_name = str(target_name or file_item.get("name") or "")
+        ok, mp_info = self._organize_after_save(
+            save_path, saved_name, media,
+            season=(
+                media.get("season") if isinstance(media, dict) else None
+            ),
+        )
+        if ok and mp_info:
+            # 触发成功才记身份：finalize 改走 MP 跟踪，不再 2 分钟判失败；
+            # 触发失败不影响本次直存结果（文件已在 115 /转存/，老定位找得到）。
+            file_item["mp_organize"] = mp_info
+            file_item["_mp_organized"] = True
+            if isinstance(mp_info, dict) and mp_info.get("reason") == "organized":
+                file_item["_self_organized"] = True
         return success
 
     def _ensure_share_transfer_available(self, provider_key: str) -> None:

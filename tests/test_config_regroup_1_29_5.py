@@ -54,7 +54,8 @@ TASK_COUNTS = {
     # 阶段 E：转存 +3（分片大小/熔断阈值/熔断冷却新字段）、
     # 通知 -3（notify_template_transfer/cross_transfer/organize 删除）、
     # 渠道 -1（tg_monitor_keep_unmatched 删除），总数 240→239。
-    "transfer": 82,
+    # 3.2.0 media_exists 守卫：转存 +1（media_exists_guard_enabled），总数 239→240。
+    "transfer": 83,
     "playback": 18,
     "notify": 18,
     "channels": 23,
@@ -303,8 +304,8 @@ class TestAssemblyRuntime(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 239)
-        self.assertEqual(data["uniqueKeys"], 239)
+        self.assertEqual(data["totalKeys"], 240)
+        self.assertEqual(data["uniqueKeys"], 240)
         # v1.30.0 阶段 4：organize_source_path（advanced 字段）随源目录退役
         # 删除，advanced 37→36；organize_after_transfer 不是 advanced 字段，
         # 其删除不影响该计数；新增的 funnel_enabled / funnel_scan_dry_run

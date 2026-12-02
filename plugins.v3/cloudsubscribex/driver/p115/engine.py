@@ -698,14 +698,40 @@ def upload_with_fallback(
     http_pool: Any = None,
     progress_callback: Optional[Callable[[int, int], None]] = None,
     stop_event: Any = None,
+    engine: str = "auto",
     **kwargs: Any,
 ) -> Dict[str, Any]:
-    """上传：p115oss 首选，失败自动回落 oss2。
+    """上传（3.2.0：按 ``engine`` 三档分支）。
 
-    回落失败时报主路子（p115oss）的原错，不带偏异常链；回落的错误挂在
-    原错的 ``fallback_error`` 属性上供日志排查。oss2 不可用时不回落，
-    直接报主路子的原错。
+    - ``auto``（默认）：p115oss 首选，失败自动回落 oss2。回落失败时
+      报主路子（p115oss）的原错，不带偏异常链；回落的错误挂在原错的
+      ``fallback_error`` 属性上供日志排查。oss2 不可用时不回落，
+      直接报主路子的原错。
+    - ``p115oss``：只走 p115oss，失败即报，不回落。
+    - ``oss2``：只走 oss2，失败即报，不回落；oss2 不可用（未安装）
+      时直接报明确错误，不静默回落 p115oss。
+    非法值回落 ``auto``。
     """
+    selected = str(engine or "auto").strip().lower()
+    if selected not in {"auto", "p115oss", "oss2"}:
+        logger.warning("未知上传引擎 %r，回落 auto", engine)
+        selected = "auto"
+    if selected == "p115oss":
+        return upload_via_p115oss(
+            client, local_path, save_path,
+            partsize_mb=partsize_mb, http_pool=http_pool,
+            progress_callback=progress_callback, stop_event=stop_event,
+            **kwargs,
+        )
+    if selected == "oss2":
+        if not OSS2_AVAILABLE:
+            raise RuntimeError("oss2 引擎不可用（oss2 未安装），且当前引擎选择不回落 p115oss")
+        return upload_via_oss2(
+            client, local_path, save_path,
+            partsize_mb=partsize_mb, http_pool=http_pool,
+            progress_callback=progress_callback, stop_event=stop_event,
+            **kwargs,
+        )
     try:
         return upload_via_p115oss(
             client, local_path, save_path,

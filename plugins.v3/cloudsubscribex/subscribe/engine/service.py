@@ -445,6 +445,9 @@ class SyncHandler:
             raw_mode if raw_mode in {"coexist", "replace", "largest", "smallest"} else "largest"
         )
         self._episode_dedup_enabled = bool(get_val("episode_dedup_enabled", True))
+        self._media_exists_guard_enabled = bool(
+            get_val("media_exists_guard_enabled", True)
+        )
         self._verify_landed_enabled = bool(get_val("verify_landed_enabled", True))
         self._prefer_template_named_version = bool(
             get_val("prefer_template_named_version", True)

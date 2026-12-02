@@ -13,47 +13,16 @@ from app.schemas.types import MediaType
 
 #: MP 文件名识别能解析的 TMDB 标记（app/domain/metainfo.py 的
 #: _EMBY_TMDB_RE_LIST）：{tmdb-123}、[tmdb-123]、{tmdbid-123} 等。
+#: 仅供解析/去标签用（strm_duplicates 去重时剥存量文件名上的标记）；
+#: 不再用于给新文件名加标记（Howard 决定：文件名用 MP 模板，不带标签）。
 _TMDB_TAG_RE = re.compile(r"[\[{]tmdb(?:id)?-\d+[\]}]", re.IGNORECASE)
-#: 标题后紧跟的年份，如“ (2026)”；标记插在年份后面。
-_YEAR_SUFFIX_RE = re.compile(r" \((\d{4})\)")
 
+#: 已知的电视一级目录名：MP 核心 ``MediaType.TV`` 的值（“电视剧”）与插件
+#: 配置的电视目录名（默认“剧集”）。上游（TransHandler / 兜底分支）可能
+#: 已经在首段放了其中一个，插入配置名之前必须先剥掉，否则叠成
+#: “剧集/电视剧”两层，媒体库多出一个电视剧目录。
+_KNOWN_TV_TYPE_FOLDERS = frozenset({"电视剧", "剧集"})
 
-def _with_tmdb_tag(file_name: str, mediainfo: MediaInfo) -> str:
-    """目标文件名里加上 ``{tmdb-<id>}`` 标记，供 MP 识别用。
-
-    MP 的文件名识别会解析 ``{tmdb-...}`` 标记并直接用该 id 认媒体，
-    不靠标题猜——同名多版本才不会认错（2026-11-16 实测：凡人修仙传
-    S01E200 没加标记时被认成 2025 年电视剧版 tmdb-243224，而插件认
-    的是 2020 年国漫版 tmdb-106449，此前 S01E193–S01E199 都是按
-    106449 成功入库的）。标记插在标题（与年份）后面、集数前面：
-    “凡人修仙传 {tmdb-106449} - S01E200 - 第200集.mkv”；
-    电影则是“片名 (2026) {tmdb-1}.mkv”。
-
-    只有文件名以媒体标题开头时才注入，改不明白的自定义模板不动；
-    已有标记、没有可用 tmdb_id 时原样返回。
-    """
-    tmdb_id = getattr(mediainfo, "tmdb_id", None)
-    try:
-        tmdb_number = int(tmdb_id) if tmdb_id is not None else 0
-    except (TypeError, ValueError):
-        return file_name
-    if tmdb_number <= 0:
-        return file_name
-    if _TMDB_TAG_RE.search(file_name):
-        return file_name
-    title = str(getattr(mediainfo, "title", "") or "").strip()
-    if not title or not file_name.startswith(title):
-        return file_name
-    rest = file_name[len(title):]
-    year_match = _YEAR_SUFFIX_RE.match(rest)
-    if year_match:
-        head = title + year_match.group(0)
-        rest = rest[len(year_match.group(0)):]
-    else:
-        head = title
-    return f"{head} {{tmdb-{tmdb_number}}}{rest}"
-
-from .utils import normalize_season
 
 try:
     from app.helper.directory import DirectoryHelper
@@ -153,6 +122,13 @@ class SyncNamingService(OwnerDelegator):
                 resolved = Path(str(root_path or "/"))
                 # 启用媒体类型一级目录时，一级目录名以插件配置为准（以免出现 剧集/电视剧 叠层）
                 if not type_folder:
+                    if media_type_value == MediaType.TV.value:
+                        logger.warning(
+                            "类型目录未启用，电视剧分类根目录回退为 MP 核心类型名"
+                            "“电视剧”（%s），与配置的电视目录名不一致时会多出"
+                            "电视剧目录，建议开启类型目录并将电视目录名设为“剧集”",
+                            root_path,
+                        )
                     resolved = resolved / media_type_value
                 if category_name:
                     resolved = resolved / category_name.strip("/")
@@ -184,7 +160,11 @@ class SyncNamingService(OwnerDelegator):
 
     @staticmethod
     def _with_type_folder(resolved: Path, root_path: str, type_folder: str) -> Path:
-        """在媒体库根目录下插入媒体类型一级目录，重复调用保持幂等。"""
+        """在媒体库根目录下插入媒体类型一级目录，重复调用保持幂等。
+
+        首段已是已知电视目录名（“电视剧”/“剧集”）时先剥掉再插入配置名，
+        避免叠出“剧集/电视剧”两层；首段已是配置名本身时保持不变。
+        """
         if not type_folder:
             return resolved
         base = Path(str(root_path or "/"))
@@ -192,9 +172,14 @@ class SyncNamingService(OwnerDelegator):
             relative = resolved.relative_to(base)
         except ValueError:
             return resolved
-        if relative.parts and relative.parts[0] == type_folder:
+        parts = list(relative.parts)
+        if parts and parts[0] in _KNOWN_TV_TYPE_FOLDERS:
+            parts = parts[1:]
+        if parts and parts[0] == type_folder:
             return resolved
-        return base / type_folder / relative
+        if not parts:
+            return base / type_folder
+        return base / type_folder / Path(*parts)
 
     def _platform_rename_path(
             self,
@@ -205,7 +190,17 @@ class SyncNamingService(OwnerDelegator):
             season: int = None,
             episode: int = None,
     ) -> Optional[Path]:
-        """使用当前分类目录和重命名模板生成完整目标路径。"""
+        """下载时重命名：用 MP 核心的重命名模板生成完整目标路径。
+
+        CSX 唯一的重命名点（3.2.0 Q6，Howard 2026-12-02 定）：
+        名字只由 MP 核心的 ``FileManagerModule.recommend_name``（即
+        MP 的 ``RENAME_FORMAT`` 模板）算，CSX 自己不发明名字——
+        MP 模板算不出时返回 None（调用方回落：下载不改名，后续走
+        MP 整理链由 MP 改名），不再像以前那样用内置模板手拼一个。
+        文件名也不再由 CSX 加 ``{tmdb-<id>}`` 标记（文件名按 MP
+        模板出标准名，如“宝珠 - S01E22.mkv”；标记只在 MP 模板算出
+        的目录名里，如“宝珠 (2026) {tmdb-318349}”，目录命名不动）。
+        """
         effective_media = self._effective_mediainfo(subscribe, mediainfo)
         classified_root = self._platform_classified_root(
             root_path, subscribe, effective_media
@@ -228,23 +223,10 @@ class SyncNamingService(OwnerDelegator):
                 meta.begin_episode = episode
         relative_name = FileManagerModule.recommend_name(meta, effective_media)
         if not relative_name:
-            clean_title = effective_media.title or getattr(subscribe, "name", "") or "Unknown"
-            clean_year = getattr(subscribe, "year", None) or effective_media.year or ""
-            year_part = f" ({clean_year})" if clean_year else ""
-            source_suffix = Path(source_name).suffix or ".mp4"
-            if effective_media.type == MediaType.TV:
-                s_num = normalize_season(season)
-                e_num = max(1, int(episode or 1))
-                relative_name = f"{clean_title}{year_part}/Season {s_num}/{clean_title} - S{s_num:02d}E{e_num:02d}{source_suffix}"
-            else:
-                relative_name = f"{clean_title}{year_part}/{clean_title}{year_part}{source_suffix}"
-        # 文件名里带上 {tmdb-<id>} 标记：MP 识别直接用该 id，不靠标题猜
-        # 多版本；只改文件名部分，目录部分不动。
-        relative_path = Path(relative_name)
-        tagged_name = _with_tmdb_tag(relative_path.name, effective_media)
-        if tagged_name != relative_path.name:
-            relative_path = relative_path.with_name(tagged_name)
-        return classified_root / relative_path
+            # MP 模板算不出名字：CSX 不自己拼一个，返回 None 让调用方
+            # 回落（下载不改名 / 走 MP 整理）。
+            return None
+        return classified_root / Path(relative_name)
 
     def _platform_target_file(
             self,

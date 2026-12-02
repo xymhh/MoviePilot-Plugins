@@ -10,10 +10,10 @@
   全部方法实例方法，没有 ``@classmethod``；
 - 驱动只认新驱动：``driver.provider``（``P115Provider``）的 dict API
   （``resolve_directory`` / ``list_directory`` / ``find_file`` /
-  ``rename_files(path, [{file_id, new_name}])`` /
   ``move_files([{file_id, target_dir, new_name, ...}])`` /
   ``delete_files([id])``）；批量移动每批 100，批间 pacing 由驱动的
-  限流器保证，本层不另做 sleep；
+  限流器保证，本层不另做 sleep；只移动、不改名（3.2.0 Q6：CSX 只在
+  下载时重命名，整理不再调 ``rename_files``，未改名文件留给 MP 整理）；
 - 识别走 ``recognize.py``（复用 ``core/services/media_resolve.py``），
   目标路径走注入的命名服务 ``naming._platform_target``
   （``subscribe/engine/naming.py`` 的 ``SyncNamingService``），都不复制；
@@ -610,6 +610,20 @@ class OrganizeService:
             if not target_dir or not target_name:
                 group["reason"] = "目标路径为空，请检查 MoviePilot 媒体库目录配置"
                 break
+            if target_name != candidate.entry.name:
+                # 3.2.0 Q6（Howard 2026-12-02 定）：CSX 只在下载时重命名，
+                # 整理扫描不再改名。源文件名与 MP 标准名不一致，说明该文件
+                # 未经过下载改名（直接进 115 / 秒传 / 旧存量），CSX 不得把它
+                # 原名移进媒体库，也不得改名后移入——整组留给 MP 整理链，
+                # 由 MP 按自己的模板改名入库；已攒的目标一并丢弃，避免半组
+                # CSX、半组 MP 的分裂状态。
+                group["reason"] = (
+                    "文件名未按 MP 标准命名，需走 MP 整理"
+                    f"（源文件 {candidate.entry.name}，标准名 {target_name}）"
+                )
+                targets.clear()
+                subtitles.clear()
+                break
             target_dir = "/" + str(target_dir).strip("/")
             targets.append(TargetFile(
                 file_id=candidate.entry.file_id,
@@ -887,12 +901,15 @@ class OrganizeService:
 
         供「上传到待整理目录 → CS 自己整理」这条链使用：调用方已经知道
         源文件与目标路径（由 naming._platform_target 算好），这里只做
-        「确保目标目录存在 → 移动（含改名）→ 生成 STRM」，不扫目录、
-        不建计划、不动其它文件。
+        「确保目标目录存在 → 移动 → 生成 STRM」，不扫目录、不建计划、
+        不动其它文件。只移动、不改名（3.2.0 Q6）：目标名必须与源文件
+        名一致（文件已在下载时改好名），不一致时拒绝整理——调用方应把
+        该文件留给 MP 整理链，由 MP 改名入库，而不是由 CSX 原名移入。
 
         失败一律返回 ``success=False`` 与中文原因，不抛异常——调用方
         （跨盘后处理）按失败处理进漏斗退避，文件留在待整理目录，下一轮
-        重试即可。
+        重试即可。改名拒绝的失败带 ``reason="name_mismatch"``，供调用
+        方区分“可回落 MP 整理”与“整理本身失败”。
         """
         source_dir = str(source_dir or "").strip().rstrip("/")
         source_name = str(source_name or "").strip()
@@ -900,6 +917,17 @@ class OrganizeService:
         target_name = str(target_name or "").strip()
         if not source_dir or not source_name or not target_dir or not target_name:
             return {"success": False, "message": "整理参数不完整"}
+        if target_name != source_name:
+            # 3.2.0 Q6：CSX 不再改名。目标名与源文件名不一致说明该文件
+            # 未经过下载改名，拒绝整理，不原名入库；调用方回落 MP 整理。
+            return {
+                "success": False,
+                "reason": "name_mismatch",
+                "message": (
+                    "目标名与源文件名不一致，CSX 不再改名："
+                    f"{source_name}（目标 {target_name}），请走 MP 整理"
+                ),
+            }
         provider = self._provider()
         if provider is None:
             return {"success": False, "message": "网盘未就绪"}
@@ -1094,15 +1122,21 @@ class OrganizeService:
     def _move_targets_batch(
         self, targets: Sequence[TargetFile], policy: str
     ) -> Dict[str, Tuple[bool, str, str]]:
-        """按源目录批量改名、按目标目录批量移动（新驱动签名）。
+        """按目标目录批量移动（新驱动签名），只移动、不改名。
 
-        两段式，走 ``P115Provider``：改名
-        ``rename_files(path, [{file_id, new_name}])``，移动
-        ``move_files([{file_id, target_dir, new_name, name, size, is_dir}])``
-        ——item 自带 ``target_dir``，不再收 ``save_path``；返回
-        ``{success, moved/renamed, failed, errors}``，不返回新 item，
-        实际文件名即调用方算好的 ``final_name``。每批
-        ``organize_batch_size``（默认 100），批间 pacing 靠驱动的限流器。
+        3.2.0 Q6（Howard 2026-12-02 定）：CSX 只在下载时重命名，整理
+        不再改名。走到这里的文件名就是最终名（调用方已保证
+        ``target.target_name == target.source_name``，见
+        ``_build_group_plan`` 的门与 ``organize_one`` 的拒绝逻辑），
+        因此不再调 ``rename_files``，也不再拼扩展名——旧的
+        ``_target_final_name``（目标名自带 .mkv 时又补源 .mp4，拼出
+        “.mkv.mp4”双扩展名，宝珠 S01E25）随改名一步一起删掉，双扩展
+        名的根因随之消失：没有任何代码再往文件名后追加扩展名。
+        移动走 ``P115Provider``：``move_files([{file_id, target_dir,
+        new_name, name, size, is_dir}])``，item 自带 ``target_dir``，
+        不再收 ``save_path``；返回 ``{success, moved/renamed, failed,
+        errors}``，不返回新 item。每批 ``organize_batch_size``（默认
+        100），批间 pacing 靠驱动的限流器。
         """
         results: Dict[str, Tuple[bool, str, str]] = {}
         if not targets:
@@ -1117,7 +1151,7 @@ class OrganizeService:
             1, int(self._config("organize_batch_size", DEFAULT_BATCH_SIZE) or DEFAULT_BATCH_SIZE)
         )
 
-        prepared: List[Tuple[TargetFile, SimpleNamespace, str, bool]] = []
+        prepared: List[Tuple[TargetFile, SimpleNamespace, str]] = []
         for target in targets:
             if self._stop_event.is_set():
                 break
@@ -1125,7 +1159,16 @@ class OrganizeService:
             if entry is None:
                 results[target.file_id] = (False, target.target_name, "源文件已不存在")
                 continue
-            final_name = self._target_final_name(target)
+            # 只移动不改名：最终名就是源文件名。目标名与源文件名不一致
+            # 是调用方漏网的未改名文件，这里直接失败，不替它改名也不原
+            # 名入库——调用方应把它留给 MP 整理链。
+            final_name = target.source_name
+            if target.target_name != target.source_name:
+                results[target.file_id] = (
+                    False, final_name,
+                    "目标名与源文件名不一致，CSX 不再改名，需走 MP 整理",
+                )
+                continue
             existing = self._directory_names(target.target_dir)
             if existing is None:
                 results[target.file_id] = (
@@ -1152,52 +1195,11 @@ class OrganizeService:
                     )
                     continue
             existing.add(final_name)
-            prepared.append((
-                target, entry, final_name, target.source_name != final_name
-            ))
-
-        renamed_ids: set = set()
-        rename_groups: Dict[str, List[Tuple[TargetFile, SimpleNamespace, str]]] = {}
-        for target, entry, final_name, needs_rename in prepared:
-            if needs_rename:
-                rename_groups.setdefault(target.source_dir, []).append(
-                    (target, entry, final_name)
-                )
-            else:
-                renamed_ids.add(str(target.file_id))
-
-        for source_dir, group in rename_groups.items():
-            for start in range(0, len(group), batch_size):
-                if self._stop_event.is_set():
-                    break
-                chunk = group[start:start + batch_size]
-                try:
-                    resp = provider.rename_files(source_dir, [
-                        {"file_id": target.file_id, "new_name": final_name}
-                        for target, _entry, final_name in chunk
-                    ])
-                except Exception as error:  # noqa: BLE001
-                    logger.warning("整理台批量改名失败：%s，%s", source_dir, error)
-                    for target, _entry, final_name in chunk:
-                        results[target.file_id] = (
-                            False, final_name, f"重命名失败：{error}"
-                        )
-                    continue
-                ok_ids = {
-                    str(item) for item in (resp.get("renamed") or [])
-                } if isinstance(resp, dict) else set()
-                for target, _entry, final_name in chunk:
-                    if str(target.file_id) in ok_ids:
-                        renamed_ids.add(str(target.file_id))
-                    else:
-                        results[target.file_id] = (False, final_name, "重命名失败")
+            prepared.append((target, entry, final_name))
 
         move_groups: Dict[str, List[Tuple[TargetFile, SimpleNamespace, str]]] = {}
-        for target, entry, final_name, _needs_rename in prepared:
+        for target, entry, final_name in prepared:
             if target.file_id in results:
-                continue
-            if str(target.file_id) not in renamed_ids:
-                results[target.file_id] = (False, final_name, "重命名失败")
                 continue
             if target.source_dir == target.target_dir:
                 results[target.file_id] = (True, final_name, "")
@@ -1212,8 +1214,8 @@ class OrganizeService:
                 if self._stop_event.is_set():
                     break
                 chunk = group[start:start + batch_size]
-                # 改名后文件已叫 final_name：move 的 name/size 按改名后算，
-                # 驱动用它做移动后轮询确认的匹配。
+                # 文件已是最终名：move 的 name/size 按源文件算，驱动用它
+                # 做移动后轮询确认的匹配。
                 items = [
                     {
                         "file_id": target.file_id,
@@ -1245,27 +1247,29 @@ class OrganizeService:
                         results[target.file_id] = (False, final_name, "移动失败")
         return results
 
-    def _target_final_name(self, target: TargetFile) -> str:
-        final_name = target.target_name
-        source_suffix = PurePosixPath(target.source_name).suffix
-        if source_suffix and not final_name.lower().endswith(source_suffix.lower()):
-            final_name = f"{final_name}{source_suffix}"
-        return final_name
-
     def _remember_target_name(self, path: str, name: str) -> None:
         names = self._target_name_cache.get(path)
         if isinstance(names, set) and name:
             names.add(name)
 
     def _move_target(self, target: TargetFile, policy: str) -> Tuple[bool, str, str]:
-        """单文件版 _move_targets_batch（organize_one 与隔离共用）。"""
+        """单文件版 _move_targets_batch（organize_one 与隔离共用）。
+
+        只移动、不改名（3.2.0 Q6）：最终名就是源文件名；目标名与源文
+        件名不一致时直接失败，不替它改名也不原名入库。
+        """
         provider = self._provider()
         if provider is None:
             return False, target.target_name, "网盘未就绪"
         entry = self._find_entry(target)
         if entry is None:
             return False, target.target_name, "源文件已不存在"
-        final_name = self._target_final_name(target)
+        final_name = target.source_name
+        if target.target_name != target.source_name:
+            return (
+                False, final_name,
+                "目标名与源文件名不一致，CSX 不再改名，需走 MP 整理",
+            )
         existing = self._directory_names(target.target_dir)
         if existing is None:
             return False, final_name, "无法读取目标目录，已跳过（避免覆盖）"
@@ -1283,21 +1287,8 @@ class OrganizeService:
                 return False, final_name, "目标同名文件过多，已跳过"
             existing.add(final_name)
 
-        if target.source_name != final_name:
-            try:
-                resp = provider.rename_files(target.source_dir, [
-                    {"file_id": target.file_id, "new_name": final_name}
-                ])
-            except Exception as error:  # noqa: BLE001
-                return False, final_name, f"重命名失败：{error}"
-            ok_ids = {
-                str(item) for item in (resp.get("renamed") or [])
-            } if isinstance(resp, dict) else set()
-            if str(target.file_id) not in ok_ids:
-                return False, final_name, "重命名失败"
-
         if target.source_dir == target.target_dir:
-            # 同目录只改名，避免 115 对「移动到原目录」的异常处理。
+            # 同目录且同名：已经在目标位置，无需移动。
             return True, final_name, ""
 
         try:
