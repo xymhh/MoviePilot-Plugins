@@ -48,6 +48,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from ..downloader.base import normalize_file_info
 from ..downloader.download import _SpeedSampler
+from .backpressure import BackpressureGate
 from .hooks import DebouncedOrganizeTrigger, OrganizeTrigger
 
 logger = logging.getLogger(__name__)
@@ -164,6 +165,13 @@ class TransferService:
       ``DebouncedOrganizeTrigger``；为空时默认防抖 + 空操作，阶段 C 绑定）。
     - ``organize_enabled`` / ``organize_enabled_getter``：转存后整理开关
       （读 ``organize_after_transfer``，默认开）。
+    - ``backpressure_gate`` / ``backpressure_threshold_getter`` /
+      ``backpressure_organize_enabled_getter``：上传背压门（Q4，3.2.0；
+      见 ``transfer/backpressure.py``）。直接传 gate 实例优先；只传
+      getter 时现建一个。getter 都不传时门按开关未知处理、恒关闭
+      （老行为），协调员在插件壳 ``_init_transfer_service`` 里传入
+      读 ``_cross_transfer_backpressure_threshold`` /
+      ``_organize_after_upload`` 的 getter 后才生效。
     - ``share_transfer_115`` / ``share_transfer_115_getter``：115 分享转存
       服务（``drive/p115/share.py`` 的 ``ShareService``，鸭子类型；
       115 来源分享链接用它，不重写）。
@@ -190,6 +198,9 @@ class TransferService:
         organize_enabled_getter: Optional[Callable[[], bool]] = None,
         share_transfer_115: Any = None,
         share_transfer_115_getter: Optional[Callable[[], Any]] = None,
+        backpressure_gate: Optional[Any] = None,
+        backpressure_threshold_getter: Optional[Callable[[], object]] = None,
+        backpressure_organize_enabled_getter: Optional[Callable[[], bool]] = None,
     ) -> None:
         self._driver = driver
         self._driver_getter = driver_getter
@@ -219,6 +230,14 @@ class TransferService:
         self._share_transfer_115 = share_transfer_115
         self._share_transfer_115_getter = share_transfer_115_getter
         self._transfer_slots = Semaphore(self._max_concurrent)
+        self._backpressure_gate = (
+            backpressure_gate
+            if backpressure_gate is not None
+            else BackpressureGate(
+                threshold_getter=backpressure_threshold_getter,
+                organize_enabled_getter=backpressure_organize_enabled_getter,
+            )
+        )
         self._tasks: Dict[str, dict] = {}
         self._lock = Lock()
 
@@ -263,6 +282,50 @@ class TransferService:
         except Exception as error:  # noqa: BLE001 - 取服务失败按未就绪处理
             logger.debug("取 115 分享转存服务失败：%s", error)
             return None
+
+    def backpressure_snapshot(self) -> Dict[str, object]:
+        """上传背压快照（首页显示；``runtime._runtime_snapshot`` 读它）。
+
+        形状 ``{paused, pending_nonrapid, threshold}``，见
+        ``transfer/backpressure.py`` 的 ``BackpressureGate.snapshot``。
+        """
+        gate = self._backpressure_gate
+        if gate is None:
+            return {"paused": True, "pending_nonrapid": 0, "threshold": 0}
+        try:
+            return gate.snapshot()
+        except Exception as error:  # noqa: BLE001 - 快照失败不影响首页
+            logger.debug("读背压快照失败：%s", error)
+            return {"paused": True, "pending_nonrapid": 0, "threshold": 0}
+
+    @property
+    def backpressure_gate(self) -> Any:
+        """上传背压门（Q4，3.2.0）：供下载前探针调用点在 ``create`` 之前占位。
+
+        门实例由构造时建好（未传时按配置现读）；调用方用
+        ``gate.probe_hit(key)`` / ``gate.probe_miss(key)`` 登记探针结果，
+        释放由 ``_run`` 的 ``finally`` 统一做。
+        """
+        return self._backpressure_gate
+
+    def probe_rapid_upload(self, sha1: str, size: int, target: str) -> bool:
+        """下载前秒传探针（Q4，3.2.0）：纯 API 探针，不传数据。
+
+        调驱动的 ``rapid_upload(sha1, size, target)``；驱动未就绪、
+        驱动无探针方法或探针异常一律按未命中（False）处理，不阻塞下载。
+        """
+        driver = self._resolve_driver()
+        if driver is None:
+            return False
+        probe = getattr(driver, "rapid_upload", None)
+        if probe is None:
+            return False
+        try:
+            result = probe(str(sha1), int(size), str(target))
+        except Exception as error:  # noqa: BLE001 - 探针异常按未命中处理
+            logger.debug("秒传探针失败，按未命中处理：%s", error)
+            return False
+        return bool(isinstance(result, dict) and result.get("reused"))
 
     def _organize_enabled_now(self) -> bool:
         """本次是否触发转存后整理（getter 现读，失败时用构造值）。"""
@@ -518,11 +581,62 @@ class TransferService:
     # -- 内部：执行 --
 
     def _run(self, task_id: str) -> None:
-        self._transfer_slots.acquire()
+        # 上传背压门（Q4，3.2.0）：必须在拿 _transfer_slots 信号量之前。
+        # 门在前、信号量在后——反过来会占着转移槽位等上传，白白堵住
+        # 信号量后面的任务。门超时返回 None 时任务记 failed，不进信号量。
+        gate_key = self._backpressure_enter(task_id)
+        if gate_key is None:
+            self._update(
+                task_id, status="failed", phase="failed",
+                message="等待上传超时",
+                error="等待上传超时：非秒传在途文件已达背压阈值，30 分钟内未释放",
+                speed_bytes_per_second=0.0, finished_at=time.time(),
+            )
+            return
         try:
-            self._run_locked(task_id)
+            self._transfer_slots.acquire()
+            try:
+                self._run_locked(task_id)
+            finally:
+                self._transfer_slots.release()
         finally:
-            self._transfer_slots.release()
+            # 上传终态（成功 / 失败 / 取消 / 跳过）后释放背压占位；
+            # 门未启用或 115 来源时 gate_key 为 ""，release 是空操作。
+            if gate_key:
+                self._backpressure_gate.release(gate_key)
+
+    def _backpressure_enter(self, task_id: str) -> Optional[str]:
+        """背压门准入：返回占位 key，通过；返回 None，等待超时。
+
+        返回 "" 表示门未启用（开关关 / 阈值 0 / 115 来源不下载到本地），
+        本次不占位、``finally`` 里也不用释放。key 口径与探针调用点一致：
+        有源 sha1 用 ``f"sha1:{sha1}"``，没有用 ``f"task:{task_id}"``，
+        探针未命中时已占位的 key 在这里幂等通过，不重复计数。
+        """
+        gate = self._backpressure_gate
+        if gate is None:
+            return ""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task is None:
+                return ""
+            source_key = str(task.get("source_provider") or "").strip().lower()
+            source_file = task.get("source_file")
+        if source_key == "115":
+            # 115 内移动不下载到本地，不堆本地文件，不占背压。
+            return ""
+        sha1 = ""
+        if source_file is not None:
+            try:
+                sha1 = str(
+                    normalize_file_info(source_file).get("sha1") or ""
+                ).strip().upper()
+            except Exception as error:  # noqa: BLE001 - sha1 读失败回落 task key
+                logger.debug("背压门读源 sha1 失败：%s", error)
+        key = f"sha1:{sha1}" if sha1 else f"task:{task_id}"
+        if not gate.acquire(key):
+            return None
+        return key
 
     def _run_locked(self, task_id: str) -> None:
         with self._lock:

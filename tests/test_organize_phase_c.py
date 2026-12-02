@@ -546,11 +546,13 @@ class TestOrganizeScanAndExecute(unittest.TestCase):
 
 
 class TestBatchMoveNewDriverSignature(unittest.TestCase):
-    def test_move_targets_batch_uses_new_driver_calls(self):
+    def test_move_targets_batch_moves_without_renaming(self):
+        # 3.2.0 Q6（Howard 2026-12-02 定）：CSX 只在下载时重命名，
+        # 整理扫描不再改名。源文件已是标准名（与 FakeNaming 算出的
+        # 目标名一致）时只移动、不调 rename_files。
         provider = FakeProvider()
-        # 源文件名带多余 tag，与目标规范名不同，走“改名 + 移动”两段。
-        provider.add_file("/转存/某剧", "某剧.S01E01.1080p.mkv", size=1000)
-        provider.add_file("/转存/某剧", "某剧.S01E02.1080p.mkv", size=2000)
+        provider.add_file("/转存/某剧", "某剧.S01E01.mkv", size=1000)
+        provider.add_file("/转存/某剧", "某剧.S01E02.mkv", size=2000)
         service, _, _ = _make_service(provider)
         service.start_scan(source_path="/转存")
         self.assertEqual(
@@ -559,14 +561,8 @@ class TestBatchMoveNewDriverSignature(unittest.TestCase):
         plan = service._plans["某剧"]
         results = service._move_targets_batch(plan.targets, "skip")
         self.assertTrue(all(ok for ok, _, _ in results.values()))
-        # 改名：list 形态 {file_id, new_name}，按源目录分批。
-        self.assertEqual(len(provider.rename_calls), 1)
-        rename_path, rename_items = provider.rename_calls[0]
-        self.assertEqual(rename_path, "/转存/某剧")
-        self.assertTrue(all(
-            isinstance(item, dict) and "file_id" in item and "new_name" in item
-            for item in rename_items
-        ))
+        # 不改名：一次 rename_files 也不调。
+        self.assertEqual(provider.rename_calls, [])
         # 移动：list 形态，item 自带 target_dir，不收 save_path。
         self.assertEqual(len(provider.move_calls), 1)
         move_items = provider.move_calls[0]
@@ -576,13 +572,12 @@ class TestBatchMoveNewDriverSignature(unittest.TestCase):
             for item in move_items
         ))
         self.assertNotIn("save_path", str(provider.move_calls))
-        self.assertNotIn("save_path", str(provider.rename_calls))
 
     def test_batch_chunk_size_from_config(self):
         provider = FakeProvider()
         for episode in range(1, 6):
             provider.add_file(
-                "/转存/某剧", f"某剧.S01E{episode:02d}.1080p.mkv",
+                "/转存/某剧", f"某剧.S01E{episode:02d}.mkv",
                 size=1000 + episode,
             )
         service, _, _ = _make_service(
@@ -594,9 +589,9 @@ class TestBatchMoveNewDriverSignature(unittest.TestCase):
         )
         plan = service._plans["某剧"]
         service._move_targets_batch(plan.targets, "skip")
-        rename_sizes = [len(items) for _, items in provider.rename_calls]
+        # 3.2.0 Q6：不再改名，rename_calls 恒为空；移动仍按配置分块。
+        self.assertEqual(provider.rename_calls, [])
         move_sizes = [len(items) for items in provider.move_calls]
-        self.assertEqual(rename_sizes, [2, 2, 1])
         self.assertEqual(move_sizes, [2, 2, 1])
 
     def test_move_target_single_file(self):

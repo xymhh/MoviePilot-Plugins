@@ -295,6 +295,11 @@ class CloudSubscribeX(_PluginBase):
     # 115 上传熔断器配置（Phase 3b-10）：连续失败几次后打开、冷却多久。
     _cross_transfer_upload_breaker_threshold: int = 5
     _cross_transfer_upload_breaker_cooldown_seconds: float = 300.0
+    # 3.2.0：115 上传引擎三档 + 上传后校验 + 断点续传（网盘页“上传引擎”组）。
+    _upload_engine: str = "auto"
+    _upload_verify_enabled: bool = True
+    _upload_verify_retries: int = 2
+    _upload_resume_enabled: bool = True
     _cross_transfer_rapid_miss_action: str = "abort"
     # 1.35.0：上传到待整理目录后由 CS 自己整理（默认关）。
     _organize_after_upload: bool = False
@@ -2323,6 +2328,18 @@ class CloudSubscribeX(_PluginBase):
         self._cross_transfer_upload_breaker_cooldown_seconds = max(5.0, min(breaker_cooldown, 3600.0))
         self._sync_upload_breaker_config()
 
+        # 3.2.0：上传引擎三档 + 上传后校验 + 断点续传（网盘页“上传引擎”组）。
+        # 白名单循环已把原始值落到实例属性，这里只做归一化（非法值回落默认值）。
+        upload_engine = str(config.get("upload_engine", "auto") or "auto").strip().lower()
+        self._upload_engine = upload_engine if upload_engine in {"auto", "p115oss", "oss2"} else "auto"
+        self._upload_verify_enabled = bool(config.get("upload_verify_enabled", True))
+        try:
+            verify_retries = int(config.get("upload_verify_retries", 2))
+        except (TypeError, ValueError):
+            verify_retries = 2
+        self._upload_verify_retries = max(1, min(verify_retries, 5))
+        self._upload_resume_enabled = bool(config.get("upload_resume_enabled", True))
+
         rapid_miss_action = str(
             config.get("cross_transfer_rapid_miss_action", "abort") or "abort"
         ).strip().lower()
@@ -2592,6 +2609,30 @@ class CloudSubscribeX(_PluginBase):
                     "breaker_cooldown_seconds": float(self._cross_transfer_upload_breaker_cooldown_seconds),
                     "partsize_mb": int(self._cross_transfer_upload_partsize_mb),
                     "upload_concurrency": int(self._cross_transfer_upload_concurrency),
+                    # 3.2.0：上传引擎三档 + 上传后校验 + 断点续传（网盘页“上传引擎”组）。
+                    "upload_engine": str(getattr(self, "_upload_engine", "auto") or "auto"),
+                    "verify_enabled": bool(getattr(self, "_upload_verify_enabled", True)),
+                    "verify_retries": int(getattr(self, "_upload_verify_retries", 2)),
+                    "resume_enabled": bool(getattr(self, "_upload_resume_enabled", True)),
+                    # resume_path 显式传 None = 驱动默认路径
+                    #（~/.local/share/cloudsubscribex/driver-p115-resume.json）；
+                    # 开关由 resume_enabled 控制，不由路径控制。
+                    "resume_path": None,
+                    # 请求超时：此前只喂旧客户端（drive_manager 的 timeout_kwargs），
+                    # 新驱动一直用写死默认值；这里把同一套超时值传进驱动。
+                    "timeout_enabled": bool(self._timeout_enabled),
+                    "timeout_default": {
+                        "connect": float(self._timeout_default_connect),
+                        "pool": float(self._timeout_default_pool),
+                        "read": float(self._timeout_default_read),
+                        "write": float(self._timeout_default_write),
+                    },
+                    "timeout_slow": {
+                        "connect": float(self._timeout_slow_connect),
+                        "pool": float(self._timeout_slow_pool),
+                        "read": float(self._timeout_slow_read),
+                        "write": float(self._timeout_slow_write),
+                    },
                 }
             )
             logger.info("新 115 驱动已就绪（存储 115网盘Plus）")
@@ -2700,6 +2741,17 @@ class CloudSubscribeX(_PluginBase):
                     lambda: bool(getattr(self, "_organize_after_transfer", True))
                 ),
                 share_transfer_115_getter=self._get_115_share_transfer,
+                # 上传背压（Q4，3.2.0）：阈值现读配置
+                # cross_transfer_backpressure_threshold（默认 2，门内钳制
+                # 0–10）；开关现读 organize_after_upload，关时门恒关闭。
+                backpressure_threshold_getter=(
+                    lambda: getattr(
+                        self, "_cross_transfer_backpressure_threshold", 2
+                    )
+                ),
+                backpressure_organize_enabled_getter=(
+                    lambda: bool(getattr(self, "_organize_after_upload", False))
+                ),
             )
             logger.info("跨盘转移服务已就绪（transfer.TransferService）")
         except Exception as error:  # noqa: BLE001 - 服务失败不得阻塞插件主流程

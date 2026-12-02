@@ -7,10 +7,12 @@
 2. 熔断检查：熔断开则直接跳过真实上传，只放行秒传探针。
 3. 秒传探针：先算 SHA1（走 ``Sha1Cache.calc``），
    ``upload_file_init(sha1, size)`` → ``reuse`` 为真即完成（零数据传输）。
-4. 未命中 → ``engine.upload_with_fallback`` 分片上传（p115oss 首选，
-   失败回落 oss2）。
+4. 未命中 → ``engine.upload_with_fallback`` 分片上传（引擎三档：
+   ``auto``=p115oss 首选、失败回落 oss2；``p115oss``/``oss2``=只走
+   该引擎，失败不回落）。
 5. 上传后校验：按大小（+ 有 sha1 时按 SHA1）对目标文件，失败按分片
-   失败处理重传，不静默成功。
+   失败处理重传，不静默成功。校验开关关时只传一次、不校验
+   （3.2.0；默认开，是 3.1.9 堵 0 字节假成功的防线）。
 6. 完成：清目标文件缓存，熔断器记成功 / 失败。
 
 init 阶段按 ``retry.py`` 的表重试（3 次 / 2 秒起，429 用 5 秒起步）。
@@ -76,6 +78,12 @@ class UploadService:
     - ``verify_fn``：``(save_path) -> dict | FileItem | None``，查目标文件
       做上传后校验；不传则只认引擎返回（``verified`` 记为 None）。
     - ``resume_store``：断点续传状态（透传给 engine 的 oss2 路径）。
+    - ``upload_engine``：引擎三档（``auto``/``p115oss``/``oss2``，
+      默认 ``auto``），透传给 ``engine.upload_with_fallback``。
+    - ``verify_enabled``：上传后校验开关（默认 True）；关时只传一次、
+      不校验，``verified`` 记为 None。
+    - ``verify_retries``：校验失败后整文件重传总次数（含首次，
+      默认 ``VERIFY_RETRY_ATTEMPTS``=2，钳制 1–5）。
     """
 
     def __init__(
@@ -95,6 +103,9 @@ class UploadService:
         verify_fn: Optional[Callable[[str], Any]] = None,
         progress_callback: Optional[Callable[[int, int], None]] = None,
         stop_event: Any = None,
+        upload_engine: str = "auto",
+        verify_enabled: bool = True,
+        verify_retries: int = VERIFY_RETRY_ATTEMPTS,
     ) -> None:
         self.client = client
         self.id_cache = id_cache or IdPathCache()
@@ -110,6 +121,14 @@ class UploadService:
         self.verify_fn = verify_fn
         self.progress_callback = progress_callback
         self.stop_event = stop_event
+        engine = str(upload_engine or "auto").strip().lower()
+        self.upload_engine = engine if engine in {"auto", "p115oss", "oss2"} else "auto"
+        self.verify_enabled = bool(verify_enabled)
+        try:
+            retries = int(verify_retries)
+        except (TypeError, ValueError):
+            retries = VERIFY_RETRY_ATTEMPTS
+        self.verify_retries = max(1, min(retries, 5))
         self.last_error: Optional[str] = None
         self._progress_lock = threading.Lock()
         self._last_progress = 0
@@ -442,8 +461,10 @@ class UploadService:
             return result
 
         # ④ 未命中 → 分片上传；⑤ 上传后校验（失败按分片失败处理重传）。
+        # 校验开关关时只传一次、不校验（3.2.0；默认开，关是用户显式选择）。
+        verify_attempts = int(self.verify_retries) if self.verify_enabled else 1
         last_error: Optional[str] = None
-        for attempt in range(1, VERIFY_RETRY_ATTEMPTS + 1):
+        for attempt in range(1, verify_attempts + 1):
             try:
                 self._check_stopped()
                 engine_result = upload_with_fallback(
@@ -452,6 +473,7 @@ class UploadService:
                     http_pool=self.http_pool,
                     progress_callback=self._monotonic_progress,
                     stop_event=self.stop_event,
+                    engine=self.upload_engine,
                     pid=pid, sha1=file_sha1, init_resp=init_resp,
                     concurrency=self.upload_concurrency,
                     proxies=self.proxies,
@@ -477,6 +499,19 @@ class UploadService:
                     "verified": True,
                 })
                 return result
+            if not self.verify_enabled:
+                # 校验已关闭：引擎成功即成功，verified 记 None（未校验）。
+                self._clear_target_cache(save_path)
+                if self.breaker is not None:
+                    self.breaker.record_success()
+                _record_meter("upload:success", bytes_=file_size)
+                result.update({
+                    "success": True,
+                    "file_id": None,
+                    "bytes_uploaded": file_size,
+                })
+                logger.info("上传成功（未校验）：%s -> %s", local_path, save_path)
+                return result
             verify = self._verify(save_path, file_size, file_sha1)
             result["verified"] = verify.get("verified")
             if verify.get("ok"):
@@ -494,9 +529,9 @@ class UploadService:
             last_error = str(verify.get("error") or "上传后校验失败")
             logger.warning(
                 "上传后校验失败（第 %d/%d 次）：%s",
-                attempt, VERIFY_RETRY_ATTEMPTS, last_error,
+                attempt, verify_attempts, last_error,
             )
-            if attempt < VERIFY_RETRY_ATTEMPTS:
+            if attempt < verify_attempts:
                 init_resp = None  # 重传时重新探针（可能已秒传命中）
 
         # ⑥ 记账：终态失败。

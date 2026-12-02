@@ -65,7 +65,34 @@ class SyncRuntimeService(OwnerDelegator):
             ),
             "revision": revision,
             "history_revision": history_revision,
+            # 上传背压（Q4，3.2.0）：{paused, pending_nonrapid, threshold}，
+            # 首页显示下载是否被背压暂停。转存服务未就绪时退回默认快照。
+            "backpressure": self._backpressure_snapshot(),
         }
+
+    def _backpressure_snapshot(self) -> Dict[str, Any]:
+        """上传背压快照：优先读转存服务的门，否则退回默认（暂停态）。
+
+        形状固定 ``{paused, pending_nonrapid, threshold}``；阈值默认值 2
+        与 ``transfer/backpressure.py`` 的
+        ``DEFAULT_BACKPRESSURE_THRESHOLD`` 一致。快照读失败不影响首页。
+        """
+        transfer_manager = getattr(self, "_transfer_service", None)
+        snapshot_fn = getattr(transfer_manager, "backpressure_snapshot", None)
+        if callable(snapshot_fn):
+            try:
+                snapshot = snapshot_fn()
+                if isinstance(snapshot, dict):
+                    return {
+                        "paused": bool(snapshot.get("paused", True)),
+                        "pending_nonrapid": max(
+                            0, int(snapshot.get("pending_nonrapid") or 0)
+                        ),
+                        "threshold": max(0, int(snapshot.get("threshold") or 0)),
+                    }
+            except Exception as error:  # noqa: BLE001 - 快照失败退回默认
+                logger.debug("读背压快照失败：%s", error)
+        return {"paused": True, "pending_nonrapid": 0, "threshold": 2}
 
     def _mark_history_changed(self) -> None:
         with self._runtime_revision_lock:
