@@ -1,31 +1,7 @@
 <template>
   <div class="tab-pane search-tab">
-    <v-card variant="outlined">
-      <v-card-item>
-        <v-card-title class="text-subtitle-1">搜索入口</v-card-title>
-        <v-card-subtitle>立即搜索全部订阅，或手动添加一条资源；下方是搜索配置</v-card-subtitle>
-        <template #append>
-          <v-btn
-            variant="tonal"
-            color="secondary"
-            size="small"
-            prepend-icon="mdi-link-variant-plus"
-            @click="emit('manual-add')">
-            手动添加
-          </v-btn>
-          <v-btn
-            variant="flat"
-            color="primary"
-            size="small"
-            prepend-icon="mdi-magnify"
-            class="ml-2"
-            @click="emit('immediate-search')">
-            立即搜索
-          </v-btn>
-        </template>
-      </v-card-item>
-    </v-card>
-
+    <!-- 3.7.6：顶部的“搜索入口”卡已删（手动添加改由工作台路放搜索页
+      标题行；立即搜索只在首页底部快捷行，不再重复）。本页只留搜索配置。 -->
     <!-- 3.7.5：搜索失败记录表已删（表组件与数据层一并删除，后端失败记录
       接口亦删，洗版入口除外）。 -->
 
@@ -57,7 +33,5 @@ const props = defineProps({
 })
 const emit = defineEmits([
   "save",
-  "manual-add",
-  "immediate-search",
 ])
 </script>

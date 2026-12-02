@@ -11,22 +11,8 @@
       当前网盘驱动不支持离线任务。
     </v-alert>
 
-    <!-- 上传背压快照：只读，来自 /runtime 的 backpressure 字段
-      （core/services/runtime.py:68-94）。阈值配置字段由驱动实施方在
-      definition.py 加 FieldSpec，本页不重复加，只读展示。 -->
-    <v-card variant="outlined" class="mt-4">
-      <v-card-item>
-        <v-card-title class="text-subtitle-1">上传背压</v-card-title>
-        <v-card-subtitle>只在 organize_after_upload 开启时生效；阈值由驱动页配置</v-card-subtitle>
-      </v-card-item>
-      <v-card-text class="text-body-2">
-        <span v-if="backpressure.paused" class="text-warning font-weight-medium">已暂停下载</span>
-        <span v-else class="text-success font-weight-medium">下载进行中</span>
-        <span class="text-medium-emphasis">
-          · 待上传（非秒传）{{ backpressure.pending_nonrapid || 0 }} 个 · 阈值 {{ backpressure.threshold ?? 2 }}
-        </span>
-      </v-card-text>
-    </v-card>
+    <!-- 3.7.6：只读状态卡已删；阈值仍是驱动页的配置字段，不受
+      影响。本页只留离线任务 + 下载配置。 -->
 
     <!-- 3.7.5：下载失败记录表已删（表组件与数据层一并删除，后端失败记录
       接口亦删，洗版入口除外）。 -->
@@ -53,7 +39,6 @@ const props = defineProps({
   pluginId: { type: String, default: "CloudSubscribeX" },
   active: { type: Boolean, default: false },
   offlineSupported: { type: Boolean, default: false },
-  backpressure: { type: Object, default: () => ({}) },
   config: { type: Object, required: true },
   options: { type: Object, default: () => ({}) },
   section: { type: Object, required: true },
