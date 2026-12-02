@@ -14,6 +14,10 @@ grid-template-rows: none }，但基准规则在文件更后面、同等特异度
 修复：Bento 本身就是滚动区（overflow-y: auto，三行全 auto，失败记录区
 min-height 560px），顶栏固定在外层 flex 列里；移动端不再写会失效的覆盖。
 本文件只做静态断言（读源码文本），按源码顺序模拟层叠取最后生效值。
+
+3.4.0（方案 B 阶段 2）：Bento 已删除，滚动区改成 .workspace-body（顶栏与
+Tab 栏固定在外层），本文件对应断言随之改写——不再要求 Bento 存在，只要求
+工作区主体是唯一滚动区、顶栏在其外、没有全局滚动锁。
 """
 
 from __future__ import annotations
@@ -132,55 +136,54 @@ STYLE = _style_block(WORKBENCH)
 
 
 class HomeScrollTests(unittest.TestCase):
-    def test_bento_is_scroll_region_on_desktop(self):
-        value = _effective_overflow_y(STYLE, ".csx-workbench-bento", 1200)
+    def test_workspace_body_is_scroll_region_on_desktop(self):
+        value = _effective_overflow_y(STYLE, ".workspace-body", 1200)
         self.assertIn(
             value,
             ("auto", "scroll"),
-            f"桌面端 Bento 必须是滚动区（overflow-y: auto/scroll），现为 {value}",
+            f"桌面端工作区主体必须是滚动区（overflow-y: auto/scroll），现为 {value}",
         )
 
-    def test_bento_is_scroll_region_on_mobile(self):
-        value = _effective_overflow_y(STYLE, ".csx-workbench-bento", 500)
+    def test_workspace_body_is_scroll_region_on_mobile(self):
+        value = _effective_overflow_y(STYLE, ".workspace-body", 500)
         self.assertIn(
             value,
             ("auto", "scroll"),
-            f"移动端 Bento 必须是滚动区（overflow-y: auto/scroll），现为 {value}",
+            f"移动端工作区主体必须是滚动区（overflow-y: auto/scroll），现为 {value}",
         )
 
-    def test_bento_rows_are_content_sized(self):
-        # 三行全 auto：卡片摞成 4 行时也不再有 1fr 行被挤压/溢出截断。
-        for width in (1200, 500):
-            rows = _effective_prop(STYLE, ".csx-workbench-bento", "grid-template-rows", width)
-            self.assertIsNotNone(rows, f"{width}px 下 Bento 缺 grid-template-rows")
-            self.assertNotIn("1fr", rows, f"{width}px 下 Bento 行模板不得含 1fr：{rows}")
-
-    def test_history_bezel_keeps_usable_height(self):
-        # 失败记录区被压到 0 高是 3.1.8 的死法之一：给最小高度保底。
-        value = _effective_prop(STYLE, ".csx-history-bezel", "min-height", 1200)
-        self.assertIsNotNone(value, "失败记录区缺 min-height")
-        px = int(re.match(r"(\d+)", value).group(1))
-        self.assertGreaterEqual(px, 400, f"失败记录区最小高度不足：{value}")
+    def test_no_bento_scroll_region_remains(self):
+        # 3.4.0：Bento 与失败记录 bezel 已删，不应再有以它们为滚动区的规则。
+        self.assertNotIn(".csx-workbench-bento", STYLE)
+        self.assertNotIn(".csx-history-bezel", STYLE)
+        self.assertNotIn("csx-workbench-bento", WORKBENCH)
 
     def test_no_rule_reintroduces_hidden_scroll_trap(self):
-        # 任何一条 Bento 规则都不得再写 overflow: hidden / visible：
-        # 前者截断溢出、后者把溢出交给同样 overflow: hidden 的父级——都是死路。
-        for media, body in _rules(STYLE, ".csx-workbench-bento"):
+        # 不许恢复 html/body 全局滚动锁与 overflow: hidden !important。
+        self.assertNotIn("overflow: hidden !important", STYLE)
+        self.assertNotIn("html:has", STYLE)
+        self.assertNotIn("body:has", STYLE)
+        for media, body in _rules(STYLE, ".workspace-body"):
             props = _declarations(body)
             for prop in ("overflow", "overflow-y"):
                 self.assertNotIn(
                     props.get(prop),
                     ("hidden", "visible"),
-                    f"Bento 不得再有 {prop}: {props.get(prop)}（位于 {'@media ' + media if media else '基准规则'}）",
+                    f"工作区主体不得再有 {prop}: {props.get(prop)}（位于 {'@media ' + media if media else '基准规则'}）",
                 )
 
     def test_header_stays_outside_scroll_region(self):
-        # 顶栏是 Bento 的 flex 兄弟、固定在外层列里，不跟内容一起滚走。
+        # 顶栏与 Tab 栏是滚动区的外层 flex 兄弟、固定不动，不跟内容一起滚走。
         template = WORKBENCH.split("<script")[0]
         self.assertLess(
             template.index("<header"),
-            template.index("csx-workbench-bento"),
-            "顶栏应在 Bento 之前（同级），不得包进滚动区",
+            template.index("workspace-body"),
+            "顶栏应在滚动区之前（同级），不得包进滚动区",
+        )
+        self.assertLess(
+            template.index("workspace-tabs-wrap"),
+            template.index("workspace-body"),
+            "Tab 栏应在滚动区之前（同级），不得包进滚动区",
         )
 
     def test_app_page_renders_workbench_without_window_shell(self):

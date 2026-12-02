@@ -227,18 +227,18 @@ class TestChannelsRouteKept(unittest.TestCase):
 
 class TestVersion330Consistent(unittest.TestCase):
     # 3.3.0：方案 B 修订版阶段 0+1 升版，断言随之翻转（原 test_version_3_2_0_consistent）。
-    def test_version_3_3_0_consistent(self):
+    def test_version_3_4_0_consistent(self):
         with open(
             os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"),
             encoding="utf-8",
         ) as handle:
             version_py = handle.read()
-        self.assertIn('VERSION = "3.3.0"', version_py)
+        self.assertIn('VERSION = "3.4.0"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.3.0")
-        notes = entry["history"]["v3.3.0"]
+        self.assertEqual(entry["version"], "3.4.0")
+        notes = entry["history"]["v3.4.0"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 

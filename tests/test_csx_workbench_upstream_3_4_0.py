@@ -1,0 +1,231 @@
+"""3.4.0 方案 B 阶段 2 回归测试：插件主 UI 改回上游结构 + 体检说真话。
+
+静态部分（读源码文本，不拉起前端）：
+1. PluginWorkbench 是 v-container + v-tabs 三页（任务 / 失败记录 / 渠道管理），
+   默认任务页（直达渠道管理仍走 AppPage 的 navKey 分流）；
+2. Bento 网格、运行状态卡、失败速览卡、功能瓷片、自研徽标与全部 csx-* 类名消失；
+3. 任务页复用上游移植的 RuntimeCard + StatsGrid（odomu 1.7.x 原样搬入）与
+   已有 /overview 数据；失败记录页仍是 HistoryTable；渠道管理页是
+   ChannelManager（组件不动，Tab 内渲染与直达路由共用）；
+4. 滚动骨架：全站唯一滚动区是 .workspace-body，顶栏与 Tab 栏固定在外层，
+   不锁 html/body，不恢复 overflow: hidden !important 全局锁；
+5. 版本号是纯文本（点版本号不再清缓存重载），状态是 Vuetify 原生 v-chip，
+   体检入口在“更多”菜单里。
+
+行为部分（体检 _check_drive，桩 owner，不连真机）：
+6. 网盘管理器未建 / 驱动未注册 → ERROR；
+7. 账户信息读取抛错 → WARN（无法验证，不说成网盘坏了）；
+8. connected=False → ERROR（未登录或登录已过期，带回原始错误文案）；
+9. 网盘不支持账户信息查询 → WARN（无法验证，不是未登录）；
+10. connected=True → OK（带用户名）。
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
+
+from plugin_env import install_app_mocks, load_module, register_package
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SRC = REPO_ROOT / "frontend" / "cloudsubscribex" / "src"
+V3_BASE = str(REPO_ROOT / "plugins.v3" / "cloudsubscribex")
+
+
+def _read(path: Path) -> str:
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+WORKBENCH = _read(SRC / "components" / "PluginWorkbench.vue")
+APP_PAGE = _read(SRC / "components" / "AppPage.vue")
+RUNTIME_CARD = _read(SRC / "components" / "dashboard" / "RuntimeCard.vue")
+STATS_GRID = _read(SRC / "components" / "dashboard" / "StatsGrid.vue")
+TEMPLATE = re.sub(r"<!--.*?-->", "", WORKBENCH.split("<script")[0], flags=re.DOTALL)
+STYLE = re.sub(
+    r"/\*.*?\*/",
+    "",
+    re.search(r"<style[^>]*>(.*)</style>", WORKBENCH, flags=re.DOTALL).group(1),
+    flags=re.DOTALL,
+)
+
+
+def _load_doctor():
+    """打桩后加载真实 doctor 模块（只加载一次，供全部用例共用）。"""
+    if "cloudsubscribex.core.api.doctor" in sys.modules:
+        return sys.modules["cloudsubscribex.core.api.doctor"]
+    install_app_mocks("app.core", "app.core.cache")
+    register_package("cloudsubscribex", paths=[V3_BASE])
+    register_package("cloudsubscribex.core", paths=[f"{V3_BASE}/core"])
+    register_package("cloudsubscribex.core.api", paths=[f"{V3_BASE}/core/api"])
+    register_package("cloudsubscribex.utils", paths=[f"{V3_BASE}/utils"])
+    load_module("cloudsubscribex.core.delegation", f"{V3_BASE}/core/delegation.py")
+    load_module("cloudsubscribex.core.bypass_guard", f"{V3_BASE}/core/bypass_guard.py")
+    load_module("cloudsubscribex.utils.cache", f"{V3_BASE}/utils/cache.py")
+    return load_module(
+        "cloudsubscribex.core.api.doctor", f"{V3_BASE}/core/api/doctor.py"
+    )
+
+
+class WorkbenchUpstreamTests(unittest.TestCase):
+    def test_tabs_three_pages_default_tasks(self):
+        self.assertIn("<v-tabs v-model=\"mainTab\"", TEMPLATE)
+        for value, label in (("tasks", "订阅任务"), ("history", "失败记录"), ("channels", "渠道管理")):
+            self.assertIn(f'<v-tab value="{value}">', TEMPLATE, f"缺 {label} Tab")
+            self.assertIn(label, TEMPLATE)
+        # 默认任务页；只有直达渠道管理（navKey=channels）才默认渠道页。
+        self.assertIn(
+            'ref(props.navKey === "channels" ? "channels" : "tasks")', WORKBENCH
+        )
+
+    def test_bento_tiles_and_self_made_classes_gone(self):
+        self.assertNotIn("csx-", WORKBENCH, "PluginWorkbench 不得再含任何 csx-* 类名")
+        for gone in (
+            "csx-workbench-bento",
+            "csx-history-bezel",
+            "csx-badge",
+            "csx-tile",
+            "csx-window",
+            "csx-squircle",
+            "功能瓷片",
+            "失败速览",
+            "运行状态卡",
+        ):
+            self.assertNotIn(gone, TEMPLATE, f"自研结构未删干净：{gone}")
+        self.assertNotIn("forceReloadApp", WORKBENCH, "点版本号清缓存重载已删除")
+
+    def test_tasks_tab_reuses_upstream_cards_and_overview(self):
+        self.assertIn("<RuntimeCard", TEMPLATE)
+        self.assertIn(":runtime=\"runtime\"", TEMPLATE)
+        self.assertIn("@stop-task=\"confirmStopTask\"", TEMPLATE)
+        self.assertIn("<StatsGrid :stats=\"overviewStats\" />", TEMPLATE)
+        self.assertIn("overview?include_runtime=false", WORKBENCH)
+        self.assertIn("最近转存", TEMPLATE)
+        # 上游移植文件存在、标明来源、无自研类名。
+        for source, marker in ((RUNTIME_CARD, "runtime-panel"), (STATS_GRID, "stats-grid")):
+            self.assertIn(marker, source)
+            self.assertIn("odomu 1.7.x", source, "移植文件应标明上游来源")
+            self.assertNotIn("csx-", source)
+
+    def test_history_tab_keeps_history_table(self):
+        self.assertIn("<HistoryTable", TEMPLATE)
+        for prop in (
+            ":items=\"failures\"",
+            "@retry=\"confirmRetryHistory\"",
+            "@mark-success=\"confirmMarkHistorySuccess\"",
+            "@delete=\"confirmDeleteHistory\"",
+            "@clear=\"openClearHistory\"",
+        ):
+            self.assertIn(prop, TEMPLATE, f"HistoryTable 接线缺失：{prop}")
+
+    def test_channels_tab_renders_same_channel_manager(self):
+        # Tab 内渲染与直达路由共用同一组件：AppPage 按 navKey 分流保留。
+        self.assertIn("<ChannelManager", TEMPLATE)
+        self.assertIn(":active=\"mainTab === 'channels'\"", TEMPLATE)
+        self.assertIn("navKey === 'channels'", APP_PAGE)
+        self.assertIn("<ChannelManager", APP_PAGE)
+
+    def test_workspace_body_is_only_scroll_region(self):
+        self.assertIn("overflow-y: auto", STYLE)
+        self.assertNotIn("overflow: hidden !important", STYLE)
+        self.assertNotIn("html:has", STYLE)
+        self.assertNotIn("body:has", STYLE)
+        # 顶栏与 Tab 栏在滚动区之前、固定在外层 flex 列里。
+        self.assertLess(TEMPLATE.index("<header"), TEMPLATE.index("workspace-body"))
+        self.assertLess(
+            TEMPLATE.index("workspace-tabs-wrap"), TEMPLATE.index("workspace-body")
+        )
+
+    def test_version_chip_is_plain_text_and_doctor_in_more_menu(self):
+        self.assertIn('class="version-chip', TEMPLATE)
+        self.assertNotIn("cursor-pointer", TEMPLATE)
+        self.assertIn('<v-chip size="x-small" variant="tonal" :color="active', TEMPLATE)
+        self.assertIn('title="体检"', TEMPLATE)
+        self.assertIn("mdi-stethoscope", TEMPLATE)
+
+
+class DoctorDriveTruthTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.doctor = _load_doctor()
+
+    def _api(self, manager, load=None):
+        owner = SimpleNamespace(
+            _drive_manager=manager,
+            _cloud_drive_key="115",
+            _load_drive_account=load,
+        )
+        return self.doctor.DoctorApi(owner)
+
+    def test_manager_missing_is_error(self):
+        status, detail, _fix, tab = self._api(None)._check_drive({})
+        self.assertEqual(status, self.doctor.STATUS_ERROR)
+        self.assertIn("未初始化", detail)
+        self.assertEqual(tab, "drive")
+
+    def test_active_drive_missing_is_error(self):
+        api = self._api(SimpleNamespace(active_drive=None))
+        status, detail, _fix, tab = api._check_drive({})
+        self.assertEqual(status, self.doctor.STATUS_ERROR)
+        self.assertIn("未注册成功", detail)
+        self.assertEqual(tab, "drive")
+
+    def test_account_probe_error_is_warn_not_error(self):
+        def _raise(key, force=False):
+            raise RuntimeError("boom")
+
+        api = self._api(SimpleNamespace(active_drive=object()), _raise)
+        status, detail, _fix, tab = api._check_drive({})
+        self.assertEqual(status, self.doctor.STATUS_WARN)
+        self.assertIn("无法验证", detail)
+        self.assertEqual(tab, "drive")
+
+    def test_not_connected_is_error_with_original_message(self):
+        calls = {}
+
+        def _load(key, force=False):
+            calls["key"] = key
+            calls["force"] = force
+            return {"connected": False, "error": "Cookie 已过期"}
+
+        api = self._api(SimpleNamespace(active_drive=object()), _load)
+        status, detail, fix, tab = api._check_drive({})
+        self.assertEqual(status, self.doctor.STATUS_ERROR)
+        self.assertIn("未登录或登录已过期", detail)
+        self.assertIn("Cookie 已过期", detail)
+        self.assertIn("重新扫码登录", fix)
+        self.assertEqual(tab, "drive")
+        # 真查必须带 force=True 绕过账户信息缓存，且查的是当前网盘键。
+        self.assertEqual(calls, {"key": "115", "force": True})
+
+    def test_unsupported_account_info_is_warn_not_error(self):
+        def _load(key, force=False):
+            return {"connected": False, "error": "该网盘不支持账户信息查询"}
+
+        api = self._api(SimpleNamespace(active_drive=object()), _load)
+        status, detail, _fix, tab = api._check_drive({})
+        self.assertEqual(status, self.doctor.STATUS_WARN)
+        self.assertIn("无法验证", detail)
+        self.assertEqual(tab, "drive")
+
+    def test_connected_is_ok_with_user_name(self):
+        def _load(key, force=False):
+            return {"connected": True, "user": {"name": "阿明"}}
+
+        api = self._api(SimpleNamespace(active_drive=object()), _load)
+        status, detail, fix, tab = api._check_drive({})
+        self.assertEqual(status, self.doctor.STATUS_OK)
+        self.assertIn("已登录", detail)
+        self.assertIn("阿明", detail)
+        self.assertIsNone(fix)
+        self.assertIsNone(tab)
+
+
+if __name__ == "__main__":
+    unittest.main()
