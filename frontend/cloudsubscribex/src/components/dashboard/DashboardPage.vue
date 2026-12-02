@@ -68,15 +68,38 @@
       </v-card-item>
     </v-card>
 
-    <!-- 快捷入口：只做链接，不做任何操作。 -->
+    <!-- 七页签快捷入口：只做链接，不做任何操作。页签是插件主页内的
+      Tab，没有独立路由；点按后经 sessionStorage（csxMainTab）指名
+      首屏页签，PluginWorkbench 挂载时读取一次（见 PluginWorkbench.vue）。 -->
     <div class="dashboard-page__links">
-      <v-btn variant="outlined" href="#/plugin-app/CloudSubscribeX/main">
+      <v-btn variant="outlined" href="#/plugin-app/CloudSubscribeX/main" @click="goTab('subscribe')">
         打开网盘订阅
       </v-btn>
       <v-btn variant="outlined" href="#/plugin-app/CloudSubscribeX/channels">
         打开渠道管理
       </v-btn>
     </div>
+
+    <v-card class="dashboard-page__tabs mt-4" variant="outlined">
+      <v-card-item>
+        <v-card-title class="text-subtitle-1">七个页签</v-card-title>
+        <v-card-subtitle>插件主页的七个模块页签</v-card-subtitle>
+      </v-card-item>
+      <v-card-text>
+        <div class="dashboard-page__tab-links">
+          <v-btn
+            v-for="tab in mainTabs"
+            :key="tab.value"
+            variant="outlined"
+            size="small"
+            :prepend-icon="tab.icon"
+            href="#/plugin-app/CloudSubscribeX/main"
+            @click="goTab(tab.value)">
+            {{ tab.title }}
+          </v-btn>
+        </div>
+      </v-card-text>
+    </v-card>
   </v-container>
 </template>
 
@@ -95,6 +118,25 @@ const pluginId = props.pluginId;
 const summary = ref({ total: 0, enabled: 0, search_total: 0, search_enabled: 0, tg_total: 0, tg_enabled: 0, tg_monitor_enabled: false });
 const summaryLoaded = ref(false);
 const summaryError = ref("");
+
+// 与 PluginWorkbench.vue 的 MAIN_TABS 同一份顺序与文案。
+const mainTabs = [
+  { value: "search", title: "搜索", icon: "mdi-magnify" },
+  { value: "subscribe", title: "订阅", icon: "mdi-format-list-checks" },
+  { value: "download", title: "下载", icon: "mdi-cloud-download-outline" },
+  { value: "organize", title: "整理", icon: "mdi-folder-move-outline" },
+  { value: "strm", title: "STRM", icon: "mdi-file-video-outline" },
+  { value: "drive", title: "网盘驱动", icon: "mdi-cloud-cog-outline" },
+  { value: "channels", title: "渠道管理", icon: "mdi-hub-outline" },
+];
+
+function goTab(value) {
+  try {
+    window.sessionStorage?.setItem("csxMainTab", value);
+  } catch (_) {
+    // sessionStorage 不可用时忽略，仍进插件主页默认订阅页。
+  }
+}
 
 async function loadSummary() {
   if (!api?.get) {
@@ -146,5 +188,11 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.dashboard-page__tab-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 </style>

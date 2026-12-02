@@ -87,16 +87,6 @@
               title="插件设置"
               @click="openConfig" />
             <v-list-item
-              v-if="offlineSupported"
-              prepend-icon="mdi-cloud-download-outline"
-              title="离线任务"
-              @click="offlineVisible = true" />
-            <v-list-item
-              prepend-icon="mdi-stethoscope"
-              title="体检"
-              subtitle="检查网盘、搜索与目录健康"
-              @click="doctorVisible = true" />
-            <v-list-item
               prepend-icon="mdi-cached"
               title="清理缓存"
               @click="cacheVisible = true" />
@@ -105,26 +95,51 @@
       </div>
     </header>
 
-    <!-- 3.4.0：上游结构——v-tabs 分三页（任务 / 失败记录 / 渠道管理），
-      Bento 网格、运行状态卡、失败速览卡与功能瓷片已删。任务页复用
-      RuntimeCard + StatsGrid + 最近转存（/overview 数据）；失败记录页
-      仍是 HistoryTable；渠道管理页是 ChannelManager，与直达路由共用
-      同一组件（AppPage 按 navKey 分流保留）。 -->
+    <!-- #46 §6：v-tabs 七页（搜索 / 订阅 / 下载 / 整理 / STRM / 网盘驱动 /
+      渠道管理）。3.4.0 的三页（订阅任务 / 失败记录 / 渠道管理）已拆分：
+      - 失败记录不再单独成页，按 stage 分流进搜索 / 订阅 / 下载 / 整理
+        四页（TabFailureTable，见 utils/historyStage.js）；
+      - 订阅页收窄：转存统计与最近转存移出（仪表盘 Dashboard.vue 已有
+        同一份 /overview 数据，不再两处并存）；
+      - 离线任务由「更多」菜单弹窗移到下载页常驻；
+      - 体检由「更多」菜单弹窗移到网盘驱动页卡片，菜单入口取消。 -->
     <div class="workspace-tabs-wrap">
       <v-tabs v-model="mainTab" color="primary">
-        <v-tab value="tasks">
+        <v-tab value="search">
+          <v-icon icon="mdi-magnify" size="small" class="mr-2" />
+          搜索
+          <v-chip v-if="tabFailureCount.search" size="x-small" class="ml-2">
+            {{ tabFailureCount.search }}
+          </v-chip>
+        </v-tab>
+        <v-tab value="subscribe">
           <v-icon icon="mdi-format-list-checks" size="small" class="mr-2" />
-          订阅任务
+          订阅
           <v-chip v-if="activeTaskCount" size="x-small" class="ml-2">
             {{ activeTaskCount }}
           </v-chip>
         </v-tab>
-        <v-tab value="history">
-          <v-icon icon="mdi-history" size="small" class="mr-2" />
-          失败记录
-          <v-chip v-if="historyPage.total" size="x-small" class="ml-2">
-            {{ historyPage.total }}
+        <v-tab value="download">
+          <v-icon icon="mdi-cloud-download-outline" size="small" class="mr-2" />
+          下载
+          <v-chip v-if="tabFailureCount.download" size="x-small" class="ml-2">
+            {{ tabFailureCount.download }}
           </v-chip>
+        </v-tab>
+        <v-tab value="organize">
+          <v-icon icon="mdi-folder-move-outline" size="small" class="mr-2" />
+          整理
+          <v-chip v-if="tabFailureCount.organize" size="x-small" class="ml-2">
+            {{ tabFailureCount.organize }}
+          </v-chip>
+        </v-tab>
+        <v-tab value="strm">
+          <v-icon icon="mdi-file-video-outline" size="small" class="mr-2" />
+          STRM
+        </v-tab>
+        <v-tab value="drive">
+          <v-icon icon="mdi-cloud-cog-outline" size="small" class="mr-2" />
+          网盘驱动
         </v-tab>
         <v-tab value="channels">
           <v-icon icon="mdi-hub-outline" size="small" class="mr-2" />
@@ -134,53 +149,23 @@
     </div>
 
     <div class="workspace-body">
-      <div v-show="mainTab === 'tasks'" class="workspace-pane task-pane">
-        <section aria-label="转存统计">
-          <StatsGrid :stats="overviewStats" />
-        </section>
-        <RuntimeCard :runtime="runtime" :active="active" @stop-task="confirmStopTask" />
-        <v-card variant="outlined">
-          <v-card-item>
-            <v-card-title class="text-subtitle-1">最近转存</v-card-title>
-            <v-card-subtitle>最近 3 条转存记录（与仪表盘共用 /overview 数据）</v-card-subtitle>
-            <template #append>
-              <v-btn icon="mdi-refresh" variant="text" size="small" :loading="overviewLoading" title="刷新" @click="loadOverview" />
-            </template>
-          </v-card-item>
-          <v-card-text>
-            <div v-if="overviewLoading && !overviewLoaded" class="text-center py-4">
-              <v-progress-circular indeterminate color="primary" size="28" />
-            </div>
-            <v-alert v-else-if="overviewError" type="error" variant="tonal" density="compact" class="text-caption">
-              {{ overviewError }}
-            </v-alert>
-            <div v-else-if="recentHistory.length" class="recent-list">
-              <div v-for="item in recentHistory" :key="item.time + '|' + item.file_name">
-                <v-icon
-                  :icon="item.status === '成功' ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline'"
-                  :color="item.status === '成功' ? 'success' : 'error'"
-                  size="16" />
-                <span>{{ item.title || item.file_name || "未知媒体" }}</span>
-                <small>{{ item.time || "" }}</small>
-              </div>
-            </div>
-            <div v-else class="text-center text-medium-emphasis py-4">暂无转存记录</div>
-          </v-card-text>
-        </v-card>
-      </div>
-
-      <div v-show="mainTab === 'history'" class="workspace-pane history-pane">
-        <HistoryTable
+      <div v-show="mainTab === 'search'" class="workspace-pane search-pane">
+        <SearchTab
           :api="api"
-          :items="failures"
-          :page="historyPage.page"
-          :page-size="historyPage.pageSize"
-          :total="historyPage.total"
-          :total-pages="historyPage.totalPages"
+          :plugin-id="pluginId"
+          :config="tabConfig"
+          :options="tabOptions"
+          :section="tabSection('search')"
+          :dirty="tabDirty"
+          :saving="tabSaving"
+          :failures="failuresByTab.search"
           :loading="loading"
           :retrying-key="retryingHistoryKey"
           :deleting-key="deletingHistoryKey"
           :status-filter="historyStatus"
+          @save="saveTabConfig"
+          @manual-add="openManualDialog"
+          @immediate-search="openImmediateSearchConfirm"
           @refresh="loadPage"
           @query-change="onHistoryQueryChange"
           @clear="openClearHistory"
@@ -194,12 +179,126 @@
           @open-media="openMediaDetail" />
       </div>
 
+      <div v-show="mainTab === 'subscribe'" class="workspace-pane subscribe-pane">
+        <SubscribeTab
+          :api="api"
+          :plugin-id="pluginId"
+          :runtime="runtime"
+          :active="active"
+          :config="tabConfig"
+          :options="tabOptions"
+          :section="tabSection('subscribe')"
+          :dirty="tabDirty"
+          :saving="tabSaving"
+          :failures="failuresByTab.subscribe"
+          :loading="loading"
+          :retrying-key="retryingHistoryKey"
+          :deleting-key="deletingHistoryKey"
+          :status-filter="historyStatus"
+          @save="saveTabConfig"
+          @stop-task="confirmStopTask"
+          @refresh="loadPage"
+          @query-change="onHistoryQueryChange"
+          @clear="openClearHistory"
+          @retry="confirmRetryHistory"
+          @retry-failed="confirmRetryFailedHistory"
+          @retry-selected="confirmRetrySelectedHistory"
+          @mark-success="confirmMarkHistorySuccess"
+          @delete="confirmDeleteHistory"
+          @delete-records="confirmDeleteRecords"
+          @selection-change="updateHistorySelection"
+          @open-media="openMediaDetail" />
+      </div>
+
+      <div v-show="mainTab === 'download'" class="workspace-pane download-pane">
+        <DownloadTab
+          :api="api"
+          :plugin-id="pluginId"
+          :active="mainTab === 'download'"
+          :offline-supported="offlineSupported"
+          :backpressure="runtime.backpressure || {}"
+          :config="tabConfig"
+          :options="tabOptions"
+          :section="tabSection('download')"
+          :dirty="tabDirty"
+          :saving="tabSaving"
+          :failures="failuresByTab.download"
+          :loading="loading"
+          :retrying-key="retryingHistoryKey"
+          :deleting-key="deletingHistoryKey"
+          :status-filter="historyStatus"
+          @save="saveTabConfig"
+          @refresh="loadPage"
+          @query-change="onHistoryQueryChange"
+          @clear="openClearHistory"
+          @retry="confirmRetryHistory"
+          @retry-failed="confirmRetryFailedHistory"
+          @retry-selected="confirmRetrySelectedHistory"
+          @mark-success="confirmMarkHistorySuccess"
+          @delete="confirmDeleteHistory"
+          @delete-records="confirmDeleteRecords"
+          @selection-change="updateHistorySelection"
+          @open-media="openMediaDetail" />
+      </div>
+
+      <div v-show="mainTab === 'organize'" class="workspace-pane organize-pane">
+        <OrganizeTab
+          :api="api"
+          :plugin-id="pluginId"
+          :config="tabConfig"
+          :options="tabOptions"
+          :section="tabSection('organize')"
+          :dirty="tabDirty"
+          :saving="tabSaving"
+          :failures="failuresByTab.organize"
+          :loading="loading"
+          :retrying-key="retryingHistoryKey"
+          :deleting-key="deletingHistoryKey"
+          :status-filter="historyStatus"
+          @save="saveTabConfig"
+          @refresh="loadPage"
+          @query-change="onHistoryQueryChange"
+          @clear="openClearHistory"
+          @retry="confirmRetryHistory"
+          @retry-failed="confirmRetryFailedHistory"
+          @retry-selected="confirmRetrySelectedHistory"
+          @mark-success="confirmMarkHistorySuccess"
+          @delete="confirmDeleteHistory"
+          @delete-records="confirmDeleteRecords"
+          @selection-change="updateHistorySelection"
+          @open-media="openMediaDetail" />
+      </div>
+
+      <div v-show="mainTab === 'strm'" class="workspace-pane strm-pane">
+        <StrmTab
+          :api="api"
+          :plugin-id="pluginId"
+          :config="tabConfig"
+          :options="tabOptions"
+          :section="tabSection('strm')"
+          :dirty="tabDirty"
+          :saving="tabSaving"
+          @save="saveTabConfig" />
+      </div>
+
+      <div v-show="mainTab === 'drive'" class="workspace-pane drive-pane">
+        <DriveTab
+          :api="api"
+          :plugin-id="pluginId"
+          :active="mainTab === 'drive'"
+          :config="tabConfig"
+          :options="tabOptions"
+          :section="tabSection('drive')"
+          :dirty="tabDirty"
+          :saving="tabSaving"
+          @save="saveTabConfig" />
+      </div>
+
       <div v-show="mainTab === 'channels'" class="workspace-pane channels-pane">
         <ChannelManager :api="api" :plugin-id="pluginId" :active="mainTab === 'channels'" />
       </div>
     </div>
 
-    <OfflineTasksDialog v-if="offlineSupported" v-show="offlineVisible" v-model="offlineVisible" :api="api" :plugin-id="pluginId" />
     <ManualResourceDialog
       v-show="manualVisible"
       v-model="manualVisible"
@@ -272,7 +371,14 @@
       <div v-else-if="stoppableTaskCount > 0">确认停止当前 {{ stoppableTaskCount }} 个等待或运行中的任务？</div>
       <div v-else>确认停止当前订阅任务？</div>
     </ConfirmDialog>
-    <DoctorDialog v-model="doctorVisible" :api="api" :plugin-id="pluginId" />
+    <DirectoryDialog
+      v-show="directoryVisible"
+      v-model="directoryVisible"
+      :api="api"
+      :mode="directoryMode"
+      :provider="directoryProvider"
+      :initial-path="directoryInitialPath"
+      @select="selectDirectory" />
     <v-dialog v-model="configVisible" attach="body" max-width="62rem" :fullscreen="isMobile" class="config-dialog">
       <Config
         v-if="configVisible"
@@ -288,7 +394,7 @@
       title="清空失败记录"
       icon="mdi-delete-sweep-outline"
       icon-color="error"
-      body="确认清理失败记录页的全部失败与待修复记录？处理中的记录不会被清理，网盘文件和 STRM 均会保留，此操作不可逆。"
+      body="确认清理全部失败与待修复记录？处理中的记录不会被清理，网盘文件和 STRM 均会保留，此操作不可逆。后端清空是全局的，不按页签区分模块。"
       :options="[
         { key: 'clearPoints', label: '同时清空 HDHive/Dian115 已花费积分记录', color: 'warning' },
       ]"
@@ -332,23 +438,26 @@
 </template>
 
 <script setup>
-import {computed, defineAsyncComponent, onMounted, onUnmounted, ref} from "vue";
+import {computed, defineAsyncComponent, onMounted, onUnmounted, provide, reactive, ref} from "vue";
 import {useDisplay} from "vuetify";
 
-import HistoryTable from "./dashboard/HistoryTable.vue";
-import RuntimeCard from "./dashboard/RuntimeCard.vue";
-import StatsGrid from "./dashboard/StatsGrid.vue";
 import ChannelManager from "./dashboard/ChannelManager.vue";
-import DoctorDialog from "./dialogs/DoctorDialog.vue";
+import SearchTab from "./tabs/SearchTab.vue";
+import SubscribeTab from "./tabs/SubscribeTab.vue";
+import DownloadTab from "./tabs/DownloadTab.vue";
+import OrganizeTab from "./tabs/OrganizeTab.vue";
+import StrmTab from "./tabs/StrmTab.vue";
+import DriveTab from "./tabs/DriveTab.vue";
 import {useHistoryPageData} from "../composables/usePageData.js";
 import {useRuntimeData} from "../composables/useRuntimeData.js";
 import {CACHE_CATEGORIES, useCacheActions} from "../composables/useCacheActions.js";
-import {formatBytes} from "../composables/resourceUtils.js";
+import {filterFailuresByTab} from "../utils/historyStage.js";
+import {createTabSections} from "../config/tabFields.js";
 
 const Config = defineAsyncComponent(() => import("./Config.vue"))
 const ConfirmDialog = defineAsyncComponent(() => import("./dialogs/ConfirmDialog.vue"));
 const ManualResourceDialog = defineAsyncComponent(() => import("./dialogs/ManualResourceDialog.vue"))
-const OfflineTasksDialog = defineAsyncComponent(() => import("./dialogs/OfflineTasksDialog.vue"))
+const DirectoryDialog = defineAsyncComponent(() => import("./dialogs/DirectoryDialog.vue"))
 
 const props = defineProps({
   api: { type: [Object, Function], default: () => ({}) },
@@ -400,7 +509,7 @@ async function toggleTransferPause() {
     transferPaused.value = Boolean(result?.data?.paused)
     notify(result?.message || (transferPaused.value ? "已暂停转存" : "已恢复转存"))
   } catch (e) {
-    notify(e?.message || "切换暂停失败", "error")
+    notify(e.message || "切换暂停失败", "error")
   } finally {
     transferPauseLoading.value = false
   }
@@ -416,40 +525,426 @@ const fallbackType = ref("success")
 const snackbarTextStyle = computed(() => ({
   color: `rgb(var(--v-theme-on-${fallbackType.value || "success"}))`,
 }))
-// 3.4.0：上游结构——v-tabs 三页。直达路由进渠道管理时 AppPage 按 navKey
-// 分流到 ChannelManager，不走本组件；插件内 Tab 默认任务页。
-const mainTab = ref(props.navKey === "channels" ? "channels" : "tasks")
-const historyStatus = ref("失败")
-// 转存统计与最近转存：与 Dashboard.vue、仪表盘共用 /overview，不新造数据源。
-const overviewStats = ref([])
-const recentHistory = ref([])
-const overviewLoading = ref(false)
-const overviewLoaded = ref(false)
-const overviewError = ref("")
 
-async function loadOverview() {
-  if (!api?.get || overviewLoading.value) return
-  overviewLoading.value = true
-  overviewError.value = ""
-  try {
-    const result = await api.get(`plugin/${props.pluginId}/overview?include_runtime=false`)
-    if (!result?.success) throw new Error(result?.message || "获取数据失败")
-    overviewStats.value = Array.isArray(result.data?.stats) ? result.data.stats : []
-    recentHistory.value = (result.data?.recent_history || []).slice(0, 3)
-    overviewLoaded.value = true
-  } catch (e) {
-    overviewError.value = e?.message || "获取数据失败"
-  } finally {
-    overviewLoading.value = false
+// #46 §6：七页签。直达路由进渠道管理时 AppPage 按 navKey 分流到
+// ChannelManager，不走本组件；插件内 Tab 默认订阅页。仪表盘
+// DashboardPage 的七页签快捷入口经 sessionStorage 指名首屏页签。
+const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]
+const mainTab = ref(props.navKey === "channels" ? "channels" : "subscribe")
+const historyStatus = ref("失败")
+const historyDirty = ref(true)
+const historySelection = ref({ groupCount: 0, subscribeIds: [], targets: [] })
+
+// ---- 页签级配置（TabConfigSection 的数据层） ----
+// 与设置弹窗同一批字段定义（tabFields.js 的 TAB_LAYOUT），只换挂载点：
+// 页签改配置直接写 tabConfig，保存走同一 config/save 接口；设置弹窗
+// 仍用自己的 initialConfig 副本（openConfig 每次重拉，不冲突）。
+// 驱动 / 搜索动态 schema 的加载逻辑（Config.vue:930-946 同款）也搬到
+// 这里：页签是驱动/搜索 schema 的新挂载点，设置弹窗保留自己的加载
+// 逻辑作兜底。
+const tabConfig = reactive({})
+const tabConfigSnapshot = ref("{}")
+const tabSaving = ref(false)
+const tabConfigLoaded = ref(false)
+const tabOptions = reactive({
+  sections: [],
+  defaults: {},
+  subscribes: [],
+  mediaservers: [],
+  mediaLibraryWebhookUrls: {},
+  notificationTypes: [],
+  cloudDrives: [],
+  resourceTypes: [],
+  sources: [],
+  account: {},
+  accounts: {},
+  searchAccounts: {},
+  pansou: {},
+  dynamicOptionLoading: {},
+  dynamicOptionErrors: {},
+  driverSchemas: [],
+  searchSchemas: [],
+  checkinSchemas: {providers: [], groups: []},
+  rsshubInstances: [],
+  rsshubLoading: false,
+})
+const tabSections = computed(() => createTabSections(tabOptions, tabConfig))
+function tabSection(value) {
+  return tabSections.value.find((s) => s.value === value) || {value, title: value, groups: []}
+}
+const tabDirty = computed(() => {
+  if (!tabConfigLoaded.value) return false
+  return JSON.stringify(tabConfig) !== tabConfigSnapshot.value
+})
+
+function unwrapResponse(raw) {
+  if (raw?.data && typeof raw.data === "object" && "success" in raw.data) {
+    return raw.data
+  }
+  return raw || {}
+}
+
+function applyTabOptions(data) {
+  Object.entries(data.defaults || {}).forEach(([key, value]) => {
+    if (!(key in tabConfig)) tabConfig[key] = value
+  })
+  if (data.defaults && typeof data.defaults === "object") {
+    tabOptions.defaults = data.defaults
+  }
+  if ("sections" in data && Array.isArray(data.sections)) {
+    tabOptions.sections = data.sections;
+  }
+  if ("subscribes" in data) {
+    tabOptions.subscribes = Array.isArray(data.subscribes) ? data.subscribes : []
+  }
+  if ("mediaservers" in data) {
+    tabOptions.mediaservers = Array.isArray(data.mediaservers) ? data.mediaservers : []
+  }
+  if ("media_library_webhook_urls" in data) {
+    tabOptions.mediaLibraryWebhookUrls =
+      data.media_library_webhook_urls && typeof data.media_library_webhook_urls === "object"
+        ? data.media_library_webhook_urls
+        : {}
+  }
+  if ("notification_types" in data) {
+    tabOptions.notificationTypes = Array.isArray(data.notification_types) ? data.notification_types : []
+  }
+  if ("cloud_drives" in data) {
+    tabOptions.cloudDrives = Array.isArray(data.cloud_drives) ? data.cloud_drives : []
+  }
+  if ("resource_types" in data) {
+    tabOptions.resourceTypes = Array.isArray(data.resource_types) ? data.resource_types : [];
+  }
+  if ("sources" in data) {
+    tabOptions.sources = Array.isArray(data.sources) ? data.sources : [];
+  }
+  if ("account" in data) {
+    tabOptions.account = data.account && typeof data.account === "object" ? data.account : {}
+  }
+  if ("accounts" in data) {
+    tabOptions.accounts = data.accounts && typeof data.accounts === "object" ? data.accounts : {}
+  }
+  if ("search_accounts" in data) {
+    tabOptions.searchAccounts =
+      data.search_accounts && typeof data.search_accounts === "object" ? data.search_accounts : {}
+  }
+  if ("pansou" in data) {
+    tabOptions.pansou = data.pansou && typeof data.pansou === "object" ? data.pansou : {}
+  }
+  if ("driver_schemas" in data) {
+    tabOptions.driverSchemas = Array.isArray(data.driver_schemas) ? data.driver_schemas : [];
+    tabOptions.driverSchemas.forEach((schema) => {
+      (schema.groups || []).forEach((group) => {
+        (group.fields || []).forEach((field) => {
+          if (field.key && field.default !== undefined && field.default !== null) {
+            if (!(field.key in tabConfig) || tabConfig[field.key] === "" || tabConfig[field.key] === null || tabConfig[field.key] === undefined) {
+              tabConfig[field.key] = field.default;
+            }
+          }
+        });
+      });
+    });
+  }
+  if ("search_schemas" in data) {
+    tabOptions.searchSchemas = Array.isArray(data.search_schemas) ? data.search_schemas : [];
+    tabOptions.searchSchemas.forEach((schema) => {
+      (schema.groups || []).forEach((group) => {
+        (group.fields || []).forEach((field) => {
+          if (field.key && field.default !== undefined && field.default !== null) {
+            if (!(field.key in tabConfig) || tabConfig[field.key] === "" || tabConfig[field.key] === null || tabConfig[field.key] === undefined) {
+              tabConfig[field.key] = field.default;
+            }
+          }
+        });
+      });
+    });
+  }
+  if ("checkin_schemas" in data) {
+    tabOptions.checkinSchemas =
+      data.checkin_schemas && typeof data.checkin_schemas === "object"
+        ? data.checkin_schemas
+        : {providers: [], groups: []};
+    (tabOptions.checkinSchemas.groups || []).forEach((group) => {
+      (group.fields || []).forEach((field) => {
+        if (field.key && field.default !== undefined && field.default !== null) {
+          if (!(field.key in tabConfig) || tabConfig[field.key] === "" || tabConfig[field.key] === null || tabConfig[field.key] === undefined) {
+            tabConfig[field.key] = field.default;
+          }
+        }
+      });
+    });
   }
 }
-const offlineVisible = ref(false)
+
+const loadedTabOptionScopes = new Set()
+const tabOptionScopeRequests = new Map()
+
+async function loadTabOptions(scope = "base", {force = false, refresh = false} = {}) {
+  const normalizedScope = String(scope || "base").trim().toLowerCase()
+  if (!force && loadedTabOptionScopes.has(normalizedScope)) return
+  if (tabOptionScopeRequests.has(normalizedScope)) {
+    return tabOptionScopeRequests.get(normalizedScope)
+  }
+  const request = (async () => {
+    if (normalizedScope === "base") tabOptions.rsshubLoading = true;
+    const query = new URLSearchParams({ scope: normalizedScope })
+    if (refresh) query.set("refresh", "true");
+    const response = unwrapResponse(await api.get(`plugin/CloudSubscribeX/ui_options?${query}`))
+    if (response.success === false) {
+      throw new Error(response.message || "加载配置选项失败")
+    }
+    applyTabOptions(response.data?.data || response.data || response)
+    loadedTabOptionScopes.add(normalizedScope)
+    if (normalizedScope === "base") tabOptions.rsshubLoading = false;
+  })()
+  tabOptionScopeRequests.set(normalizedScope, request)
+  try {
+    return await request
+  } finally {
+    if (normalizedScope === "base") tabOptions.rsshubLoading = false;
+    tabOptionScopeRequests.delete(normalizedScope)
+  }
+}
+
+async function loadTabDynamicOptions(descriptor, {refresh = false} = {}) {
+  const scope = String(descriptor?.scope || "").trim().toLowerCase();
+  if (!scope) return;
+  tabOptions.dynamicOptionLoading[scope] = true;
+  tabOptions.dynamicOptionErrors[scope] = "";
+  try {
+    await loadTabOptions(scope, {force: refresh, refresh});
+  } catch (error) {
+    const message = error?.response?.data?.message || error.message || String(error);
+    tabOptions.dynamicOptionErrors[scope] = `加载失败：${message}`;
+  } finally {
+    tabOptions.dynamicOptionLoading[scope] = false;
+  }
+}
+
+function refreshTabDynamicOptions(descriptor) {
+  return loadTabDynamicOptions(descriptor, {refresh: true});
+}
+
+async function loadTabConfig() {
+  try {
+    const response = await api.get(`plugin/form/${props.pluginId}`)
+    const data = response?.data?.model ? response.data : response
+    if (!data?.model || typeof data.model !== "object") {
+      throw new Error("未能读取当前插件配置")
+    }
+    Object.assign(tabConfig, JSON.parse(JSON.stringify(data.model)))
+    tabConfigSnapshot.value = JSON.stringify(tabConfig)
+    tabConfigLoaded.value = true
+  } catch (error) {
+    notify(error.message || "加载配置失败", "error")
+  }
+}
+
+async function saveTabConfig() {
+  if (tabSaving.value) return false
+  tabSaving.value = true
+  try {
+    const payload = JSON.parse(JSON.stringify(tabConfig))
+    delete payload.hdhive_oauth_callback
+    const response = unwrapResponse(await api.post("plugin/CloudSubscribeX/config/save", payload))
+    if (response.success === false) {
+      throw new Error(response.message || "保存配置失败")
+    }
+    const savedConfig = response.data?.data || response.data
+    if (savedConfig && typeof savedConfig === "object") {
+      Object.assign(tabConfig, JSON.parse(JSON.stringify(savedConfig)))
+    }
+    tabConfigSnapshot.value = JSON.stringify(tabConfig)
+    notify(response.message || "配置已保存")
+    return true
+  } catch (e) {
+    notify(`保存配置失败：${e.message || e}`, "error")
+    return false
+  } finally {
+    tabSaving.value = false
+  }
+}
+
+// 页签内 ConfigSection 的特殊操作（TabConfigSection 经 tabConfigHandlers 注入取用）。
+const refreshingAccounts = ref([])
+const testingProxy = ref(false)
+const testingAutoSubscribeProxy = ref(false)
+const directoryVisible = ref(false)
+const directoryField = ref("")
+const directoryMode = ref("cloud")
+const directoryProvider = ref("")
+const directoryInitialPath = ref("/")
+
+function openDirectoryPicker(fieldKey, provider, isLocal = false) {
+  directoryField.value = fieldKey
+  directoryMode.value = isLocal ? "local" : "cloud";
+  directoryProvider.value = String(provider || tabConfig.cloud_drive || "115")
+  directoryInitialPath.value = String(tabConfig[fieldKey] || "/").trim() || "/"
+  directoryVisible.value = true
+}
+
+function selectDirectory(path) {
+  if (directoryField.value) tabConfig[directoryField.value] = path || "/"
+}
+
+async function testSearchProxy() {
+  if (testingProxy.value) return
+  const proxy = String(tabConfig.search_proxy || "").trim()
+  if (!proxy) {
+    notify("请先填写搜索渠道代理地址", "warning")
+    return
+  }
+  testingProxy.value = true
+  try {
+    const response = unwrapResponse(
+      await api.post("plugin/CloudSubscribeX/search/proxy/test", {
+        proxy,
+        username: String(tabConfig.search_proxy_username || "").trim(),
+        password: String(tabConfig.search_proxy_password || ""),
+      }),
+    )
+    if (response.success === false) {
+      throw new Error(response.message || "代理测试失败")
+    }
+    const data = response.data?.data || response.data || {}
+    const details = [
+      Number.isFinite(Number(data.latency_ms)) ? `${Number(data.latency_ms)} ms` : "",
+      data.ip ? `IP ${data.ip}` : "",
+      data.loc ? `地区 ${data.loc}` : "",
+      data.colo ? `节点 ${data.colo}` : "",
+    ].filter(Boolean)
+    notify(`代理连接成功${details.length ? `：${details.join(" · ")}` : ""}`)
+  } catch (error) {
+    notify(error?.response?.data?.message || error.message || String(error), "error")
+  } finally {
+    testingProxy.value = false
+  }
+}
+
+async function testAutoSubscribeProxy() {
+  if (testingAutoSubscribeProxy.value) return;
+  const proxy = String(tabConfig.auto_subscribe_proxy || "").trim();
+  if (!proxy) {
+    notify("请先填写榜单代理地址", "warning");
+    return;
+  }
+  testingAutoSubscribeProxy.value = true;
+  try {
+    const response = unwrapResponse(
+      await api.post("plugin/CloudSubscribeX/auto_subscribe/proxy/test", {
+        proxy,
+        username: String(tabConfig.auto_subscribe_proxy_username || "").trim(),
+        password: String(tabConfig.auto_subscribe_proxy_password || ""),
+      }),
+    )
+    if (response.success === false) throw new Error(response.message || "代理测试失败");
+    notify(response.message || "榜单代理连接成功");
+  } catch (error) {
+    notify(error?.response?.data?.message || error.message || String(error), "error");
+  } finally {
+    testingAutoSubscribeProxy.value = false;
+  }
+}
+
+async function refreshAccount(accountKey, { silent = false } = {}) {
+  const normalizedKey = String(accountKey || "").trim().toLowerCase()
+  if (!normalizedKey || refreshingAccounts.value.includes(normalizedKey)) return
+  refreshingAccounts.value = [...refreshingAccounts.value, normalizedKey]
+  try {
+    const data = await api.post(`plugin/${props.pluginId}/account/refresh`, {
+      key: normalizedKey,
+    })
+    const payload = data?.data ?? data ?? {}
+    const [category, source] = String(payload?.key || normalizedKey).split(":", 2)
+    const account = payload?.account && typeof payload.account === "object" ? payload.account : {}
+    if (category === "search") {
+      tabOptions.searchAccounts = {
+        ...tabOptions.searchAccounts,
+        [source]: account,
+      }
+    } else if (category === "drive") {
+      tabOptions.accounts = { ...tabOptions.accounts, [source]: account }
+      if (String(tabConfig.cloud_drive || "") === source) {
+        tabOptions.account = account
+      }
+    }
+    if (!silent) {
+      notify(
+        payload?.limited ? "刷新过于频繁，已显示最近一次账户信息" : "账户信息已刷新",
+        payload?.limited ? "warning" : "success",
+      )
+    }
+  } catch (error) {
+    if (!silent) notify(`账户信息刷新失败：${error.message || error}`, "error")
+  } finally {
+    refreshingAccounts.value = refreshingAccounts.value.filter((key) => key !== normalizedKey)
+  }
+}
+
+async function copyText(value, label = "Webhook URL") {
+  const text = String(value || "")
+  if (!text) return
+  try {
+    let copied = false
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text)
+        copied = true
+      } catch (_) {
+        // 局域网 HTTP 页面可能暴露 API 但拒绝调用，继续使用兼容方式。
+      }
+    }
+    if (!copied) {
+      const input = document.createElement("textarea")
+      input.value = text
+      input.setAttribute("readonly", "")
+      input.style.position = "fixed"
+      input.style.opacity = "0"
+      document.body.appendChild(input)
+      input.select()
+      const copied = document.execCommand("copy")
+      document.body.removeChild(input)
+      if (!copied) throw new Error("浏览器拒绝访问剪贴板")
+    }
+    notify(`${label}已复制`)
+  } catch (error) {
+    notify(`复制失败：${error.message || error}`, "error")
+  }
+}
+
+// 扫码登录 / 搜索源测试 / 榜单测试 / HDHive 授权这四类操作仍在设置弹窗
+// 里完成（弹窗壳与对话框都在 Config.vue 内），页签内只给提示，不静默失效。
+const SETTINGS_NOTICE_LABELS = {
+  scan: "扫码登录",
+  "test-source": "搜索源测试",
+  "test-auto-subscribe": "榜单测试",
+  "hdhive-oauth": "HDHive 授权",
+}
+function settingsNotice(action) {
+  const label = SETTINGS_NOTICE_LABELS[action] || "该操作"
+  notify(`${label}请在设置页完成`, "info")
+}
+
+provide("tabConfigHandlers", reactive({
+  refreshingAccounts,
+  testingProxy,
+  testingAutoSubscribeProxy,
+  notify,
+  settingsNotice,
+  browseDirectory: openDirectoryPicker,
+  testProxy: testSearchProxy,
+  testAutoSubscribeProxy,
+  refreshAccount,
+  copyText,
+  loadOptions: loadTabDynamicOptions,
+  refreshOptions: refreshTabDynamicOptions,
+}))
+
 const manualVisible = ref(false)
 const stopVisible = ref(false)
 const stoppingTask = ref(null)
 const stopping = ref(false)
 const configVisible = ref(false)
-const doctorVisible = ref(false)
 const configLoading = ref(false)
 const configData = ref({})
 const clearVisible = ref(false)
@@ -471,8 +966,6 @@ const deletingRecordCount = ref(0)
 const deletingHistoryKey = ref("")
 const searchConfirmVisible = ref(false)
 const searchStarting = ref(false)
-const historyDirty = ref(true)
-const historySelection = ref({ groupCount: 0, subscribeIds: [], targets: [] })
 
 function notify(text, type = "success") {
   const method = ["success", "info", "warning", "error"].includes(type) ? type : "success"
@@ -493,6 +986,20 @@ const {
 } = useHistoryPageData(api, notify, props.pluginId)
 const { clearCache: clearCacheRequest } = useCacheActions(api, props.pluginId)
 let historyRefreshTimer = null
+
+// 失败记录按 stage 分流到四页（utils/historyStage.js）：同一份 /page_data
+// 数据在前端按 stage 切片；后端暂不支持按模块筛选，见 TabFailureTable 注释。
+const failuresByTab = computed(() => ({
+  search: filterFailuresByTab(failures.value, "search"),
+  subscribe: filterFailuresByTab(failures.value, "subscribe"),
+  download: filterFailuresByTab(failures.value, "download"),
+  organize: filterFailuresByTab(failures.value, "organize"),
+}))
+const tabFailureCount = computed(() => ({
+  search: failuresByTab.value.search.length,
+  download: failuresByTab.value.download.length,
+  organize: failuresByTab.value.organize.length,
+}))
 
 function scheduleHistoryRefresh() {
   historyDirty.value = true
@@ -524,7 +1031,18 @@ onMounted(() => {
   // v1.23.0：插件主页直接进失败记录页，首屏就按状态查服务端，默认只看失败。
   void updateHistoryQuery({status: "失败", page: 1})
   void loadTransferPause()
-  void loadOverview()
+  void loadTabConfig()
+  void Promise.all([loadTabOptions("base"), loadTabOptions("search")])
+  // 仪表盘七页签快捷入口经 sessionStorage 指名首屏页签（见 DashboardPage）。
+  try {
+    const saved = window.sessionStorage?.getItem("csxMainTab")
+    if (saved && MAIN_TABS.includes(saved) && props.navKey !== "channels") {
+      mainTab.value = saved
+    }
+    window.sessionStorage?.removeItem("csxMainTab")
+  } catch (_) {
+    // sessionStorage 不可用时忽略，默认订阅页。
+  }
 })
 onUnmounted(() => {
   if (historyRefreshTimer !== null) window.clearTimeout(historyRefreshTimer)
@@ -540,7 +1058,7 @@ function onHistoryQueryChange(query) {
 const stoppableTaskCount = computed(
   () => (runtime.tasks || []).filter((task) => ["queued", "running"].includes(task.status)).length,
 )
-// 任务 Tab 角标：进行中的任务数（与 Dashboard.vue 的口径一致）。
+// 订阅 Tab 角标：进行中的任务数（与 Dashboard.vue 的口径一致）。
 const activeTaskCount = computed(
   () =>
     (runtime.tasks || []).filter((task) =>
@@ -859,7 +1377,7 @@ async function deleteHistory() {
 </script>
 
 <style scoped>
-/* 3.4.0：上游结构样式——plain Vuetify，不自研类名。滚动骨架：全站唯一
+/* #46 §6：上游结构样式——plain Vuetify，不自研类名。滚动骨架：全站唯一
    滚动区是 .workspace-body（顶栏与 Tab 栏固定在外层 flex 列里，不跟内容
    走）；不锁 html/body 滚动，表格与卡片内部不另设滚动区。 */
 .cloud-app-page {
@@ -971,28 +1489,11 @@ async function deleteHistory() {
   padding: 4px 2px 24px;
 }
 
-.recent-list > div {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 7px;
-  min-height: 30px;
-}
-
-.recent-list span,
-.recent-list small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recent-list span {
-  font-size: 0.8rem;
-}
-
-.recent-list small {
-  color: rgba(var(--v-theme-on-surface), 0.55);
-  font-size: 0.7rem;
+.workspace-pane :deep(.tab-pane) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
 
 .dialog-card {
@@ -1080,10 +1581,6 @@ async function deleteHistory() {
 
   .app-actions :deep(.sync-action-active) {
     color: rgb(var(--v-theme-warning));
-  }
-
-  .recent-list small {
-    display: none;
   }
 }
 </style>

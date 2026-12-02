@@ -39,7 +39,7 @@ export function createTgMonitorSection() {
             key: "tg_session",
             label: "登录会话",
             type: "password",
-            hint: "留空表示未登录：保存 api_id/api_hash 后，在插件页面「频道监控」里点「登录 TG」输入手机号+验证码，登录成功后会自动写回这里",
+            hint: "留空表示未登录：保存 api_id/api_hash 后，在渠道管理页的频道监控入口点「登录 TG」输入手机号+验证码，登录成功后会自动写回这里",
             cols: 12,
           },
         ],
