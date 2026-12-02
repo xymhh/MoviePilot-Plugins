@@ -4,10 +4,9 @@
       temporary
       location="right"
       :width="isMobile ? undefined : 380"
-      class="csx-sheet"
       @update:model-value="emit('update:open', $event)"
     >
-      <div class="d-flex align-center pa-3 csx-sheet-head">
+      <div class="d-flex align-center pa-3">
         <div class="text-subtitle-1">渠道详情</div>
         <v-spacer />
         <v-btn icon="mdi-close" size="small" variant="text" @click="emit('update:open', false)" />
@@ -28,10 +27,10 @@
         <v-list-item title="最近扫描" :subtitle="relativeTime(detail.stats?.last_scan)" />
         <v-list-item v-if="detail.stats?.last_error" title="最近错误" :subtitle="detail.stats.last_error" />
       </v-list>
-      <div class="pa-3 d-flex ga-2 csx-sheet-foot">
-        <v-btn variant="text" class="csx-btn csx-btn-subtle csx-btn-sm" @click="emit('update:open', false)">关闭</v-btn>
+      <div class="pa-3 d-flex ga-2">
+        <v-btn variant="text" @click="emit('update:open', false)">关闭</v-btn>
         <v-spacer />
-        <v-btn color="primary" class="csx-btn csx-btn-primary csx-btn-sm" @click="emit('edit')">编辑</v-btn>
+        <v-btn color="primary" @click="emit('edit')">编辑</v-btn>
       </div>
     </v-navigation-drawer>
 </template>
