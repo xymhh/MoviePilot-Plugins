@@ -181,10 +181,11 @@ class MobileNavLayoutTest(unittest.TestCase):
         self.assertIn("scroll-padding-inline: 10px", sidebar)
 
     def test_two_row_nav_tightened(self):
-        # 两行 chip 导航收紧间距/高度，省纵向空间。
+        # 两行 chip 导航收紧间距，省纵向空间；gap 不动。
+        # 3.7.0：高度不再收紧——v1.29.3 的 30px/40px 低于移动端触摸目标
+        # 下限，改为 44px（分组 tab 与子项行同高）。
         sidebar = _read(SIDEBAR)
-        self.assertIn("height: 30px", sidebar)  # 分组 tab：34px → 30px
-        self.assertIn("height: 40px", sidebar)  # 子项：44px → 40px
+        self.assertIn("height: 44px", sidebar)  # 分组 tab：30px → 44px
         self.assertIn("gap: 4px", sidebar)
 
     def test_show_advanced_toggle_untouched(self):
