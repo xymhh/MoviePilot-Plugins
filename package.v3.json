@@ -3,7 +3,7 @@
     "name": "网盘订阅助手",
     "description": "搜索网盘资源补齐订阅缺失影视，支持跨盘转存、洗版与整理。",
     "labels": "订阅,网盘,转存,搜索,通知,刮削,签到,ed2k,magnet",
-    "version": "3.5.1",
+    "version": "3.5.2",
     "icon": "https://raw.githubusercontent.com/xymhh/MoviePilot-Plugins/main/icons/cloud.png",
     "author": "xymhh",
     "level": 1,
@@ -25,7 +25,8 @@
       "v3.3.0": "方案 B 修订版阶段 0 与阶段 1：删自研设计系统（csx-theme 与 tokens 两份样式文件、useThemeAdapter 与全部引用一并删除，AppPage 与 AppPageChannels 去窗壳与顶部光晕，改成 plain Vuetify 容器；PluginWorkbench 的 html 与 body 全局滚动锁已删除，Bento 仍是唯一滚动区）；侧边栏只留一个入口：网盘订阅仪表盘（开始分类，115助手仪表盘下方，order 11），渠道管理从侧边栏删除，改回插件 UI 内部（仪表盘快捷入口与直达地址保留，AppPage 按导航键分流不变）；新增仪表盘页（转存概览复用 Dashboard 卡片，频道监控与渠道状态用已有 channels/summary 接口只读展示，快捷入口只做链接、不放操作按钮）；联邦暴露新增 AppPageDashboard，AppPageChannels 暴露保留；功能、字段、接口、路由与后端逻辑全部不变。",
       "v3.4.0": "方案 B 修订版阶段 2：插件主 UI 改回上游结构——PluginWorkbench 的 Bento 网格、运行状态卡、失败速览卡与功能瓷片全部删除，改成 v-container 加 v-tabs 三页（订阅任务、失败记录、渠道管理）；任务页放上游移植的 RuntimeCard 与 StatsGrid（odomu 1.7.x 原样搬入）加最近转存（与仪表盘共用已有 overview 接口）；失败记录页仍是 HistoryTable（八列与批量操作不变）；渠道管理页是 ChannelManager（组件不动，Tab 内渲染与直达路由共用同一组件）；滚动骨架改成工作区主体唯一滚动区，顶栏与 Tab 栏固定；版本号改成纯文本、状态改成 Vuetify 原生徽标、体检入口放进更多菜单。体检说真话：当前网盘项强制读取账户信息验证登录（115 调 user_my_info），未登录或登录过期报红，验证失败报黄不再报绿；接口路径与返回结构不变；设置页、背压开关字段与后端业务逻辑全部不动。",
       "v3.5.0": "方案 B 修订版阶段 3：设置页换回上游视觉——顶栏脏态徽标自研 pill 改 Vuetify v-chip，侧栏计数徽标自研样式改 v-chip，底部毛玻璃 Dock 改 plain Vuetify 底栏，保存按钮紫渐变改 plain primary，激活导航渐变胶囊改平铺底色，分组与字段的自研 csx-* 类名清干净，设置页样式块去重并删毛玻璃规则；6 个任务组、240 项设置零丢失（v1.29.5 的 227 项之后加了漏斗等字段），常用 20 项、搜索、⌘S 保存、脏态徽标行为、保存与加载逻辑、后端配置键名全部不变；接口与后端业务逻辑全部不动。",
-      "v3.5.1": "3.5.1 hotfix：修 3.5.0 真机验证发现的 /overview 回归——v1.13.3 删 history 表时把数据层 history_overview 实现一并删了，但总览仍在调它，导致 /overview 自 3.0.0 起一直报 AttributeError，仪表盘首卡与最近转存显示未知错误；现给数据层补回 history_overview，唯一事实来源是 retry_index（总转存、今日转存、成功、失败均按索引行口径，最近转存按 record_time 倒序取最近记录），接口路径与返回结构不变；其余业务逻辑全部不动。"
+      "v3.5.1": "3.5.1 hotfix：修 3.5.0 真机验证发现的 /overview 回归——v1.13.3 删 history 表时把数据层 history_overview 实现一并删了，但总览仍在调它，导致 /overview 自 3.0.0 起一直报 AttributeError，仪表盘首卡与最近转存显示未知错误；现给数据层补回 history_overview，唯一事实来源是 retry_index（总转存、今日转存、成功、失败均按索引行口径，最近转存按 record_time 倒序取最近记录），接口路径与返回结构不变；其余业务逻辑全部不动。",
+      "v3.5.2": "方案 B 修订版收尾：渠道管理页剩余自研样式清干净，改回上游视觉——ChannelManager 统计区 4 个自研 pill 徽标改 Vuetify v-chip，ChannelCard 双层 Bento 卡片改 plain v-card、类型与启用与扫描与命中与异常徽标改 v-chip，抽屉与编辑弹窗与删除弹窗的自研壳样式改 plain Vuetify，按钮自研类名全部去掉；渠道数量、启用状态、搜索源开关、抽屉与弹窗的打开关闭与保存逻辑、设置项 240 项、6 个任务组、接口与后端业务逻辑全部不动。"
     }
   },
   "CloudSubscribeLite": {

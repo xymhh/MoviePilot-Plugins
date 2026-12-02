@@ -21,6 +21,7 @@ ChannelManager.vue（1056 行）拆成：
 from __future__ import annotations
 
 import os
+import re
 import unittest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -194,9 +195,13 @@ class ChannelManagerSplitTest(unittest.TestCase):
 
     def test_card_child_owns_card_actions(self):
         card = _channel_child("ChannelCard.vue")
-        # 3.1.8 UI 重设计：卡片加 .csx-bezel 双层结构（外层 bezel + 内层
-        # .csx-bezel-core），class 不再是单独的 channel-card。
-        self.assertIn('class="channel-card csx-bezel"', card)
+        # 3.5.2：卡片自研 Bento 双层结构（.csx-bezel + .csx-bezel-core）已删，
+        # 改回 plain v-card，class 回到单独的 channel-card；徽标改 Vuetify v-chip。
+        # 注释里提已删的类名不算残留，先去掉 HTML 注释再断言。
+        template = re.sub(r"<!--.*?-->", "", card, flags=re.DOTALL)
+        self.assertIn('class="channel-card"', template)
+        self.assertNotIn("csx-bezel", template)
+        self.assertNotIn("csx-bezel-core", template)
         for event in (
             "toggle-select",
             "set-enabled",
