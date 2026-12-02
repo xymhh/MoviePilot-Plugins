@@ -51,10 +51,14 @@
                   <span v-if="activeTab === section.value" class="sidebar-active-pill"></span>
                   <v-icon :icon="section.icon" size="17" class="sidebar-nav-icon" />
                   <span class="sidebar-nav-title">{{ section.title }}</span>
-                  <!-- 3.1.8 计数徽标：该分类下已开启的开关数（0 不显示） -->
-                  <span v-if="(sectionCounts[section.value] || 0) > 0" class="csx-count-badge csx-tabular">
+                  <!-- 计数徽标（3.5.0 改回上游：Vuetify v-chip；该分类下已开启的开关数，0 不显示） -->
+                  <v-chip
+                    v-if="(sectionCounts[section.value] || 0) > 0"
+                    size="x-small"
+                    variant="tonal"
+                    color="primary">
                     {{ sectionCounts[section.value] }}
-                  </span>
+                  </v-chip>
                 </button>
               </div>
             </template>
@@ -81,9 +85,13 @@
                   @click="emit('nav-click', section.value, $event)">
                   <v-icon :icon="section.icon" size="16" class="sidebar-nav-icon" />
                   <span class="sidebar-nav-title">{{ section.title }}</span>
-                  <span v-if="(sectionCounts[section.value] || 0) > 0" class="csx-count-badge csx-tabular">
+                  <v-chip
+                    v-if="(sectionCounts[section.value] || 0) > 0"
+                    size="x-small"
+                    variant="tonal"
+                    color="primary">
                     {{ sectionCounts[section.value] }}
-                  </span>
+                  </v-chip>
                 </button>
               </div>
             </template>
@@ -168,7 +176,8 @@ const props = defineProps({
   isMobile: { type: Boolean, default: false },
   mobileGroupName: { type: String, default: "" },
   mobileGroupItems: { type: Array, default: () => [] },
-  // 3.1.8：每 section 已开启的开关数（{ sectionValue: count }），0 不显示。
+  // 每 section 已开启的开关数（{ sectionValue: count }），0 不显示；
+  // 3.5.0 用 Vuetify v-chip 渲染（自研 csx-count-badge 已删）。
   sectionCounts: { type: Object, default: () => ({}) },
   showAdvanced: { type: Boolean, default: false },
   pluginVersion: { type: String, default: "" },
@@ -216,16 +225,6 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
-}
-
-:global(html[data-theme="transparent"]) .config-sidebar,
-:global(html[data-theme="glass"]) .config-sidebar,
-:global(html[data-theme-preference="transparent"]) .config-sidebar,
-:global(html[class*="transparent-glass"]) .config-sidebar,
-:global(html[data-glass-appearance]) .config-sidebar,
-:global(.v-theme--transparent) .config-sidebar {
-  background: rgba(var(--v-theme-on-surface), 0.035) !important;
-  border-right: 1px solid rgba(var(--v-border-color), 0.1) !important;
 }
 
 /* 顶部品牌微徽章与双行排版 */
@@ -363,9 +362,9 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   transform: scale(1.06);
 }
 
-/* 激活状态：微渐变高亮胶囊与左侧内嵌精致小标记 */
+/* 激活状态（3.5.0 改回上游：plain Vuetify 平铺底色，不再渐变胶囊） */
 .sidebar-nav-item--active {
-  background: linear-gradient(90deg, rgba(var(--v-theme-primary), 0.14) 0%, rgba(var(--v-theme-primary), 0.06) 100%) !important;
+  background: rgba(var(--v-theme-primary), 0.12) !important;
   color: rgb(var(--v-theme-primary)) !important;
   font-weight: 600;
 }
@@ -383,7 +382,6 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: rgb(var(--v-theme-primary));
-  box-shadow: 0 0 5px rgba(var(--v-theme-primary), 0.4);
 }
 
 /* 左下角全高状态看板卡片（占满下方空白，排版饱满高级） */
@@ -524,17 +522,6 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
 .status-action-link:hover {
   color: rgb(var(--v-theme-primary)) !important;
   background: rgba(var(--v-theme-primary), 0.08);
-}
-
-:global(html[data-theme="transparent"]) .sidebar-status-panel,
-:global(html[data-theme="glass"]) .sidebar-status-panel,
-:global(html[data-theme-preference="transparent"]) .sidebar-status-panel,
-:global(html[class*="transparent-glass"]) .sidebar-status-panel,
-:global(html[data-glass-appearance]) .sidebar-status-panel,
-:global(.v-theme--transparent) .sidebar-status-panel {
-  background: rgba(var(--v-theme-surface), 0.38) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  backdrop-filter: blur(10px) !important;
 }
 
 @media (max-width: 768px) {

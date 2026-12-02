@@ -106,8 +106,9 @@
             </div>
           </div>
           <template v-for="(group, index) in visibleGroups" :key="group.title">
-            <!-- 3.1.8：分组换 AppleSettingsGroup 式外框（标题 + 副标题 + 圆角卡片） -->
-            <section class="config-group csx-settings-group">
+            <!-- 分组外框（3.5.0：自研分组外框类已删，只留 plain
+              .config-group；标题 + 副标题 + 可折叠结构不动） -->
+            <section class="config-group">
               <div
                 v-if="!group.hideHeading"
                 class="group-heading group-heading--collapsible d-flex align-center justify-space-between"
@@ -156,7 +157,7 @@
                 :cols="12"
                 :sm="field.cols || 6"
                 :md="field.cols || 6"
-                class="config-field-col csx-settings-row">
+                class="config-field-col">
                 <AccountInfo
                   v-if="field.type === 'account'"
                   :account="getAccountInfo(field)"

@@ -15,6 +15,8 @@ import {createEmbyProxySection} from "./fields/emby.js";
 
 // v1.29.5：13 个技术分组按任务重排为 6 组（分组表见
 // ~/workspace/figma-settings-redesign/GROUPING.md，227 项零丢失零新增）。
+// 3.5.0：静态项现为 240（其后加了漏斗等字段，见
+// tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS）。
 // 字段定义仍由各 create*Section 产出（每 key 只定义一次），这里只按 key
 // 挑字段重组，不复制定义；同一任务组内同名子分组自动合并（追更的两个
 // “运行设置”合为一组）。后端动态下发的网盘驱动 / 搜索渠道 schema 不动，
