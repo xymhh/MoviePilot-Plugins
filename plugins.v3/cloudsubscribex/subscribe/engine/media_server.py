@@ -547,6 +547,45 @@ class MediaServerNotifier:
         )
         return True
 
+    def schedule_mediainfo(
+            self,
+            paths: List[Path],
+            service_names: Optional[Set[str]] = None,
+            services: Optional[Dict[str, Any]] = None,
+    ) -> int:
+        """媒体库刷新成功后，按路径调度 Emby 神医媒体信息提取。
+
+        #46 strm：原来只在 ``_submit_batch`` 里内联（订阅引擎路径）；
+        STRM 三条刷新路径（分享生成 / 迁移 / 清理）与全量/增量重建不走
+        ``_submit_batch``，抽成可复用方法后由它们直接调用。只对 Emby
+        服务调度；未开 ``emby_mediainfo_enabled`` 或无路径时返回 0。
+        ``services`` 未给时按当前 ``mediaservers`` 过滤现读一次。
+        """
+        if not self.emby_mediainfo_enabled or not paths:
+            return 0
+        if services is None:
+            try:
+                services = MediaServerHelper().get_services(
+                    name_filters=self.mediaservers
+                ) or {}
+            except Exception as error:  # noqa: BLE001 - 读不到服务就不调度
+                logger.debug(f"Emby 媒体信息提取调度失败：读服务列表失败（{error}）")
+                return 0
+        scheduled = 0
+        for name, service in (services or {}).items():
+            if service_names is not None and name not in service_names:
+                continue
+            if getattr(service, "type", None) != "emby":
+                logger.debug(
+                    f"媒体库通知：{name} 已刷新；该媒体库不支持 Emby 神医媒体信息提取"
+                )
+                continue
+            logger.debug(f"媒体库通知：{name} 已刷新，启动 Emby 神医媒体信息提取")
+            for path in paths:
+                self._mediainfo.schedule(name, path, attempt=1)
+                scheduled += 1
+        return scheduled
+
     def _submit_batch(self, entries: List[Dict[str, Any]]) -> bool:
         if not entries:
             return True
@@ -582,16 +621,9 @@ class MediaServerNotifier:
             submitted += 1
             if self._refresh_service(name, service, items, entries):
                 refreshed += 1
-                if self.emby_mediainfo_enabled and service.type == "emby":
-                    logger.debug(
-                        f"媒体库通知：{name} 已刷新，启动 Emby 神医媒体信息提取"
-                    )
-                    for path in mediainfo_paths:
-                        self._mediainfo.schedule(name, path, attempt=1)
-                elif self.emby_mediainfo_enabled:
-                    logger.debug(
-                        f"媒体库通知：{name} 已刷新；该媒体库不支持 Emby 神医媒体信息提取"
-                    )
+                self.schedule_mediainfo(
+                    mediainfo_paths, service_names={name}, services=services,
+                )
         if submitted:
             logger.info(
                 f"媒体库刷新批次完成：成功 {refreshed}/{submitted}，"

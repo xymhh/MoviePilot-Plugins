@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from ..utils.legacy_strm import iter_strm_files, migrate_strm_content
+from ..utils.strm_export import sweep_orphan_strms
 from .duplicates import cleanup_sibling_strms, note_strm_deleted
 from .export_tree import rebuild_incremental_tree, verify_strm_tree
 from .generator import (
@@ -38,10 +39,16 @@ from .generator import (
     template_values_complete,
 )
 from .scan import rebuild_full_tree
+from .share_cleaner import ShareStrmCache, parse_share_strm_content
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["StrmService"]
+
+#: #46 strm：单次按路径通知 + 媒体信息触发的文件数上限；与
+#: ``subscribe/engine/media_refresh.py`` 的 ``_PATH_UPDATE_LIMIT``
+#: 同口径——超了改全库刷新，不再逐路径触发（防打满 256 触发队列）。
+MEDIAINFO_PATH_LIMIT = 500
 
 #: 全量预算默认值（产品文档 §4.6：全量默认关、手动触发；预算做成配置键
 #: ``strm_full_scan_budget``，默认 900 秒——配置键本身由集成步骤新增，
@@ -57,6 +64,36 @@ _EMPTY_STATS: Dict[str, int] = {
 _EMPTY_INCREMENT_STATS: Dict[str, int] = dict(
     _EMPTY_STATS, **{"exported": 0, "orphans": 0},
 )
+
+
+class _RecordingGenerator:
+    """记录型生成器包装：透传一切调用，只记下全量/增量走过的路径。
+
+    #46 strm：全量与增量只返回统计不回传路径；媒体服务器通知 +
+    媒体信息触发需要“新增/变化路径”，全量孤儿清扫需要“期望路径集合”
+    （每段云视频对应的本地 .strm）。包装 ``local_path``（期望集合）
+    与 ``write``（新增/变化集合），其余属性与方法原样透传。
+    """
+
+    def __init__(self, generator: Any) -> None:
+        object.__setattr__(self, "_generator", generator)
+        object.__setattr__(self, "expected_paths", [])
+        object.__setattr__(self, "written_paths", [])
+
+    def local_path(self, *args: Any, **kwargs: Any) -> Path:
+        path = self._generator.local_path(*args, **kwargs)
+        self.expected_paths.append(Path(path))
+        return path
+
+    def write(self, *args: Any, **kwargs: Any) -> Any:
+        result = self._generator.write(*args, **kwargs)
+        path = result[0] if isinstance(result, tuple) else result
+        if path is not None:
+            self.written_paths.append(Path(path))
+        return result
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._generator, name)
 
 
 class StrmService:
@@ -82,6 +119,22 @@ class StrmService:
             exporter: Any = None,
             cleanup_fn: Optional[Callable[..., List[Path]]] = None,
             full_scan_interval_seconds: float = 1.0,
+            # #46 strm：媒体信息触发调度（paths, refreshed）-> 调度数；
+            # 未给时从 media_refresh 的属主（SyncHandler 的
+            # _media_server_notifier.schedule_mediainfo）防御式解析。
+            mediainfo_scheduler: Optional[Callable[..., int]] = None,
+            # #46 strm：分享 STRM 生成后入 MP 整理队列的钩子
+            # （paths, share_code) -> dict；默认关（见 generate_share_strm）。
+            organize_hook: Optional[Callable[..., Dict[str, Any]]] = None,
+            # #46 strm：分享 STRM 最小文件大小门槛（字节），0=不限。
+            min_file_size: int = 0,
+            # #46 strm：分享缓存（{share_code:receive_code:id}→{size,sha1}）；
+            # 未给时按需从 state_store.runtime_store("share_strm_cache") 建。
+            share_cache: Optional[ShareStrmCache] = None,
+            # #46 strm：全量完成后是否清理孤儿（默认关，见 rebuild_full）。
+            cleanup_orphans_on_full_scan: bool = False,
+            sweep_nfo: bool = False,
+            sweep_empty_dirs: bool = False,
     ) -> None:
         self._driver = driver
         self._driver_getter = driver_getter
@@ -108,6 +161,17 @@ class StrmService:
         #: 全量遍历的目录间 pacing（秒）：旧 ``_rebuild_strm_files_impl`` 传 1.0；
         #: 小目录单页返回时不经过账号级限流器，全量扫描必须自己减速。
         self._full_scan_interval_seconds = float(full_scan_interval_seconds or 0)
+        # #46 strm（见构造器参数注释）。
+        self._mediainfo_scheduler = mediainfo_scheduler
+        self._organize_hook = organize_hook
+        try:
+            self._min_file_size = max(0, int(min_file_size or 0))
+        except (TypeError, ValueError):
+            self._min_file_size = 0
+        self._share_cache = share_cache
+        self._cleanup_orphans_on_full_scan = bool(cleanup_orphans_on_full_scan)
+        self._sweep_nfo = bool(sweep_nfo)
+        self._sweep_empty_dirs = bool(sweep_empty_dirs)
 
     # -- 内部解析 --
 
@@ -214,10 +278,16 @@ class StrmService:
             return None
 
     def _refresh_media_servers(
-            self, paths: List[Path], update_type: str,
+            self, paths: Optional[List[Path]], update_type: str,
     ) -> Dict[str, Any]:
-        """按路径通知媒体服务器（分享 STRM / 迁移路径用）；未注入时跳过。"""
-        if not paths or self._media_refresh is None:
+        """按路径通知媒体服务器（分享 STRM / 迁移路径用）；未注入时跳过。
+
+        ``paths=None`` 表示全库刷新（``media_refresh`` 侧 ``_PATH_UPDATE_LIMIT``
+        超限时也走这条）；空列表表示无事可做，直接返回。
+        """
+        if self._media_refresh is None:
+            return {}
+        if paths is not None and not paths:
             return {}
         refresh = getattr(self._media_refresh, "refresh_media_servers", None)
         if not callable(refresh):
@@ -227,6 +297,83 @@ class StrmService:
         except Exception as error:  # noqa: BLE001 - 刷新失败不影响主流程
             logger.warning(f"媒体服务器刷新失败（{update_type}）：{error}")
             return {}
+
+    def _schedule_mediainfo(
+            self, paths: List[Path], refreshed: Dict[str, Any],
+    ) -> int:
+        """媒体服务器刷新成功后，按路径调度 Emby 媒体信息提取（#46 strm，C）。
+
+        调度器优先用构造注入的 ``mediainfo_scheduler``；未注入时从
+        ``media_refresh`` 的属主（SyncHandler）上防御式取
+        ``_media_server_notifier.schedule_mediainfo``。只对刷新返回
+        ``ok`` 的服务调度；刷新失败的服务不同时触发。
+        """
+        if not paths or not refreshed:
+            return 0
+        ok_names = {
+            str(name) for name, outcome in refreshed.items()
+            if outcome != "failed"
+        }
+        if not ok_names:
+            return 0
+        if self._mediainfo_scheduler is not None:
+            try:
+                return int(
+                    self._mediainfo_scheduler(list(paths), dict(refreshed)) or 0
+                )
+            except Exception as error:  # noqa: BLE001 - 触发失败不影响主流程
+                logger.debug(f"Emby 媒体信息提取调度失败：{error}")
+                return 0
+        owner = getattr(self._media_refresh, "__self__", None)
+        notifier = getattr(owner, "_media_server_notifier", None)
+        method = getattr(notifier, "schedule_mediainfo", None)
+        if not callable(method):
+            return 0
+        try:
+            return int(method(list(paths), service_names=ok_names) or 0)
+        except Exception as error:  # noqa: BLE001 - 触发失败不影响主流程
+            logger.debug(f"Emby 媒体信息提取调度失败：{error}")
+            return 0
+
+    def _refresh_and_schedule_mediainfo(
+            self, paths: List[Path], update_type: str,
+    ) -> Dict[str, Any]:
+        """全量/增量收尾：按新增/变化路径通知媒体服务器并触发媒体信息提取。
+
+        只对新增/变化路径触发；超过 ``MEDIAINFO_PATH_LIMIT``（500）时改全库
+        刷新、不再逐路径触发（与 ``media_refresh._PATH_UPDATE_LIMIT`` 同口径，
+        防打满 256 触发队列）。返回刷新结果 dict。
+        """
+        if not paths:
+            return {}
+        unique = list(dict.fromkeys(Path(path) for path in paths))
+        if len(unique) > MEDIAINFO_PATH_LIMIT:
+            logger.info(
+                f"STRM 变动 {len(unique)} 个文件超过按路径通知上限 "
+                f"{MEDIAINFO_PATH_LIMIT}，改全库刷新，不逐路径触发媒体信息提取"
+            )
+            return self._refresh_media_servers(None, update_type)
+        refreshed = self._refresh_media_servers(unique, update_type)
+        if refreshed:
+            scheduled = self._schedule_mediainfo(unique, refreshed)
+            if scheduled:
+                logger.debug(f"STRM 变动已调度 Emby 媒体信息提取：{scheduled} 次")
+        return refreshed
+
+    def _get_share_cache(self) -> ShareStrmCache:
+        """分享缓存（懒建；优先走插件私有库 runtime_store）。"""
+        if self._share_cache is not None:
+            return self._share_cache
+        store = None
+        runtime_store = getattr(self._state_store, "runtime_store", None)
+        if callable(runtime_store):
+            try:
+                store = runtime_store("share_strm_cache")
+            except Exception as error:  # noqa: BLE001 - 建库失败按内存走
+                logger.debug(f"分享缓存库初始化失败，用内存缓存：{error}")
+        cache = ShareStrmCache(store)
+        self._share_cache = cache
+        return cache
 
     # -- 单文件生成 --
 
@@ -308,21 +455,31 @@ class StrmService:
             overwrite: bool = False,
             time_budget_seconds: float = 0.0,
             state_store: Any = None,
+            cleanup_orphans: Optional[bool] = None,
+            sweep_nfo: Optional[bool] = None,
+            sweep_empty_dirs: Optional[bool] = None,
     ) -> Dict[str, int]:
         """STRM 全量重建：按目录 CID 遍历媒体库补齐（旧 ``rebuild_strm_files``）。
 
         ``time_budget_seconds > 0`` 时到点即保存断点退出（``interrupted=1``），
         下次运行从断点续扫；``state_store`` 默认取构造注入的。全量不清理
         孤儿 STRM。未启用/无生成器/无本地根/驱动未就绪时返回全 0 统计。
+
+        #46 strm：``cleanup_orphans`` 开（默认关，可由构造默认值兜底）时，
+        全量完成后复用 ``sweep_orphan_strms`` 清一次孤儿——期望集合取自
+        本轮遍历到的全部云视频（记录型生成器）；断点中断（``interrupted``）
+        时期望集合不完整，跳过清扫。完成后按新增/变化路径通知媒体服务器
+        并触发媒体信息提取（只对新增/变化路径，超 500 改全库刷新）。
         """
         if not self._is_enabled():
             return dict(_EMPTY_STATS)
         provider = self._provider()
         if provider is None:
             return dict(_EMPTY_STATS)
-        return rebuild_full_tree(
+        recorder = _RecordingGenerator(self._generator)
+        stats = rebuild_full_tree(
             provider=provider,
-            generator=self._generator,
+            generator=recorder,
             local_root=self._local_root,
             cloud_root=self._cloud_root,
             video_extensions=self._video_extensions,
@@ -337,6 +494,35 @@ class StrmService:
                 f"更新 {stats['updated']}"
             ),
         )
+        do_cleanup = (
+            self._cleanup_orphans_on_full_scan
+            if cleanup_orphans is None else bool(cleanup_orphans)
+        )
+        do_sweep_nfo = self._sweep_nfo if sweep_nfo is None else bool(sweep_nfo)
+        do_sweep_empty = (
+            self._sweep_empty_dirs
+            if sweep_empty_dirs is None else bool(sweep_empty_dirs)
+        )
+        if do_cleanup and not stats.get("interrupted"):
+            try:
+                swept = sweep_orphan_strms(
+                    self._generator,
+                    self._local_root,
+                    self._cloud_root,
+                    [str(path.resolve()) for path in recorder.expected_paths],
+                    delete_nfo=do_sweep_nfo,
+                    delete_empty_dirs=do_sweep_empty,
+                )
+            except Exception as error:  # noqa: BLE001 - 清扫失败不影响全量结论
+                swept = []
+                logger.debug(f"全量后孤儿清扫异常（忽略）：{error}", exc_info=True)
+            if swept:
+                stats["orphans"] = len(swept)
+                for path in swept:
+                    note_strm_deleted(path, self._on_strm_deleted)
+        if recorder.written_paths:
+            self._refresh_and_schedule_mediainfo(recorder.written_paths, "Created")
+        return stats
 
     def rebuild_incremental(
             self, timeout_seconds: float = DEFAULT_INCREMENT_TIMEOUT_SECONDS,
@@ -345,15 +531,20 @@ class StrmService:
 
         导出失败/无导出能力时降级为逐目录遍历（返回含 ``fallback_to_scan=1``）。
         未启用/无生成器/无本地根/驱动未就绪时返回全 0 统计。
+
+        #46 strm：完成后按新增/变化路径通知媒体服务器并触发媒体信息提取
+        （只对新增/变化路径，超 500 改全库刷新）。孤儿清扫仍在增量内部
+        （默认口径，不动）。
         """
         if not self._is_enabled():
             return dict(_EMPTY_INCREMENT_STATS)
         provider = self._provider()
         if provider is None:
             return dict(_EMPTY_INCREMENT_STATS)
-        return rebuild_incremental_tree(
+        recorder = _RecordingGenerator(self._generator)
+        stats = rebuild_incremental_tree(
             provider=provider,
-            generator=self._generator,
+            generator=recorder,
             local_root=self._local_root,
             cloud_root=self._cloud_root,
             video_extensions=self._video_extensions,
@@ -372,6 +563,9 @@ class StrmService:
                 if self._on_strm_deleted is not None else None
             ),
         )
+        if recorder.written_paths:
+            self._refresh_and_schedule_mediainfo(recorder.written_paths, "Created")
+        return stats
 
     def verify(
             self, timeout_seconds: float = DEFAULT_INCREMENT_TIMEOUT_SECONDS,
@@ -414,12 +608,24 @@ class StrmService:
             share_url: str,
             save_path: str = "",
             overwrite: bool = False,
+            min_file_size: Optional[int] = None,
+            organize_after_generate: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """把 115 分享内的视频直接生成 STRM（不转存，不占网盘空间）。
 
         旧 ``StrmOpsMixin.generate_share_strm`` 语义：STRM 内容指向本插件
         ``/redirect`` 端点（分享参数 ``share_code / receive_code / id``）；
         写完按 Created/Modified 通知媒体服务器。
+
+        #46 strm：
+        - ``min_file_size``（字节，默认取构造值，0=不限）：小于门槛的文件
+          不生成，计入 ``skipped_min_size``（原版 CompareMinSize 同款）；
+        - 生成成功的文件登记分享缓存
+          ``{share_code:receive_code:id} → {size, sha1}``（供 MP 整理
+          覆盖判断 TransferOverwriteCheck 查真实大小）；
+        - ``organize_after_generate``（默认关）开时，生成后把新增/更新的
+          .strm 交给 ``organize_hook`` 入 MP 整理队列（纯本地逻辑）；
+        - 媒体服务器刷新成功后按新增/更新路径触发 Emby 媒体信息提取。
         """
         share_service = self._share_service
         if share_service is None or not hasattr(share_service, "resolve_share_download_link"):
@@ -438,10 +644,33 @@ class StrmService:
         if not root:
             raise ValueError("未配置本地资源目录，请指定 save_path")
         files = share_service.list_share_files(share_url, max_depth=10) or []
+        size_threshold = (
+            self._min_file_size if min_file_size is None
+            else max(0, int(min_file_size or 0))
+        )
+        skipped_min_size = 0
+        if size_threshold > 0:
+            kept: List[Any] = []
+            for item in files:
+                size = item.get("size") if isinstance(item, dict) else None
+                try:
+                    size_value = int(size) if size is not None else 0
+                except (TypeError, ValueError):
+                    size_value = 0
+                if size_value and size_value < size_threshold:
+                    skipped_min_size += 1
+                    continue
+                kept.append(item)
+            files = kept
+        file_meta = {
+            str(item.get("id") or ""): item
+            for item in files if isinstance(item, dict)
+        }
         base_url = str(getattr(self._generator, "base_url", "") or "").rstrip("/")
         planned, skipped = plan_share_strm_files(
             root, files, base_url, share_code, receive_code,
         )
+        skipped += skipped_min_size
         target_root = Path(root)
         created = updated = 0
         sample: List[Dict[str, Any]] = []
@@ -459,6 +688,17 @@ class StrmService:
                 logger.warning(f"分享 STRM 写入失败：{target}（{error}）")
                 skipped += 1
                 continue
+            parsed = parse_share_strm_content(content)
+            if parsed is not None:
+                meta = file_meta.get(parsed["file_id"], {}) or {}
+                try:
+                    self._get_share_cache().register(
+                        parsed["share_code"], parsed["receive_code"],
+                        parsed["file_id"],
+                        size=meta.get("size"), sha1=str(meta.get("sha1") or ""),
+                    )
+                except Exception as error:  # noqa: BLE001 - 缓存登记失败不影响生成
+                    logger.debug(f"分享缓存登记失败：{target}（{error}）")
             if existed:
                 updated += 1
                 updated_paths.append(target)
@@ -468,13 +708,32 @@ class StrmService:
             if len(sample) < 3:
                 sample.append({"path": str(target), "content": content})
         refreshed: Dict[str, Any] = {}
+        changed_paths = created_paths + updated_paths
         if created_paths:
             refreshed = self._refresh_media_servers(created_paths, "Created")
         if updated_paths:
             refreshed = self._refresh_media_servers(updated_paths, "Modified") or refreshed
+        mediainfo_scheduled = 0
+        if changed_paths and refreshed:
+            mediainfo_scheduled = self._schedule_mediainfo(changed_paths, refreshed)
+        organize_result: Dict[str, Any] = {}
+        do_organize = (
+            organize_after_generate
+            if organize_after_generate is not None
+            else False
+        )
+        if do_organize and changed_paths and self._organize_hook is not None:
+            try:
+                organize_result = dict(
+                    self._organize_hook(list(changed_paths), share_code) or {}
+                )
+            except Exception as error:  # noqa: BLE001 - 入整理队列失败不影响生成结论
+                logger.warning(f"分享 STRM 入 MP 整理队列失败：{error}")
+                organize_result = {"success": False, "message": str(error)}
         logger.info(
             f"分享 STRM 生成完成：{share_code} 新增 {created} / 更新 {updated} "
-            f"/ 跳过 {skipped}，目录={root}，媒体库刷新={refreshed or '未触发'}"
+            f"/ 跳过 {skipped}（小于门槛 {skipped_min_size}），目录={root}，"
+            f"媒体库刷新={refreshed or '未触发'}，媒体信息触发={mediainfo_scheduled}"
         )
         return {
             "share_code": share_code,
@@ -483,9 +742,149 @@ class StrmService:
             "created": created,
             "updated": updated,
             "skipped": skipped,
+            "skipped_min_size": skipped_min_size,
             "sample": sample,
             "media_refresh": refreshed,
+            "mediainfo_scheduled": mediainfo_scheduled,
+            "organize": organize_result,
         }
+
+    def delete_share_strm_files(
+            self,
+            paths: Iterable[Any],
+            *,
+            delete_nfo: bool = False,
+            delete_empty_dirs: bool = False,
+            root: str = "",
+    ) -> Dict[str, Any]:
+        """删除一批分享 STRM 的唯一实现（clean_share_strm 与失效清理共用）。
+
+        只删本地指针文件，不动网盘视频；每条删掉的 .strm 都经
+        ``on_strm_deleted`` 登记删除屏蔽（防 v1.31.6 Emby 深度删除连锁）。
+        ``delete_nfo`` 开时顺带删同主干 .nfo/.jpg；``delete_empty_dirs``
+        开时顺带删删空后的父目录（只删到 ``root``/本地根为止）。
+        返回 ``{removed, missing, errors, removed_paths}``。
+        """
+        removed = missing = errors = 0
+        removed_paths: List[Path] = []
+        stop = Path(str(root or self._local_root or "")).resolve() \
+            if (root or self._local_root) else None
+        for raw in paths or []:
+            target = Path(str(raw or ""))
+            if not str(raw or "").strip():
+                missing += 1
+                continue
+            try:
+                if target.exists():
+                    target.unlink()
+                    note_strm_deleted(target, self._on_strm_deleted)
+                    removed += 1
+                    removed_paths.append(target)
+                    if delete_nfo:
+                        for suffix in (".nfo", ".jpg", ".jpeg"):
+                            companion = target.with_suffix(suffix)
+                            if companion.is_file():
+                                try:
+                                    companion.unlink()
+                                except OSError as error:  # noqa: BLE001
+                                    logger.debug(
+                                        f"分享 STRM 关联文件删除失败：{companion}（{error}）"
+                                    )
+                    if delete_empty_dirs and stop is not None:
+                        try:
+                            current = target.parent.resolve()
+                        except OSError:
+                            current = None
+                        while current is not None and current != stop \
+                                and stop in current.parents:
+                            try:
+                                current.rmdir()
+                            except OSError:
+                                break
+                            current = current.parent
+                else:
+                    missing += 1
+            except OSError as error:
+                errors += 1
+                logger.warning(f"分享 STRM 删除失败：{target}（{error}）")
+        return {
+            "removed": removed,
+            "missing": missing,
+            "errors": errors,
+            "removed_paths": removed_paths,
+        }
+
+    def apply_transfer_overwrite_check(self, event_data: Any) -> None:
+        """MP 整理覆盖判断（TransferOverwriteCheck）时提供真实大小。
+
+        #46 strm：MP v3 有 TransferOverwriteCheck 事件（见
+        ``app/schemas/event.py`` 的 TransferOverwriteCheckEventData）。
+        整理 .strm 文件时，MP 只能看到指针文件本身的大小（约 100 字节），
+        size 模式比较会失真；这里按 .strm 内容里的分享三元组查分享缓存，
+        把源/目标文件的真实网盘大小填回 ``source_size`` / ``target_size``，
+        不直接给覆盖决策（``overwrite`` 保持 None，仍由 MP 的比较逻辑定）。
+        查不到缓存时不改任何字段。永不抛错。
+        """
+        try:
+            data = event_data
+            fileitem = getattr(data, "fileitem", None)
+            if isinstance(data, dict):
+                fileitem = data.get("fileitem")
+            target_item = getattr(data, "target_item", None)
+            if isinstance(data, dict):
+                target_item = data.get("target_item")
+            source_size = self._share_file_size(fileitem)
+            if source_size is not None:
+                self._set_event_field(data, "source_size", source_size)
+                self._set_event_field(data, "source", "CloudSubscribeX 分享缓存")
+                self._set_event_field(
+                    data, "reason", "源文件为分享 STRM，按网盘真实大小比较",
+                )
+            target_size = self._share_file_size(target_item)
+            if target_size is not None:
+                self._set_event_field(data, "target_size", target_size)
+        except Exception as error:  # noqa: BLE001 - 覆盖判断是旁路，绝不抛错
+            logger.debug(f"分享 STRM 覆盖大小检查失败：{error}")
+
+    def _share_file_size(self, fileitem: Any) -> Optional[int]:
+        """读 .strm 内容查分享缓存，返回网盘真实大小；查不到返回 None。"""
+        if fileitem is None:
+            return None
+        path = getattr(fileitem, "path", None)
+        if path is None and isinstance(fileitem, dict):
+            path = fileitem.get("path")
+        name = getattr(fileitem, "name", None) or ""
+        if path is None and not str(name or "").lower().endswith(".strm"):
+            return None
+        if path is not None and not str(path).lower().endswith(".strm"):
+            return None
+        if path is None:
+            return None
+        try:
+            content = Path(str(path)).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            return None
+        parsed = parse_share_strm_content(content)
+        if parsed is None:
+            return None
+        entry = self._get_share_cache().lookup(
+            parsed["share_code"], parsed["receive_code"], parsed["file_id"],
+        )
+        if not entry:
+            return None
+        try:
+            size = int(entry.get("size") or 0)
+        except (TypeError, ValueError):
+            return None
+        return size if size > 0 else None
+
+    @staticmethod
+    def _set_event_field(event_data: Any, name: str, value: Any) -> None:
+        try:
+            setattr(event_data, name, value)
+        except Exception:  # noqa: BLE001 - dict 形态的事件数据改键
+            if isinstance(event_data, dict):
+                event_data[name] = value
 
     def clean_share_strm(
             self,
@@ -515,33 +914,31 @@ class StrmService:
         planned, _skipped = plan_share_strm_files(
             root, files, "http://placeholder.invalid", share_code, receive_code,
         )
-        removed = missing = 0
-        removed_paths: List[Path] = []
-        for target, _content in planned:
-            try:
-                if target.exists():
-                    target.unlink()
-                    note_strm_deleted(target, self._on_strm_deleted)
-                    removed += 1
-                    removed_paths.append(target)
-                else:
-                    missing += 1
-            except OSError as error:
-                logger.warning(f"分享 STRM 删除失败：{target}（{error}）")
+        deleted = self.delete_share_strm_files(
+            [target for target, _content in planned],
+        )
+        removed_paths = deleted.get("removed_paths") or []
         refreshed = (
             self._refresh_media_servers(removed_paths, "Deleted")
             if removed_paths else {}
         )
+        mediainfo_scheduled = 0
+        if removed_paths and refreshed:
+            mediainfo_scheduled = self._schedule_mediainfo(removed_paths, refreshed)
         logger.info(
-            f"分享 STRM 清理完成：{share_code} 删除 {removed} / 不存在 {missing}，"
-            f"目录={root}，媒体库刷新={refreshed or '未触发'}"
+            f"分享 STRM 清理完成：{share_code} 删除 {deleted.get('removed', 0)} / "
+            f"不存在 {deleted.get('missing', 0)}，目录={root}，"
+            f"媒体库刷新={refreshed or '未触发'}，"
+            f"媒体信息触发={mediainfo_scheduled}"
         )
         return {
             "share_code": share_code,
             "path": str(Path(root)),
-            "removed": removed,
-            "missing": missing,
+            "removed": deleted.get("removed", 0),
+            "missing": deleted.get("missing", 0),
+            "errors": deleted.get("errors", 0),
             "media_refresh": refreshed,
+            "mediainfo_scheduled": mediainfo_scheduled,
         }
 
     def migrate_legacy_strm(
@@ -582,9 +979,13 @@ class StrmService:
         refreshed = {} if (dry_run or not migrated_paths) else (
             self._refresh_media_servers(migrated_paths, "Modified")
         )
+        mediainfo_scheduled = 0
+        if migrated_paths and refreshed:
+            mediainfo_scheduled = self._schedule_mediainfo(migrated_paths, refreshed)
         logger.info(
             f"旧 STRM 迁移完成：{'预演' if dry_run else '执行'} 扫描 {scanned} / "
-            f"改写 {migrated} / 跳过 {skipped} / 失败 {failed}，目录={target_root}"
+            f"改写 {migrated} / 跳过 {skipped} / 失败 {failed}，目录={target_root}，"
+            f"媒体信息触发={mediainfo_scheduled}"
         )
         return {
             "path": str(Path(target_root)),
@@ -594,4 +995,5 @@ class StrmService:
             "failed": failed,
             "dry_run": dry_run,
             "media_refresh": refreshed,
+            "mediainfo_scheduled": mediainfo_scheduled,
         }

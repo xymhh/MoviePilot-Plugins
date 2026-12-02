@@ -313,6 +313,31 @@ class UIConfig:
             # 阶段 C：STRM 全量校准单次时间预算（秒），0=不限；此前是
             # __init__.py:332 的类属性 _strm_full_scan_budget（900），现做成配置键。
             "strm_full_scan_budget": 900,
+            # ===== #46 strm：分享 STRM 补齐 + 失效清理 + 全量孤儿清扫 =====
+            # 全量完成后清理孤儿（默认关）及附带选项。
+            "strm_full_scan_cleanup_orphans": False,
+            "strm_full_scan_cleanup_delete_nfo": False,
+            "strm_full_scan_cleanup_delete_empty_dirs": False,
+            # 分享 STRM 生成：最小文件大小门槛（字节，0=不限，原版 CompareMinSize
+            # 同款）；生成后入 MP 整理队列（默认关，纯本地逻辑）。
+            "share_strm_min_file_size": 0,
+            "share_strm_organize_after_generate": False,
+            # 多分享配置表 + 定时分享同步：每项 {share_url, save_path, overwrite}。
+            "share_strm_configs": [],
+            "share_strm_sync_enabled": False,
+            "share_strm_sync_cron": "0 6 * * *",
+            # 分享 STRM 失效清理：清理目录（空=本地资源根目录）、删除模式
+            # （confirm 默认进待确认队列 / immediate 直接删）、附带清理项、
+            # 是否登记缺失媒体；定时默认关。
+            "share_strm_cleanup_enabled": False,
+            "share_strm_cleanup_cron": "0 5 * * 0",
+            "share_strm_cleanup_paths": [],
+            "share_strm_cleanup_delete_mode": "confirm",
+            "share_strm_cleanup_delete_nfo": False,
+            "share_strm_cleanup_delete_empty_dirs": False,
+            "share_strm_cleanup_delete_organize_records": False,
+            "share_strm_cleanup_register_missing_media": False,
+            # ===== #46 strm 结束 =====
             # v1.30.0 阶段 4：organize_source_path 已退役（整理台源目录改
             # 为手动现选），不再是配置键；旧值由 normalize_plugin_config 静默丢弃。
             "organize_max_files": 500,
