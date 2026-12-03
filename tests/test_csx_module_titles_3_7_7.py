@@ -197,13 +197,13 @@ class TestSevenTitlesUnified(unittest.TestCase):
         )
 
     def test_version_is_3_8_2(self):
-        # 3.8.2 升版：version.py 与 package.v3.json 一起翻到 3.8.2。
+        # 3.8.3 升版：version.py 与 package.v3.json 一起翻到 3.8.3。
         version_py = _read(VERSION_PY)
         match = re.search(r'^VERSION\s*=\s*"([^"]+)"', version_py, flags=re.M)
         self.assertIsNotNone(match, "version.py 应声明 VERSION")
-        self.assertEqual(match.group(1), "3.8.2", "当前版本应为 3.8.2")
+        self.assertEqual(match.group(1), "3.8.3", "当前版本应为 3.8.3")
         package_v3 = _read(PACKAGE_V3)
-        self.assertIn('"version": "3.8.2"', package_v3)
+        self.assertIn('"version": "3.8.3"', package_v3)
 
 
 if __name__ == "__main__":

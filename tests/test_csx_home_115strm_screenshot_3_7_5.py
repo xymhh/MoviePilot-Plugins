@@ -422,14 +422,14 @@ class TestKeptBehavior375(unittest.TestCase):
             self.assertNotIn(banned, workbench_text, f"PluginWorkbench.vue 不得带回 {banned}")
 
     def test_version_3_8_2_consistent(self):
-        # 3.8.2 升版：version.py / package.v3.json 与断言一起翻到 3.8.2。
+        # 3.8.3 升版：version.py / package.v3.json 与断言一起翻到 3.8.3。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.8.2"', version_py)
+        self.assertIn('VERSION = "3.8.3"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.2")
-        notes = entry["history"]["v3.8.2"]
+        self.assertEqual(entry["version"], "3.8.3")
+        notes = entry["history"]["v3.8.3"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 
