@@ -27,7 +27,7 @@
             还原更改（subtle sm，仅 dirty）/ 返回详情（subtle sm，仅
             showSwitch）/ 返回总览（primary sm）/ 关闭（ghost 圆形）。
             旧顶栏显示当前分组名 + v-chip 徽标 + 文本按钮，已按原型替换。 -->
-          <header class="config-main-header d-none d-md-flex">
+          <header class="config-main-header d-flex">
             <div class="config-main-title">
               <div class="config-title-row">
                 <span class="config-title-text">网盘订阅助手配置</span>
@@ -2104,5 +2104,18 @@ watch(
     min-height: 60px;
     padding-inline: 12px !important;
   }
+}
+
+/* 原型移动端配置页：标题 + 同步徽章 + 返回总览保持可见。 */
+@media (max-width: 959px) {
+  .config-main-header {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .config-main-subtitle { display: none; }
+  .config-title-text { font-size: 16px; }
+  .config-header-actions .csx-btn--subtle { display: none; }
+  .config-header-actions .csx-btn--sm { padding: 0 8px; font-size: 12px; }
 }
 </style>

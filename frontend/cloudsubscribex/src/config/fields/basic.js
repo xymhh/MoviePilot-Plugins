@@ -5,7 +5,8 @@ export function createBasicSection(cloudDriveItems, options = {}) {
     icon: "mdi-cog-outline",
     groups: [
       {
-        title: "运行设置",
+        title: "全局运行",
+        hint: "插件总开关与全局行为",
         icon: "mdi-play-circle-outline",
         fields: [
           {key: "enabled", label: "启用插件", type: "switch", cols: 4},

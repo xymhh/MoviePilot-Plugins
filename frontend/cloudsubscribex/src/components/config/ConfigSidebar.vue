@@ -73,7 +73,7 @@
                   <span
                     v-if="sectionCountsReady[section.value] && (sectionCounts[section.value] || 0) > 0"
                     class="csx-nav-count">
-                    {{ sectionCounts[section.value] }}
+                    {{ sectionCounts[section.value] }} 开
                   </span>
                 </button>
               </div>
@@ -98,7 +98,7 @@
                       size="x-small"
                       variant="tonal"
                       color="primary">
-                      {{ sectionCounts[section.value] }}
+                      {{ sectionCounts[section.value] }} 开
                     </v-chip>
                   </button>
                 </template>
