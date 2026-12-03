@@ -91,22 +91,9 @@ DYNAMIC_UPLOAD_KEYS = (
     "cross_transfer_upload_breaker_cooldown_seconds",
 )
 
-# 每组全高级 → 收成的“高级”组（标题与 defaultCollapsed 由
-# fields.js 的 markAdvancedGroups 产出）。设置弹窗与七页签分开列——
-# 两边有同名 value（如 channels），期望不同。
-EXPECTED_ADVANCED_GROUPS_DIALOG = {
-    "subscribe-sync": ("洗版功能", "入库择优（按体积）", "洗版范围", "洗版参数"),
-    "drive-mgmt": ("115账号", "请求超时", "网盘驱动", "整理范围", "定时整理"),
-    "strm-gen": ("生成设置", "增量补齐", "全量校准", "反代设置"),
-    "other": ("签到详情", "统一调度"),
-}
-EXPECTED_ADVANCED_GROUPS_TABS = {
-    "subscribe": ("洗版功能", "入库择优（按体积）", "洗版范围", "洗版参数"),
-    "organize": ("整理范围", "定时整理"),
-    "strm": ("生成设置", "增量补齐", "全量校准", "Emby反代", "反代设置"),
-    "drive": ("115账号", "上传引擎", "上传调参", "熔断与退避", "上传代理", "请求超时"),
-    "channels": ("签到详情", "统一调度"),
-}
+# 3.9.1：markAdvancedGroups 已删，上面两张“高级组”期望表随之作废——
+# 组不再改名“高级 · 原标题”、不再默认折叠（复刻原型里这些组都是
+# 展开的原名）；advanced 字段标记保留，只是不再藏进折叠组。
 
 # 必须留在外面可见的核心项抽查（高频/必需：开关总闸、定时、目标盘等）。
 CORE_KEYS_MUST_STAY_VISIBLE = (
@@ -345,42 +332,23 @@ class TestHintOneSentence(unittest.TestCase):
             )
 
 
-class TestAdvancedGroupsCollapsed(unittest.TestCase):
-    """每组默认只展示核心项：全高级组收进“高级 · 原标题”，默认折叠。"""
+class TestAdvancedGroupsRestored(unittest.TestCase):
+    """3.9.1：markAdvancedGroups 已删——组不再改名“高级 · 原标题”、
+    不再默认折叠（复刻原型里这些组都是展开的原名）；
+    advanced 字段标记保留，只是不再藏进折叠组。"""
 
-    def test_advanced_groups_collapsed_by_default(self):
+    def test_no_group_renamed_or_collapsed_by_default(self):
         data = _assembly_data()
-        for section in data["sections"]:
-            expected = EXPECTED_ADVANCED_GROUPS_DIALOG.get(section["value"], ())
-            got = tuple(
-                g["title"][len("高级 · "):]
-                for g in section["groups"]
-                if g["defaultCollapsed"]
-            )
-            self.assertEqual(
-                got,
-                expected,
-                f"设置弹窗 {section['value']} 的高级组与预期不符",
-            )
-        for tab in data["tabs"]:
-            expected = EXPECTED_ADVANCED_GROUPS_TABS.get(tab["value"], ())
-            got = tuple(
-                g["title"][len("高级 · "):]
-                for g in tab["groups"]
-                if g["defaultCollapsed"]
-            )
-            self.assertEqual(
-                got,
-                expected,
-                f"页签 {tab['value']} 的高级组与预期不符",
-            )
         for section in data["sections"] + data["tabs"]:
             for group in section["groups"]:
-                if group["defaultCollapsed"]:
-                    self.assertTrue(
-                        group["title"].startswith("高级 · "),
-                        f"折叠组标题应带“高级 · ”前缀：{group['title']}",
-                    )
+                self.assertFalse(
+                    group["title"].startswith("高级 · "),
+                    f"组标题仍带“高级 · ”前缀：{group['title']}",
+                )
+                self.assertFalse(
+                    group["defaultCollapsed"],
+                    f"组仍默认折叠：{group['title']}",
+                )
 
     def test_no_group_mixes_core_and_advanced(self):
         # 现状里全高级组与核心组天然不混排（origin 级判定）；一旦某组
@@ -396,20 +364,16 @@ class TestAdvancedGroupsCollapsed(unittest.TestCase):
                     f"{section['value']}/{group['title']} 混排了核心与高级字段",
                 )
 
-    def test_all_advanced_fields_inside_advanced_groups(self):
+    def test_all_advanced_fields_inside_expanded_groups(self):
+        # 高级字段仍在原组里，但组是展开的——高级项可见，不再藏进折叠组。
         data = _assembly_data()
         for section in data["sections"] + data["tabs"]:
             for group in section["groups"]:
                 for field in group["fields"]:
                     if field["advanced"]:
-                        self.assertTrue(
-                            group["defaultCollapsed"],
-                            f"高级字段 {field['key']} 不在折叠组里",
-                        )
-                    else:
                         self.assertFalse(
                             group["defaultCollapsed"],
-                            f"核心字段 {field['key']} 被收进了折叠组",
+                            f"高级字段 {field['key']} 藏进了折叠组",
                         )
 
     def test_advanced_field_count_unchanged(self):

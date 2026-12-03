@@ -202,6 +202,18 @@ class OrganizeService:
             return default
         return default if value is None else value
 
+    def _quarantine_dir(self) -> str:
+        """未识别隔离子目录名（配置键 organize_quarantine_dir）。
+
+        3.9.1：默认 ``_未识别``（organize/plan.py 的 QUARANTINE_DIR），
+        与旧写死行为一致；只取纯目录名（去首尾斜杠），空值回落默认。
+        """
+        value = str(
+            self._config("organize_quarantine_dir", QUARANTINE_DIR)
+            or QUARANTINE_DIR
+        ).strip().strip("/")
+        return value or QUARANTINE_DIR
+
     def _emit_change(self) -> None:
         callback = self._on_change
         if callback is None:
@@ -465,7 +477,7 @@ class OrganizeService:
                 self._emit_change()
                 return
             packages = build_packages(
-                filter_quarantined(result.entries),
+                filter_quarantined(result.entries, self._quarantine_dir()),
                 source,
                 video_extensions=self._config("organize_video_extensions", None),
                 subtitle_extensions=self._config("organize_subtitle_extensions", None),
@@ -685,10 +697,14 @@ class OrganizeService:
         )
 
     def _quarantine_unmatched(self) -> int:
-        """把识别不了的分组文件挪到 ``<源>/_未识别/<原目录名>/``。"""
+        """把识别不了的分组文件挪到 ``<源>/<隔离目录名>/<原目录名>/``。
+
+        隔离目录名读配置键 organize_quarantine_dir（默认 _未识别）。
+        """
         source = str((self._state or {}).get("source_path") or "").strip().rstrip("/")
         if not source:
             return 0
+        quarantine_dir = self._quarantine_dir()
         moved = 0
         for plan in list(self._plans.values()):
             if str(plan.group.get("status") or "") != "unmatched":
@@ -702,7 +718,7 @@ class OrganizeService:
                     file_id=entry.file_id,
                     source_name=entry.name,
                     source_dir=entry.parent_path,
-                    target_dir=f"{source}/{QUARANTINE_DIR}/{parent_name}",
+                    target_dir=f"{source}/{quarantine_dir}/{parent_name}",
                     target_name=entry.name,
                 )
                 ok, _actual, reason = self._move_target(target, "suffix")
@@ -716,7 +732,7 @@ class OrganizeService:
         if moved:
             logger.info(
                 "未识别文件已移入隔离目录 %s 个：%s/%s",
-                moved, source, QUARANTINE_DIR,
+                moved, source, quarantine_dir,
             )
         return moved
 

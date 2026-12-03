@@ -200,6 +200,11 @@ async function runCancel() {
   }
 }
 
+// 3.9.1：供分享清理配置组（ShareCleanupSection）复用同一份扫描/
+// 执行逻辑：父组件通过 ref 调 runScan/runExecute/loadState，
+// 不另起一套端点调用。
+defineExpose({ runScan, runExecute, loadState })
+
 onMounted(loadState)
 </script>
 

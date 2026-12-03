@@ -64,7 +64,7 @@ FIXED_ROOTS = {
 
 # 3.8.4 之前就已正确的 scope 根（回归锁全仓扫到时一并覆盖，数对不上
 # 即扫描本身漏了或有人新增未注册的根）。
-EXPECTED_SCOPE_ROOT_COUNT = 11
+EXPECTED_SCOPE_ROOT_COUNT = 12
 
 
 def _read(path: str) -> str:

@@ -414,6 +414,17 @@ class UIConfig:
             "timeout_slow_read": 300,
             "timeout_slow_write": 300,
             "search_source_order": ["pansou"],
+            # 3.9.1：搜索顺序按复刻原型 12 行（见 search/types.py 的
+            # RESOURCE_TYPE_ORDER）；默认只开启其中 6 个（115/123/夸克/
+            # 阿里/百度/磁力），其余 6 个默认关闭、仍在顺序里占位，前端
+            # 开关可随时打开。存量用户已保存的顺序不受影响。
+            # 注意：这里写字面量，不从 search.types import 常量——
+            # 测试脚手架 plugin_env 会把 cloudsubscribex 占位包绑到
+            # plugins.v2，跨包 import 会误载 v2 的 search/types（无此
+            # 常量）导致 ImportError；常量唯一事实来源仍在
+            # search/types.py 的 DEFAULT_ENABLED_RESOURCE_TYPES，两处
+            # 由 tests/test_csx_prototype_restore_3_9_1.py 锁一致。
+            "resource_type_order": ["115", "123", "quark", "alipan", "baidu", "magnet"],
             "search_proxy": "",
             "search_proxy_username": "",
             "search_proxy_password": "",
@@ -436,6 +447,12 @@ class UIConfig:
             "block_end_time": "23:59",
             "transfer_task_batch_size": CONCURRENCY_AND_COOLDOWN_PARAMS["transfer_task_batch_size"]["default"],
             "cross_transfer_enabled": False,
+            # 3.9.1：下载转存页“下载与直存”组两开关（复刻原型形态补回）。
+            # 只存值、不分支、不改行为：路由由 Howard 2026-12-03 11:14
+            # 架构定死——非 115 源一律下载到本地 /downloads/ 走 MP 整理链，
+            # 115 分享一律直存转存目录；开关关掉后的行为待 Howard 定。
+            "download_non115_to_local": True,
+            "share_direct_to_staging": True,
             "cross_transfer_media_types": ["movie", "tv"],
             "cross_transfer_download_path": "/tmp",
             "cross_transfer_download_threads": 16,
@@ -488,6 +505,10 @@ class UIConfig:
             # 整理由 OrganizeService 完成，不再依赖 MP 整理链与 115 存储适配器。
             "organize_after_upload": False,
             "organize_staging_path": "",
+            # 3.9.1：未识别文件隔离子目录名（复刻原型整理页“待整理与未识别
+            # 目录”组）。整理把识别不了的文件挪到 <源>/<本值>/<原目录名>/，
+            # 扫描时跳过已在该目录下的条目；默认 _未识别，与旧写死值一致。
+            "organize_quarantine_dir": "_未识别",
             # 整理成功后清掉待整理目录里的空子目录。
             "organize_staging_cleanup": True,
             "upgrade_mode": "largest",

@@ -8,8 +8,10 @@ export function createStrmSection() {
     icon: "mdi-file-video-outline",
     groups: [
       {
-        title: "生成设置",
-        icon: "mdi-file-plus-outline",
+        // 3.9.1：原型 STRM 生成页第一组——只有总开关；地址与模板
+        // 另成“生成设置”组（字段不动，只拆组）。
+        title: "STRM 生成",
+        icon: "mdi-file-video-outline",
         fields: [
           {
             key: "strm_generate_enabled",
@@ -19,6 +21,12 @@ export function createStrmSection() {
             detail: "内容是一条指向播放地址的 URL；下面的「播放地址前缀」留空时本项会被自动关闭（不写任何 .strm）。",
             cols: 4,
           },
+        ],
+      },
+      {
+        title: "生成设置",
+        icon: "mdi-file-plus-outline",
+        fields: [
           {
             key: "strm_base_url",
             label: "播放地址前缀",

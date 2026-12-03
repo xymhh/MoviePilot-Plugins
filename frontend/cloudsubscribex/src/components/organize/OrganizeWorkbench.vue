@@ -5,6 +5,12 @@
     整理按钮）。
   - 外面只留 2 个开关：随视频搬字幕（organize_include_subtitles）、
     整理后清理空目录（organize_staging_cleanup）。
+  - 3.9.1：补“待整理与未识别目录”组（原型）：转存/电视剧与
+    转存/电影两行，每行右侧 ▶ 直接手动整理该目录（POST
+    /organize/scan，source_path=<目录>，auto_execute=true）；
+    未识别目录字段绑 organize_quarantine_dir（默认“_未识别”，
+    只存值、后端 OrganizeService 按配置值隔离）；＋ 添加待整理路径
+    （本页会话内追加，不写配置）。
   - 定时改间隔（organize_schedule_interval_hours，默认 24 小时）+
     组内立即执行按钮；执行入口只在 Dock、每目录行 ▶、手动整理入口，
     本页不另设底部“立即执行”按钮。
@@ -54,6 +60,48 @@
           手动整理
         </v-btn>
       </AppleSettingsRow>
+    </AppleSettingsGroup>
+
+    <AppleSettingsGroup
+      title="待整理与未识别目录"
+      icon="mdi-folder-outline"
+      footer-note="每行右侧 ▶ 可直接手动整理该目录">
+      <AppleSettingsRow
+        v-for="dir in pendingDirs"
+        :key="dir"
+        :title="dir"
+        :no-border="dir === pendingDirs[pendingDirs.length - 1]">
+        <v-btn
+          icon="mdi-play"
+          variant="text"
+          size="small"
+          density="compact"
+          :loading="runningDir === dir"
+          :disabled="running"
+          title="手动整理该目录"
+          @click="runDir(dir)" />
+      </AppleSettingsRow>
+      <div class="quarantine-add-row">
+        <v-btn variant="text" size="small" prepend-icon="mdi-plus" @click="addPendingDir">＋ 添加待整理路径</v-btn>
+      </div>
+      <div class="quarantine-row">
+        <v-text-field
+          :model-value="quarantineDir"
+          label="未识别目录"
+          variant="outlined"
+          density="compact"
+          hide-details
+          @update:model-value="config.organize_quarantine_dir = $event" />
+        <v-btn variant="outlined" prepend-icon="mdi-folder-search-outline" @click="browseQuarantineDir">浏览网盘</v-btn>
+      </div>
+      <div class="csx-callout csx-callout--info">
+        <v-icon size="18" color="info" icon="mdi-information-outline" />
+        <span>未识别文件会先移动到未识别目录，不会直接删除。</span>
+      </div>
+      <div class="csx-callout csx-callout--warn">
+        <v-icon size="18" color="warning" icon="mdi-alert-circle-outline" />
+        <span>待整理目录与媒体库目录不要重叠，重叠会造成重复扫描。</span>
+      </div>
     </AppleSettingsGroup>
 
     <AppleSettingsGroup title="整理选项" icon="mdi-tune">
@@ -169,6 +217,71 @@ const props = defineProps({
 
 const STAGING_DEFAULT = "/Alist/影视/moviepilot/转存/"
 const sourceDir = computed(() => String(props.config.organize_staging_path || STAGING_DEFAULT))
+
+// 3.9.1：待整理目录行——转存根目录下的 电视剧 / 电影（原型 orgDirs），
+// 根路径取当前待整理目录（去尾斜杠）；＋ 添加的路径只留本页会话。
+const extraPendingDirs = ref([])
+const pendingDirs = computed(() => {
+  const base = sourceDir.value.replace(/\/+$/, "")
+  return [`${base}/电视剧`, `${base}/电影`, ...extraPendingDirs.value]
+})
+const quarantineDir = computed(() => String(props.config.organize_quarantine_dir || "_未识别"))
+const runningDir = ref("")
+
+function browseQuarantineDir() {
+  const initial = quarantineDir.value.startsWith("/") ? quarantineDir.value : sourceDir.value
+  open({
+    isLocal: false,
+    initialPath: initial,
+    callback: (path) => {
+      props.config.organize_quarantine_dir = path
+    },
+  })
+}
+
+function addPendingDir() {
+  open({
+    isLocal: false,
+    initialPath: sourceDir.value,
+    callback: (path) => {
+      const value = String(path || "").replace(/\/+$/, "")
+      if (value && !pendingDirs.value.includes(value)) extraPendingDirs.value.push(value)
+    },
+  })
+}
+
+async function runDir(dir) {
+  if (running.value) return
+  running.value = true
+  runningDir.value = dir
+  errorMessage.value = ""
+  summary.value = null
+  try {
+    // 每目录手动整理：/organize/scan 按 source_path 只扫该目录，
+    // auto_execute=true 扫描后直接执行（不走扫描预览）。
+    const result = unwrapResponse(
+      await post("/organize/scan", {
+        source_path: dir,
+        auto_execute: true,
+        include_subtitles: Boolean(props.config.organize_include_subtitles),
+        max_files: props.config.organize_max_files || 500,
+      }),
+    )
+    if (result.success === false) throw new Error(result.message || "整理失败")
+    summary.value = {
+      success: result.data?.success_count ?? result.success_count ?? 0,
+      skipped: result.data?.skipped_count ?? result.skipped_count ?? 0,
+      failed: result.data?.failed_count ?? result.failed_count ?? 0,
+      message: result.message || `${dir} 手动整理已开始`,
+    }
+    await pollStatus()
+  } catch (error) {
+    errorMessage.value = error?.message || String(error)
+  } finally {
+    running.value = false
+    runningDir.value = ""
+  }
+}
 
 // 3.8.4：根 scope 须向主题同步注册（同 DashboardPage），否则暗色宿主
 // 下本页卡片恒为浅色。
@@ -392,7 +505,8 @@ async function stopOrganize() {
 }
 
 .source-dir-row,
-.schedule-row {
+.schedule-row,
+.quarantine-row {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -400,9 +514,14 @@ async function stopOrganize() {
 }
 
 .source-dir-row > :first-child,
-.schedule-row > :nth-child(2) {
+.schedule-row > :nth-child(2),
+.quarantine-row > :first-child {
   flex: 1 1 220px;
   min-width: 0;
+}
+
+.quarantine-add-row {
+  padding: 2px 16px 8px;
 }
 
 .preview-summary,

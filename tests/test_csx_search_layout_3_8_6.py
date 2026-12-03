@@ -26,6 +26,17 @@ SearchChannelsPage（原型形态）只在设置页 configSubView === 'channels'
   Emby反代 / 媒体信息、频道监控。
 - 不许改坏：3.8.5 的 SDK environment 主题信号、深色卡片、Dock、
   毛玻璃、顶栏；工作台窗格 chrome；保存/脏状态/恢复默认值行为不变。
+
+3.9.1 原型还原（本文件断言随之翻新）：
+- “高级 · ”改名与默认折叠撤掉，分组恢复原名（整理范围/定时整理/
+  115账号/上传引擎/上传调参/熔断与退避/上传代理/Emby反代/签到详情）；
+  strm.js“生成设置”拆成“STRM 生成”+“生成设置”。
+- 搜索页代理/性能/熔断是三个独立扁平组，不再收进“通用设置”；
+  搜索顺序兜底标题改原型全名，未配过时默认只开 6 个。
+- 设置弹窗订阅同步 segbar 改成原型 4 页（订阅管理/榜单自动订阅/
+  搜索渠道/下载转存），默认订阅管理；“配置列表”删掉。
+- 下载转存页组顺序改回 下载与直存/链接直达转存/下载支持的网盘，
+  115 标注改“直存目标”，扫码区改 SVG 二维码占位图。
 """
 
 import json
@@ -74,13 +85,15 @@ EXPECTED_TAB_GROUPS = {
         "代理服务器",
     ],
     "download": ["转存控制", "媒体与字幕识别", "媒体库目录结构", "本地缓存"],
-    "organize": ["高级 · 整理范围", "高级 · 定时整理", "整理开关"],
+    # 3.9.1：“高级 · ”改名与默认折叠已撤，组名恢复原名。
+    "organize": ["整理范围", "定时整理", "整理开关"],
     "strm": [
-        "高级 · 生成设置",
-        "高级 · 增量补齐",
-        "高级 · 全量校准",
-        "高级 · Emby反代",
-        "高级 · 反代设置",
+        "STRM 生成",
+        "生成设置",
+        "增量补齐",
+        "全量校准",
+        "Emby反代",
+        "反代设置",
         "媒体库",
         "入库通知",
         "媒体信息",
@@ -89,14 +102,14 @@ EXPECTED_TAB_GROUPS = {
     ],
     "drive": [
         "运行设置",
-        "高级 · 115账号",
-        "高级 · 上传引擎",
-        "高级 · 上传调参",
-        "高级 · 熔断与退避",
-        "高级 · 上传代理",
-        "高级 · 请求超时",
+        "115账号",
+        "上传引擎",
+        "上传调参",
+        "熔断与退避",
+        "上传代理",
+        "请求超时",
     ],
-    "channels": ["频道监控", "TG账号", "监控频道", "画质偏好（全局）", "高级 · 签到详情", "高级 · 统一调度"],
+    "channels": ["频道监控", "TG账号", "监控频道", "画质偏好（全局）", "签到详情", "统一调度"],
 }
 
 
@@ -189,12 +202,16 @@ class TestSearchChannelsPagePrototypeShape(unittest.TestCase):
 
     def test_group_order_matches_prototype(self):
         template = _template(_read(CHANNELS_PAGE))
-        order = ["搜索缓存", "搜索渠道", "搜索顺序", "通用设置"]
+        # 3.9.1：代理/性能/熔断是三个独立扁平组，不再收进“通用设置”。
+        order = ["搜索缓存", "搜索渠道", "搜索顺序", "搜索代理", "搜索性能", "故障熔断"]
         positions = [template.index(title) for title in order]
-        self.assertEqual(positions, sorted(positions), "分组顺序应为搜索缓存/搜索渠道/搜索顺序/通用设置")
+        self.assertEqual(positions, sorted(positions), "分组顺序应为搜索缓存/搜索渠道/搜索顺序/搜索代理/搜索性能/故障熔断")
+        self.assertNotIn("通用设置", template)
         script = _script(_read(CHANNELS_PAGE))
         self.assertIn('"搜索缓存"', script)
-        self.assertIn('g?.title !== "搜索缓存"', script)
+        self.assertIn('g?.title === "搜索缓存"', script)
+        for group in ("proxyGroups", "perfGroups", "breakerGroups"):
+            self.assertIn(group, script, f"缺少 {group} 分组计算属性")
 
     def test_no_inline_subtray_anymore(self):
         source = _read(CHANNELS_PAGE)
@@ -237,6 +254,22 @@ class TestSearchChannelsPagePrototypeShape(unittest.TestCase):
         self.assertEqual(len(values), 12, "搜索顺序应为 12 种资源类型")
         for expected in ("115", "123", "quark", "alipan", "baidu", "magnet"):
             self.assertIn(expected, values)
+        # 3.9.1：兜底标题是原型全名（与后端 RESOURCE_TYPE_DISPLAY 一致），
+        # 未配过顺序时默认只开 6 个，不再默认全开。
+        titles = re.findall(r'title: "([^"]+)"', fallback.group(1))
+        self.assertEqual(
+            titles,
+            [
+                "115网盘", "123网盘", "夸克网盘", "阿里云盘", "百度网盘", "UC网盘",
+                "天翼云盘", "移动云盘", "光鸭网盘", "迅雷网盘", "磁力链接", "电驴链接",
+            ],
+        )
+        enabled = re.search(r"const FALLBACK_ENABLED = \[(.*?)\]", script, flags=re.DOTALL)
+        self.assertIsNotNone(enabled, "缺少 FALLBACK_ENABLED")
+        self.assertEqual(
+            re.findall(r'"([^"]+)"', enabled.group(1)),
+            ["115", "123", "quark", "alipan", "baidu", "magnet"],
+        )
         template = _template(_read(CHANNELS_PAGE))
         self.assertIn("当前参与搜索（按优先级）", template)
         self.assertIn("请先在搜索顺序中选择至少一种资源类型", template)
@@ -254,12 +287,15 @@ class TestSearchChannelsPagePrototypeShape(unittest.TestCase):
 
 
 class TestConfigDefaultSubView(unittest.TestCase):
-    """设置页订阅同步默认进搜索渠道。"""
+    """3.9.1：设置页订阅同步是原型 4 页 segbar，默认进订阅管理。"""
 
-    def test_default_subview_is_channels(self):
+    def test_default_subview_is_manage(self):
         config = _read(CONFIG_VUE)
-        self.assertIn('const configSubView = ref("channels")', config)
+        self.assertIn('const configSubView = ref("manage")', config)
         self.assertNotIn('configSubView.value = "list"', config)
+        self.assertNotIn("配置列表", config)
+        for view in ("manage", "rank", "channels", "transfer"):
+            self.assertIn(f'value: "{view}"', config, f"segbar 缺少 {view} 页")
         self.assertIn('@save="save"', config)
 
     def test_workbench_goto_tg_monitor_switches_to_channels(self):
@@ -281,6 +317,20 @@ class TestDownloadTransferSheet(unittest.TestCase):
         self.assertIn("扫码登录占位", source)
         self.assertIn(":content-class=\"dialogContentClass\"", source)
         self.assertIn("save", _emits(source))
+        # 3.9.1：下载与直存两开关 + 直存目标标注 + SVG 二维码占位图。
+        template = _template(source)
+        order = ["下载与直存", "链接直达转存", "下载支持的网盘"]
+        positions = [template.index(title) for title in order]
+        self.assertEqual(positions, sorted(positions), "分组顺序应为下载与直存/链接直达转存/下载支持的网盘")
+        self.assertIn("直存目标", source)
+        self.assertNotIn("目标盘", source)
+        self.assertNotIn('title="下载到本地"', template)
+        script = _script(source)
+        # 两开关在模板里绑 config 键（组件本地控件，无字段定义）。
+        self.assertIn("download_non115_to_local", source)
+        self.assertIn("share_direct_to_staging", source)
+        self.assertIn("qrPlaceholderSvg", script)
+        self.assertIn('aria-label="二维码占位图"', script)
 
     def test_download_tab_mounts_transfer_page(self):
         template = _template(_read(DOWNLOAD_TAB))
@@ -365,27 +415,27 @@ class TestTabSectionsPrototypeGroups(unittest.TestCase):
         self.assertEqual(group_of["platform_transfer_history_enabled"], "转存控制")
         self.assertEqual(home["period_episode_rules"], "subscribe")
         self.assertEqual(home["upload_engine"], "drive")
-        self.assertEqual(group_of["upload_engine"], "高级 · 上传引擎")
+        self.assertEqual(group_of["upload_engine"], "上传引擎")
         self.assertEqual(home["cross_transfer_upload_proxy"], "drive")
-        self.assertEqual(group_of["cross_transfer_upload_proxy"], "高级 · 上传代理")
+        self.assertEqual(group_of["cross_transfer_upload_proxy"], "上传代理")
         self.assertEqual(home["emby_proxy_enabled"], "strm")
-        self.assertEqual(group_of["emby_proxy_enabled"], "高级 · Emby反代")
+        self.assertEqual(group_of["emby_proxy_enabled"], "Emby反代")
         self.assertEqual(home["emby_mediainfo_enabled"], "strm")
         self.assertEqual(group_of["emby_mediainfo_enabled"], "媒体信息")
         self.assertEqual(home["tg_monitor_enabled"], "channels")
         self.assertEqual(group_of["tg_monitor_enabled"], "频道监控")
 
 
-class TestVersion386(unittest.TestCase):
+class TestVersion391(unittest.TestCase):
     def test_version_consistent(self):
         version_py = _read(VERSION_PY)
         match = re.search(r'VERSION = "([^"]+)"', version_py)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "3.8.6")
+        self.assertEqual(match.group(1), "3.9.1")
         package = json.loads(_read(PACKAGE_V3))
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.6")
-        note = entry["history"]["v3.8.6"]
+        self.assertEqual(entry["version"], "3.9.1")
+        note = entry["history"]["v3.9.1"]
         self.assertNotIn("'", note, "history notes 不得含英文单引号")
         self.assertNotIn("`", note, "history notes 不得含反引号")
         self.assertNotIn("$(", note, "history notes 不得含 $(")

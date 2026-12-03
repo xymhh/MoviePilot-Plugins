@@ -190,7 +190,11 @@ class TestOrganizeRename(unittest.TestCase):
     __import__("shutil").which("node") is None, "node 不可用"
 )
 class TestOrganizeTidy(unittest.TestCase):
-    """精简：14 项一分不少；外面 6 项 + 两个高级组默认折叠；说明一句话。"""
+    """精简：14 项一分不少；外面 6 项 + 整理范围/定时整理原名展开；说明一句话。
+
+    3.9.1：markAdvancedGroups 已删，整理范围/定时整理不再改名
+    “高级 · …”也不再默认折叠（复刻原型里这些组都是展开的原名）。
+    """
 
     def test_fourteen_items_unchanged(self):
         data = _organize_tab_and_dialog()
@@ -199,7 +203,7 @@ class TestOrganizeTidy(unittest.TestCase):
         self.assertEqual(tab["title"], NEW_TITLE)
         groups = {g["title"]: g for g in tab["groups"]}
         self.assertEqual(
-            set(groups), {"高级 · 定时整理", "高级 · 整理范围", "整理开关"}
+            set(groups), {"定时整理", "整理范围", "整理开关"}
         )
         self.assertEqual(
             [f["key"] for f in groups["整理开关"]["fields"]],
@@ -207,26 +211,25 @@ class TestOrganizeTidy(unittest.TestCase):
             "外面只留 6 项整理开关",
         )
         self.assertEqual(
-            [f["key"] for f in groups["高级 · 整理范围"]["fields"]],
+            [f["key"] for f in groups["整理范围"]["fields"]],
             list(SCOPE_KEYS),
         )
         self.assertEqual(
-            [f["key"] for f in groups["高级 · 定时整理"]["fields"]],
+            [f["key"] for f in groups["定时整理"]["fields"]],
             list(SCHEDULE_KEYS),
         )
         total = sum(len(g["fields"]) for g in tab["groups"])
         self.assertEqual(total, 14, "精简前后都是 14 项，只收拢不删除")
 
-    def test_advanced_groups_default_collapsed(self):
+    def test_no_groups_collapsed_by_default(self):
+        # 3.9.1：整理页签三组一律原名展开，不再有“高级 · ”前缀与默认折叠。
         data = _organize_tab_and_dialog()
         groups = {g["title"]: g for g in data["tab"]["groups"]}
-        for title in ("高级 · 整理范围", "高级 · 定时整理"):
-            self.assertTrue(
-                groups[title]["defaultCollapsed"], f"{title} 应默认折叠"
+        for title in ("整理范围", "定时整理", "整理开关"):
+            self.assertIn(title, groups, f"整理页签丢了原名组：{title}")
+            self.assertFalse(
+                groups[title]["defaultCollapsed"], f"{title} 应默认展开"
             )
-        self.assertFalse(
-            groups["整理开关"]["defaultCollapsed"], "整理开关留在外面展开"
-        )
 
     def test_group_and_field_hints_are_one_sentence(self):
         data = _organize_tab_and_dialog()
@@ -257,16 +260,16 @@ class TestOrganizeTidy(unittest.TestCase):
         self.assertIn("ConfigSection", tab_section)
 
     def test_dialog_drive_mgmt_organize_groups_untouched(self):
-        # 3.8.0：设置弹窗的转存组随 regroup 并入“网盘管理”，同两组仍是
-        # 高级默认折叠（本任务不改弹窗分组）。
+        # 3.9.1：设置弹窗网盘管理里的同两组随 markAdvancedGroups 删除，
+        # 恢复原名展开（键一分不少）。
         data = _organize_tab_and_dialog()
         groups = {g["title"]: g for g in data["dialogDriveMgmt"]["groups"]}
         for title, keys in (
-            ("高级 · 整理范围", SCOPE_KEYS),
-            ("高级 · 定时整理", SCHEDULE_KEYS),
+            ("整理范围", SCOPE_KEYS),
+            ("定时整理", SCHEDULE_KEYS),
         ):
             self.assertIn(title, groups)
-            self.assertTrue(groups[title]["defaultCollapsed"])
+            self.assertFalse(groups[title]["defaultCollapsed"])
             self.assertEqual(
                 [f["key"] for f in groups[title]["fields"]], list(keys)
             )

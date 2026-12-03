@@ -4,7 +4,9 @@
   配置组名 + “N 项配置” + 启用开关 + chevron，点行开 SHEET；
   底部“测试全部渠道”行）③搜索顺序（12 种资源类型每行带开关，
   下方附注当前参与搜索的优先级序列）④搜索代理 ⑤搜索性能
-  ⑥故障熔断。搜索顺序与通用设置组的顺序与原型一致。
+  ⑥故障熔断（④⑤⑥是三个独立扁平组，不收进“通用设置”）。
+  TG 行按原型显示“TG 频道”（后端 subtab 标题是“频道监控”，
+  本页显示时覆盖）。
   - 15 个搜索源：点行开 v-dialog SHEET（非行内展开）：sheet 头是
     “源名 · 搜索源配置”+ 已启用/已停用徽标，内含启用开关卡 + 该源
     各配置组（字段照各源 definition.py 的 get_config_groups 实搬，
@@ -44,7 +46,7 @@
       <AppleSettingsRow
         v-for="source in sources"
         :key="source.value"
-        :title="source.title"
+        :title="displaySourceTitle(source.value)"
         :description="sourceDescription(source.value)"
         :no-border="source.value === sources[sources.length - 1]?.value"
         @click="openSourceRow(source.value)">
@@ -126,9 +128,31 @@
       </div>
     </AppleSettingsGroup>
 
-    <AppleSettingsGroup v-if="restCommonGroups.length" title="通用设置" icon="mdi-tune">
+    <AppleSettingsGroup v-if="proxyGroups.length" title="搜索代理" icon="mdi-server-network">
       <ConfigSection
-        :section="{ value: 'search-common', title: '通用设置', groups: restCommonGroups }"
+        :section="{ value: 'search-proxy', title: '搜索代理', groups: proxyGroups }"
+        :config="config"
+        :options="options"
+        :api="api"
+        v-bind="$attrs"
+        @test-source="reEmit('test-source')"
+        @notify="reEmit('notify')" />
+    </AppleSettingsGroup>
+
+    <AppleSettingsGroup v-if="perfGroups.length" title="搜索性能" icon="mdi-speedometer">
+      <ConfigSection
+        :section="{ value: 'search-perf', title: '搜索性能', groups: perfGroups }"
+        :config="config"
+        :options="options"
+        :api="api"
+        v-bind="$attrs"
+        @test-source="reEmit('test-source')"
+        @notify="reEmit('notify')" />
+    </AppleSettingsGroup>
+
+    <AppleSettingsGroup v-if="breakerGroups.length" title="故障熔断" icon="mdi-electric-switch">
+      <ConfigSection
+        :section="{ value: 'search-breaker', title: '故障熔断', groups: breakerGroups }"
         :config="config"
         :options="options"
         :api="api"
@@ -221,21 +245,26 @@ function reEmit(event) {
 }
 
 // 12 种资源类型（原型口径；以后端 resourceTypes 下发的 items 为准，
-// 未下发时用这份静态表兜底，value 与后端注册值一致）。
+// 未下发时用这份静态表兜底，value 与后端注册值一致，标题与后端
+// RESOURCE_TYPE_DISPLAY 的 name 一致）。
 const FALLBACK_TYPES = [
-  { title: "115", value: "115" },
-  { title: "123", value: "123" },
-  { title: "夸克", value: "quark" },
+  { title: "115网盘", value: "115" },
+  { title: "123网盘", value: "123" },
+  { title: "夸克网盘", value: "quark" },
   { title: "阿里云盘", value: "alipan" },
-  { title: "百度", value: "baidu" },
-  { title: "UC", value: "uc" },
-  { title: "天翼", value: "tianyi" },
-  { title: "移动", value: "yun139" },
-  { title: "光鸭", value: "guangya" },
-  { title: "迅雷", value: "xunlei" },
+  { title: "百度网盘", value: "baidu" },
+  { title: "UC网盘", value: "uc" },
+  { title: "天翼云盘", value: "tianyi" },
+  { title: "移动云盘", value: "yun139" },
+  { title: "光鸭网盘", value: "guangya" },
+  { title: "迅雷网盘", value: "xunlei" },
   { title: "磁力链接", value: "magnet" },
   { title: "电驴链接", value: "ed2k" },
 ]
+
+// 3.9.1：未配过 resource_type_order 时默认开启的 6 个（与后端
+// DEFAULT_ENABLED_RESOURCE_TYPES 一致）；其余 6 个仍在顺序里占位。
+const FALLBACK_ENABLED = ["115", "123", "quark", "alipan", "baidu", "magnet"]
 
 const orderField = computed(() => {
   for (const group of props.section?.groups || []) {
@@ -253,8 +282,8 @@ const allTypes = computed(() => {
 
 const enabledOrder = computed(() => {
   const raw = props.config.resource_type_order
-  if (!Array.isArray(raw)) return allTypes.value.map((t) => t.value)
   const known = new Set(allTypes.value.map((t) => t.value))
+  if (!Array.isArray(raw)) return FALLBACK_ENABLED.filter((v) => known.has(v))
   return raw.map(String).filter((v) => known.has(v))
 })
 
@@ -323,8 +352,7 @@ function sourceDescription(value) {
 }
 
 function sourceSection(value) {
-  const tab = (props.section?.subtabs || []).find((t) => t.value === value)
-  return { value: `search-source-${value}`, title: tab?.title || value, groups: sourceGroups(value) }
+  return { value: `search-source-${value}`, title: displaySourceTitle(value), groups: sourceGroups(value) }
 }
 
 const commonGroups = computed(() =>
@@ -333,9 +361,12 @@ const commonGroups = computed(() =>
 
 const cacheGroups = computed(() => commonGroups.value.filter((g) => g?.title === "搜索缓存"))
 
-const restCommonGroups = computed(() =>
-  commonGroups.value.filter((g) => g?.title !== "搜索缓存"),
-)
+// 3.9.1：原型扁平 6 组——代理/性能/熔断是三个独立组，不收进“通用设置”。
+const proxyGroups = computed(() => commonGroups.value.filter((g) => g?.title === "搜索代理"))
+
+const perfGroups = computed(() => commonGroups.value.filter((g) => g?.title === "搜索性能"))
+
+const breakerGroups = computed(() => commonGroups.value.filter((g) => g?.title === "故障熔断"))
 
 // -------------------------------------------------------------- 渠道库：源启用态
 // 启用态唯一来源是渠道库（plugin.get_enabled_search_sources）；
@@ -381,6 +412,14 @@ function sourceTitle(value) {
   return (props.section?.subtabs || []).find((t) => t.value === value)?.title || value
 }
 
+// 3.9.1：行与弹层标题按原型显示“TG 频道”；后端 subtab 标题是
+// “频道监控”（definition.py 的 name），只改显示，不改后端值与
+// 渠道记录的 name。
+function displaySourceTitle(value) {
+  if (isTgSource(value)) return "TG 频道"
+  return sourceTitle(value)
+}
+
 async function toggleSource(value, on) {
   const key = String(value || "").toLowerCase()
   if (!key || togglingSource.value) return
@@ -399,7 +438,7 @@ async function toggleSource(value, on) {
     await loadChannels()
   } catch (error) {
     await loadChannels()
-    emit("notify", `${sourceTitle(value)}${on ? "启用" : "停用"}失败：${error?.message || error}`, "error")
+    emit("notify", `${displaySourceTitle(value)}${on ? "启用" : "停用"}失败：${error?.message || error}`, "error")
   } finally {
     togglingSource.value = ""
   }
@@ -424,7 +463,7 @@ async function testAllSources() {
         await channelRequest("post", `plugin/${props.pluginId}/channels/${record.id}/test`)
         ok += 1
       } catch (error) {
-        failed.push(sourceTitle(target.value))
+        failed.push(displaySourceTitle(target.value))
       }
     }
     if (failed.length) {
@@ -441,7 +480,7 @@ async function testAllSources() {
 const sheetVisible = ref(false)
 const sheetSource = ref("")
 
-const sheetSourceTitle = computed(() => (sheetSource.value ? sourceTitle(sheetSource.value) : ""))
+const sheetSourceTitle = computed(() => (sheetSource.value ? displaySourceTitle(sheetSource.value) : ""))
 
 function openSourceRow(value) {
   if (isTgSource(value)) {

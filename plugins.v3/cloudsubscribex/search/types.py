@@ -62,9 +62,17 @@ RESOURCE_TYPE_DISPLAY = {
 TYPE_NAMES = {key: value["name"] for key, value in RESOURCE_TYPE_DISPLAY.items()}
 
 SUPPORTED_CLOUD_TYPES = tuple(TYPE_HOSTS)
+#: 复刻原型搜索顺序（3.9.1）：12 行，顺序即优先级。原型默认开启 6 个
+#: （115/123/quark/alipan/baidu/magnet），其余 6 个默认关闭、仍在顺序里占位。
+#: 注意百度/UC/迅雷没有对应网盘驱动——它们是搜索源能返回的结果类型
+#: （如片库 PIANKU_RESOURCE_TYPES），不是驱动清单；不要按驱动 id 再砍这张表。
 RESOURCE_TYPE_ORDER = (
-    "115", "123", "quark", "guangya", "tianyi", "yun139", "alipan",
-    "ed2k", "magnet",
+    "115", "123", "quark", "alipan", "baidu", "uc", "tianyi", "yun139",
+    "guangya", "xunlei", "magnet", "ed2k",
+)
+#: 原型搜索顺序里默认开启的 6 个（新用户 / 未配过该字段时的默认数据）。
+DEFAULT_ENABLED_RESOURCE_TYPES = (
+    "115", "123", "quark", "alipan", "baidu", "magnet",
 )
 SUPPORTED_RESOURCE_TYPES = frozenset(RESOURCE_TYPE_ORDER)
 RESOURCE_TYPE_PRIORITY = {
@@ -110,10 +118,13 @@ _TYPE_TEXT_MARKERS = {
     "115": ("115网盘", "115.com", "115cdn.com", "anxia.com"),
     "123": ("123云盘", "123网盘", "123pan"),
     "quark": ("夸克", "quark"),
+    "alipan": ("阿里云盘", "阿里网盘", "alipan", "aliyundrive"),
+    "baidu": ("百度网盘", "百度云", "pan.baidu.com"),
+    "uc": ("uc网盘", "uc盘", "drive.uc.cn"),
     "guangya": ("光鸭", "guangya"),
     "tianyi": ("天翼", "cloud.189.cn"),
     "yun139": ("移动云盘", "中国移动云盘", "yun.139.com", "caiyun.139.com", "139云盘"),
-    "alipan": ("阿里云盘", "阿里网盘", "alipan", "aliyundrive"),
+    "xunlei": ("迅雷", "xunlei", "pan.xunlei.com"),
     "ed2k": ("ed2k://", "电驴"),
     "magnet": ("magnet:?", "磁力"),
 }
@@ -147,9 +158,9 @@ def ensure_magnet_for_cloud_policy(order: Any, policy: Any) -> tuple:
     """cloud 策略下给资源类型顺序补 magnet，返回 (顺序, 是否补过)。
 
     Magnet 接管（走 115 离线下载）的门控是 ``"magnet" in
-    _resource_type_order``（core/hook/events.py），但默认顺序只有
-    ["115", "ed2k"]——cloud 策略下每个平台 Magnet 接管都会走到
-    “接管失败，已阻止平台下载”。block 策略不补（不改变现有行为）。
+    _resource_type_order``（core/hook/events.py）。3.9.1 起默认开启的
+    6 个里已有 magnet，本函数只给存量配置（顺序里没 magnet）补位；
+    block 策略不补（不改变现有行为）。
     """
     values = [str(value).strip().lower() for value in (order or [])]
     values = [value for value in values if value]

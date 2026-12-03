@@ -103,7 +103,6 @@ from .core.downloader_view import (
     task_to_files,
 )
 from .core.subscribe import AutoSubscribeService
-from .drive.scanner import DriverRegistry
 from .handlers import SearchHandler, SyncHandler, SubscribeHandler, WebhookHandler
 from .search.scanner import SearchSourceRegistry
 from .search.types import ensure_magnet_for_cloud_policy
@@ -251,7 +250,11 @@ class CloudSubscribeX(_PluginBase):
     _webhook_method: str = "POST"
     _webhook_timeout: int = 10
     _cloud_drive_key: str = "115"
-    _resource_type_order: List[str] = ["115", "ed2k"]
+    # 3.9.1：默认开启原型搜索顺序里的 6 个（字面量，与 search/types.py 的
+    # DEFAULT_ENABLED_RESOURCE_TYPES 同值；这里不用 import——测试脚手架
+    # plugin_env 会把 cloudsubscribex 占位包绑到 plugins.v2，跨包 import
+    # v3 新常量会在壳加载时 ImportError，见 test_driver_p115_phase_a）。
+    _resource_type_order: List[str] = ["115", "123", "quark", "alipan", "baidu", "magnet"]
     # 订阅搜索可落地的资源类型（内部键），由 CloudDriveManager 按驱动能力回写
     _cloud_drive_resource_types: Tuple[str, ...] = ()
     _magnet_metadata_url_template: str = "https://itorrents.org/torrent/{info_hash}.torrent"
@@ -294,6 +297,12 @@ class CloudSubscribeX(_PluginBase):
 
     _transfer_task_batch_size: int = 50
     _cross_transfer_enabled: bool = False
+    # 3.9.1：下载转存页“下载与直存”组两开关（复刻原型形态补回）。
+    # 只存值、不分支、不改行为：路由由 Howard 2026-12-03 11:14 架构定死——
+    # 非 115 源一律下载到本地 /downloads/ 走 MP 整理链，115 分享一律直存
+    # 转存目录；开关关掉后的行为待 Howard 定，本轮键只存值。
+    _download_non115_to_local: bool = True
+    _share_direct_to_staging: bool = True
     _cross_transfer_media_types: list = ["movie", "tv"]
     _cross_transfer_download_path: str = ""
     _cross_transfer_download_threads: int = 16
@@ -318,6 +327,9 @@ class CloudSubscribeX(_PluginBase):
     # 1.35.0：上传到待整理目录后由 CS 自己整理（默认关）。
     _organize_after_upload: bool = False
     _organize_staging_path: str = ""
+    # 3.9.1：未识别隔离子目录名（配置键 organize_quarantine_dir，默认
+    # 与 organize/plan.py 的 QUARANTINE_DIR 一致，见 _apply_sync_config）。
+    _organize_quarantine_dir: str = "_未识别"
     _organize_staging_cleanup: bool = True
     # 1.32.0：真名落盘媒体残留的保留期（小时，0=关闭）。
     _cross_transfer_real_name_retention_hours: int = 24
@@ -2396,14 +2408,28 @@ class CloudSubscribeX(_PluginBase):
             self, self._cross_transfer_daily_upload_limit_gb
         )
 
-        configured_resource_order = config.get("resource_type_order", ["115", "ed2k"])
+        # 3.9.1：顺序是“搜索顺序”（复刻原型 12 行），不是驱动清单——
+        # 百度/UC/迅雷没有对应驱动，但搜索源（如片库）能返回这类结果；
+        # 因此只按原型 12 项过滤，不再按驱动 id 过滤（旧逻辑会把百度/UC/
+        # 迅雷连同用户已保存的顺序一起丢掉）。12 项字面量与 search/types.py
+        # 的 RESOURCE_TYPE_ORDER 同值；这里不用 import 常量——测试脚手架
+        # plugin_env 会把 cloudsubscribex 占位包绑到 plugins.v2，跨包
+        # import v3 新常量会在壳加载时 ImportError。
+        # 驱动能力收窄另有 _cloud_drive_resource_types（drive_manager 回写），
+        # 订阅搜索的 PanSou 等渠道仍按它判断结果能不能落盘。
+        configured_resource_order = config.get(
+            "resource_type_order",
+            ["115", "123", "quark", "alipan", "baidu", "magnet"],
+        )
         if not isinstance(configured_resource_order, list):
             configured_resource_order = [configured_resource_order]
-        supported_resource_types = {d.id for d in DriverRegistry.get_definitions()} | {"ed2k", "magnet"}
         self._resource_type_order = list(dict.fromkeys(
             str(item).strip().lower()
             for item in configured_resource_order
-            if str(item).strip().lower() in supported_resource_types
+            if str(item).strip().lower() in {
+                "115", "123", "quark", "alipan", "baidu", "uc", "tianyi",
+                "yun139", "guangya", "xunlei", "magnet", "ed2k",
+            }
         ))
         # 注意：_platform_download_policy 在 _apply_sync_config 里才落到
         # self 上（后于本函数），这里必须从 config 字典里读，不能读 self。
@@ -2438,6 +2464,12 @@ class CloudSubscribeX(_PluginBase):
     def _apply_sync_config(self, config: Dict[str, Any]) -> None:
         self._transfer_task_batch_size = int(config.get("transfer_task_batch_size", CONCURRENCY_AND_COOLDOWN_PARAMS["transfer_task_batch_size"]["default"]) or 50)
         self._cross_transfer_enabled = bool(config.get("cross_transfer_enabled", False))
+        # 3.9.1：下载转存页“下载与直存”组两开关（复刻原型形态补回）。
+        # 只存值、不分支、不改行为：路由由 Howard 2026-12-03 11:14 架构定死——
+        # 非 115 源一律下载到本地 /downloads/ 走 MP 整理链，115 分享一律直存
+        # 转存目录；开关关掉后的行为待 Howard 定，本轮键只存值、管线不读它们。
+        self._download_non115_to_local = bool(config.get("download_non115_to_local", True))
+        self._share_direct_to_staging = bool(config.get("share_direct_to_staging", True))
         raw_cross_types = config.get("cross_transfer_media_types", ["movie", "tv"])
         if isinstance(raw_cross_types, str):
             raw_cross_types = [value.strip().lower() for value in raw_cross_types.split(",")]
@@ -2660,6 +2692,13 @@ class CloudSubscribeX(_PluginBase):
         self._organize_max_depth = max(1, min(organize_max_depth, 20))
         self._organize_include_subtitles = bool(config.get("organize_include_subtitles", True))
         self._organize_conflict_policy = str(config.get("organize_conflict_policy", "skip") or "skip")
+        # 3.9.1：未识别隔离子目录名（配置键 organize_quarantine_dir，
+        # 默认 "_未识别"，与 organize/plan.py 的 QUARANTINE_DIR 一致）；
+        # 只取纯目录名（去首尾斜杠），空值回落默认，避免拼出非法路径。
+        self._organize_quarantine_dir = (
+            str(config.get("organize_quarantine_dir", "_未识别") or "_未识别")
+            .strip().strip("/") or "_未识别"
+        )
         self._organize_schedule_enabled = bool(config.get("organize_schedule_enabled", False))
         self._organize_schedule_cron = str(config.get("organize_schedule_cron", "0 4 * * *") or "0 4 * * *")
         # 3.8.0：整理定时改间隔；cron 键仍读入（存量值保留），但不再参与调度。
