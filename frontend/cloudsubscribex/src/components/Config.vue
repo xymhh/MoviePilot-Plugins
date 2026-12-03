@@ -322,8 +322,9 @@ import ConfigUnlockDialog from "./config/ConfigUnlockDialog.vue";
 import { canPreviewResource, previewResourceKey } from "../utils/sourceTestHelpers.js";
 import {createConfigSections} from "../config/fields.js";
 import {buildSearchResultSection} from "../config/search.js";
-// 3.8.1：宿主主题同步——暗色/透明覆盖写在 .csx-scope[data-csx-theme]
-// 选择器上，由本 composable 把宿主 html[data-theme] 同步到根元素
+// 3.8.3：宿主主题同步——暗色/透明覆盖写在 .csx-scope[data-csx-theme]
+// 选择器上，由本 composable 把宿主主题（三重信号：Vuetify useTheme() /
+// html[data-theme] / v-theme--dark 类）同步到根元素
 //（与 CsxWindow 各挂一个，见 useCsxHostTheme.js）。
 import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 

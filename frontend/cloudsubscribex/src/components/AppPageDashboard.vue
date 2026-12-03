@@ -178,8 +178,12 @@ function backToOverview() {
   padding: 0;
 }
 
+/* 3.8.3：宿主弹窗模式的根高度——与 AppPage.vue 同一根因：宿主弹窗
+   （Vuetify v-dialog）上下各有 24px 边距，内容盒只有 100dvh - 48px；
+   此前 100dvh 会高出 48px、多出的部分被弹窗裁掉，窗口底部的 Dock
+   正好落在被裁区里（见 AppPage.vue 注释的 3.8.2 真机量测）。 */
 .app-page-dashboard-root.is-host-dialog-page {
-  height: 100dvh;
-  max-height: 100dvh;
+  height: calc(100dvh - 48px);
+  max-height: calc(100dvh - 48px);
 }
 </style>

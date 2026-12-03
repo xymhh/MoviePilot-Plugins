@@ -61,9 +61,10 @@ defineProps({
   onClose: { type: Function, default: null },
 })
 
-// 3.8.1：宿主主题同步——宿主 html[data-theme] 变化时把 data-csx-theme /
-// data-csx-transparent 写到窗口根元素上，主题的暗色/透明覆盖才能生效
-//（联邦 CSS 过滤会删掉 `html[...]` 开头的选择器，不能直接依赖它）。
+// 3.8.3：宿主主题同步——三重信号（Vuetify useTheme() / html[data-theme]
+// / v-theme--dark 类）变化时把 data-csx-theme / data-csx-transparent
+// 写到窗口根元素上，主题的暗色/透明覆盖才能生效（联邦 CSS 过滤会删掉
+// `html[...]` 开头的选择器，不能直接依赖它）。
 const windowRef = ref(null)
 useCsxHostTheme(windowRef)
 

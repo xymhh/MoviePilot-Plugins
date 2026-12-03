@@ -338,10 +338,10 @@ class TestHistoryOnHome(unittest.TestCase):
 
 class TestVersionUntouched(unittest.TestCase):
     def test_version_3_8_0_consistent(self):
-        # 3.8.2 升版：主题隔离返工。
+        # 3.8.3 升版：返工。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.8.2"', version)
-        self.assertNotIn('"3.8.1"', version)
+        self.assertIn('"3.8.3"', version)
+        self.assertNotIn('"3.8.2"', version)
 
     def test_no_package_or_version_file_change_markers(self):
         # 本测试只读版本文件；实际改动面由 git diff 复核。
