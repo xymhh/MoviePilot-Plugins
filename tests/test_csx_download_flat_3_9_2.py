@@ -271,13 +271,20 @@ class TestPrototypeControlRows(unittest.TestCase):
         )
 
     def test_staging_group_hint_is_prototype_banner(self):
+        # 3.9.2：原型横幅原文 70 字、两句话，超静态说明 40 字/一句话的限；
+        # 改写成一句 34 字浓缩版，两条路都保留，不再逐字照搬原文。
         block = _prototype_download_block()
         staging = block[block.index("grp('cloud','转存目录'"):]
         match = re.search(r"\{ t:'banner', kind:'info', text:'([^']+)' \}", staging)
         self.assertIsNotNone(match, "原型转存目录组缺少提示横幅")
         data = _tab_data()
         group = next(g for g in data["groups"] if g["title"] == "转存目录")
-        self.assertEqual(group["hint"], match.group(1), "转存目录组提示应为原型横幅原文")
+        self.assertEqual(
+            group["hint"],
+            "转存目录由网盘整理按目录对归入媒体库，本地下载走 MP 下载器监控整理链",
+        )
+        self.assertLessEqual(len(group["hint"]), 40)
+        self.assertLessEqual(group["hint"].count("。"), 1)
 
 
 class TestDownloadShellRemoved(unittest.TestCase):

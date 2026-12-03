@@ -13,9 +13,9 @@ ConfigSection 的折叠记忆按分组标题存在 localStorage
 - ConfigSection.vue 里真实的 migrateDriveUploadGroups 函数源码
   （从文件抽出、在 node 里原样执行，不重写逻辑自证）：3.9.0 时代
   的旧记忆（含“高级 · 上传引擎”等）与 3.9.1 时代的旧记忆（只有
-  前两组原名）两种存量下，迁移后 4 组全展开、旧标题清掉、打一次
-  性标记；标记打过后再次 seed 不再覆盖（用户手动折叠照常记忆）；
-  非驱动 section 不触发迁移。
+  前两组原名）两种存量下，迁移后 4 组全展开、旧标题清掉、标记写进
+  同一条折叠记忆（不另开 localStorage 键）；标记打过后再次 seed
+  不再覆盖（用户手动折叠照常记忆）；非驱动 section 不触发迁移。
 
 第 4 项（扫码占位图——只核实，不改代码）：3.9.1 移植的原型 SVG
 占位图挂在 DownloadTransferPage.vue 的网盘凭证 SHEET 里（打开
@@ -99,7 +99,7 @@ def _extract_migration_source():
     for name in (
         "DRIVE_UPLOAD_GROUP_TITLES",
         "DRIVE_UPLOAD_GROUP_SECTIONS",
-        "DRIVE_UPLOAD_MIGRATION_FLAG_PREFIX",
+        "DRIVE_UPLOAD_MIGRATION_MARKER",
     ):
         # 注意：.vue 里这些 const 声明没有分号，结尾不要硬要 `;`，
         # 否则 `\[.*?\]` 会越过本行去找远处的 `];`（曾抽出 3600 字符）。

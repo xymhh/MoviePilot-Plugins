@@ -909,30 +909,26 @@ const visitedSubtabs = ref(new Set())
 // （drive-mgmt）渲染的是同一 4 组，两处各迁一次。
 const DRIVE_UPLOAD_GROUP_TITLES = ["上传引擎", "上传调参", "熔断与退避", "上传代理"]
 const DRIVE_UPLOAD_GROUP_SECTIONS = ["drive", "drive-mgmt"]
-const DRIVE_UPLOAD_MIGRATION_FLAG_PREFIX = "csx-drive-upload-groups-migrated-3.9.2:"
+// 3.9.2：迁移标记写进同一条折叠记忆里，不另开 localStorage 键——
+// ConfigSection 只允许一读一写 localStorage（见
+// test_fold_storage_key_unchanged_and_only_one）。标记本身不是分组
+// 标题，isGroupExpanded 永远对不上它，不影响渲染；collapseAll /
+// expandAll 原样保留它，免得下次 seed 又把用户收起的组重新展开。
 
 // 一次性迁移：把旧“高级 · X”标题换成新原名，并按新默认值展开这 4 组
 // （只动当前页签实际可见的组）。返回 true 表示本次执行了迁移，
-// 调用方需把结果存回；已打过标记时直接返回 false，不再碰记忆。
+// 调用方需把结果存回；标记已在记忆里时直接返回 false，不再碰记忆。
+const DRIVE_UPLOAD_MIGRATION_MARKER = "__migrated_drive_upload_3_9_2"
 function migrateDriveUploadGroups(next) {
   if (!DRIVE_UPLOAD_GROUP_SECTIONS.includes(props.section?.value)) return false
-  const flagKey = `${DRIVE_UPLOAD_MIGRATION_FLAG_PREFIX}${props.section.value}`
-  try {
-    if (window.localStorage.getItem(flagKey)) return false
-  } catch {
-    return false
-  }
+  if (next.has(DRIVE_UPLOAD_MIGRATION_MARKER)) return false
   const visibleTitles = new Set(visibleGroups.value.map((g) => g.title))
   for (const title of DRIVE_UPLOAD_GROUP_TITLES) {
     if (!visibleTitles.has(title)) continue
     next.delete(`高级 · ${title}`)
     next.add(title)
   }
-  try {
-    window.localStorage.setItem(flagKey, "1")
-  } catch {
-    // 隐私模式等写不进标记时下次 seed 再迁一次，只影响这 4 组。
-  }
+  next.add(DRIVE_UPLOAD_MIGRATION_MARKER)
   return true
 }
 
@@ -994,12 +990,19 @@ function toggleGroup(group) {
 }
 
 function expandAllGroups() {
-  expandedGroups.value = new Set(visibleGroups.value.map((g) => g.title))
+  const next = new Set(visibleGroups.value.map((g) => g.title))
+  // 迁移标记原样保留（它是折叠记忆值里的一项，不占分组标题）。
+  if (expandedGroups.value.has(DRIVE_UPLOAD_MIGRATION_MARKER)) next.add(DRIVE_UPLOAD_MIGRATION_MARKER)
+  expandedGroups.value = next
   saveFoldState()
 }
 
 function collapseAllGroups() {
-  expandedGroups.value = new Set()
+  // 只留迁移标记，其余全收起——否则下次 seed 会把用户收起的
+  // 驱动上传 4 组又重新展开。
+  expandedGroups.value = new Set(
+    expandedGroups.value.has(DRIVE_UPLOAD_MIGRATION_MARKER) ? [DRIVE_UPLOAD_MIGRATION_MARKER] : [],
+  )
   saveFoldState()
 }
 

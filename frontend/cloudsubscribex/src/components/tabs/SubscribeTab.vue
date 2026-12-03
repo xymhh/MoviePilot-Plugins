@@ -22,7 +22,7 @@
       <AppleSegmentedControl v-model="subView" :items="SUBSCRIBE_SYNC_SUBVIEWS" />
     </div>
 
-    <section v-if="subView === 'manage' || subView === 'rank'" aria-label="订阅管理配置" class="mt-4">
+    <section aria-label="订阅管理配置" v-if="subView === 'manage' || subView === 'rank'" class="mt-4">
       <div class="text-subtitle-1 mb-2">{{ subSection.title }}配置</div>
       <TabConfigSection
         :api="api"
@@ -91,7 +91,7 @@
 </template>
 
 <script setup>
-import { computed, inject, ref, watch } from "vue";
+import { computed, inject, ref } from "vue";
 import AppleSegmentedControl from "../ui/AppleSegmentedControl.vue";
 import SearchChannelsPage from "../config/SearchChannelsPage.vue";
 import DownloadTransferPage from "../config/DownloadTransferPage.vue";
@@ -115,9 +115,6 @@ const props = defineProps({
 const emit = defineEmits([
   "save",
   "goto-tg-monitor",
-  // 3.9.2：子页切换时把当前页标题同步给工作台（标题行在
-  // PluginWorkbench 的 pane-title-row 里，不在本组件内）。
-  "sub-view-change",
 ])
 
 // PluginWorkbench 提供（provide/inject）：同一页签树内共享，不经 props 层层传。
@@ -149,14 +146,6 @@ const subSections = computed(() =>
 )
 const subSection = computed(() =>
   subView.value === "rank" ? subSections.value.rank : subSections.value.manage,
-)
-
-watch(
-  subView,
-  (value) => {
-    const item = SUBSCRIBE_SYNC_SUBVIEWS.find((entry) => entry.value === value)
-    emit("sub-view-change", item?.label || "订阅管理")
-  },
 )
 </script>
 

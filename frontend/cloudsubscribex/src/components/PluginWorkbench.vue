@@ -135,7 +135,7 @@
       <div v-show="mainTab === 'subscribe'" class="workspace-pane subscribe-pane">
         <div class="pane-title-row">
           <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">{{ subscribeTitle }}</h2>
+          <h2 class="pane-title">订阅管理</h2>
           <span class="pane-title-spacer" />
         </div>
         <SubscribeTab
@@ -149,8 +149,7 @@
           :dirty="tabDirty"
           :saving="tabSaving"
           @save="saveTabConfig"
-          @goto-tg-monitor="mainTab = 'channels'"
-          @sub-view-change="subscribeTitle = $event" />
+          @goto-tg-monitor="mainTab = 'channels'" />
       </div>
 
       <div v-show="mainTab === 'download'" class="workspace-pane download-pane">
@@ -408,10 +407,6 @@ const snackbarTextStyle = computed(() => ({
 const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]
 const DEFAULT_TAB = "subscribe"
 const mainTab = ref(props.navKey === "channels" ? "channels" : "dashboard")
-// 3.9.2：订阅页签标题跟 segbar 子页走（默认“订阅管理”，与
-// SubscribeTab 的 subView 默认值一致；子页切换时经 sub-view-change
-// 事件同步，标题行本身仍在工作台，不进子组件）。
-const subscribeTitle = ref("订阅管理")
 const workspaceBodyRef = ref(null)
 
 // 3.7.2：仪表盘区内导航（七模块 tile / 查看全部 / 打开渠道管理）：

@@ -29,7 +29,6 @@ import re
 import subprocess
 import tempfile
 import unittest
-from pathlib import Path
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -190,13 +189,13 @@ class TestWorkbenchSubscribeSegbar(unittest.TestCase):
         self.assertIn(":search-section=\"tabSection('search')\"", workbench)
         self.assertIn(":download-section=\"tabSection('download')\"", workbench)
         self.assertIn("@goto-tg-monitor=\"mainTab = 'channels'\"", workbench)
-        # 标题跟子页走：默认订阅管理，子页切换经事件同步。
-        self.assertIn('const subscribeTitle = ref("订阅管理")', workbench)
-        self.assertIn('<h2 class="pane-title">{{ subscribeTitle }}</h2>', workbench)
-        self.assertIn("@sub-view-change=\"subscribeTitle = $event\"", workbench)
+        # 3.9.2：工作台 pane 标题固定“订阅管理”（七页签标题统一 4 字），
+        # 不跟 segbar 子页走；子页名由 segbar 选中态与组内小标题标示。
+        self.assertIn('<h2 class="pane-title">订阅管理</h2>', workbench)
+        self.assertNotIn("subscribeTitle", workbench)
+        self.assertNotIn("sub-view-change", workbench)
         tab = _read(SUBSCRIBE_TAB)
-        self.assertIn('"sub-view-change"', tab)
-        self.assertIn("emit(\"sub-view-change\"", tab)
+        self.assertNotIn("sub-view-change", tab)
 
     def test_slices_match_config_dialog(self):
         """工作台与设置弹窗的管理/榜单切片是同一函数、同一结果。"""

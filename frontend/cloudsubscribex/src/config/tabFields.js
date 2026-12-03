@@ -224,15 +224,16 @@ export const TAB_LAYOUT = [
       {from: "transfer", keys: STRM_TRANSFER_KEYS, groupTitle: "本地路径与 STRM"},
       {from: "transfer", keys: DOWNLOAD_MEDIA_KEYS, groupTitle: "本地路径与 STRM"},
       {from: "transfer", keys: DOWNLOAD_TYPE_FOLDER_KEYS, groupTitle: "本地路径与 STRM"},
-      // 原型“转存目录”组：转存目录字段 + 提示横幅（groupHint，
-      // 与整理页“整理开关”组同款做法）；该组 2 键同时在整理页出现，
-      // 跨页签复用，见 tests/test_csx_download_flat_3_9_2.py。
+      // 原型“转存目录”组：转存目录字段 + 提示横幅（groupHint）。
+      // 原型横幅原文 70 字、两句话，超静态说明 40 字/一句话的限，
+      // 改写成一句 34 字浓缩版，两条路都保留（转存目录按目录对归入
+      // 媒体库、本地下载走 MP 下载器监控整理链）。
       {
         from: "transfer",
         keys: DOWNLOAD_STAGING_KEYS,
         groupTitle: "转存目录",
         groupHint:
-          "转存目录里的文件由「网盘整理」按目录对归入媒体库（沿用 MP 媒体库目录配置）；本地 /downloads/ 的文件走 MP 下载器监控 + 整理链。两条路都不经过 CSX 上传。",
+          "转存目录由网盘整理按目录对归入媒体库，本地下载走 MP 下载器监控整理链",
       },
     ],
   },
