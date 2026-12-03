@@ -297,7 +297,7 @@ export function assembleTaskSection(task, legacy) {
 
 export function createLegacySections(options, config = {}) {
   const cloudDriveItems = createCloudDriveItems(options);
-  const resourceTypeItems = createResourceTypeItems(options, config);
+  const resourceTypeItems = createResourceTypeItems(options);
   // 字段定义的唯一来源：13 个旧 section 创建函数（调用顺序与 v1.29.4 一致，
   // 只产出定义，不再直接决定页面分组）。
   return {

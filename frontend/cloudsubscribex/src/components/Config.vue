@@ -1803,14 +1803,6 @@ watch(
   { deep: true },
 )
 
-watch(
-  [() => config.cloud_drive, () => config.cross_transfer_enabled, () => options.cloudDrives, () => options.resourceTypes],
-  ([provider, crossTransfer, drives], [previousProvider, previousCrossTransfer, previousDrives]) => {
-    if (provider === previousProvider && crossTransfer === previousCrossTransfer && drives === previousDrives) return
-    const supported = new Set(createResourceTypeItems(options, config).map((item) => item.value));
-    config.resource_type_order = (config.resource_type_order || []).filter((value) => supported.has(value))
-  },
-)
 </script>
 
 <style scoped>
