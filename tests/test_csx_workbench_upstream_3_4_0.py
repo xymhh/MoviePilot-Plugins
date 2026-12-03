@@ -98,7 +98,7 @@ class WorkbenchUpstreamTests(unittest.TestCase):
             ("search", "网盘搜索"),
             ("subscribe", "订阅管理"),
             ("download", "下载管理"),
-            ("organize", "整理管理"),
+            ("organize", "网盘整理"),
             ("strm", "STRM生成"),
             ("drive", "网盘驱动"),
             ("channels", "渠道管理"),

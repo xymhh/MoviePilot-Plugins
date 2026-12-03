@@ -182,6 +182,9 @@ export function assembleTaskSection(task, legacy) {
       if (!target) {
         target = {title, icon: group.icon, fields: []};
         if (group.hint) target.hint = group.hint;
+        // 3.7.9：source 可用 groupHint 给重组后的组补一句话说明
+        // （如整理页签的“整理开关”，原组本身无 hint）。
+        if (source.groupHint) target.hint = source.groupHint;
         if (group.tab) target.tab = group.tab;
         if (group.beforeTabs) target.beforeTabs = true;
         if (group.hideHeading) target.hideHeading = true;
