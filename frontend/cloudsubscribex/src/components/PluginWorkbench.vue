@@ -26,8 +26,9 @@
     <!-- 3.8.1：首页底部 Dock（复刻原型，in-flow 页脚，不 fixed/sticky）：
       粉色浅底“手动网盘整理”首位 / 立即搜索 / 全量生成STRM / 智能体检，
       右侧“快捷任务栏”。仅仪表盘页提供，切到七页签时 Dock 收起。
-      移动端 390px 下 footer 允许换行（主题 .csx-window-footer），
-      不复现原型“智能体检被裁”的横向溢出缺陷。 -->
+      3.9.5：单行横向滚动、不换行（主题 .csx-window-footer flex-wrap:
+      nowrap + 按钮 flex-shrink: 0，按原型 .dock）；此前 390px 下允许
+      换行成两行，Howard 3.9.4 手机反馈已确认是 bug，不再保留。 -->
     <template v-if="mainTab === 'dashboard'" #footer>
       <button type="button" class="csx-btn csx-btn--pink" @click="dashboardRef?.navTo?.('organize')">
         <v-icon size="16" icon="mdi-folder-move-outline" />
@@ -115,10 +116,18 @@
 
       <div class="workspace-panes">
       <div v-show="mainTab === 'search'" class="workspace-pane search-pane">
-        <div class="pane-title-row">
-          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">网盘搜索</h2>
-          <v-btn class="pane-action-btn" variant="tonal" color="secondary" prepend-icon="mdi-link-variant-plus" @click="openManualDialog()">手动添加</v-btn>
+        <!-- 3.9.5：原型单行导航栏（Brand 栏：圆角图标 + 标题 … 本页操作 +
+          返回仪表盘 primary sm），替换 3.7.6 的旧顶栏（左侧返回 +
+          居中标题）。其余六页签同款。 -->
+        <div class="pane-nav-bar">
+          <span class="csx-squircle-icon"><v-icon icon="mdi-magnify" size="18" /></span>
+          <h2 class="pane-nav-title">网盘搜索</h2>
+          <span class="csx-spacer" />
+          <v-btn class="pane-nav-action-btn" variant="tonal" color="secondary" prepend-icon="mdi-link-variant-plus" @click="openManualDialog()">手动添加</v-btn>
+          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            <v-icon size="16" icon="mdi-arrow-left" />
+            <span>返回仪表盘</span>
+          </button>
         </div>
         <SearchTab
           :api="api"
@@ -133,10 +142,14 @@
       </div>
 
       <div v-show="mainTab === 'subscribe'" class="workspace-pane subscribe-pane">
-        <div class="pane-title-row">
-          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">订阅管理</h2>
-          <span class="pane-title-spacer" />
+        <div class="pane-nav-bar">
+          <span class="csx-squircle-icon"><v-icon icon="mdi-format-list-checks" size="18" /></span>
+          <h2 class="pane-nav-title">订阅管理</h2>
+          <span class="csx-spacer" />
+          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            <v-icon size="16" icon="mdi-arrow-left" />
+            <span>返回仪表盘</span>
+          </button>
         </div>
         <SubscribeTab
           :api="api"
@@ -153,10 +166,15 @@
       </div>
 
       <div v-show="mainTab === 'download'" class="workspace-pane download-pane">
-        <div class="pane-title-row">
-          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">下载管理</h2>
-          <v-btn class="pane-action-btn" variant="tonal" :color="transferPaused ? 'success' : 'warning'" :prepend-icon="transferPaused ? 'mdi-play-circle-outline' : 'mdi-pause-circle-outline'" :disabled="transferPauseLoading" @click="toggleTransferPause">{{ transferPaused ? "恢复转存" : "暂停转存" }}</v-btn>
+        <div class="pane-nav-bar">
+          <span class="csx-squircle-icon"><v-icon icon="mdi-cloud-download-outline" size="18" /></span>
+          <h2 class="pane-nav-title">下载管理</h2>
+          <span class="csx-spacer" />
+          <v-btn class="pane-nav-action-btn" variant="tonal" :color="transferPaused ? 'success' : 'warning'" :prepend-icon="transferPaused ? 'mdi-play-circle-outline' : 'mdi-pause-circle-outline'" :disabled="transferPauseLoading" @click="toggleTransferPause">{{ transferPaused ? "恢复转存" : "暂停转存" }}</v-btn>
+          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            <v-icon size="16" icon="mdi-arrow-left" />
+            <span>返回仪表盘</span>
+          </button>
         </div>
         <DownloadTab
           :api="api"
@@ -172,10 +190,14 @@
       </div>
 
       <div v-show="mainTab === 'organize'" class="workspace-pane organize-pane">
-        <div class="pane-title-row">
-          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">网盘整理</h2>
-          <span class="pane-title-spacer" />
+        <div class="pane-nav-bar">
+          <span class="csx-squircle-icon"><v-icon icon="mdi-folder-move-outline" size="18" /></span>
+          <h2 class="pane-nav-title">网盘整理</h2>
+          <span class="csx-spacer" />
+          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            <v-icon size="16" icon="mdi-arrow-left" />
+            <span>返回仪表盘</span>
+          </button>
         </div>
         <!-- 3.8.0：115STRM 式网盘整理工作台（源目录选择器 + 目录对卡片 +
           2 开关 + 间隔定时 + 立即执行）；下方仍是整理配置（已去重，
@@ -197,10 +219,14 @@
       </div>
 
       <div v-show="mainTab === 'strm'" class="workspace-pane strm-pane">
-        <div class="pane-title-row">
-          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">STRM生成</h2>
-          <span class="pane-title-spacer" />
+        <div class="pane-nav-bar">
+          <span class="csx-squircle-icon"><v-icon icon="mdi-file-video-outline" size="18" /></span>
+          <h2 class="pane-nav-title">STRM生成</h2>
+          <span class="csx-spacer" />
+          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            <v-icon size="16" icon="mdi-arrow-left" />
+            <span>返回仪表盘</span>
+          </button>
         </div>
         <StrmTab
           :api="api"
@@ -214,10 +240,14 @@
       </div>
 
       <div v-show="mainTab === 'drive'" class="workspace-pane drive-pane">
-        <div class="pane-title-row">
-          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">网盘驱动</h2>
-          <span class="pane-title-spacer" />
+        <div class="pane-nav-bar">
+          <span class="csx-squircle-icon"><v-icon icon="mdi-cloud-cog-outline" size="18" /></span>
+          <h2 class="pane-nav-title">网盘驱动</h2>
+          <span class="csx-spacer" />
+          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            <v-icon size="16" icon="mdi-arrow-left" />
+            <span>返回仪表盘</span>
+          </button>
         </div>
         <DriveTab
           :api="api"
@@ -232,10 +262,14 @@
       </div>
 
       <div v-show="mainTab === 'channels'" class="workspace-pane channels-pane">
-        <div class="pane-title-row">
-          <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">渠道管理</h2>
-          <span class="pane-title-spacer" />
+        <div class="pane-nav-bar">
+          <span class="csx-squircle-icon"><v-icon icon="mdi-hub-outline" size="18" /></span>
+          <h2 class="pane-nav-title">渠道管理</h2>
+          <span class="csx-spacer" />
+          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            <v-icon size="16" icon="mdi-arrow-left" />
+            <span>返回仪表盘</span>
+          </button>
         </div>
         <ChannelManager :api="api" :plugin-id="pluginId" :active="mainTab === 'channels'" />
       </div>
@@ -1193,44 +1227,41 @@ async function clearCache(categories) {
   min-width: 0;
 }
 
-/* 3.7.6：每页签视图顶部的干净标题行——写死在 scoped 里，不依赖宿主
-   默认值：左“‹ 返回仪表盘”文字按钮（点回仪表盘，不把用户困在页签
-   里），中页签标题，右本页独有操作（无操作的页签放空位占位）。 */
-.pane-title-row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+/* 3.9.5：每页签视图顶部的原型单行导航栏（Brand 栏：圆角图标 + 标题 …
+   本页独有操作 + 返回仪表盘 primary sm）——替换 3.7.6 的旧顶栏
+   （左侧返回 + 居中标题 grid）。单行不换行：标题 min-width: 0 +
+   省略，按钮 flex-shrink: 0，390px 窄屏下标题先缩、按钮不挤；
+   与设置弹窗 .config-main-header / 移动端 .sidebar-brand 同一
+   形态（标题左、返回右），3.8.8/3.8.9 已改过的页不动。 */
+.pane-nav-bar {
+  display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex-wrap: nowrap;
 }
 
-.pane-back-btn {
-  min-height: 36px;
-  padding-inline: 8px;
-  font-size: 0.85rem;
-  justify-self: start;
-}
-
-.pane-title {
+.pane-nav-title {
   margin: 0;
   font-size: 1rem;
   font-weight: 650;
   line-height: 1.3;
-  text-align: center;
   min-width: 0;
-  /* 3.7.7：七标题统一 4 字——“STRM生成”在窄屏标题行里不换行不断裂。 */
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.pane-action-btn {
+.pane-nav-bar > .csx-btn {
+  flex-shrink: 0;
+}
+
+.pane-nav-action-btn {
   min-height: 36px;
   padding-inline: 10px;
   font-size: 0.85rem;
-  justify-self: end;
-}
-
-.pane-title-spacer {
-  min-width: 0;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .dialog-card {

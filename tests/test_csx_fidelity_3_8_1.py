@@ -189,7 +189,7 @@ class TestHomeDock(unittest.TestCase):
         self.assertIn("blur(18px)", footer)
         self.assertNotIn("position: fixed", footer, "Dock 不得 fixed")
         self.assertNotIn("position: sticky", footer, "Dock 不得 sticky")
-        self.assertIn("flex-wrap: wrap", footer, "移动端 Dock 应换行，不裁剪按钮")
+        self.assertIn("flex-wrap: nowrap", footer, "3.9.5：Dock 单行横向滚动、不换行（原型 .dock 同款）")
 
     def test_dock_wires_to_dashboard_exposes(self):
         workbench = _read(WORKBENCH)
@@ -399,11 +399,11 @@ class TestSettingsPage(unittest.TestCase):
 class TestVersion383Consistent(unittest.TestCase):
     def test_version_3_8_3_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.4"', version_py)
+        self.assertIn('VERSION = "3.9.5"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.4")
+        self.assertEqual(entry["version"], "3.9.5")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("复刻原型", notes)

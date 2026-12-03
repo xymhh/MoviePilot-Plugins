@@ -459,9 +459,19 @@
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
-  flex-wrap: wrap;
+  /* 3.9.5：原型 .dock 单行横向滚动、不换行——此前允许换行，390px
+     窄屏下 4 个按钮 + 快捷任务栏挤成两行（Howard 3.9.4 手机反馈）。
+     改 nowrap + overflow-x: auto，按钮 flex-shrink: 0 不被压扁；
+     .csx-spacer（flex: 1 1 auto / min-width: 0）超宽时缩到 0，
+     .csx-dock-note 本就 flex-shrink: 0 + nowrap。桌面端形态不动：
+     宽屏下内容本就一行，nowrap 与换行渲染一致。 */
+  flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.csx-window-footer > button {
+  flex-shrink: 0;
 }
 
 .csx-window-footer::-webkit-scrollbar {

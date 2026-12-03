@@ -155,9 +155,9 @@ class TestDashboardOnlyHome(unittest.TestCase):
             sorted(positions),
             "仪表盘 pane 应在首位，七页签 pane 按 MAIN_TABS 顺序排列",
         )
-        self.assertIn("pane-title-row", template, "每页签顶部应有标题行")
-        self.assertEqual(template.count("返回仪表盘"), 7, "七页签每页顶部都应有返回仪表盘入口")
-        self.assertIn("mdi-chevron-left", template, "返回入口用 ‹ 图标")
+        self.assertIn("pane-nav-bar", template, "每页签顶部应是原型单行导航栏")
+        self.assertEqual(template.count('title="返回仪表盘"'), 7, "七页签每页顶部都应有返回仪表盘入口（按钮带 title + 文字两处，数 title 才准）")
+        self.assertIn("mdi-arrow-left", template, "3.9.5：返回入口用 ← 图标（与设置页返回总览同款，旧 chevron 随旧顶栏清掉）")
 
     def test_dashboard_and_panes_mutually_exclusive(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
@@ -228,7 +228,14 @@ class TestDashboardOnlyHome(unittest.TestCase):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
         style = "".join(body for _attrs, body in _style_blocks(workbench))
         self.assertNotIn(".workspace-tabs-wrap", workbench, "3.7.6 页签切换条已删")
-        self.assertNotIn("position: sticky", style, "3.7.6 不再有页签栏 sticky")
+        # 3.9.0 左侧导航栏（.workspace-sidebar）本身是 sticky 定位，
+        # 不是页签栏；先去掉它再断言页签栏 sticky 已删。
+        style_no_sidebar = re.sub(
+            r"\.workspace-sidebar\s*\{[^}]*\}", "", style
+        )
+        self.assertNotIn(
+            "position: sticky", style_no_sidebar, "3.7.6 不再有页签栏 sticky"
+        )
         window = _read(os.path.join(COMPONENTS, "CsxWindow.vue"))
         template = window.split("<template>", 1)[1]
         self.assertLess(
@@ -281,7 +288,7 @@ class TestDashboardOnlyHome(unittest.TestCase):
         # 窄屏下格子仍是 2 列（≤370px 1 列），点格子进页签；每页签顶部
         # 有返回仪表盘入口，不把用户困在页签里。
         self.assertIn("repeat(2, minmax(0, 1fr))", theme, "≤599px 格子 2 列")
-        self.assertIn("pane-title-row", template, "每页签顶部应有标题行")
+        self.assertIn("pane-nav-bar", template, "每页签顶部应是原型单行导航栏")
         self.assertIn("返回仪表盘", template, "窄屏下每页签都有返回仪表盘入口")
 
 
@@ -484,11 +491,11 @@ class TestVersion373Consistent(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.8.6 升版：version.py / package.v3.json 与断言一起翻到 3.8.6。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.4"', version_py)
+        self.assertIn('VERSION = "3.9.5"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.4")
+        self.assertEqual(entry["version"], "3.9.5")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         # 3.8.6：发版说明是网盘搜索按复刻原型重做。

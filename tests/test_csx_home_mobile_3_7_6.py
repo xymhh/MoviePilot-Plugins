@@ -304,7 +304,7 @@ class TestQuickRowAndStopAll376(unittest.TestCase):
     def test_quick_row_has_four_buttons_including_config(self):
         # 3.8.1：底部改成工作台 #footer 槽 Dock——手动网盘整理 / 立即搜索 /
         # 全量生成STRM / 智能体检；配置中心在工作台顶栏（CsxWindow actions 槽）。
-        # 移动端 390px 下 footer 允许换行，不复现原型“智能体检被裁”的溢出。
+        # 3.9.5：移动端 390px 下 footer 单行横向滚动、不换行（原型 .dock 同款）。
         workbench = _template(_read(WORKBENCH))
         footer = workbench.split('<template v-if="mainTab === \'dashboard\'" #footer>', 1)[1]
         footer = footer.split("</template>", 1)[0]
@@ -315,7 +315,7 @@ class TestQuickRowAndStopAll376(unittest.TestCase):
         theme = _read(THEME_CSS)
         footer_rule = re.search(r"\.csx-window-footer\s*\{([^}]*)\}", theme)
         self.assertIsNotNone(footer_rule, "主题应有 .csx-window-footer 规则")
-        self.assertIn("flex-wrap: wrap", footer_rule.group(1), "窄屏 Dock 应换行放下 4 个按钮")
+        self.assertIn("flex-wrap: nowrap", footer_rule.group(1), "3.9.5：窄屏 Dock 单行横向滚动、不换行")
 
     def test_stop_all_button_in_running_tasks_header(self):
         # 3.8.1：仅当 activeTaskCount > 0 时显示；新 emit stop-all，工作台接；

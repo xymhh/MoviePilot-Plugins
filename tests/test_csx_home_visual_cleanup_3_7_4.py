@@ -574,8 +574,8 @@ class TestKeptBehavior374(unittest.TestCase):
             "仪表盘 pane 应在首位，七页签 pane 按 MAIN_TABS 顺序排列",
         )
         # 每页签顶部标题行：返回仪表盘入口 + 页签标题。
-        self.assertIn("pane-title-row", template)
-        self.assertEqual(template.count("返回仪表盘"), 7, "七页签每页顶部都应有返回仪表盘入口")
+        self.assertIn("pane-nav-bar", template, "每页签顶部应是原型单行导航栏")
+        self.assertEqual(template.count('title="返回仪表盘"'), 7, "七页签每页顶部都应有返回仪表盘入口（按钮带 title + 文字两处，数 title 才准）")
 
     def test_config_area_root_cause_fix_untouched(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
@@ -614,11 +614,11 @@ class TestKeptBehavior374(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.8.6：版本号同步升 3.8.6；发版说明禁英文单引号、反引号、$。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.4"', version_py)
+        self.assertIn('VERSION = "3.9.5"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.4")
+        self.assertEqual(entry["version"], "3.9.5")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         # 3.8.6：发版说明是网盘搜索按复刻原型重做。

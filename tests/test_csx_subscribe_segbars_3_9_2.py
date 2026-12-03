@@ -191,7 +191,7 @@ class TestWorkbenchSubscribeSegbar(unittest.TestCase):
         self.assertIn("@goto-tg-monitor=\"mainTab = 'channels'\"", workbench)
         # 3.9.2：工作台 pane 标题固定“订阅管理”（七页签标题统一 4 字），
         # 不跟 segbar 子页走；子页名由 segbar 选中态与组内小标题标示。
-        self.assertIn('<h2 class="pane-title">订阅管理</h2>', workbench)
+        self.assertIn('<h2 class="pane-nav-title">订阅管理</h2>', workbench)
         self.assertNotIn("subscribeTitle", workbench)
         self.assertNotIn("sub-view-change", workbench)
         tab = _read(SUBSCRIBE_TAB)
