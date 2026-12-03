@@ -380,15 +380,18 @@ class CloudDriveFileServiceBase:
         if not lookup.checked or lookup.directory_id is None:
             return []
         base = PurePosixPath(normalize_path(path))
-        return [
-            {
-                "id": item.id,
-                "name": item.name,
-                "path": str(base / item.name),
-            }
-            for item in self._list(lookup.directory_id)
-            if item.is_directory
-        ]
+        return sorted(
+            [
+                {
+                    "id": item.id,
+                    "name": item.name,
+                    "path": str(base / item.name),
+                }
+                for item in self._list(lookup.directory_id)
+                if item.is_directory
+            ],
+            key=lambda item: item["name"],
+        )
 
     def list_files_recursive(self, path: str, **kwargs: Any) -> list[CloudFile]:
         lookup = self.resolve_directory(path)

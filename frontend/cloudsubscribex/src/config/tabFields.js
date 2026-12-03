@@ -198,11 +198,18 @@ export const TAB_LAYOUT = [
   },
   {
     value: "organize",
-    title: "整理管理",
+    title: "网盘整理",
     icon: "mdi-folder-move-outline",
     sources: [
       {from: "organize"},
-      {from: "transfer", keys: ORGANIZE_TRANSFER_KEYS, groupTitle: "整理开关"},
+      {
+        from: "transfer",
+        keys: ORGANIZE_TRANSFER_KEYS,
+        groupTitle: "整理开关",
+        // 3.7.9：外面只留 6 项常用开关，补一句话说明（“转存控制”组
+        // 本身无 hint，assembleTaskSection 不会替它带过来）。
+        groupHint: "直存与上传后交给谁整理，附带字幕与暂存目录处理",
+      },
     ],
   },
   {

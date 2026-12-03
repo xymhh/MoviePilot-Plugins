@@ -127,7 +127,7 @@
       <div v-show="mainTab === 'organize'" class="workspace-pane organize-pane">
         <div class="pane-title-row">
           <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
-          <h2 class="pane-title">整理管理</h2>
+          <h2 class="pane-title">网盘整理</h2>
           <span class="pane-title-spacer" />
         </div>
         <OrganizeTab
@@ -630,11 +630,11 @@ const directoryMode = ref("cloud")
 const directoryProvider = ref("")
 const directoryInitialPath = ref("/")
 
-function openDirectoryPicker(fieldKey, provider, isLocal = false) {
+function openDirectoryPicker(fieldKey, provider, isLocal = false, defaultPath = "/") {
   directoryField.value = fieldKey
   directoryMode.value = isLocal ? "local" : "cloud";
   directoryProvider.value = String(provider || tabConfig.cloud_drive || "115")
-  directoryInitialPath.value = String(tabConfig[fieldKey] || "/").trim() || "/"
+  directoryInitialPath.value = String(tabConfig[fieldKey] || defaultPath || "/").trim() || "/"
   directoryVisible.value = true
 }
 

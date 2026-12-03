@@ -5,7 +5,7 @@
     search    搜索     → 网盘搜索
     subscribe 订阅     → 订阅管理
     download  下载     → 下载管理
-    organize  整理     → 整理管理
+    organize  整理     → 网盘整理（3.7.9：与 115STRM 的 manual_transfer 同名）
     strm      STRM     → STRM生成（STRM 按 4 个字符计）
     drive     网盘驱动 → 网盘驱动（已是 4 字，不动）
     channels  渠道管理 → 渠道管理（已是 4 字，不动）
@@ -46,7 +46,7 @@ EXPECTED = [
     ("search", "网盘搜索"),
     ("subscribe", "订阅管理"),
     ("download", "下载管理"),
-    ("organize", "整理管理"),
+    ("organize", "网盘整理"),
     ("strm", "STRM生成"),
     ("drive", "网盘驱动"),
     ("channels", "渠道管理"),
@@ -197,14 +197,14 @@ class TestSevenTitlesUnified(unittest.TestCase):
             "white-space: nowrap", title_rule.group(1), "页签标题不换行"
         )
 
-    def test_version_is_3_7_8(self):
-        # 升版由协调员在整合时做：整合后版本应为 3.7.8。
+    def test_version_is_3_7_9(self):
+        # 升版由协调员在整合时做：整合后版本应为 3.7.9。
         version_py = _read(VERSION_PY)
         match = re.search(r'^VERSION\s*=\s*"([^"]+)"', version_py, flags=re.M)
         self.assertIsNotNone(match, "version.py 应声明 VERSION")
-        self.assertEqual(match.group(1), "3.7.8", "整合后版本应为 3.7.8")
+        self.assertEqual(match.group(1), "3.7.9", "整合后版本应为 3.7.9")
         package_v3 = _read(PACKAGE_V3)
-        self.assertIn('"version": "3.7.8"', package_v3)
+        self.assertIn('"version": "3.7.9"', package_v3)
 
 
 if __name__ == "__main__":

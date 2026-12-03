@@ -244,7 +244,13 @@
                           color="primary"
                           size="small"
                           :title="field.type === 'local-directory' ? '浏览并选择本地目录' : '浏览网盘目录'"
-                          @click="emit('browse-directory', field.key, field.driveProvider, field.type === 'local-directory')" />
+                          @click="emit(
+                            'browse-directory',
+                            field.key,
+                            field.driveProvider,
+                            field.type === 'local-directory',
+                            field.directoryDefaultPath,
+                          )" />
                       </template>
                     </v-text-field>
                     <v-text-field

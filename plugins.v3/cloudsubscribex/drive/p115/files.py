@@ -92,15 +92,18 @@ class P115DirectoryReader:
         if not listing.checked:
             raise RuntimeError(f"列出115目录失败：{path}")
         base = PurePosixPath(normalize_path(path))
-        return [
-            {
-                "id": item.id,
-                "name": item.name,
-                "path": str(base / item.name),
-            }
-            for item in listing.files
-            if item.is_directory
-        ]
+        return sorted(
+            [
+                {
+                    "id": item.id,
+                    "name": item.name,
+                    "path": str(base / item.name),
+                }
+                for item in listing.files
+                if item.is_directory
+            ],
+            key=lambda item: item["name"],
+        )
 
     def refresh_directories(self) -> None:
         self._directory_cache.clear()

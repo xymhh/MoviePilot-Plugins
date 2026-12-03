@@ -124,7 +124,7 @@ class TestSevenTabsStructure(unittest.TestCase):
             workbench,
             "MAIN_TABS 顺序校验保留",
         )
-        for label in ("仪表盘", "网盘搜索", "订阅管理", "下载管理", "整理管理", "STRM生成", "网盘驱动", "渠道管理"):
+        for label in ("仪表盘", "网盘搜索", "订阅管理", "下载管理", "网盘整理", "STRM生成", "网盘驱动", "渠道管理"):
             self.assertIn(label, template)
         positions = [
             template.index(f"v-show=\"mainTab === '{value}'\"")
@@ -259,9 +259,10 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("csxMainTab", dashboard)
         self.assertIn("goTab", dashboard)
 
-    def test_version_stays_3_7_8(self):
+    def test_version_stays_3_7_9(self):
         version = _read(VERSION_PY)
-        self.assertIn('"3.7.8"', version)
+        self.assertIn('"3.7.9"', version)
+        self.assertNotIn('"3.7.8"', version)
         self.assertNotIn('"3.7.7"', version)
         self.assertNotIn('"3.7.6"', version)
         self.assertNotIn('"3.7.5"', version)
