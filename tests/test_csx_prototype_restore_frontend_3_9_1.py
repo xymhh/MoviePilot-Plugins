@@ -12,8 +12,8 @@
 - 搜索源数量：数 search/*/definition.py 的真实文件数（15），
   TG 后端名“频道监控”与前端显示“TG 频道”分开断言。
 - 订阅同步 segbar 切片：node 跑真实 createTabSections，按
-  Config.vue 里同一份 6 组标题切片，管理 6 组 21 键、榜单
-  27 组 91 键，无重叠、并集 112 键。
+  Config.vue 里同一份 6 组标题切片，管理 6 组 22 键、榜单
+  27 组 91 键，无重叠、并集 113 键。
 - 常用设置：Config.vue 的 COMMON_FIELD_KEYS（19 项）在 6 个
   任务分组里逐项都有重复（删区不丢字段的验证前提）。
 其余是各页模板标记断言（组名、键名、端点、文案取自原型/后端）。
@@ -190,11 +190,11 @@ class TestSubscribeSyncSlices(unittest.TestCase):
             data["manageGroups"],
             ["订阅接管", "接管设置", "订阅行为", "订阅范围", "选源与跳过", "提供方"],
         )
-        self.assertEqual(data["manageKeys"], 21)
+        self.assertEqual(data["manageKeys"], 22)
         self.assertEqual(data["rankGroups"], 27)
         self.assertEqual(data["rankKeys"], 91)
         self.assertEqual(data["overlap"], [])
-        self.assertEqual(data["union"], 112)
+        self.assertEqual(data["union"], 113)
 
     def test_config_mounts_slices_not_full_section(self):
         config = _read(CONFIG_VUE)

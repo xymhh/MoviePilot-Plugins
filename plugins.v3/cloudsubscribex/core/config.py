@@ -362,6 +362,8 @@ class UIConfig:
             # ===== #46 strm 结束 =====
             # v1.30.0 阶段 4：organize_source_path 已退役（整理台源目录改
             # 为手动现选），不再是配置键；旧值由 normalize_plugin_config 静默丢弃。
+            # 3.9.6 P0-9：网盘整理总开关，后端键先行落地，供整理组代码读取。
+            "organize_enabled": True,
             "organize_max_files": 500,
             "organize_max_depth": 8,
             "organize_include_subtitles": True,
@@ -437,12 +439,16 @@ class UIConfig:
             "search_circuit_breaker_enabled": True,
             "search_circuit_breaker_threshold": 3,
             "search_circuit_breaker_cooldown": 60,
-            "subscribe_filter_mode": "exclude",
+            "subscribe_filter_mode": "all",
             "exclude_subscribes": [],
             "include_subscribes": [],
             "block_system_subscribe": False,
             "takeover_new_subscribes": False,
             "platform_download_policy": "block",
+            # 3.9.6 P0-4：原型平台下载策略四档（优先 115 / 优先本地下载 /
+            # 仅 115 / 仅本地下载），默认优先 115。与上面三档不是同一语义，
+            # 三档管接管期内 PT/RSS 下载行为，本键管订阅资源走 115 还是本地下载。
+            "platform_download_strategy": "prefer_115",
             "block_start_time": "18:00",
             "block_end_time": "23:59",
             "transfer_task_batch_size": CONCURRENCY_AND_COOLDOWN_PARAMS["transfer_task_batch_size"]["default"],

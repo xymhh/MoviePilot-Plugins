@@ -614,11 +614,11 @@ class TestKeptBehavior374(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.8.6：版本号同步升 3.8.6；发版说明禁英文单引号、反引号、$。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.5"', version_py)
+        self.assertIn('VERSION = "3.9.6"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.5")
+        self.assertEqual(entry["version"], "3.9.6")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         # 3.8.6：发版说明是网盘搜索按复刻原型重做。

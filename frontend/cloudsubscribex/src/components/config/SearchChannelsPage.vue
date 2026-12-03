@@ -101,7 +101,7 @@
           variant="text"
           size="small"
           density="compact"
-          :disabled="index === 0 || index >= enabledCount"
+          :disabled="index === 0"
           title="上移一位"
           @click="moveType(type.value, -1)" />
         <v-btn
@@ -109,7 +109,7 @@
           variant="text"
           size="small"
           density="compact"
-          :disabled="index >= enabledCount - 1"
+          :disabled="index === orderedTypes.length - 1"
           title="下移一位"
           @click="moveType(type.value, 1)" />
         <v-switch
@@ -289,11 +289,37 @@ const enabledOrder = computed(() => {
 
 const enabledCount = computed(() => enabledOrder.value.length)
 
+// 3.9.6 P0-6：会话内全表顺序（原型模型：一张 12 行定序表 + 每行开关，
+// 开关原地切换、移动只禁首尾）。初始值 = 当前展示顺序（已启用序列 +
+// 未参与项按 12 行定序）；后端 resource_type_order 只存已启用序列
+// （成员即启用，见 search/types.py configured_resource_types），
+// 全表顺序没有后端键可存，故只活在会话内。移动在全表内换位，已启用
+// 序列取全表过滤出已启用项（变了才写配置）；开关回原位按本表排位
+// 插回，已保存的自定义顺序不会被重置回定序。
+const sortOrderRef = ref(null)
+function fullOrder() {
+  const canonical = allTypes.value.map((t) => t.value)
+  if (!Array.isArray(sortOrderRef.value)) {
+    // 初始全表：定序为骨架，已启用项按已保存顺序填进定序里属于已启用
+    // 项的位置——未参与项保持定序排位，开关回原位才有据可依。
+    const enabled = new Set(enabledOrder.value)
+    const queue = [...enabledOrder.value]
+    return canonical.map((v) => (enabled.has(v) ? queue.shift() : v))
+  }
+  const known = new Set(canonical)
+  const kept = sortOrderRef.value.filter((v) => known.has(v))
+  for (const v of canonical) if (!kept.includes(v)) kept.push(v)
+  return kept
+}
+
 const orderedTypes = computed(() => {
   const enabled = new Set(enabledOrder.value)
   const byValue = new Map(allTypes.value.map((t) => [t.value, t]))
   const head = enabledOrder.value.map((v) => byValue.get(v)).filter(Boolean)
   const tail = allTypes.value.filter((t) => !enabled.has(t.value))
+  // 尾部按会话内全表顺序重排；未动过时与 12 行定序一致。
+  const rank = new Map(fullOrder().map((v, i) => [v, i]))
+  tail.sort((a, b) => (rank.get(a.value) ?? 999) - (rank.get(b.value) ?? 999))
   return [...head, ...tail]
 })
 
@@ -312,17 +338,30 @@ function writeOrder(order) {
 
 function toggleType(value, on) {
   const order = enabledOrder.value.filter((v) => v !== value)
-  if (on) order.push(value)
+  if (on) {
+    // 回到它在全表里的位置：在已启用序列里插到第一个全表排位比它
+    // 靠后的已启用项之前，没有则追加；不再掉到队尾。
+    const rank = new Map(fullOrder().map((v, i) => [v, i]))
+    const at = order.findIndex((v) => (rank.get(v) ?? 999) > (rank.get(value) ?? 999))
+    if (at < 0) order.push(value)
+    else order.splice(at, 0, value)
+  }
   writeOrder(order)
 }
 
 function moveType(value, delta) {
-  const order = [...enabledOrder.value]
-  const index = order.indexOf(value)
+  // 全表内换位（原型：移动只禁首尾）。已启用序列 = 全表过滤出已启用
+  // 项，变了才写配置；未参与行移动时已启用序列不变，只改会话内全表
+  // 顺序（resource_type_order 是已启用序列，写它改不了尾序）。
+  const full = fullOrder()
+  const index = full.indexOf(value)
   const target = index + delta
-  if (index < 0 || target < 0 || target >= order.length) return
-  ;[order[index], order[target]] = [order[target], order[index]]
-  writeOrder(order)
+  if (index < 0 || target < 0 || target >= full.length) return
+  ;[full[index], full[target]] = [full[target], full[index]]
+  sortOrderRef.value = full
+  const next = full.filter((v) => isTypeEnabled(v))
+  const prev = enabledOrder.value
+  if (next.length !== prev.length || next.some((v, i) => v !== prev[i])) writeOrder(next)
 }
 
 const sources = computed(() => (props.section?.subtabs || []).filter((t) => t?.value && t.value !== "common"))

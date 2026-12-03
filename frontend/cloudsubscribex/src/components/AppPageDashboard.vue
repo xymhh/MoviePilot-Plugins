@@ -22,6 +22,34 @@
           <span>配置中心</span>
         </button>
       </template>
+      <!-- 3.9.6 P0-7：独立仪表盘入口补底部 Dock，与工作台 Dock 同款四按钮 +
+        “快捷任务栏”，接线用同一批 handler（navTo / requestImmediateSearch /
+        fullStrm），不另写一套。CsxWindow 本就支持 #footer slot（有 slot 才
+        渲染 footer），本文件无需改 CsxWindow.vue。 -->
+      <template #footer>
+        <button type="button" class="csx-btn csx-btn--pink" @click="goWorkbenchTab('organize')">
+          <v-icon size="16" icon="mdi-folder-move-outline" />
+          <span>手动网盘整理</span>
+        </button>
+        <button type="button" class="csx-btn csx-btn--tonal" @click="dashboardRef?.requestImmediateSearch?.()">
+          <v-icon size="16" icon="mdi-magnify" />
+          <span>立即搜索</span>
+        </button>
+        <button
+          type="button"
+          class="csx-btn csx-btn--subtle"
+          :disabled="Boolean(dashboardRef?.fullStrmRunning)"
+          @click="dashboardRef?.fullStrm?.()">
+          <v-icon size="16" icon="mdi-file-video-outline" />
+          <span>全量生成STRM</span>
+        </button>
+        <button type="button" class="csx-btn csx-btn--subtle" @click="goWorkbenchTab('drive')">
+          <v-icon size="16" icon="mdi-heart-pulse" />
+          <span>智能体检</span>
+        </button>
+        <span class="csx-spacer" />
+        <span class="csx-dock-note">快捷任务栏</span>
+      </template>
       <DashboardPage
         ref="dashboardRef"
         :api="api"
@@ -120,6 +148,22 @@ onMounted(() => {
 const dashboardRefreshing = computed(() => Boolean(dashboardRef.value?.refreshing));
 function refreshDashboard() {
   dashboardRef.value?.refreshAll?.();
+}
+
+// 3.9.6 P0-7：Dock 上两个跳页签的按钮（手动网盘整理 / 智能体检）。
+// 与工作台 Dock 同一个 handler：dashboardRef.navTo；独立页的
+// DashboardPage 不以内嵌方式挂载，navTo 只写 sessionStorage 指名首屏页签，
+// 跳转靠格子自带的 href（#/plugin-app/CloudSubscribeX/main）——Dock 是
+// <button> 没有 href，这里补一步同款 hash 跳转，不是另写一套接线。
+// 工作台 Dock 的“智能体检”同样只跳驱动页签、不执行体检（H12 属 P3），
+// 本处与工作台保持一致。
+function goWorkbenchTab(tab) {
+  dashboardRef.value?.navTo?.(tab);
+  try {
+    window.location.hash = "#/plugin-app/CloudSubscribeX/main";
+  } catch (_) {
+    // hash 跳转不可用时忽略，页签指名已写入 sessionStorage。
+  }
 }
 
 // 立即搜索：与工作台同款确认框 + startSync；停止全部不在独立入口提供

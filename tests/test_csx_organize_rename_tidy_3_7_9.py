@@ -190,10 +190,11 @@ class TestOrganizeRename(unittest.TestCase):
     __import__("shutil").which("node") is None, "node 不可用"
 )
 class TestOrganizeTidy(unittest.TestCase):
-    """精简：14 项一分不少；外面 6 项 + 整理范围/定时整理原名展开；说明一句话。
+    """精简：15 项一分不少；外面 6 项 + 整理范围/定时整理原名展开；说明一句话。
 
     3.9.1：markAdvancedGroups 已删，整理范围/定时整理不再改名
     “高级 · …”也不再默认折叠（复刻原型里这些组都是展开的原名）。
+    3.9.6 P0-9：新进首组“网盘整理”（整理总开关 1 键），14→15。
     """
 
     def test_fourteen_items_unchanged(self):
@@ -203,7 +204,7 @@ class TestOrganizeTidy(unittest.TestCase):
         self.assertEqual(tab["title"], NEW_TITLE)
         groups = {g["title"]: g for g in tab["groups"]}
         self.assertEqual(
-            set(groups), {"定时整理", "整理范围", "整理开关"}
+            set(groups), {"网盘整理", "定时整理", "整理范围", "整理开关"}
         )
         self.assertEqual(
             [f["key"] for f in groups["整理开关"]["fields"]],
@@ -219,13 +220,13 @@ class TestOrganizeTidy(unittest.TestCase):
             list(SCHEDULE_KEYS),
         )
         total = sum(len(g["fields"]) for g in tab["groups"])
-        self.assertEqual(total, 14, "精简前后都是 14 项，只收拢不删除")
+        self.assertEqual(total, 15, "精简前后都是 15 项，只收拢不删除")
 
     def test_no_groups_collapsed_by_default(self):
         # 3.9.1：整理页签三组一律原名展开，不再有“高级 · ”前缀与默认折叠。
         data = _organize_tab_and_dialog()
         groups = {g["title"]: g for g in data["tab"]["groups"]}
-        for title in ("整理范围", "定时整理", "整理开关"):
+        for title in ("网盘整理", "整理范围", "定时整理", "整理开关"):
             self.assertIn(title, groups, f"整理页签丢了原名组：{title}")
             self.assertFalse(
                 groups[title]["defaultCollapsed"], f"{title} 应默认展开"

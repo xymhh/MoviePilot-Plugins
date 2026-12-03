@@ -69,9 +69,9 @@ PACKAGE_V3 = os.path.join(REPO_ROOT, "package.v3.json")
 # tests/test_csx_download_flat_3_9_2.py。
 TAB_COUNTS_386 = {
     "search": 12,
-    "subscribe": 112,
+    "subscribe": 113,
     "download": 34,
-    "organize": 14,
+    "organize": 15,
     "strm": 26,
     "drive": 34,
     "channels": 15,
@@ -93,7 +93,8 @@ EXPECTED_TAB_GROUPS = {
     # 本地路径与 STRM / 转存目录（前 3 组在 DownloadTransferPage）。
     "download": ["转存控制", "本地路径与 STRM", "转存目录"],
     # 3.9.1：“高级 · ”改名与默认折叠已撤，组名恢复原名。
-    "organize": ["整理范围", "定时整理", "整理开关"],
+    # 3.9.6 P0：整理总开关新进首组“网盘整理”。
+    "organize": ["网盘整理", "整理范围", "定时整理", "整理开关"],
     "strm": [
         "STRM 生成",
         "生成设置",
@@ -374,9 +375,10 @@ class TestTabSectionsPrototypeGroups(unittest.TestCase):
         )
         self.assertEqual(data["counts"], TAB_COUNTS_386)
         # 3.9.2：下载页签复用 5 键（STRM 3 + 整理 2），总数 242 → 247，
-        # 去重后仍 242。
-        self.assertEqual(data["tabTotal"], 247)
-        self.assertEqual(data["tabUnique"], 242)
+        # 去重后仍 242。3.9.6 P0：organize_enabled + platform_download_strategy
+        # 各新进 1 键，总数 247 → 249，去重后 242 → 244。
+        self.assertEqual(data["tabTotal"], 249)
+        self.assertEqual(data["tabUnique"], 244)
 
     def test_group_titles_match_prototype(self):
         data = _run_node(
@@ -450,10 +452,10 @@ class TestVersion392(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'VERSION = "([^"]+)"', version_py)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "3.9.5")
+        self.assertEqual(match.group(1), "3.9.6")
         package = json.loads(_read(PACKAGE_V3))
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.5")
+        self.assertEqual(entry["version"], "3.9.6")
         note = entry["history"]["v3.9.2"]
         self.assertNotIn("'", note, "history notes 不得含英文单引号")
         self.assertNotIn("`", note, "history notes 不得含反引号")

@@ -55,12 +55,15 @@ TAB_COUNTS = {
     # 提供方 3 键驱动→订阅、mp_base_url 驱动→订阅（接管设置）、
     # 写入整理历史 1 键订阅→下载。
     "search": 12,
-    "subscribe": 112,
+    # 3.9.6 P0：整理总开关 organize_enabled 新进整理页签（organize
+    # 14→15），下载来源策略 platform_download_strategy 新进订阅页签
+    # 接管设置组（subscribe 112→113）；总数 247→249，去重后 242→244。
+    "subscribe": 113,
     # 3.9.2：下载转存扁平 6 组——转存目录 2 键与本地路径与 STRM 3 键
     # 本就在整理/STRM 页，复用进下载页签，下载 29→34，总数 242→247，
     # 去重后仍 242（见 test_counts_union_and_zero_loss）。
     "download": 34,
-    "organize": 14,
+    "organize": 15,
     "strm": 26,
     "drive": 34,
     "channels": 15,
@@ -69,8 +72,8 @@ TAB_COUNTS = {
 # 设置弹窗 6 组计数（3.8.0 新分组，见 tests/test_config_regroup_1_29_5.py）。
 TASK_COUNTS = {
     "basic": 7,
-    "subscribe-sync": 148,
-    "drive-mgmt": 46,
+    "subscribe-sync": 149,
+    "drive-mgmt": 47,
     "strm-gen": 26,
     "other": 15,
     "system": 9,
@@ -269,9 +272,10 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("goTab", dashboard)
 
     def test_version_stays_3_8_2(self):
-        # 3.9.2 升版：version.py 唯一事实来源翻到 3.9.2，旧版本不得残留。
+        # 3.9.6 升版：version.py 唯一事实来源翻到 3.9.6，旧版本不得残留。
         version = _read(VERSION_PY)
-        self.assertIn('"3.9.5"', version)
+        self.assertIn('"3.9.6"', version)
+        self.assertNotIn('"3.9.5"', version)
         self.assertNotIn('"3.9.1"', version)
         self.assertNotIn('"3.9.0"', version)
         self.assertNotIn('"3.8.9"', version)
@@ -369,8 +373,8 @@ class TestTabFieldUnion(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TAB_COUNTS)
-        self.assertEqual(data["tabTotal"], 247)
-        self.assertEqual(data["tabUnique"], 242)
+        self.assertEqual(data["tabTotal"], 249)
+        self.assertEqual(data["tabUnique"], 244)
         self.assertEqual(data["configOnly"], sorted(CONFIG_ONLY_KEYS))
         # 设置弹窗 6 组计数未动（TASK_LAYOUT 是注册表，页签只是第二种呈现）。
         self.assertEqual(data["configCounts"], TASK_COUNTS)
