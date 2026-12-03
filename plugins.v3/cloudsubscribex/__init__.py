@@ -73,7 +73,10 @@ from .core.api.share_cleanup import ShareCleanupApi
 from .emby.redirect import RedirectApi
 from .checkin.service import CheckinService
 from .tg.channels import ChannelStore
-from .core.config_normalize import normalize_plugin_config
+from .core.config_normalize import (
+    clamp_organize_schedule_interval_hours,
+    normalize_plugin_config,
+)
 from .core.scheduler import SchedulerRegistry
 from .core.hook import MessageRoutingHook, PluginEventHandler, SubscriptionSearchHook
 from .core.legacy_migration import LegacyIdMigrator
@@ -367,6 +370,8 @@ class CloudSubscribeX(_PluginBase):
     _organize_conflict_policy: str = "skip"
     _organize_schedule_enabled: bool = False
     _organize_schedule_cron: str = "0 4 * * *"
+    #: 3.8.0：整理定时改间隔（小时，默认 24）；cron 键保留定义但不再参与调度。
+    _organize_schedule_interval_hours: int = 24
     _organize_schedule_auto_execute: bool = True
     _organize_schedule_notify: bool = True
     #: 阶段 C：单次整理上限（配置键，见 core/config.py）。
@@ -1098,7 +1103,7 @@ class CloudSubscribeX(_PluginBase):
             # #46 strm：分享 STRM 定时同步/失效清理开关与 cron 变化时刷新维护任务。
             "share_strm_sync_enabled", "share_strm_sync_cron",
             "share_strm_cleanup_enabled", "share_strm_cleanup_cron",
-            "organize_schedule_enabled", "organize_schedule_cron",
+            "organize_schedule_enabled", "organize_schedule_interval_hours",
             "organize_source_path", "organize_schedule_auto_execute",
             # v1.30.0 阶段 4：漏斗总闸/阶段 1 开关影响 04:00 扫描对账
             # 任务（CloudSubscribe_Organize）的注册，改动须刷新维护任务。
@@ -1595,11 +1600,18 @@ class CloudSubscribeX(_PluginBase):
         return {"success": True, "message": "已开始后台增量补齐"}
 
     def _run_scheduled_organize_scan(self) -> Any:
-        """04:00 定时整理（阶段 C 恢复）。
+        """定时整理（阶段 C 恢复；3.8.0 起按 organize_schedule_interval_hours
+        间隔触发，不再固定 04:00）。
 
         先跑整理扫描：源目录取待整理目录（空则回退 115 转存目录），扫完按
         ``organize_schedule_auto_execute`` 决定是否立即执行，触发标记为
         “定时”（增量扫描只在非手动触发时生效，见 organize 服务）。
+        #13 核实（3.8.0）：该开关真实控制定时扫描后是否立即执行——开
+        = 扫完立即执行已就绪的分组（移动文件 + 生成 STRM），关 = 只
+        扫描预览（状态 ready），等手动执行；与漏斗 04:00 扫描对账的
+        dry-run（``funnel_scan_dry_run``，只分类记日志）无关，那是
+        另一个开关。前端旧文案“dry-run，不执行；本开关不影响它”写
+        反了，以本段为准。
         漏斗开启（总闸 + 阶段 1）时再跑一次漏斗 dry-run 扫描对账（只分类
         记日志，不入队、不删文件）；漏斗关闭时只跑整理，不再直接跳过。
         """
@@ -2702,6 +2714,10 @@ class CloudSubscribeX(_PluginBase):
         self._organize_conflict_policy = str(config.get("organize_conflict_policy", "skip") or "skip")
         self._organize_schedule_enabled = bool(config.get("organize_schedule_enabled", False))
         self._organize_schedule_cron = str(config.get("organize_schedule_cron", "0 4 * * *") or "0 4 * * *")
+        # 3.8.0：整理定时改间隔；cron 键仍读入（存量值保留），但不再参与调度。
+        self._organize_schedule_interval_hours = clamp_organize_schedule_interval_hours(
+            config.get("organize_schedule_interval_hours", 24)
+        )
         self._organize_schedule_auto_execute = bool(config.get("organize_schedule_auto_execute", True))
         self._organize_schedule_notify = bool(config.get("organize_schedule_notify", True))
         # 阶段 C：单次整理上限做成配置项（默认 500 组/1000 目录/每批 100，

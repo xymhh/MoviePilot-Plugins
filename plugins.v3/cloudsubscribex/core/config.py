@@ -13,7 +13,10 @@ except ImportError:
 from app.log import logger
 from app.schemas.types import MediaType
 
-from .config_normalize import clamp_auto_subscribe_dates
+from .config_normalize import (
+    clamp_auto_subscribe_dates,
+    clamp_organize_schedule_interval_hours,
+)
 from .media import tmdb_id_of
 from ..notify.templates import DEFAULT_TEMPLATES
 
@@ -364,7 +367,11 @@ class UIConfig:
             "organize_include_subtitles": True,
             "organize_conflict_policy": "skip",
             "organize_schedule_enabled": False,
+            # 3.8.0：整理定时由 cron 改间隔（organize_schedule_interval_hours，
+            # 默认 24 小时）。organize_schedule_cron 键保留定义，避免存量值
+            # 变成“未知配置键”警告，但不再参与调度、不在 UI 显示。
             "organize_schedule_cron": "0 4 * * *",
+            "organize_schedule_interval_hours": 24,
             "organize_schedule_auto_execute": True,
             "organize_schedule_notify": True,
             # 阶段 C：单次整理上限做成配置项（产品文档 §4.5：500 组/1000 目录/
@@ -709,6 +716,15 @@ class UIConfig:
         # 自动追更起算年月钳制：唯一实现在 core/config_normalize.py
         #（clamp_auto_subscribe_dates），这里只调它。
         clamp_auto_subscribe_dates(target)
+
+        # 3.8.0：整理定时间隔钳制到 1–168 小时（唯一实现在
+        # core/config_normalize.py，这里只调它）。
+        if "organize_schedule_interval_hours" in target:
+            target["organize_schedule_interval_hours"] = (
+                clamp_organize_schedule_interval_hours(
+                    target.get("organize_schedule_interval_hours")
+                )
+            )
 
         mikan_urls = target.get("auto_subscribe_mikan_base_urls")
         if isinstance(mikan_urls, str):
