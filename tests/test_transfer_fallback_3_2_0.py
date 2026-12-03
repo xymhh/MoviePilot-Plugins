@@ -95,6 +95,14 @@ finally:
     plugin_env._bind_real_path = _ORIG_BIND_REAL_PATH
 
 ensure_package("cloudsubscribex.core").OwnerDelegator = OwnerDelegator
+# ensure_package 会把 core 包 __path__ 重新绑回 plugin_env.PLUGIN_ROOT
+#（plugins.v2）；v3 代码里的 ``from ..core.X import`` 随后会解析到 v2
+# 文件。organize/service.py 自 3.8.0 起 import ..core.config_normalize，
+# v2 没有该函数，单文件跑会 ImportError（全量跑时靠先加载的 v3 模块
+# 顶掉才碰巧通过）。这里把 v3 路径重新钉死。
+register_package(
+    "cloudsubscribex.core", paths=["plugins.v3/cloudsubscribex/core"]
+)
 
 transfer_ops = load_module(
     "cloudsubscribex.subscribe.engine.transfer_ops",

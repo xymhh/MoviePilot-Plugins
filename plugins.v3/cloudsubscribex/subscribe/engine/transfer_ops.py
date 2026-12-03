@@ -751,10 +751,18 @@ class TransferOpsMixin(OwnerDelegator):
                     # upgrade / manual）；入队时 source 取 subscribe:<id>，
                     # 同目录 STRM 分支靠它区分订阅轮次项与手动同目录项。
                     "funnel_producer": str(getattr(subscribe, "_funnel_producer", "") or ""),
+                    # 3.8.0：_mp_organized 只说明“整理接手了”，MP 整理与
+                    # CSX 自己整理都会置位；只有 MP 真触发（_self_organized
+                    # 为假）时 MP 才写了历史、这里才跳过。CSX 整理项
+                    # （_self_organized）必须进后处理补写，否则 #/history
+                    # 永远看不到这些转存（见 history_backfill）。
                     "skip_history": bool(
                         (item.get("resource") or {}).get("skip_history")
                         or str(item["file"]["id"]) in mp_organized_ids
-                        or item["file"].get("_mp_organized")
+                        or (
+                            item["file"].get("_mp_organized")
+                            and not item["file"].get("_self_organized")
+                        )
                     ),
                 }
                 for item in processed_items
@@ -1749,7 +1757,91 @@ class TransferOpsMixin(OwnerDelegator):
             file_item["_mp_organized"] = True
             if isinstance(mp_info, dict) and mp_info.get("reason") == "organized":
                 file_item["_self_organized"] = True
+        # 3.8.0：CSX 自己整理入库时补写 MP 整理历史（MP 没写，_commit
+        # 的 strm 分支也可能因 STRM 未生成而够不着；这里 dest 取整理后
+        # 的媒体库目标路径，先写者胜，去重靠 (src, src_storage)）。
+        self._backfill_direct_save_history(
+            file_item, save_path, saved_name, media, mp_info if ok else None,
+        )
         return success
+
+    def _backfill_direct_save_history(
+        self,
+        file_item: Dict[str, Any],
+        save_path: str,
+        saved_name: str,
+        media: Optional[Dict[str, Any]],
+        mp_info: Optional[Dict[str, Any]],
+    ) -> bool:
+        """115 分享直存完成时补写 MP 整理历史（3.8.0）。
+
+        只在 CSX 自己整理入库（mp_info reason == "organized"）时写：
+        MP 整理分支 MP 自己已写、already_in_library（已在库）与非视频
+        不写、整理没接手时留给后处理 strm 分支（dest 仍取 .strm，保持
+        方向 A 的既有口径）。任何异常都吞掉，绝不阻断转存。
+        """
+        try:
+            if not isinstance(mp_info, dict):
+                return False
+            if mp_info.get("reason") != "organized":
+                return False
+            target = str(mp_info.get("target") or "").strip()
+            if not target:
+                return False
+            backfill = getattr(self._owner, "history_backfill", None)
+            if backfill is None:
+                return False
+            item = dict(file_item or {})
+            item["cloud_dir"] = str(save_path or "").strip().rstrip("/")
+            item["file_name"] = str(saved_name or "").strip()
+            detail = self._direct_save_history_detail(media, file_item)
+            if detail is None:
+                return False
+            return bool(backfill.backfill_transfer_history(
+                item=item,
+                dest_path=target,
+                media_data=media if isinstance(media, dict) else None,
+                detail=detail,
+            ))
+        except Exception as error:  # noqa: BLE001 - 补写失败不阻断转存
+            logger.debug(f"直存补写 MP 整理历史异常（不影响转存）：{error}")
+            return False
+
+    @staticmethod
+    def _direct_save_history_detail(
+        media: Optional[Dict[str, Any]],
+        file_item: Dict[str, Any],
+    ) -> Optional[Dict[str, Any]]:
+        """从转存 media 字典拼补写用的 detail（标题/类型/年份/季集）。
+
+        media_type 取 MediaType 名（TV/MOVIE）或中文；拼不出标题或
+        类型时返回 None（字幕等非视频文件不补写）。
+        """
+        if not isinstance(media, dict):
+            return None
+        title = str(media.get("media_title") or "").strip()
+        raw_type = str(media.get("media_type") or "").strip().lower()
+        type_text = ""
+        if raw_type in ("tv", "电视剧", "电视剧集"):
+            type_text = "电视剧"
+        elif raw_type in ("movie", "电影"):
+            type_text = "电影"
+        if not title or not type_text:
+            return None
+        episodes = list(media.get("target_episodes") or [])
+        single = (file_item or {}).get("episode") or media.get("episode")
+        if not episodes and single:
+            try:
+                episodes = [int(single)]
+            except (TypeError, ValueError):
+                episodes = []
+        return {
+            "title": title,
+            "type": type_text,
+            "year": media.get("year"),
+            "season": media.get("season") or 1,
+            "episodes": episodes,
+        }
 
     def _ensure_share_transfer_available(self, provider_key: str) -> None:
         key = str(provider_key or "default").lower()

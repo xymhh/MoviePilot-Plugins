@@ -1420,9 +1420,11 @@ class PostprocessService(OwnerDelegator):
             ctx.finalized_details.append(detail)
             ctx.notification_contexts.append((item, pending_key))
             # v1.28.1：直出 strm 时补写一条 MP 整理历史（用户 2026-11-20
-            # 定方向 A）。守卫在 backfill 内部：MP 整理分支（item 带
-            # mp_organize 身份，MP 自己已写）与 skip_history 项不写；
-            # 写失败不阻断转存（backfill 内部全程 try/except）。
+            # 定方向 A）。守卫在 backfill 内部：MP 真触发整理的分支
+            # （mp_organize 带 triggered_at，MP 自己已写）与 skip_history
+            # 项不写；3.8.0 起 CSX 自己整理的项（reason == "organized"，
+            # 无 triggered_at）不再被跳过。写失败不阻断转存（backfill
+            # 内部全程 try/except）。
             # v1.29.8 阶段 2 复核修正：这行调用不能删——阶段 2 开关关时 TG
             # 仍走直出 strm 路，MP 不写历史，删了 #/history 就看不到这些
             # 转存；漏斗 MP 整理项本来就被内部守卫跳过，恢复调用不会给

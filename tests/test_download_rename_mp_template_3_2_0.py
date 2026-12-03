@@ -121,6 +121,13 @@ load_module(
     "cloudsubscribex.organize.recognize",
     "plugins.v3/cloudsubscribex/organize/recognize.py",
 )
+# ensure_package("cloudsubscribex.core") 与 load_module 的
+# _ensure_parents 会把 core 包 __path__ 绑回 plugins.v2；
+# organize/service.py 自 3.8.0 起 import ..core.config_normalize
+#（v2 没有），加载前把 v3 路径重新钉死。
+register_package(
+    "cloudsubscribex.core", paths=["plugins.v3/cloudsubscribex/core"]
+)
 organize_service = load_module(
     "cloudsubscribex.organize.service",
     "plugins.v3/cloudsubscribex/organize/service.py",
