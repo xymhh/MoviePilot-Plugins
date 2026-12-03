@@ -469,9 +469,12 @@ export function createTransferSection(options) {
           {
             key: "organize_staging_path",
             label: "待整理目录",
-            type: "text",
+            type: "cloud-directory",
+            driveProvider: "115",
+            directoryDefaultPath: "/Alist/影视/moviepilot/转存/",
+            placeholder: "/Alist/影视/moviepilot/转存/",
             default: "",
-            hint: "留空则用 115 转存目录；整理目标仍是媒体库路径",
+            hint: "留空则用 115 转存目录；点右侧按钮浏览选择，整理目标仍是媒体库路径",
             cols: 4,
           },
           {
@@ -509,8 +512,11 @@ export function createTransferSection(options) {
           {
             key: "funnel_target_dir",
             label: "整理目标目录",
-            type: "text",
-            hint: "漏斗整理的目标目录，默认即现有资源目录",
+            type: "cloud-directory",
+            driveProvider: "115",
+            directoryDefaultPath: "/Alist/影视/moviepilot/转存/",
+            placeholder: "/Alist/影视/moviepilot/转存/",
+            hint: "漏斗整理的目标目录，默认即现有资源目录；点右侧按钮浏览选择",
             cols: 8,
           },
           {

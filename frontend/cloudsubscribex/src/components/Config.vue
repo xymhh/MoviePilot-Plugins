@@ -1245,11 +1245,11 @@ async function handleQrSuccess(payload) {
   }
 }
 
-function openDirectoryPicker(fieldKey, provider, isLocal = false) {
+function openDirectoryPicker(fieldKey, provider, isLocal = false, defaultPath = "/") {
   directoryField.value = fieldKey
   directoryMode.value = isLocal ? "local" : "cloud";
   directoryProvider.value = String(provider || config.cloud_drive || "115")
-  directoryInitialPath.value = String(config[fieldKey] || "/").trim() || "/"
+  directoryInitialPath.value = String(config[fieldKey] || defaultPath || "/").trim() || "/"
   directoryVisible.value = true
 }
 
