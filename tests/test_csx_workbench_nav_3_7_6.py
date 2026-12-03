@@ -1,6 +1,11 @@
 """3.7.6：工作台壳瘦身——顶栏只留头像 + 标题 + 已启用 chip，删整条 v-tabs
 页签切换条，每页签视图顶部加干净标题行（返回仪表盘 + 标题 + 本页独有操作）。
 
+3.8.0 修订：顶栏瘦身部分被复刻原型取代——顶栏改走 115STRM 式毛玻璃
+窗口壳 CsxWindow（标题 + 已启用/任务运行中徽标 + 副标题，右侧刷新状态 /
+配置中心 / 关闭），dashboardRef 与刷新按钮随之恢复；v-tabs 删除、页签
+标题行、顶部留白等其余约定不变（见本文件其余测试）。
+
 只做静态断言（读源码文本），不启动构建、不碰线上实例：
 
 根因（Howard 手机验 3.7.5，图 1000010709_3_di95 / 1000010710_4_5klo /
@@ -96,48 +101,62 @@ def _pane_body(template: str, value: str) -> str:
     return template[start:]
 
 
-class TestHeaderSlimmed(unittest.TestCase):
-    def test_header_keeps_only_avatar_title_enabled_chip(self):
+class TestHeaderCsxWindow(unittest.TestCase):
+    def test_header_is_csx_window_with_badges_and_two_actions(self):
+        # 3.8.0：顶栏改走 115STRM 式毛玻璃窗口壳 CsxWindow（复刻原型）：
+        # 圆角图标 + 标题 + 已启用/任务运行中徽标 + 副标题；右侧只留
+        # 刷新状态 / 配置中心两个操作；关闭由 CsxWindow 的 on-close 接管。
         workbench = _read(WORKBENCH)
-        header = _header(_template(workbench))
-        # 头像 + 标题 + 已启用 chip 留下。
-        self.assertIn("mdi-cloud-sync-outline", header, "头像云图标保留")
-        self.assertIn("<h1>网盘订阅助手</h1>", header, "标题完整显示")
-        self.assertIn("已启用", header, "已启用 chip 保留")
-        self.assertIn("enabled-chip", header)
-        # 顶栏全部按钮删掉：手动添加、立即搜索/停止全部、刷新状态、
-        # 配置中心、更多菜单（含 v-menu 整块）。
+        template = _template(workbench)
+        self.assertIn("<CsxWindow", template, "工作台应挂 CsxWindow 窗口壳")
+        self.assertIn('title="网盘订阅助手"', template, "标题完整显示")
+        self.assertIn(
+            'subtitle="搜索、订阅、下载、整理、STRM 一站式"', template
+        )
+        self.assertIn(':task-running="taskRunning"', template)
+        # 已启用 / 任务运行中徽标由 CsxWindow 渲染（enabled 默认开）。
+        window = _read(os.path.join(COMPONENTS, "CsxWindow.vue"))
+        self.assertIn("已启用", window, "已启用徽标保留")
+        self.assertIn("任务运行中", window, "任务运行中徽标保留")
+        actions = template.split("<template #actions>", 1)[1].split(
+            "</template>", 1
+        )[0]
+        self.assertIn('title="刷新状态"', actions)
+        self.assertIn('@click="refreshDashboard"', actions)
+        self.assertIn('title="配置中心"', actions)
+        self.assertIn('@click="openConfig"', actions)
+        self.assertEqual(
+            actions.count("<button"), 2, "顶栏 actions 槽只剩两个按钮"
+        )
+        # 3.7.6 删掉的顶栏入口不得回来：手动添加、立即搜索/停止全部、
+        # 更多菜单（含 v-menu 整块）。
         for marker in (
             "manual-action",
             "sync-action",
-            "refresh-action",
-            "settings-action",
             "more-action",
             "v-menu",
-            "mdi-link-variant-plus",
-            "mdi-magnify",
-            "mdi-refresh",
-            "mdi-cog-outline",
             "mdi-dots-vertical",
             "mdi-stop-circle-outline",
-            "openManualDialog",
             "openImmediateSearchConfirm",
             "confirmStopSync",
             "refreshTopBar",
-            "openConfig",
         ):
-            self.assertNotIn(marker, header, f"顶栏不得再有 {marker}")
-        self.assertEqual(
-            header.count("<v-btn"), 1, "顶栏只剩一个 v-btn（宿主弹窗返回箭头）"
-        )
+            self.assertNotIn(marker, actions, f"顶栏不得再有 {marker}")
 
-    def test_host_dialog_back_arrow_kept(self):
+    def test_host_dialog_close_kept(self):
+        # 3.8.0：宿主弹窗关闭走 CsxWindow 的 on-close（isHostDialogPage
+        # 时调 closeHostDialog），不再是顶栏里的返回箭头 v-btn。
         workbench = _read(WORKBENCH)
-        header = _header(_template(workbench))
-        self.assertIn('v-if="isHostDialogPage"', header)
-        self.assertIn('class="close-action"', header)
-        self.assertIn('icon="mdi-arrow-left"', header)
-        self.assertIn("@click=\"closeHostDialog\"", header)
+        self.assertIn(
+            ':on-close="isHostDialogPage ? closeHostDialog : null"',
+            workbench,
+        )
+        self.assertIn("function closeHostDialog()", workbench)
+        self.assertNotIn(
+            'icon="mdi-arrow-left"',
+            _template(workbench),
+            "顶栏返回箭头已随 CsxWindow 壳移除",
+        )
 
     def test_title_no_longer_truncated(self):
         workbench = _read(WORKBENCH)
@@ -213,12 +232,14 @@ class TestTabsBarDeleted(unittest.TestCase):
         page = _read(os.path.join(COMPONENTS, "dashboard", "DashboardPage.vue"))
         self.assertIn("activeTaskCount", page)
 
-    def test_dashboard_ref_deleted_with_refresh_button(self):
-        # dashboardRef 只在已删的刷新按钮里用，绑定随之一并删掉；
-        # DashboardPage 自身的 defineExpose 不动（归首页路管）。
+    def test_dashboard_ref_kept_with_refresh_button(self):
+        # 3.8.0：顶栏刷新状态按钮回来了（CsxWindow actions 槽），
+        # dashboardRef + refreshDashboard 随之恢复；DashboardPage 自身
+        # 的 defineExpose 不动（归首页路管）。
         workbench = _read(WORKBENCH)
-        self.assertNotIn("dashboardRef", workbench)
-        self.assertNotIn("refreshTopBar", workbench)
+        self.assertIn("dashboardRef", workbench)
+        self.assertIn("function refreshDashboard()", workbench)
+        self.assertIn("dashboardRef.value?.refreshAll?.()", workbench)
         page = _read(os.path.join(COMPONENTS, "dashboard", "DashboardPage.vue"))
         self.assertIn("defineExpose({ refreshAll, refreshing })", page)
 

@@ -10,13 +10,39 @@ if (import.meta.env.DEV) {
 }
 // 3.3.0 阶段 0：删自研设计系统（styles/csx-theme.css 与 tokens.css 已删），
 // 只留 Vuetify 原生样式。
+// 3.8.0：115STRM 式 Apple 主题（复刻：styles/csx-theme.css，
+// 由 frontend.v3/p115strmhelper/src/styles/apple-theme.css 改名前缀
+// （p115 前缀改为 csx 前缀）而来；全部选择器带 csx 命名空间，合 §8.3 门禁）。
+import "./styles/csx-theme.css";
 import AppPage from "./components/AppPage.vue";
 
 const vuetify = createVuetify({
   components,
   directives,
   theme: {
-    defaultTheme: "dark",
+    // 115STRM main.js 同款 bluePinkWhite（primary #5bcffa，
+    // secondary #f5abb9），浅色主题。
+    defaultTheme: "bluePinkWhite",
+    themes: {
+      bluePinkWhite: {
+        dark: false,
+        colors: {
+          primary: "#5bcffa",
+          secondary: "#f5abb9",
+          accent: "#ffb8c9",
+          error: "#ff3b30",
+          warning: "#ff9f0a",
+          info: "#5bcffa",
+          success: "#34c759",
+          background: "#f6f9fc",
+          surface: "#ffffff",
+          "on-primary": "#05263b",
+          "on-secondary": "#ffffff",
+          "on-surface": "#0f172a",
+          "on-background": "#0f172a",
+        },
+      },
+    },
   },
 });
 

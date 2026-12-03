@@ -1,0 +1,293 @@
+<!-- 3.8.0：下载转存页（订阅同步分类下，复刻原型）。
+  - 下载支持的网盘 7 个：各行带登录状态，点开是各自凭证页
+    （Cookie/Token 密码框 + 扫码登录按钮；115 标目标盘，凭证与网盘
+    驱动页共用同一份 cookies 键；115 凭证页不放上传代理——代理只在
+    网盘驱动页）。凭证键以后端 core/config.py 的白名单为准。
+  - 链接直达转存：分享链接输入框 + 立即转存按钮，直存到转存目录
+    /Alist/影视/moviepilot/转存/；复用现有手动提交入口
+    POST plugin/{id}/sync/manual（resource_links），后端暂无
+    专用的链接直达转存端点。
+  - 下载到本地 /downloads/：非 115 源先下载到本地，再走 MP 下载器
+    监控 + 整理链搬到 115 媒体库。
+  - 转存控制（动漫优先下载合集、跳过其他季目录、跨季路径守卫、
+    媒体库已存在时跳过转存）与订阅范围整组在订阅管理页，不在本页。 -->
+<template>
+  <div class="csx-scope download-transfer-page">
+    <AppleSettingsGroup
+      title="下载支持的网盘"
+      icon="mdi-cloud-download-outline"
+      footer-note="点开每一行填该盘凭证；115 是目标盘。">
+      <AppleSettingsRow
+        v-for="drive in drives"
+        :key="drive.value"
+        :title="drive.title"
+        :description="drive.note"
+        :subtray-open="openDrive === drive.value"
+        :no-border="drive.value === drives[drives.length - 1]?.value">
+        <template #badge>
+          <span v-if="drive.value === targetDrive" class="csx-badge csx-badge--pink">目标盘</span>
+        </template>
+        <span :class="['csx-badge', loginBadgeClass(drive.value)]">{{ loginStatusText(drive.value) }}</span>
+        <v-btn
+          variant="text"
+          size="small"
+          :prepend-icon="openDrive === drive.value ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+          @click="openDrive = openDrive === drive.value ? '' : drive.value">
+          {{ openDrive === drive.value ? "收起" : "凭证" }}
+        </v-btn>
+        <template #subtray>
+          <div class="drive-credential">
+            <div v-for="field in drive.fields" :key="field.key" class="drive-credential-field">
+              <label class="drive-credential-label">{{ field.label }}</label>
+              <v-text-field
+                :model-value="config[field.key] || ''"
+                :type="field.type === 'password' ? 'password' : 'text'"
+                :placeholder="field.placeholder || ''"
+                variant="outlined"
+                density="compact"
+                hide-details
+                autocomplete="off"
+                @update:model-value="config[field.key] = $event" />
+              <div v-if="field.hint" class="drive-credential-hint">{{ field.hint }}</div>
+            </div>
+            <div class="drive-credential-actions">
+              <v-btn variant="outlined" size="small" prepend-icon="mdi-qrcode-scan" @click="emit('scan', drive.value)">
+                扫码登录
+              </v-btn>
+              <span v-if="drive.value === '115'" class="drive-credential-hint">
+                与网盘驱动页共用同一份 115 Cookie。
+              </span>
+            </div>
+          </div>
+        </template>
+      </AppleSettingsRow>
+    </AppleSettingsGroup>
+
+    <AppleSettingsGroup
+      title="链接直达转存"
+      icon="mdi-link-variant-plus"
+      footer-note="分享链接跳过搜索直接转存，直存到转存目录 /Alist/影视/moviepilot/转存/，再走网盘整理到媒体库。">
+      <div class="direct-transfer">
+        <v-text-field
+          v-model="shareLink"
+          label="分享链接"
+          placeholder="粘贴 115 / 夸克 / 阿里等分享链接"
+          variant="outlined"
+          density="compact"
+          hide-details
+          clearable />
+        <v-btn
+          color="primary"
+          variant="flat"
+          :loading="transferring"
+          :disabled="!shareLink.trim() || transferring"
+          @click="directTransfer">
+          立即转存
+        </v-btn>
+      </div>
+      <div v-if="transferMessage" :class="['csx-callout', transferOk ? 'csx-callout--success' : 'csx-callout--error']">
+        <span>{{ transferMessage }}</span>
+      </div>
+    </AppleSettingsGroup>
+
+    <AppleSettingsGroup title="下载到本地" icon="mdi-harddisk">
+      <div class="csx-callout csx-callout--info">
+        <v-icon size="18" color="info" icon="mdi-information-outline" />
+        <span>
+          非 115 源（夸克等）下载到本地 /downloads/，再走 MP 下载器监控 + 整理链搬到 115 媒体库；115
+          分享直接转存到转存目录，不经本地。
+        </span>
+      </div>
+    </AppleSettingsGroup>
+  </div>
+</template>
+
+<script setup>
+import { computed, ref } from "vue"
+import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue"
+import AppleSettingsRow from "../ui/AppleSettingsRow.vue"
+
+const props = defineProps({
+  api: { type: [Object, Function], required: true },
+  pluginId: { type: String, default: "CloudSubscribeX" },
+  config: { type: Object, required: true },
+  options: { type: Object, default: () => ({}) },
+})
+const emit = defineEmits(["scan", "notify"])
+
+// 7 个盘（原型口径）；凭证键以后端 core/config.py 白名单为准。
+const DRIVES = [
+  {
+    value: "115",
+    title: "115",
+    note: "目标盘：分享直存与媒体库都在 115",
+    fields: [{ key: "cookies", label: "115 Cookie", type: "password", hint: "可直接填写或点击右侧二维码按钮扫码登录" }],
+  },
+  {
+    value: "123",
+    title: "123",
+    note: "123 网盘",
+    fields: [{ key: "p123_token", label: "123 Token", type: "password" }],
+  },
+  {
+    value: "quark",
+    title: "夸克",
+    note: "夸克网盘",
+    fields: [{ key: "quark_cookie", label: "夸克 Cookie", type: "password" }],
+  },
+  {
+    value: "alipan",
+    title: "阿里云盘",
+    note: "阿里云盘",
+    fields: [
+      { key: "alipan_access_token", label: "Access Token", type: "password" },
+      { key: "alipan_refresh_token", label: "Refresh Token", type: "password" },
+    ],
+  },
+  {
+    value: "guangya",
+    title: "光鸭",
+    note: "光鸭网盘",
+    fields: [{ key: "guangya_access_token", label: "Access Token", type: "password" }],
+  },
+  {
+    value: "tianyi",
+    title: "天翼",
+    note: "天翼云盘",
+    fields: [
+      { key: "tianyi_cookie", label: "天翼 Cookie", type: "password" },
+      { key: "tianyi_access_token", label: "Access Token", type: "password" },
+    ],
+  },
+  {
+    value: "yun139",
+    title: "移动",
+    note: "移动云盘（139）",
+    fields: [{ key: "yun139_authorization", label: "Authorization", type: "password" }],
+  },
+]
+
+const drives = computed(() => {
+  const known = new Set(DRIVES.map((d) => d.value))
+  const fromOptions = Array.isArray(props.options.cloudDrives) ? props.options.cloudDrives : []
+  const extra = fromOptions
+    .filter((d) => d?.value && !known.has(d.value))
+    .map((d) => ({ value: d.value, title: d.title || d.name || d.value, note: "", fields: [] }))
+  return [...DRIVES, ...extra]
+})
+
+const targetDrive = computed(() => String(props.config.cloud_drive || "115"))
+
+const openDrive = ref("")
+
+function accountState(value) {
+  const accounts = props.options.accounts || props.options.searchAccounts || {}
+  const entry = accounts?.[value]
+  if (!entry || typeof entry !== "object") return null
+  if (entry.logged_in === true || entry.configured === true || entry.status === "ok") return true
+  if (entry.logged_in === false || entry.configured === false) return false
+  return null
+}
+
+function loginStatusText(value) {
+  const state = accountState(value)
+  if (state === true) return "已登录"
+  if (state === false) return "未登录"
+  const hasCredential = (DRIVES.find((d) => d.value === value)?.fields || []).some(
+    (f) => String(props.config[f.key] || "").trim() !== "",
+  )
+  return hasCredential ? "已填凭证" : "未知"
+}
+
+function loginBadgeClass(value) {
+  const text = loginStatusText(value)
+  if (text === "已登录" || text === "已填凭证") return "csx-badge--green"
+  if (text === "未登录") return "csx-badge--red"
+  return "csx-badge--neutral"
+}
+
+const shareLink = ref("")
+const transferring = ref(false)
+const transferMessage = ref("")
+const transferOk = ref(false)
+
+function unwrapResponse(raw) {
+  if (raw?.data && typeof raw.data === "object" && "success" in raw.data) return raw.data
+  return raw || {}
+}
+
+async function directTransfer() {
+  const link = shareLink.value.trim()
+  if (!link || transferring.value) return
+  transferring.value = true
+  transferMessage.value = ""
+  try {
+    // 复用现有手动提交入口 /sync/manual（ManualResourceDialog 同款）：
+    // 分享链接跳过搜索直接转存；后端暂无专用的链接直达转存端点。
+    const result = unwrapResponse(
+      await props.api.post(`plugin/${props.pluginId}/sync/manual`, {
+        subscribe_id: null,
+        media: null,
+        resource_links: [link],
+      }),
+    )
+    if (result.success === false) throw new Error(result.message || "转存失败")
+    transferOk.value = true
+    transferMessage.value = result.message || "已提交转存，直存到转存目录。"
+    shareLink.value = ""
+  } catch (error) {
+    transferOk.value = false
+    transferMessage.value = error?.message || String(error)
+  } finally {
+    transferring.value = false
+  }
+}
+</script>
+
+<style scoped>
+.download-transfer-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.drive-credential {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.drive-credential-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.drive-credential-label {
+  font-size: 0.81rem;
+  font-weight: 600;
+}
+
+.drive-credential-hint {
+  font-size: 0.76rem;
+  color: var(--csx-text-secondary);
+}
+
+.drive-credential-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.direct-transfer {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.direct-transfer > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+</style>

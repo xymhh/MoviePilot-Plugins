@@ -115,19 +115,23 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         self.assertIn('const DEFAULT_TAB = "subscribe"', WORKBENCH)
 
     def test_bento_tiles_and_self_made_classes_gone(self):
-        self.assertNotIn("csx-", WORKBENCH, "PluginWorkbench 不得再含任何 csx-* 类名")
+        # 3.8.0 修订：115STRM 式窗口壳与主题类名按任务书复刻回来——
+        # 工作台只允许 CsxWindow 壳 + 顶栏 actions 槽的 csx-btn 按钮类；
+        # 旧 Bento 瓷片 / 失败速览 / 运行状态卡仍不得回来。
+        self.assertIn("<CsxWindow", TEMPLATE, "工作台应挂 CsxWindow 窗口壳")
+        self.assertIn("csx-btn", TEMPLATE, "顶栏 actions 槽用主题按钮类")
         for gone in (
             "csx-workbench-bento",
             "csx-history-bezel",
-            "csx-badge",
             "csx-tile",
-            "csx-window",
-            "csx-squircle",
             "功能瓷片",
             "失败速览",
             "运行状态卡",
         ):
             self.assertNotIn(gone, TEMPLATE, f"自研结构未删干净：{gone}")
+        window = _read(SRC / "components" / "CsxWindow.vue")
+        self.assertIn("csx-badge", window, "已启用/任务运行中徽标由 CsxWindow 渲染")
+        self.assertIn("csx-squircle", window, "圆角图标由 CsxWindow 渲染")
         self.assertNotIn("forceReloadApp", WORKBENCH, "点版本号清缓存重载已删除")
 
     def test_subscribe_tab_reuses_upstream_runtime_card(self):
@@ -194,23 +198,29 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         self.assertNotIn("html:has", STYLE)
         self.assertNotIn("body:has", STYLE)
         # 3.7.6：页签切换条已删，不再断言页签栏位置与 sticky；顶栏固定
-        # 在外层 flex 列里（滚动区之外），.workspace-body 是唯一滚动区——
-        # 样式里只此一处 overflow-y: auto，其余容器无内部滚动。
-        self.assertLess(TEMPLATE.index("<header"), TEMPLATE.index('class="workspace-body"'))
+        # 在外层 flex 列里（滚动区之外）。3.8.0：顶栏与滚动区搬进 CsxWindow
+        # 壳——<header> 在 .csx-window-body 之前，body 是唯一实际滚动区；
+        # 工作台样式里仍只此一处 overflow-y: auto（.workspace-body 内容容器）。
+        window = _read(SRC / "components" / "CsxWindow.vue")
+        template = window.split("<template>", 1)[1]
+        self.assertLess(template.index("<header"), template.index('class="csx-window-body"'))
+        self.assertIn("<CsxWindow", TEMPLATE, "工作台应挂 CsxWindow 窗口壳")
         self.assertNotIn("workspace-tabs-wrap", TEMPLATE, "3.7.6 页签切换条已删")
         self.assertNotIn("workspace-tabs-wrap", STYLE, "3.7.6 页签切换条样式已删")
         self.assertNotIn("position: sticky", STYLE, "3.7.6 不再有页签栏 sticky")
-        self.assertEqual(STYLE.count("overflow-y: auto"), 1, "唯一滚动区只能是 .workspace-body")
+        self.assertEqual(STYLE.count("overflow-y: auto"), 1, "工作台样式里唯一滚动区仍是 .workspace-body")
         self.assertNotIn("overflow-y: scroll", STYLE, "其余容器不得另设滚动区")
 
     def test_version_chip_removed_and_doctor_moved_to_drive_tab(self):
         # 3.7.5：顶栏按 115STRM 首页截图重排，版本 chip 与“同步中/就绪”
         # 状态 chip 已删（3.7.4 真机验证确认的残留），改为已启用徽标。
+        # 3.8.0：已启用徽标由 CsxWindow 渲染（工作台模板里只挂壳）。
         self.assertNotIn("version-chip", TEMPLATE)
         self.assertNotIn("currentVersion", WORKBENCH)
         self.assertNotIn("就绪", TEMPLATE)
         self.assertNotIn("同步中", TEMPLATE)
-        self.assertIn("已启用", TEMPLATE)
+        window = _read(SRC / "components" / "CsxWindow.vue")
+        self.assertIn("已启用", window, "已启用徽标由 CsxWindow 渲染")
         # #46 §6：体检不在「更多」菜单里（在网盘驱动页卡片），
         # 离线任务不在菜单里（在下载页常驻）。
         self.assertNotIn('title="体检"', TEMPLATE)

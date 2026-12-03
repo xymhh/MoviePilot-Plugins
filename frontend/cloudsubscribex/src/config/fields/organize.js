@@ -60,8 +60,8 @@ export function createOrganizeSection() {
       {
         title: "定时整理",
         icon: "mdi-calendar-clock-outline",
-        hint: "开启后按 Cron 跑漏斗扫描对账，只分类记日志",
-        detail: "漏斗关时不跑。旧整理台定时扫描随源目录退役而停用，手动整理仍可在整理台页面上现选源目录。",
+        hint: "开启后按间隔跑定时整理",
+        detail: "手动整理仍可在整理台页面上现选源目录。",
         fields: [
           {
             key: "organize_schedule_enabled",
@@ -71,12 +71,17 @@ export function createOrganizeSection() {
             cols: 4,
           },
           {
-            key: "organize_schedule_cron",
-            label: "执行周期",
-            type: "cron",
-            default: "0 4 * * *",
-            placeholder: "0 4 * * *",
-            hint: "默认每天 04:00；修改后需保存并重启插件生效",
+            // 3.8.0：定时从固定时间点改成间隔模式（默认 24 小时，
+            // 与旧每天一次对等）；新键 organize_schedule_interval_hours
+            // 由后端接线，旧 organize_schedule_cron 已删。
+            key: "organize_schedule_interval_hours",
+            label: "执行间隔",
+            type: "number",
+            default: 24,
+            min: 1,
+            max: 168,
+            suffix: "小时",
+            hint: "默认 24 小时；修改后需保存并重启插件生效",
             cols: 4,
             show: enabled("organize_schedule_enabled"),
           },
@@ -85,8 +90,8 @@ export function createOrganizeSection() {
             label: "扫描后自动执行",
             type: "switch",
             default: true,
-            hint: "仅整理台定时扫描用；04:00 跑漏斗扫描对账",
-            detail: "dry-run，不执行；本开关不影响它。",
+            // 待核实（#13）：本开关语义待后端核实后定稿，核实前不编文案。
+            hint: "待核实（#13）：语义待后端核实",
             cols: 4,
             show: enabled("organize_schedule_enabled"),
           },

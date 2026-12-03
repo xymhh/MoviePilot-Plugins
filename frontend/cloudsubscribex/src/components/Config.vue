@@ -2,7 +2,7 @@
   <!-- 3.5.0 阶段 3：设置页换回上游视觉——自研 csx-* 类名已清干净，
     只用 Vuetify 原生组件与 MP 主题变量；设置页以 v-dialog attach="body"
     传送到 body 之外。 -->
-  <div class="cloud-subscribe-config">
+  <div class="cloud-subscribe-config csx-scope">
     <v-card flat class="border rounded-lg config-shell">
       <div class="config-layout">
         <!-- 左侧通顶侧边栏：融合品牌标题，结构化层级与精致底座 -->
@@ -134,8 +134,49 @@
             </div>
             <transition v-else name="fade-slide" mode="out-in">
               <div :key="activeTab" class="config-window-section">
+                <!-- 3.8.0：订阅同步下的子页切换（复刻原型）：配置列表 /
+                  搜索渠道 / 下载转存；搜索时不显示。 -->
+                <div v-if="currentSection?.value === 'subscribe-sync'" class="config-subview-nav">
+                  <AppleSegmentedControl v-model="configSubView" :items="CONFIG_SUBVIEWS" />
+                </div>
+                <SearchChannelsPage
+                  v-if="currentSection?.value === 'subscribe-sync' && configSubView === 'channels'"
+                  :api="api"
+                  :plugin-id="pluginId"
+                  :config="config"
+                  :options="options"
+                  :section="currentSection"
+                  :refreshing-accounts="refreshingAccounts"
+                  :testing-source="testingSource"
+                  :testing-auto-subscribe="testingAutoSubscribe"
+                  :testing-proxy="testingProxy"
+                  :testing-auto-subscribe-proxy="testingAutoSubscribeProxy"
+                  :hdhive-oauth-action="hdhiveOauthAction"
+                  @scan="openQrCode"
+                  @browse-directory="openDirectoryPicker"
+                  @test-source="openSourceTest"
+                  @test-auto-subscribe="testAutoSubscribe"
+                  @test-proxy="testSearchProxy"
+                  @test-auto-subscribe-proxy="testAutoSubscribeProxy"
+                  @refresh-account="refreshAccount"
+                  @hdhive-oauth-start="startHdhiveOAuth"
+                  @hdhive-oauth-exchange="exchangeHdhiveOAuth"
+                  @checkin-result="handleCheckinResult"
+                  @copy-text="copyText"
+                  @load-options="loadDynamicOptions"
+                  @refresh-options="refreshDynamicOptions"
+                  @notify="notify"
+                  @goto-tg-monitor="gotoTgMonitor" />
+                <DownloadTransferPage
+                  v-else-if="currentSection?.value === 'subscribe-sync' && configSubView === 'transfer'"
+                  :api="api"
+                  :plugin-id="pluginId"
+                  :config="config"
+                  :options="options"
+                  @scan="openQrCode"
+                  @notify="notify" />
                 <ConfigSection
-                  v-if="currentSection"
+                  v-else-if="currentSection"
                   :section="currentSection"
                   :config="config"
                   :options="options"
@@ -164,9 +205,8 @@
             </transition>
           </div>
 
-          <!-- 底部操作栏（3.5.0 改回上游：plain Vuetify 底栏，不再是毛玻璃
-            Dock；保存流程、loading、进度条、snackbar 全部不动。
-            没有全量同步入口，不加。 -->
+          <!-- 底部 Dock（3.8.0 复刻原型：左侧粉色按钮；右侧全量同步 +
+            保存配置——全页唯一保存入口）。 -->
           <footer class="config-actions">
             <v-progress-linear v-if="saving" class="save-progress" color="primary" indeterminate />
             <v-slide-y-transition>
@@ -175,7 +215,26 @@
                 正在保存配置
               </div>
             </v-slide-y-transition>
+            <v-btn
+              class="save-config-button"
+              variant="flat"
+              color="secondary"
+              prepend-icon="mdi-restore"
+              :disabled="!isDirty"
+              title="放弃未保存的修改，回到上次保存的状态"
+              @click="restoreConfig">
+              还原更改
+            </v-btn>
             <div class="actions-spacer"></div>
+            <v-btn
+              color="primary"
+              variant="outlined"
+              prepend-icon="mdi-sync"
+              :loading="fullSyncing"
+              title="启动全部订阅搜索"
+              @click="fullSync">
+              全量同步
+            </v-btn>
             <v-btn
               color="primary"
               class="save-config-button"
@@ -261,8 +320,13 @@ import {computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, re
 import {useDisplay} from "vuetify";
 // 3.3.0 阶段 0：自研设计系统已删（styles/csx-theme.css 不存在），
 // 设置页只用 Vuetify 原生样式；视觉换回上游是阶段 3 的事。
+// 3.8.0：115STRM 式 Apple 主题回归（main.js 导入 styles/csx-theme.css，
+// 根节点挂 .csx-scope）；订阅同步下的搜索渠道 / 下载转存是独立子页。
+import AppleSegmentedControl from "./ui/AppleSegmentedControl.vue";
 import ConfigSection from "./config/ConfigSection.vue";
 import ConfigSidebar from "./config/ConfigSidebar.vue";
+import DownloadTransferPage from "./config/DownloadTransferPage.vue";
+import SearchChannelsPage from "./config/SearchChannelsPage.vue";
 import ConfigSourceTestDialog from "./config/ConfigSourceTestDialog.vue";
 import ConfigAutoSubscribeTestDialog from "./config/ConfigAutoSubscribeTestDialog.vue";
 import ConfigResourcePreviewDialog from "./config/ConfigResourcePreviewDialog.vue";
@@ -410,6 +474,35 @@ const isMobile = computed(() => (display?.smAndDown?.value ?? false) || (typeof 
 const config = reactive(JSON.parse(JSON.stringify(props.initialConfig || {})))
 const activeTab = ref("common")
 
+// 3.8.0：订阅同步下的子页切换（复刻原型）：配置列表 / 搜索渠道 /
+// 下载转存；切分组时回到配置列表。
+const configSubView = ref("list")
+const CONFIG_SUBVIEWS = [
+  {value: "list", label: "配置列表", icon: "mdi-format-list-bulleted"},
+  {value: "channels", label: "搜索渠道", icon: "mdi-magnify"},
+  {value: "transfer", label: "下载转存", icon: "mdi-cloud-download-outline"},
+]
+function gotoTgMonitor() {
+  // TG 频道列表由其他功能 → 频道监控分组维护。
+  activeTab.value = "other"
+  configSubView.value = "list"
+}
+
+const fullSyncing = ref(false)
+async function fullSync() {
+  if (fullSyncing.value) return
+  fullSyncing.value = true
+  try {
+    const response = unwrapResponse(await api.post("plugin/CloudSubscribeX/sync/start", {}))
+    if (response.success === false) throw new Error(response.message || "全量同步失败")
+    notify(response.message || "全量同步已开始")
+  } catch (error) {
+    notify(error?.message || String(error), "error")
+  } finally {
+    fullSyncing.value = false
+  }
+}
+
 // 3.1.8 脏检查（原先没有 dirty 逻辑，顶栏徽标与“还原更改”都是新增）：
 // 快照 = 打开时的配置 JSON，与当前 config 逐字比对。
 const savedSnapshot = ref(JSON.stringify(JSON.parse(JSON.stringify(props.initialConfig || {}))))
@@ -439,6 +532,7 @@ function restoreConfig() {
 
 function onNavClick(val, event) {
   activeTab.value = val;
+  configSubView.value = "list";
   if (event?.currentTarget) {
     event.currentTarget.scrollIntoView({behavior: "smooth", inline: "center", block: "nearest"});
   }
@@ -449,12 +543,12 @@ function onNavClick(val, event) {
 //（sectionCountsReady）要跟着它变，否则徽标永远等不到加载完成。
 const optionScopeByTab = Object.freeze({
   common: ["base"],
-  tracking: ["base"],
-  transfer: ["subscriptions"],
-  playback: ["base"],
-  notify: ["notify", "checkin"],
-  channels: ["search"],
-  drive: ["drive"],
+  basic: ["base"],
+  "subscribe-sync": ["base", "subscriptions", "search"],
+  "drive-mgmt": ["drive", "base"],
+  "strm-gen": ["base"],
+  other: ["notify", "checkin"],
+  system: ["notify"],
 })
 const loadedOptionScopes = ref(new Set())
 const optionScopeRequests = new Map()
@@ -576,9 +670,9 @@ const sectionCountsReady = computed(() => {
 
 // v1.29.5：设置搜索（Config 页顶部输入框；仅搜静态项，按 label /
 // key / hint 匹配，命中字段按所属任务组展示；搜索时替代当前分组视图）。
-// 静态项总数现为 232（v1.29.5 的 227 之后加了漏斗等字段，见
-// tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS；#46 删 8 个与
-// drive/p115/definition.py 重复的上传字段，240−8=232）。
+// 静态项总数现为 251（3.8.0：漏斗 11 键删、驱动静态兜底 30 项入，
+// 定时 cron 改间隔键净 0；见 tests/test_config_regroup_1_29_5.py
+// 的 TASK_COUNTS；#46 删 8 个与 drive/p115/definition.py 重复的上传字段，240−8=232）。
 const searchQuery = ref("")
 const isSearching = computed(() => Boolean(String(searchQuery.value || "").trim()))
 const searchResultSection = computed(() =>
@@ -591,16 +685,15 @@ const searchResultSection = computed(() =>
 // v1.29.5：常用设置从 8 项扩到 20 项（分组表 GROUPING.md 开头所列）。
 // 取字段时读 baseSections（全部 6 个任务 section，未按高级折叠过滤），
 // 否则取不到 enable_cloud_upgrade（洗版设置，高级）。
-// v1.30.0 阶段 4：organize_after_transfer 与 organize_source_path
-// 随漏斗接管退役，由 funnel_enabled 与 funnel_scan_dry_run 顶替。
+// 3.8.0：漏斗已删，常用设置里的两处整理键是定时整理启用 + 执行间隔。
 const COMMON_FIELD_KEYS = Object.freeze([
   "enabled",
   "cloud_drive",
   "cron",
   "platform_download_policy",
   "cross_transfer_enabled",
-  "funnel_enabled",
-  "funnel_scan_dry_run",
+  "organize_schedule_enabled",
+  "organize_schedule_interval_hours",
   "enable_cloud_upgrade",
   "tg_monitor_enabled",
   "strm_generate_enabled",
@@ -646,8 +739,8 @@ function buildCommonSection(list) {
     groups.push({title: "基础", icon: "mdi-cog-outline", fields: baseFields})
   }
   const transferFields = pick([
-    "funnel_enabled",
-    "funnel_scan_dry_run",
+    "organize_schedule_enabled",
+    "organize_schedule_interval_hours",
     "cross_transfer_enabled",
     "enable_cloud_upgrade",
     "upgrade_episode_limit",
@@ -686,7 +779,8 @@ function buildCommonSection(list) {
 const navGroups = computed(() => {
   const all = sections.value || [];
   const map = new Map(all.map((s) => [s.value, s]));
-  // v1.29.5：导航不再用 4 组白名单，6 个任务组直出；常用设置是默认页签，
+  // 3.8.0：设置页左栏 6 个分组（复刻原型）：基础设置 / 订阅同步 /
+  // 网盘管理 / STRM生成 / 其他功能 / 系统配置；常用设置是默认页签，
   // 单独成组排第一（v1.29.3 起默认打开）。
   const groups = [
     {
@@ -694,28 +788,28 @@ const navGroups = computed(() => {
       items: ["common"].map((v) => map.get(v)).filter(Boolean),
     },
     {
-      name: "追更",
-      items: ["tracking"].map((v) => map.get(v)).filter(Boolean),
+      name: "基础设置",
+      items: ["basic"].map((v) => map.get(v)).filter(Boolean),
     },
     {
-      name: "转存",
-      items: ["transfer"].map((v) => map.get(v)).filter(Boolean),
+      name: "订阅同步",
+      items: ["subscribe-sync"].map((v) => map.get(v)).filter(Boolean),
     },
     {
-      name: "播放",
-      items: ["playback"].map((v) => map.get(v)).filter(Boolean),
+      name: "网盘管理",
+      items: ["drive-mgmt"].map((v) => map.get(v)).filter(Boolean),
     },
     {
-      name: "通知与签到",
-      items: ["notify"].map((v) => map.get(v)).filter(Boolean),
+      name: "STRM生成",
+      items: ["strm-gen"].map((v) => map.get(v)).filter(Boolean),
     },
     {
-      name: "渠道",
-      items: ["channels"].map((v) => map.get(v)).filter(Boolean),
+      name: "其他功能",
+      items: ["other"].map((v) => map.get(v)).filter(Boolean),
     },
     {
-      name: "网盘与基础",
-      items: ["drive"].map((v) => map.get(v)).filter(Boolean),
+      name: "系统配置",
+      items: ["system"].map((v) => map.get(v)).filter(Boolean),
     },
   ];
   return groups.filter((g) => g.items.length > 0);
@@ -805,8 +899,8 @@ const filteredTestItems = computed(() => {
 })
 
 const sourceNames = computed(() => {
-  // v1.29.5：搜索渠道 subtabs 随 search 并入任务组“渠道”。
-  const searchSec = allSections.value.find((s) => s.value === "channels");
+  // 3.8.0：搜索渠道 subtabs 随 search 并入任务组“订阅同步”。
+  const searchSec = allSections.value.find((s) => s.value === "subscribe-sync");
   const result = {}
   ;(searchSec?.subtabs || []).forEach((t) => {
     if (t.value && t.value !== "common") result[t.value] = t.title;
@@ -815,8 +909,8 @@ const sourceNames = computed(() => {
 });
 
 const autoSubscribeProviderNames = computed(() => {
-  // v1.29.5：榜单源 subtabs 随“订阅源”并入任务组“追更”。
-  const subSec = allSections.value.find((s) => s.value === "tracking");
+  // 3.8.0：榜单源 subtabs 随“订阅源”并入任务组“订阅同步”。
+  const subSec = allSections.value.find((s) => s.value === "subscribe-sync");
   const result = {}
   ;(subSec?.subtabs || []).forEach((t) => {
     if (t.value && t.value !== "global") result[t.value] = `${t.title}榜单`;
@@ -1902,6 +1996,13 @@ watch(
   border-top: 1px solid rgba(var(--v-border-color), 0.06);
   background-color: rgb(var(--v-theme-surface));
   flex-shrink: 0;
+}
+
+/* 3.8.0：订阅同步子页切换条（AppleSegmentedControl）。 */
+.config-subview-nav {
+  margin: 0 0 12px;
+  display: flex;
+  justify-content: flex-start;
 }
 
 .actions-spacer {

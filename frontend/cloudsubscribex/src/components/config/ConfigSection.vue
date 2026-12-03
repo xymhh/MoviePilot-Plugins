@@ -621,7 +621,9 @@ const emit = defineEmits([
 const hasText = (value) => Boolean(String(value || "").trim())
 
 const resetDialogVisible = ref(false);
-const isSearchSection = computed(() => props.section?.value === "channels");
+// 3.8.0：搜索渠道并入“订阅同步”组；“通用设置”子页签（common）仍不
+// 参与按子页签恢复默认值（它下面是全部无 tab 分组，重置会误伤）。
+const isSearchSection = computed(() => props.section?.value === "subscribe-sync");
 const currentSubtabTitle = computed(() => {
   const current = (props.section?.subtabs || []).find((t) => t.value === activeSubtab.value);
   return current?.title || activeSubtab.value || "该项";

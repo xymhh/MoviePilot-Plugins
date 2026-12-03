@@ -6,8 +6,10 @@
   折叠状态沿用 ConfigSection 的 localStorage 分组记忆，不新发明存储。
 - 行高/留白统一为 ConfigSection 的 --csx-config-* 变量，设置弹窗与
   七页签共用同一组件、同一变量，两处天然一致。
-- 总数不变：静态 232（TASK_COUNTS）+ 动态 8（#46 移入 v3 p115
-  definition.py 的上传字段）= 240，一个不少；key/默认值/类型全不动。
+- 总数：静态 251（TASK_COUNTS）——3.8.0：232 − 11 漏斗键 + 驱动静态
+  手填 30 项（含 #46 移入 v3 p115 definition.py 的 8 个动态上传字段，
+  静态兜底与动态 schema 互斥、只计一份，见 drive/index.js）；key/
+  默认值/类型全不动。
 
 运行：``cd <repo> && python -m unittest tests.test_csx_settings_tidy_3_7_7 -v``
 """
@@ -68,12 +70,12 @@ VERSION_PY = os.path.join(
 PACKAGE_V3 = os.path.join(REPO_ROOT, "package.v3.json")
 
 TASK_COUNTS = {
-    "tracking": 91,
-    "transfer": 75,
-    "playback": 18,
-    "notify": 18,
-    "channels": 23,
-    "drive": 7,
+    "basic": 7,
+    "subscribe-sync": 148,
+    "drive-mgmt": 46,
+    "strm-gen": 26,
+    "other": 15,
+    "system": 9,
 }
 
 # #46 移入 v3 p115 definition.py 的 8 个动态上传字段（静态 232 之外的
@@ -93,14 +95,16 @@ DYNAMIC_UPLOAD_KEYS = (
 # fields.js 的 markAdvancedGroups 产出）。设置弹窗与七页签分开列——
 # 两边有同名 value（如 channels），期望不同。
 EXPECTED_ADVANCED_GROUPS_DIALOG = {
-    "transfer": ("整理范围", "定时整理", "洗版功能", "入库择优（按体积）", "洗版范围", "洗版参数"),
-    "playback": ("生成设置", "增量补齐", "全量校准", "反代设置"),
-    "notify": ("签到详情", "统一调度"),
+    "subscribe-sync": ("洗版功能", "入库择优（按体积）", "洗版范围", "洗版参数"),
+    "drive-mgmt": ("115账号", "请求超时", "网盘驱动", "整理范围", "定时整理"),
+    "strm-gen": ("生成设置", "增量补齐", "全量校准", "反代设置"),
+    "other": ("签到详情", "统一调度"),
 }
 EXPECTED_ADVANCED_GROUPS_TABS = {
     "subscribe": ("洗版功能", "入库择优（按体积）", "洗版范围", "洗版参数"),
     "organize": ("整理范围", "定时整理"),
     "strm": ("生成设置", "增量补齐", "全量校准", "反代设置"),
+    "drive": ("115账号", "请求超时", "网盘驱动"),
     "channels": ("签到详情", "统一调度"),
 }
 
@@ -110,7 +114,6 @@ CORE_KEYS_MUST_STAY_VISIBLE = (
     "cloud_drive",
     "cron",
     "cross_transfer_enabled",
-    "funnel_enabled",
     "tg_monitor_enabled",
     "notify",
     "media_server_refresh_enabled",
@@ -132,7 +135,6 @@ DETAIL_SPOT_CHECKS = {
     "media_exists_guard_enabled": "宝珠 E21",
     "strm_base_url": "/redirect",
     "episode_dedup_enabled": "新旧共存",
-    "funnel_enabled": "kill-switch",
 }
 
 HINT_MAX_LEN = 40
@@ -199,9 +201,10 @@ def _assembly_data():
     __import__("shutil").which("node") is None, "node 不可用"
 )
 class TestSettingsTotalUnchanged(unittest.TestCase):
-    """总数不变：静态 232 + 动态 8 = 240，一个不少；key 无重叠、无丢失。"""
+    """总数：静态 251 + 动态 schema（有则替代静态、不重复计）；
+    3.8.0：232 − 11 漏斗键 + 驱动静态 30 = 251，key 无重叠、无丢失。"""
 
-    def test_static_total_still_232_with_same_task_counts(self):
+    def test_static_total_still_251_with_same_task_counts(self):
         data = _assembly_data()
         counts = {}
         all_keys = []
@@ -215,8 +218,8 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             counts[section["value"]] = len(keys)
             all_keys.extend(keys)
         self.assertEqual(counts, TASK_COUNTS)
-        self.assertEqual(len(all_keys), 232)
-        self.assertEqual(len(set(all_keys)), 232)
+        self.assertEqual(len(all_keys), 251)
+        self.assertEqual(len(set(all_keys)), 251)
 
     def test_dynamic_upload_keys_still_in_v3_p115_definition(self):
         path = os.path.join(
@@ -232,7 +235,7 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             self.assertIn(f'key="{key}"', source, f"动态上传字段丢失：{key}")
 
     def test_tabs_cover_same_static_keys(self):
-        # 七页签字段并集 + TAB_CONFIG_ONLY_KEYS（9 键，只留设置页）= 232
+        # 七页签字段并集 + TAB_CONFIG_ONLY_KEYS（9 键，只留设置页）= 251
         # 静态；页签本身不新增字段（见 tabFields.js 头注释）。
         data = _assembly_data()
         tab_keys = {
@@ -249,8 +252,8 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             for f in g["fields"]
             if f["key"]
         }
-        self.assertEqual(len(tab_keys | dialog_keys), 232)
-        self.assertEqual(len(tab_keys), 232 - 9)
+        self.assertEqual(len(tab_keys | dialog_keys), 251)
+        self.assertEqual(len(tab_keys), 251 - 9)
 
 
 class TestHintOneSentence(unittest.TestCase):
@@ -411,7 +414,8 @@ class TestAdvancedGroupsCollapsed(unittest.TestCase):
 
     def test_advanced_field_count_unchanged(self):
         # 划分口径不变：36 个高级字段（organize 8 + upgrade 11 +
-        # strm 9 + emby 4 + checkin 4），只改呈现，不改判定。
+        # strm 9 + emby 4 + checkin 4）+ 3.8.0 驱动静态 30 项（115账号
+        # 4 + 请求超时 9 + 网盘驱动 17），只改呈现，不改判定。
         data = _assembly_data()
         advanced = {
             f["key"]
@@ -420,7 +424,7 @@ class TestAdvancedGroupsCollapsed(unittest.TestCase):
             for f in g["fields"]
             if f["advanced"]
         }
-        self.assertEqual(len(advanced), 36)
+        self.assertEqual(len(advanced), 66)
 
     def test_core_keys_stay_visible_outside(self):
         data = _assembly_data()
@@ -614,8 +618,8 @@ class TestMobileNavSingleRow(unittest.TestCase):
         self.assertEqual(
             values,
             [
-                "tracking", "transfer", "playback",
-                "notify", "channels", "drive",
+                "basic", "subscribe-sync", "drive-mgmt",
+                "strm-gen", "other", "system",
             ],
         )
         config = _read(CONFIG_VUE)

@@ -6,6 +6,11 @@ AppPage 与 AppPageChannels 去窗壳改成 plain v-container，PluginWorkbench
 的 html/body 全局滚动锁删除；阶段 1 侧边栏只留“网盘订阅仪表盘”入口，
 新增 DashboardPage，渠道管理从侧边栏撤下但直达路由保留。
 
+3.8.0 修订：csx-theme.css 按任务书复刻回来（115STRM apple-theme.css
+改名 .csx-*，唯一入口 main.js，不得含 .v- 选择器）；tokens.css 与
+useThemeAdapter.js 仍保持删除。其余接线（plain 容器、侧边栏、路由）
+不变。
+
 只做静态断言（读源码文本）。注意：tests/test_sidebar_channels_1_9_89.py
 测的是 plugins.v2 的旧版注册表（v2 冻结不动），本文件测 plugins.v3。
 """
@@ -58,8 +63,14 @@ def _sidebar_nav_body() -> str:
 
 class TestDesignSystemRemoved(unittest.TestCase):
     def test_theme_files_are_gone(self):
+        # 3.8.0 修订：csx-theme.css 回来了——按任务书复用 115STRM 的
+        # apple-theme.css（.p115-* 改名 .csx-*）；tokens.css 与
+        # useThemeAdapter.js 仍是 3.3.0 删掉的状态，不得回来。
+        self.assertTrue(
+            os.path.exists(os.path.join(SRC, "styles", "csx-theme.css")),
+            "3.8.0 应有复刻主题：styles/csx-theme.css",
+        )
         for relpath in (
-            os.path.join("styles", "csx-theme.css"),
             os.path.join("styles", "tokens.css"),
             os.path.join("composables", "useThemeAdapter.js"),
         ):
@@ -69,9 +80,11 @@ class TestDesignSystemRemoved(unittest.TestCase):
             )
 
     def test_no_source_imports_theme_system(self):
-        # 只查 import 语句（注释里提文件名不算，3.3.0 的注释会写“已删”）。
+        # 3.8.0 修订：main.js 导入 csx-theme.css 是复刻主题的唯一入口；
+        # tokens.css / useThemeAdapter 不得再被 import；csx-theme.css
+        # 本身不得含 .v- 选择器（§8.3 联邦 CSS 门禁）。
         pattern = re.compile(
-            r"^\s*(?:import|@import)\s+[^;\n]*(?:csx-theme|tokens\.css|useThemeAdapter)",
+            r"^\s*(?:import|@import)\s+[^;\n]*(?:tokens\.css|useThemeAdapter)",
             re.MULTILINE,
         )
         for root, _dirs, files in os.walk(SRC):
@@ -82,8 +95,14 @@ class TestDesignSystemRemoved(unittest.TestCase):
                 with open(path, encoding="utf-8") as handle:
                     self.assertIsNone(
                         pattern.search(handle.read()),
-                        f"仍在 import 自研设计系统：{os.path.relpath(path, SRC)}",
+                        f"仍在 import 已删的自研设计系统：{os.path.relpath(path, SRC)}",
                     )
+        main = _read("main.js")
+        self.assertIn("styles/csx-theme.css", main, "main.js 应导入复刻主题")
+        theme = _read(os.path.join("styles", "csx-theme.css"))
+        self.assertNotRegex(
+            theme, r"\.v-[a-z]", "复刻主题不得含 .v- 选择器（§8.3 门禁）"
+        )
 
     def test_app_page_has_plain_container_and_keeps_split(self):
         template = _strip_html_comments(_read("components/AppPage.vue"))

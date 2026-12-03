@@ -174,16 +174,22 @@ class HomeScrollTests(unittest.TestCase):
 
     def test_header_stays_outside_scroll_region(self):
         # 3.7.6：页签切换条已删，不再断言页签栏位置与 sticky；顶栏仍是
-        # 滚动区的外层 flex 兄弟、固定不动，.workspace-body 仍是唯一滚动区。
-        template = WORKBENCH.split("<script")[0]
+        # 滚动区的外层 flex 兄弟、固定不动。3.8.0：顶栏搬进 CsxWindow
+        # 壳（<header class="csx-window-header"> 在 .csx-window-body
+        # 之前），工作台只挂 CsxWindow；.workspace-body 仍是内容容器。
+        window = _read(os.path.join("components", "CsxWindow.vue"))
+        template = window.split("<template>", 1)[1]
         self.assertLess(
             template.index("<header"),
-            template.index("workspace-body"),
+            template.index('class="csx-window-body"'),
             "顶栏应在滚动区之前（同级），不得包进滚动区",
         )
-        self.assertNotIn("workspace-tabs-wrap", template, "3.7.6 页签切换条已删")
+        workbench = WORKBENCH.split("<script")[0]
+        self.assertIn("<CsxWindow", workbench, "工作台应挂 CsxWindow 窗口壳")
+        self.assertIn('class="workspace-body"', workbench)
+        self.assertNotIn("workspace-tabs-wrap", workbench, "3.7.6 页签切换条已删")
         self.assertNotIn("position: sticky", STYLE, "3.7.6 不再有页签栏 sticky")
-        self.assertIn("overflow-y: auto", STYLE, "唯一滚动区仍是 .workspace-body")
+        self.assertIn("overflow-y: auto", STYLE, "内容容器仍保留 overflow-y: auto")
 
     def test_app_page_renders_workbench_without_window_shell(self):
         # 3.3.0 阶段 0：AppPage 去 .csx-window 窗壳，改成 plain v-container；

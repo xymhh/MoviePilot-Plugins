@@ -129,7 +129,9 @@ GONE_IN_DIALOG = (
 # 其余 6 个文件里允许的 csx- 残留：注释里提已删的类名 + 一个功能键
 #（csx-config-expanded-groups:；3.7.7 起 csx-config-show-advanced 已退役）。
 ALLOWED_RESIDUE = {
-    CONFIG: {"csx-*", "csx-theme.css", "csx-count-badge"},
+    # 3.8.0：Config.vue 模板挂主题作用域根类 csx-scope（复刻主题的
+    # 挂载点，见 styles/csx-theme.css），其余自研类名仍不得出现。
+    CONFIG: {"csx-*", "csx-theme.css", "csx-count-badge", "csx-scope"},
     SIDEBAR: {"csx-count-badge"},
     SECTION: {
         "csx-config-expanded-groups",
@@ -206,7 +208,15 @@ class TestNoSelfStyledClasses(unittest.TestCase):
             name = os.path.basename(path)
             if path.endswith(".vue"):
                 template = _template_no_comments(path)
-                self.assertNotIn("csx-", template, f"{name} 模板仍有自研类名")
+                # 模板里只允许主题作用域根类 csx-scope，其余 csx- 类名仍禁。
+                found_in_template = set(
+                    re.findall(r"csx-[a-z0-9_*.\-]+", template)
+                )
+                self.assertEqual(
+                    found_in_template - {"csx-scope"},
+                    set(),
+                    f"{name} 模板仍有自研类名",
+                )
             found = set(re.findall(r"csx-[a-z0-9_*.\-]+", _read(path)))
             self.assertEqual(
                 found, allowed, f"{name} 的 csx- 残留超出允许清单：{found - allowed}"

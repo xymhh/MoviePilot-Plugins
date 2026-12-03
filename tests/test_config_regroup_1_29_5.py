@@ -1,13 +1,9 @@
 """v1.29.5：设置页按任务重排（6 组 + 常用设置 20 项 + 搜索框 + 字段级高级折叠）。
 
 分组表：~/workspace/figma-settings-redesign/GROUPING.md（227 项零丢失零新增）。
-v1.29.7 阶段 1 在转存组新增 6 个漏斗键（funnel_*），总数 233；
-v1.29.8 阶段 2 再加 funnel_phase2_enabled（TG 进漏斗），总数 234。
-v1.29.9 阶段 3 再加 funnel_phase3_enabled（订阅与洗版进漏斗），总数 235。
-v1.30.0 阶段 4：转存组删 organize_after_transfer、加 funnel_enabled
-与 funnel_scan_dry_run（+1 净），网盘整理组删 organize_source_path
-（转存组 -1）；转存组仍 74、总数仍 235。常用设置 20 项里两处退役键
-由两个漏斗键顶替。
+3.8.0：设置页按 115STRM 风格重排为 6 组（基础设置 / 订阅同步 /
+网盘管理 / STRM生成 / 其他功能 / 系统配置）；漏斗 11 键删、驱动
+静态兜底 30 项入、定时 cron 改间隔键，总数 232→251。
 静态接线测试 + node 真实组装/搜索测试；不拼 UI 行为，行为由 vite 构建 +
 全量套件保证。
 """
@@ -50,28 +46,23 @@ SECTION_VUE = os.path.join(
 )
 
 TASK_COUNTS = {
-    "tracking": 91,
-    # 阶段 E：转存 +3（分片大小/熔断阈值/熔断冷却新字段）、
-    # 通知 -3（notify_template_transfer/cross_transfer/organize 删除）、
-    # 渠道 -1（tg_monitor_keep_unmatched 删除），总数 240→239。
-    # 3.2.0 media_exists 守卫：转存 +1（media_exists_guard_enabled），总数 239→240。
-    # #46：转存 −8（fields/transfer.js 删 8 个与 drive/p115/definition.py
-    # “网盘驱动”组重复的上传字段：代理三项、每日上限、并发、分片、熔断阈值、
-    # 熔断冷却；键未丢失，仍在 definition.py 动态 schema 里），总数 240→232。
-    "transfer": 75,
-    "playback": 18,
-    "notify": 18,
-    "channels": 23,
-    "drive": 7,
+    # 3.8.0：漏斗 11 键删、驱动静态兜底 30 项入、定时 cron 改间隔键净 0，
+    # 总数 232→251。订阅同步含搜索（12）+ 榜单源 + 转存控制等。
+    "basic": 7,
+    "subscribe-sync": 148,
+    "drive-mgmt": 46,
+    "strm-gen": 26,
+    "other": 15,
+    "system": 9,
 }
 
 TASK_TITLES = {
-    "tracking": "追更",
-    "transfer": "转存",
-    "playback": "播放",
-    "notify": "通知与签到",
-    "channels": "渠道",
-    "drive": "网盘与基础",
+    "basic": "基础设置",
+    "subscribe-sync": "订阅同步",
+    "drive-mgmt": "网盘管理",
+    "strm-gen": "STRM生成",
+    "other": "其他功能",
+    "system": "系统配置",
 }
 
 
@@ -130,13 +121,25 @@ class TestTaskGroupLayout(unittest.TestCase):
     def test_split_sources_list_keys_without_duplicates(self):
         # 跨组拆分的源（basic / notify）按 key 挑字段：同一源内各任务组
         # 的 key 列表无重叠、无重复，合起来等于该源的全部静态 key。
+        # 3.8.0：key 列表可以是字面量，也可以是 fields.js 里定义的
+        # 常量（BASIC_SETUP_KEYS 等），后者按常量定义展开再计。
         source = _read(FIELDS_JS)
+        constants = {}
+        for name, body in re.findall(
+            r"const ([A-Z_]+) = \[(.*?)\];", source, re.S
+        ):
+            constants[name] = re.findall(r'"([a-z_0-9]+)"', body)
         basic_keys = []
         notify_keys = []
         for match in re.finditer(
-            r'\{\s*from: "(basic|notify)",\s*keys: \[(.*?)\],', source, re.S
+            r'\{\s*from: "(basic|notify)",\s*keys: (\[(.*?)\]|([A-Z_]+))[,}]',
+            source,
+            re.S,
         ):
-            keys = re.findall(r'"([a-z_0-9]+)"', match.group(2))
+            if match.group(3) is not None:
+                keys = re.findall(r'"([a-z_0-9]+)"', match.group(3))
+            else:
+                keys = constants.get(match.group(4), [])
             if match.group(1) == "basic":
                 basic_keys.extend(keys)
             else:
@@ -158,6 +161,7 @@ class TestTaskGroupLayout(unittest.TestCase):
 class TestCommon20(unittest.TestCase):
     # #46：常用 20→19（每日上传上限随 transfer.js 去重改到网盘驱动页动态
     # schema，不再进常用）；类名 TestCommon20 是历史名，留着不改名。
+    # 3.8.0：漏斗两键改回整理开关（定时整理启用 + 执行间隔）。
     def test_common_has_20_keys_in_grouping_order(self):
         config = _read(CONFIG_VUE)
         keys_block = re.search(
@@ -175,8 +179,8 @@ class TestCommon20(unittest.TestCase):
                 "cron",
                 "platform_download_policy",
                 "cross_transfer_enabled",
-                "funnel_enabled",
-                "funnel_scan_dry_run",
+                "organize_schedule_enabled",
+                "organize_schedule_interval_hours",
                 "enable_cloud_upgrade",
                 "tg_monitor_enabled",
                 "strm_generate_enabled",
@@ -264,7 +268,7 @@ class TestNavGroups(unittest.TestCase):
         )
         self.assertIsNotNone(nav)
         body = nav.group(1)
-        for name in ("常用设置", "追更", "转存", "播放", "通知与签到", "渠道", "网盘与基础"):
+        for name in ("常用设置", "基础设置", "订阅同步", "网盘管理", "STRM生成", "其他功能", "系统配置"):
             self.assertIn(f'name: "{name}"', body)
         for old in ("核心配置", "渠道配置", "播放与媒体", "服务通知"):
             self.assertNotIn(f'name: "{old}"', body)
@@ -279,9 +283,11 @@ class TestOptionScopes(unittest.TestCase):
         )
         self.assertIsNotNone(mapping)
         body = mapping.group(1)
-        for tab in ("common", "tracking", "transfer", "playback", "notify", "channels", "drive"):
-            self.assertIn(f"{tab}:", body)
-        self.assertIn('notify: ["notify", "checkin"]', body)
+        for tab in ("common", "basic", "subscribe-sync", "drive-mgmt", "strm-gen", "other", "system"):
+            # 含连字符的键在 Config.vue 里是引用的（"subscribe-sync":）。
+            self.assertTrue(f"{tab}:" in body or f'"{tab}":' in body, tab)
+        self.assertIn('other: ["notify", "checkin"]', body)
+        self.assertIn('system: ["notify"]', body)
         self.assertIn("function optionScopesForTab(", config)
         self.assertNotIn("function optionScopeForTab(", config)
 
@@ -289,12 +295,14 @@ class TestOptionScopes(unittest.TestCase):
 class TestSectionValueFollowUp(unittest.TestCase):
     def test_source_names_read_channels(self):
         config = _read(CONFIG_VUE)
-        self.assertIn('s.value === "channels"', config)
-        self.assertIn('s.value === "tracking"', config)
+        # 3.8.0：搜索渠道与榜单源 subtabs 都随 search/subsources 并入“订阅同步”。
+        self.assertIn('s.value === "subscribe-sync"', config)
+        self.assertNotIn('s.value === "channels"', config)
+        self.assertNotIn('s.value === "tracking"', config)
 
     def test_config_section_search_check_follows_channels(self):
         section = _read(SECTION_VUE)
-        self.assertIn('props.section?.value === "channels"', section)
+        self.assertIn('props.section?.value === "subscribe-sync"', section)
         self.assertNotIn('props.section?.value === "search"', section)
 
 
@@ -320,18 +328,16 @@ class TestAssemblyRuntime(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 232)
-        self.assertEqual(data["uniqueKeys"], 232)
-        # v1.30.0 阶段 4：organize_source_path（advanced 字段）随源目录退役
-        # 删除，advanced 37→36；organize_after_transfer 不是 advanced 字段，
-        # 其删除不影响该计数；新增的 funnel_enabled / funnel_scan_dry_run
-        # 均不是 advanced，总数 235 不变。
-        self.assertEqual(data["advancedCount"], 36)
+        self.assertEqual(data["totalKeys"], 251)
+        self.assertEqual(data["uniqueKeys"], 251)
+        # 3.8.0：advanced 36→66——驱动静态兜底 30 项（drive 来源）与
+        # 整理/签到/STRM/洗版组随重排进新分组，advanced 口径不变。
+        self.assertEqual(data["advancedCount"], 66)
         # 同一任务组内子分组标题不重复（ConfigSection 用标题做 v-for key 与折叠键）。
         for value, titles in data["groupTitles"].items():
             self.assertEqual(len(titles), len(set(titles)), f"{value} 有重复子分组标题")
         self.assertEqual(
-            data["groupTitles"]["tracking"].count("运行设置"), 1
+            data["groupTitles"]["subscribe-sync"].count("运行设置"), 1
         )
 
     def test_spot_check_field_homes(self):
@@ -344,24 +350,28 @@ class TestAssemblyRuntime(unittest.TestCase):
             )
         )
         home = data["home"]
-        # 分歧已定项与跨组移动项的归属（GROUPING.md）。
-        self.assertEqual(home["platform_download_policy"], "tracking")
-        self.assertEqual(home["cloud_drive"], "transfer")
-        self.assertEqual(home["media_servers"], "playback")
-        self.assertEqual(home["media_server_refresh_enabled"], "playback")
-        self.assertEqual(home["emby_mediainfo_enabled"], "playback")
-        self.assertEqual(home["media_server_path_mappings"], "playback")
-        self.assertEqual(home["checkin_auto_retry"], "notify")
-        self.assertEqual(home["checkin_timeline"], "notify")
-        self.assertEqual(home["tg_monitor_enabled"], "channels")
-        self.assertEqual(home["search_concurrency"], "channels")
-        self.assertEqual(home["enabled"], "drive")
-        self.assertEqual(home["cron"], "tracking")
-        self.assertEqual(home["enable_cloud_upgrade"], "transfer")
-        self.assertEqual(home["funnel_enabled"], "transfer")
-        self.assertEqual(home["funnel_scan_dry_run"], "transfer")
-        self.assertEqual(home["auto_subscribe_douban_enabled"], "tracking")
-        self.assertEqual(home["strm_generate_enabled"], "playback")
+        # 分歧已定项与跨组移动项的归属（3.8.0 六组新归属）。
+        self.assertEqual(home["platform_download_policy"], "subscribe-sync")
+        self.assertEqual(home["cloud_drive"], "drive-mgmt")
+        self.assertEqual(home["media_servers"], "strm-gen")
+        self.assertEqual(home["media_server_refresh_enabled"], "strm-gen")
+        self.assertEqual(home["emby_mediainfo_enabled"], "strm-gen")
+        self.assertEqual(home["media_server_path_mappings"], "strm-gen")
+        self.assertEqual(home["checkin_auto_retry"], "other")
+        self.assertEqual(home["checkin_timeline"], "other")
+        self.assertEqual(home["tg_monitor_enabled"], "other")
+        self.assertEqual(home["search_concurrency"], "subscribe-sync")
+        self.assertEqual(home["enabled"], "basic")
+        self.assertEqual(home["cron"], "subscribe-sync")
+        self.assertEqual(home["enable_cloud_upgrade"], "subscribe-sync")
+        self.assertEqual(home["auto_subscribe_douban_enabled"], "subscribe-sync")
+        self.assertEqual(home["strm_generate_enabled"], "strm-gen")
+        # 3.8.0 新入项：驱动静态兜底与间隔键。
+        self.assertEqual(home["upload_engine"], "drive-mgmt")
+        self.assertEqual(home["cookies"], "drive-mgmt")
+        self.assertEqual(home["organize_schedule_interval_hours"], "drive-mgmt")
+        self.assertNotIn("organize_schedule_cron", home)
+        self.assertNotIn("funnel_enabled", home)
 
 
 @unittest.skipIf(shutil.which("node") is None, "node 不可用")
@@ -381,26 +391,29 @@ class TestSearchRuntime(unittest.TestCase):
                 "}));\n"
             )
         )
-        # label 命中：洗版相关字段跨 3 个任务组。
-        # v1.29.9 阶段 3：funnel_phase3_enabled 的 label 含“洗版”
-        # （订阅与洗版进漏斗），洗版命中由 8 增至 9。
-        self.assertEqual(len(data["labelHit"]), 9)
+        # label 命中：洗版相关字段 8 项（3.8.0：漏斗 phase3 键已删，
+        # 命中由 9 回落至 8）。
+        self.assertEqual(len(data["labelHit"]), 8)
         self.assertIn("enable_cloud_upgrade", data["labelHit"])
         self.assertIn("notify_template_upgrade", data["labelHit"])
-        self.assertIn("funnel_phase3_enabled", data["labelHit"])
-        # key 命中（大小写不敏感）。
+        self.assertNotIn("funnel_phase3_enabled", data["labelHit"])
+        # key 命中（大小写不敏感；3.8.0：organize_schedule_cron 已删，
+        # 改由 organize_schedule_interval_hours 接替）。
         self.assertEqual(
             sorted(data["keyHit"]),
             [
                 "auto_subscribe_cron",
                 "checkin_cron",
                 "cron",
-                "organize_schedule_cron",
             ],
         )
         self.assertEqual(data["keyHitUpper"], data["keyHit"])
-        # hint 命中：只有 cross_transfer_rapid_miss_action 的 hint 含“24 小时”。
-        self.assertEqual(data["hintOnlyHit"], ["cross_transfer_rapid_miss_action"])
+        # hint 命中：cross_transfer_rapid_miss_action 与新增的
+        # organize_schedule_interval_hours 的 hint 都含“24 小时”。
+        self.assertEqual(
+            data["hintOnlyHit"],
+            ["cross_transfer_rapid_miss_action", "organize_schedule_interval_hours"],
+        )
         self.assertEqual(data["noHit"], [])
         self.assertEqual(data["blankHit"], [])
 
@@ -419,23 +432,19 @@ class TestSearchRuntime(unittest.TestCase):
                 "}));\n"
             )
         )
-        # “启用插件”只在任务组“网盘与基础”出现一次，不因常用设置复用而翻倍。
+        # “启用插件”只在任务组“基础设置”出现一次，不因常用设置复用而翻倍。
         self.assertEqual(data["pluginKeys"], ["enabled"])
         self.assertEqual(data["strmValue"], "search-results")
-        # v1.29.8 阶段 2：funnel_phase2_enabled 的 hint 含“strm”
-        # （直出 strm 路），strm 命中由 11 增至 12；转存组此前无 strm
-        # 命中，本字段把它带入结果，分组数由 2 增至 3。
-        # v1.35.0：organize_after_upload 的 hint 提到「生成 STRM」，
-        # 转存组命中再由 12 增至 13（分组数不变，仍是 3）。
-        self.assertEqual(data["strmMatchCount"], 13)
+        # 3.8.0：漏斗 phase2 键已删，strm 命中由 13 回落至 12；
+        # 分组仍是 3 个（基础设置 / 网盘管理 / STRM生成）。
+        self.assertEqual(data["strmMatchCount"], 12)
         self.assertEqual(data["strmMatchGroupCount"], 3)
         for title in data["strmGroupTitles"]:
             self.assertIn(" · ", title)
             self.assertTrue(
-                title.startswith("播放 · ")
-                or title.startswith("网盘与基础 · ")
-                # v1.29.8 阶段 2：funnel_phase2_enabled 在转存组“整理队列”。
-                or title.startswith("转存 · "),
+                title.startswith("STRM生成 · ")
+                or title.startswith("网盘管理 · ")
+                or title.startswith("基础设置 · "),
                 title,
             )
         self.assertIsNone(data["noneResult"])

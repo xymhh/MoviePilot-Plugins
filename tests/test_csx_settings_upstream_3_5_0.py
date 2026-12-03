@@ -35,6 +35,7 @@ FIELDS_JS = os.path.join(FRONTEND, "src", "config", "fields.js")
 # 盘点）：232 个静态设置 key，按字母排序。少一项、多一项、改名都算丢失。
 # #46：240−8（删 8 个与 definition.py 重复的上传字段，见 regroup 测试注释）。
 BASELINE_KEYS = [
+  "account_info",
   "agent_enabled",
   "anime_pack_preferred",
   "auto_subscribe_anilist_enabled",
@@ -127,6 +128,7 @@ BASELINE_KEYS = [
   "checkin_retry_count",
   "checkin_timeline",
   "cloud_drive",
+  "cookies",
   "cron",
   "cross_season_path_guard",
   "cross_transfer_aria2_connections",
@@ -134,7 +136,9 @@ BASELINE_KEYS = [
   "cross_transfer_aria2_enabled",
   "cross_transfer_aria2_max_concurrent",
   "cross_transfer_aria2_min_split_size",
+  "cross_transfer_backpressure_threshold",
   "cross_transfer_cleanup_residue",
+  "cross_transfer_daily_upload_limit_gb",
   "cross_transfer_direct_stream",
   "cross_transfer_download_path",
   "cross_transfer_download_threads",
@@ -145,6 +149,13 @@ BASELINE_KEYS = [
   "cross_transfer_rapid_miss_action",
   "cross_transfer_real_name_retention_hours",
   "cross_transfer_residue_cleanup",
+  "cross_transfer_upload_breaker_cooldown_seconds",
+  "cross_transfer_upload_breaker_threshold",
+  "cross_transfer_upload_concurrency",
+  "cross_transfer_upload_partsize_mb",
+  "cross_transfer_upload_proxy",
+  "cross_transfer_upload_proxy_password",
+  "cross_transfer_upload_proxy_username",
   "direct_transfer_enabled",
   "emby_mediainfo_enabled",
   "emby_proxy_allowed_clients",
@@ -156,17 +167,6 @@ BASELINE_KEYS = [
   "enabled",
   "episode_dedup_enabled",
   "exclude_subscribes",
-  "funnel_dedup_strict",
-  "funnel_enabled",
-  "funnel_inflight_lease_seconds",
-  "funnel_max_attempts",
-  "funnel_phase1_enabled",
-  "funnel_phase2_enabled",
-  "funnel_phase3_enabled",
-  "funnel_recent_done_window_hours",
-  "funnel_scan_dry_run",
-  "funnel_target_dir",
-  "funnel_trigger",
   "image_scrape_enabled",
   "include_subscribes",
   "local_resource_path",
@@ -194,12 +194,14 @@ BASELINE_KEYS = [
   "organize_max_depth",
   "organize_max_files",
   "organize_schedule_auto_execute",
-  "organize_schedule_cron",
   "organize_schedule_enabled",
+  "organize_schedule_interval_hours",
   "organize_schedule_notify",
   "organize_staging_cleanup",
   "organize_staging_path",
   "organize_subtitles",
+  "p115_media_path",
+  "p115_transfer_path",
   "period_episode_rules",
   "platform_deep_delete_enabled",
   "platform_deep_delete_title_keywords",
@@ -251,6 +253,15 @@ BASELINE_KEYS = [
   "tg_quality_preferred_groups",
   "tg_quality_resolution_order",
   "tg_session",
+  "timeout_default_connect",
+  "timeout_default_pool",
+  "timeout_default_read",
+  "timeout_default_write",
+  "timeout_enabled",
+  "timeout_slow_connect",
+  "timeout_slow_pool",
+  "timeout_slow_read",
+  "timeout_slow_write",
   "title_subscribe_enabled",
   "transfer_risk_cooldown",
   "transfer_task_batch_size",
@@ -261,22 +272,30 @@ BASELINE_KEYS = [
   "upgrade_episode_limit",
   "upgrade_mode",
   "upgrade_subscribe_ids",
+  "upload_429_backoff_base_delay",
+  "upload_429_backoff_factor",
+  "upload_429_backoff_max_delay",
+  "upload_engine",
+  "upload_rate_limit",
+  "upload_resume_enabled",
+  "upload_verify_enabled",
+  "upload_verify_retries",
   "verify_landed_enabled",
   "video_extensions",
   "webhook_enabled",
   "webhook_method",
   "webhook_timeout",
-  "webhook_url"
+  "webhook_url",
 ]
 
 TASK_COUNTS = {
-    "tracking": 91,
-    # #46：transfer 83→75（删 8 个与 definition.py 重复的上传字段），总数 240→232。
-    "transfer": 75,
-    "playback": 18,
-    "notify": 18,
-    "channels": 23,
-    "drive": 7,
+    # 3.8.0：232 − 11 漏斗键 + 驱动静态 30 = 251。
+    "basic": 7,
+    "subscribe-sync": 148,
+    "drive-mgmt": 46,
+    "strm-gen": 26,
+    "other": 15,
+    "system": 9,
 }
 
 COMMON_FIELD_KEYS = [
@@ -285,8 +304,9 @@ COMMON_FIELD_KEYS = [
     "cron",
     "platform_download_policy",
     "cross_transfer_enabled",
-    "funnel_enabled",
-    "funnel_scan_dry_run",
+    # 3.8.0：漏斗已删，常用键改为定时整理开关 + 间隔（仍是 19 项）。
+    "organize_schedule_enabled",
+    "organize_schedule_interval_hours",
     "enable_cloud_upgrade",
     "tg_monitor_enabled",
     "strm_generate_enabled",
@@ -316,10 +336,17 @@ def _template(path):
 
 class TestNoSelfStyledClasses(unittest.TestCase):
     def test_no_csx_classes_in_settings_templates(self):
+        # 3.8.0：主题命名空间根类 csx-scope 例外（115STRM 复刻主题的
+        # 作用域挂载点，见 styles/csx-theme.css）；其余自研 csx-* 类
+        # 名仍不得出现在设置模板里。
         for path in (CONFIG_VUE, SIDEBAR_VUE, SECTION_VUE):
             template = _template(path)
-            found = re.findall(r"csx-[a-z]", template)
-            self.assertEqual(found, [], f"{os.path.basename(path)} 模板仍有自研类名")
+            found = re.findall(r"csx-[a-z][a-z-]*", template)
+            self.assertEqual(
+                [f for f in found if f != "csx-scope"],
+                [],
+                f"{os.path.basename(path)} 模板仍有自研类名",
+            )
 
     def test_no_glass_rules_in_settings_files(self):
         for path in (CONFIG_VUE, SIDEBAR_VUE, SECTION_VUE):
@@ -445,10 +472,11 @@ class TestSettingsZeroLoss(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 232)
-        self.assertEqual(data["uniqueKeys"], 232)
+        self.assertEqual(data["totalKeys"], 251)
+        self.assertEqual(data["uniqueKeys"], 251)
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
-        self.assertEqual(data["advancedCount"], 36)
+        # 3.8.0：36 + 驱动静态 30 = 66（见 settings_tidy 测试同口径）。
+        self.assertEqual(data["advancedCount"], 66)
 
 
 if __name__ == "__main__":

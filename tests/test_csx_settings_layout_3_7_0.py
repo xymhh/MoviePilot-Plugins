@@ -91,21 +91,21 @@ def _nav_groups_body():
 
 class TestLeftNavStructure(unittest.TestCase):
     def test_nav_is_seven_groups_common_first(self):
-        # v1.29.5 定夺：常用设置 + 6 个任务组直出，不用上游 3 组白名单。
+        # 3.8.0：常用设置 + 6 个新任务组直出，不用上游 3 组白名单。
         body = _nav_groups_body()
         names = re.findall(r'name: "([^"]+)"', body)
         self.assertEqual(
             names,
-            ["常用设置", "追更", "转存", "播放", "通知与签到", "渠道", "网盘与基础"],
+            ["常用设置", "基础设置", "订阅同步", "网盘管理", "STRM生成", "其他功能", "系统配置"],
         )
         for value in (
             "common",
-            "tracking",
-            "transfer",
-            "playback",
-            "notify",
-            "channels",
-            "drive",
+            "basic",
+            "subscribe-sync",
+            "drive-mgmt",
+            "strm-gen",
+            "other",
+            "system",
         ):
             self.assertIn(f'["{value}"]', body)
         for old in ("核心配置", "渠道配置", "服务通知"):
@@ -150,7 +150,17 @@ class TestSingleSectionRendering(unittest.TestCase):
         template = _template(CONFIG_VUE)
         self.assertIn('<div :key="activeTab" class="config-window-section">', template)
         self.assertIn("<ConfigSection", template)
-        self.assertIn('v-if="currentSection"', template)
+        # 3.8.0：订阅同步下是三分支互斥渲染——搜索渠道 / 下载转存 /
+        # 配置列表（ConfigSection 只在前两者都不命中时渲染）。
+        self.assertIn(
+            '<SearchChannelsPage\n                  v-if="currentSection?.value === \'subscribe-sync\' && configSubView === \'channels\'"',
+            template,
+        )
+        self.assertIn(
+            '<DownloadTransferPage\n                  v-else-if="currentSection?.value === \'subscribe-sync\' && configSubView === \'transfer\'"',
+            template,
+        )
+        self.assertIn('<ConfigSection\n                  v-else-if="currentSection"', template)
         self.assertIn('<transition v-else name="fade-slide" mode="out-in">', template)
         config = _read(CONFIG_VUE)
         self.assertIn("const currentSection = computed(", config)
@@ -257,8 +267,9 @@ class TestMobileLayout(unittest.TestCase):
 
 @unittest.skipIf(shutil.which("node") is None, "node 不可用")
 class TestSettingsZeroLoss(unittest.TestCase):
-    def test_232_keys_intact(self):
+    def test_251_keys_intact(self):
         # 与 3.5.0 测试同一口径：node 真实组装 createConfigSections。
+        # 3.8.0：232 − 11 漏斗键 + 驱动静态 30 = 251。
         data = _run_node(
             _sections_script(
                 "const allKeys = sections.flatMap((s) => (s.groups || [])"
@@ -273,8 +284,8 @@ class TestSettingsZeroLoss(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 232)
-        self.assertEqual(data["uniqueKeys"], 232)
+        self.assertEqual(data["totalKeys"], 251)
+        self.assertEqual(data["uniqueKeys"], 251)
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
 
 
