@@ -1,5 +1,5 @@
 <template>
-    <v-dialog :model-value="modelValue" max-width="560" class="auto-subscribe-test-dialog" @update:model-value="emit('update:modelValue', $event)">
+    <v-dialog :model-value="modelValue" max-width="560" class="auto-subscribe-test-dialog" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
       <v-card class="auto-subscribe-test-card">
         <v-card-title class="d-flex align-center ga-2">
           <v-icon icon="mdi-flask-outline" color="primary" />
@@ -42,6 +42,8 @@
 </template>
 
 <script setup>
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
+const { dialogContentClass } = useCsxHostTheme()
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   providerName: { type: String, default: "榜单" },

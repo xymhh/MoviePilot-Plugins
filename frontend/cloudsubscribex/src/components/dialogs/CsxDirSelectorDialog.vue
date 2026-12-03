@@ -1,5 +1,5 @@
 <template>
-  <v-dialog v-model="dirDialog.show" max-width="680" content-class="csx-dir-dialog">
+  <v-dialog v-model="dirDialog.show" max-width="680" :content-class="'csx-dir-dialog ' + dialogContentClass">
     <v-card flat class="csx-sheet csx-sheet--workspace">
       <div class="csx-sheet-header">
         <div class="csx-sheet-title">
@@ -164,6 +164,8 @@
 
 <script setup>
 import { ref, computed, watch } from "vue"
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
+const { dialogContentClass } = useCsxHostTheme()
 
 const props = defineProps({
   dirDialog: { type: Object, required: true },

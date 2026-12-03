@@ -1,5 +1,5 @@
 <template>
-    <v-dialog :model-value="modelValue" max-width="760" scrollable class="resource-preview-dialog" @update:model-value="emit('update:modelValue', $event)">
+    <v-dialog :model-value="modelValue" max-width="760" scrollable class="resource-preview-dialog" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
       <v-card class="source-preview-card">
         <v-card-title class="source-preview-header d-flex align-center justify-space-between py-3 px-4">
           <div class="d-flex align-center ga-2 min-w-0">
@@ -109,6 +109,8 @@
 </template>
 
 <script setup>
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
+const { dialogContentClass } = useCsxHostTheme()
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   previewMeta: { type: Object, default: () => ({}) },

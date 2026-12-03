@@ -3,12 +3,17 @@
     窗壳与光晕，改成 plain v-container；分流逻辑不变（channels → ChannelManager，
     其余 → PluginWorkbench），不改路由、不改导航。 -->
   <v-container fluid :class="['app-page-root', { 'is-host-dialog-page': isHostDialogPage }]">
-    <ChannelManager
-      v-if="navKey === 'channels'"
-      :api="api"
-      :plugin-id="pluginId"
-      :active="true"
-    />
+    <!-- 3.8.2：渠道管理无 CsxWindow 壳，在此包一层主题作用域并同步宿主
+      主题，否则整页拿宿主 Vuetify 主题色；渠道组件本身保持上游 plain，
+      作用域只由挂载壳提供（见 test_csx_channels_upstream_3_5_2）。 -->
+    <div v-if="navKey === 'channels'" ref="channelsScopeRef" class="csx-scope">
+      <ChannelManager
+        v-if="navKey === 'channels'"
+        :api="api"
+        :plugin-id="pluginId"
+        :active="true"
+      />
+    </div>
     <!-- #46 tg：频道监控页（navKey=tgmonitor，与 channels 分流并列；入口按钮在
       渠道管理页工具栏，href 直达 #/plugin-app/CloudSubscribeX/tgmonitor）。 -->
     <AppPageTgMonitor
@@ -29,12 +34,17 @@
 </template>
 
 <script setup>
-import {computed} from "vue";
+import {computed, ref} from "vue";
 // 3.8.1：复刻主题进联邦图（见 src/theme.js；main.js 只覆盖本地预览）。
 import "../theme.js";
+import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 import AppPageTgMonitor from "./AppPageTgMonitor.vue";
 import ChannelManager from "./dashboard/ChannelManager.vue";
 import PluginWorkbench from "./PluginWorkbench.vue";
+
+// 3.8.2：渠道分支的作用域根（见模板注释）。
+const channelsScopeRef = ref(null);
+useCsxHostTheme(channelsScopeRef);
 
 const props = defineProps({
   api: { type: [Object, Function], default: () => ({}) },

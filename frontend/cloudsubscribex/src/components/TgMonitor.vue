@@ -4,7 +4,7 @@
   注意：src/main.js:97,103 的 /tg/status、/tg/items 只是本地开发 mock 假数据，
   正式调用走后端 /tg/* 路由。 -->
 <template>
-  <div class="tg-monitor">
+  <div ref="scopeRef" class="tg-monitor csx-scope">
     <div class="tg-toolbar d-flex align-center justify-space-between flex-wrap ga-2">
       <div class="tg-status d-flex align-center ga-2">
         <span :class="['status-badge', initialLoading ? 'status-badge-loading' : status.enabled ? 'status-badge-active' : 'status-badge-idle']">
@@ -272,7 +272,7 @@
       }}
     </div>
 
-    <v-dialog v-model="transferVisible" max-width="560">
+    <v-dialog v-model="transferVisible" max-width="560" :content-class="dialogContentClass">
       <v-card>
         <v-card-title class="text-subtitle-1">转存到订阅</v-card-title>
         <v-card-text>
@@ -298,7 +298,7 @@
       </v-card>
     </v-dialog>
 
-    <v-dialog v-model="loginVisible" max-width="460">
+    <v-dialog v-model="loginVisible" max-width="460" :content-class="dialogContentClass">
       <v-card>
         <v-card-title class="text-subtitle-1">登录 Telegram</v-card-title>
         <v-card-text>
@@ -339,6 +339,11 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue"
 import TgItemDetail from "./TgItemDetail.vue"
+import { useCsxHostTheme } from "../composables/useCsxHostTheme.js"
+// 3.8.2：本组件可独立挂载（AppPageTgMonitor 直挂，无 CsxWindow），
+// 根节点自己挂 .csx-scope 并同步宿主主题，否则整页拿宿主 Vuetify 主题色。
+const scopeRef = ref(null)
+const { dialogContentClass } = useCsxHostTheme(scopeRef)
 
 const props = defineProps({
   api: { type: Object, required: true },

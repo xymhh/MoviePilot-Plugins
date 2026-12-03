@@ -68,7 +68,7 @@
     </v-text-field>
 
     <!-- 弹窗多选选择器 -->
-    <v-dialog v-model="dialogVisible" max-width="620" scrollable>
+    <v-dialog v-model="dialogVisible" max-width="620" scrollable :content-class="dialogContentClass">
       <v-card class="multi-select-dialog rounded-xl overflow-hidden">
         <!-- 弹窗顶部 Header：高光渐变顶板、微阴影凸起图标底座、药丸徽标与细腻关闭按钮 -->
         <div class="dialog-header d-flex align-center px-4 py-3 border-b">
@@ -282,6 +282,8 @@
 
 <script setup>
 import {computed, ref} from "vue";
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
+const { dialogContentClass } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: {

@@ -123,7 +123,7 @@
       @hdhive-oauth-exchange="exchangeHdhiveOAuth"
       @notify="notify" />
 
-    <v-dialog v-model="deleteVisible" max-width="420">
+    <v-dialog v-model="deleteVisible" max-width="420" :content-class="dialogContentClass">
       <v-card>
         <v-card-title>删除渠道</v-card-title>
         <v-card-text>确认删除「{{ deleting?.name }}」？删除后不再参与搜索与监控。</v-card-text>
@@ -149,6 +149,8 @@ import ChannelCard from "./channel/ChannelCard.vue"
 import ChannelDetailDrawer from "./channel/ChannelDetailDrawer.vue"
 import ChannelEditDialog from "./channel/ChannelEditDialog.vue"
 import { resolveDynamicField } from "../../config/fields/search/index.js"
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
+const { dialogContentClass } = useCsxHostTheme()
 
 const props = defineProps({
   api: { type: [Object, Function], required: true },

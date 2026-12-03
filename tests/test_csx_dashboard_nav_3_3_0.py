@@ -296,19 +296,19 @@ class TestChannelsRouteKept(unittest.TestCase):
 
 
 class TestVersion330Consistent(unittest.TestCase):
-    # 3.8.1：视觉还原返工升版，断言随之翻转（原 test_version_3_8_0_consistent）。
+    # 3.8.2：主题隔离返工升版，断言随之翻转。
     def test_version_3_8_0_consistent(self):
         with open(
             os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"),
             encoding="utf-8",
         ) as handle:
             version_py = handle.read()
-        self.assertIn('VERSION = "3.8.1"', version_py)
+        self.assertIn('VERSION = "3.8.2"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.1")
-        notes = entry["history"]["v3.8.1"]
+        self.assertEqual(entry["version"], "3.8.2")
+        notes = entry["history"]["v3.8.2"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 

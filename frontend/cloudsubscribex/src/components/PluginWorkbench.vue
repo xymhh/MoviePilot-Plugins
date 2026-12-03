@@ -260,7 +260,7 @@
       :provider="directoryProvider"
       :initial-path="directoryInitialPath"
       @select="selectDirectory" />
-    <v-dialog v-model="configVisible" attach="body" max-width="62rem" :fullscreen="isMobile" class="config-dialog">
+    <v-dialog v-model="configVisible" attach="body" max-width="62rem" :fullscreen="isMobile" class="config-dialog" :content-class="dialogContentClass">
       <Config
         v-if="configVisible"
         :api="api"
@@ -307,6 +307,8 @@ import DriveTab from "./tabs/DriveTab.vue";
 import {useRuntimeData} from "../composables/useRuntimeData.js";
 import {CACHE_CATEGORIES, useCacheActions} from "../composables/useCacheActions.js";
 import {createTabSections} from "../config/tabFields.js";
+import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
+const { dialogContentClass } = useCsxHostTheme();
 
 const Config = defineAsyncComponent(() => import("./Config.vue"))
 const ConfirmDialog = defineAsyncComponent(() => import("./dialogs/ConfirmDialog.vue"));

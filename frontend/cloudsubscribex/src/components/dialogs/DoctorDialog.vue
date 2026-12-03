@@ -5,7 +5,7 @@
     :model-value="modelValue"
     max-width="720"
     scrollable
-    content-class="doctor-dialog-overlay"
+    :content-class="'doctor-dialog-overlay ' + dialogContentClass"
     @update:model-value="emit('update:modelValue', $event)">
     <v-card class="doctor-dialog">
       <DoctorPanel :api="api" :plugin-id="pluginId" :auto-run="modelValue" />
@@ -19,6 +19,8 @@
 
 <script setup>
 import DoctorPanel from "./DoctorPanel.vue";
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
+const { dialogContentClass } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: Boolean,

@@ -4,7 +4,7 @@
   <v-dialog
     :model-value="modelValue"
     max-width="820"
-    content-class="offline-dialog-overlay"
+    :content-class="'offline-dialog-overlay ' + dialogContentClass"
     scrollable
     @update:model-value="emit('update:modelValue', $event)">
     <OfflineTasksPanel
@@ -17,6 +17,8 @@
 
 <script setup>
 import OfflineTasksPanel from "./OfflineTasksPanel.vue";
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
+const { dialogContentClass } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: Boolean,

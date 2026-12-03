@@ -1,5 +1,5 @@
 <template>
-  <v-dialog :model-value="modelValue" max-width="450" @update:model-value="emit('update:modelValue', $event)">
+  <v-dialog :model-value="modelValue" max-width="450" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
     <v-card>
       <v-card-title class="text-subtitle-1 d-flex align-center px-3 py-2 bg-primary-lighten-5">
         <v-icon icon="mdi-qrcode" class="mr-2" color="primary" size="small" />
@@ -80,6 +80,8 @@
 
 <script setup>
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
+const { dialogContentClass } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: Boolean,

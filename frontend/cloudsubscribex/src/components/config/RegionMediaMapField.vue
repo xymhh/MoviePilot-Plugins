@@ -92,7 +92,7 @@
     </div>
 
     <!-- 主配置弹窗 -->
-    <v-dialog v-model="dialogVisible" max-width="560" scrollable>
+    <v-dialog v-model="dialogVisible" max-width="560" scrollable :content-class="dialogContentClass">
       <v-card class="compact-config-dialog rounded-xl">
         <!-- 头部导航 -->
         <div class="dialog-header d-flex align-center px-4 py-3">
@@ -323,7 +323,7 @@
     </v-dialog>
 
     <!-- 独立的 Title 和 Value 编辑/新增规则子弹窗（仅字幕组规则模式） -->
-    <v-dialog v-if="isFansubMode" v-model="editDialogVisible" max-width="440">
+    <v-dialog v-if="isFansubMode" v-model="editDialogVisible" max-width="440" :content-class="dialogContentClass">
       <v-card class="rounded-xl">
         <v-card-title class="d-flex align-center py-3 px-4 text-subtitle-1 font-weight-bold">
           <v-icon :icon="editingIndex === -1 ? 'mdi-plus-circle' : 'mdi-pencil-circle'" color="primary" class="mr-2"
@@ -389,6 +389,8 @@
 
 <script setup>
 import {computed, ref} from "vue";
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
+const { dialogContentClass } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: {type: [Object, Array, String], default: () => []},

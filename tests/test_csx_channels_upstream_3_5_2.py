@@ -198,8 +198,11 @@ ALLOWED_RESIDUE = {
         "csx-r-card",
         "csx-text-secondary",
     },
-    APP_PAGE: {"csx-page-host", "csx-window", "csx-aurora"},
-    APP_PAGE_CHANNELS: {"csx-page-host", "csx-window"},
+    # 3.8.2：渠道管理无 CsxWindow 壳，作用域由挂载壳提供——AppPage 与
+    # AppPageChannels 各包一层 csx-scope 并同步宿主主题；渠道组件本身
+    # 仍保持上游 plain（CHANNEL_FILES 的零 csx- 红线不动）。
+    APP_PAGE: {"csx-page-host", "csx-window", "csx-aurora", "csx-scope"},
+    APP_PAGE_CHANNELS: {"csx-page-host", "csx-window", "csx-scope"},
     MAIN_JS: {"csx-theme.css"},
 }
 

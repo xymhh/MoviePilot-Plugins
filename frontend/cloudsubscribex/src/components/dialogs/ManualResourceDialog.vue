@@ -4,7 +4,7 @@
     :fullscreen="isMobile"
     max-width="680"
     class="manual-resource-dialog"
-    @update:model-value="close">
+    @update:model-value="close" :content-class="dialogContentClass">
     <v-card rounded="lg" class="manual-resource-card">
       <v-card-title class="text-subtitle-1 d-flex align-center ga-2">
         <v-icon icon="mdi-link-variant-plus" color="primary" size="small" />
@@ -170,6 +170,8 @@
 import {computed, ref, watch} from "vue";
 import {useDisplay} from "vuetify";
 import DirectoryDialog from "./DirectoryDialog.vue";
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
+const { dialogContentClass } = useCsxHostTheme();
 
 // v1.23.0：只留“粘贴分享链接 → sync/manual/resolve → 提交”；TMDB 搜索、
 // 订阅选择、媒体洗版（media/servers + media/content 浏览）已删。

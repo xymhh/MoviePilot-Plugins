@@ -1,5 +1,5 @@
 <template>
-    <v-dialog :model-value="modelValue" :fullscreen="isMobile" max-width="720" scrollable @update:model-value="emit('update:modelValue', $event)">
+    <v-dialog :model-value="modelValue" :fullscreen="isMobile" max-width="720" scrollable @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
       <!-- 3.5.2：弹窗壳自研样式（.csx-sheet 头/体/脚）已删，改 plain v-card，表单字段不动 -->
       <v-card>
         <v-card-title>{{ editing ? "编辑渠道" : "新增渠道" }}</v-card-title>
@@ -110,6 +110,8 @@
 
 <script setup>
 import ConfigSection from "../../config/ConfigSection.vue"
+import { useCsxHostTheme } from "../../../composables/useCsxHostTheme.js"
+const { dialogContentClass } = useCsxHostTheme()
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
