@@ -2090,8 +2090,9 @@ watch(
   .config-layout {
     flex-direction: column !important;
   }
-  /* 移动端已将返回和关闭置于顶部 Brand 栏右侧，隐藏第三行冗余的 main-header */
-  .config-main-header {
+  /* 3.8.8：原型移动端也要显示标题+同步徽章+返回总览；
+     侧栏里重复的移动端 Brand 栏（只有返回/关闭）隐藏，避免两个 X。 */
+  :deep(.sidebar-brand) {
     display: none !important;
   }
   .config-window-section {
