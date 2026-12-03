@@ -41,6 +41,7 @@ CONFIG_DIR = os.path.join(SRC, "config")
 DASHBOARD_PAGE = os.path.join(DASHBOARD_DIR, "DashboardPage.vue")
 MODULE_NAV_CARD = os.path.join(DASHBOARD_DIR, "ModuleNavCard.vue")
 WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
+THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 APP_PAGE = os.path.join(COMPONENTS, "AppPage.vue")
 TAB_FIELDS = os.path.join(CONFIG_DIR, "tabFields.js")
 FIELDS_SEARCH = os.path.join(CONFIG_DIR, "fields", "search", "index.js")
@@ -90,46 +91,49 @@ class TestTileStatusVisibleAt390px377(unittest.TestCase):
     """1. 390px 窄屏下，格子状态段必定可见、不被截断、不被盖住。"""
 
     def test_status_is_plain_text_span_not_a_chip(self):
-        # Howard 说"没有显示启用状态"：3.7.6 的状态是纯文字 span（图标 +
-        # 名称 + 已启用/未启用三段式），不是 chip；模板里只剩卡头一个
-        # <v-chip>（"已启用 n / 7"），tile 里再无 chip 可藏可丢。
+        # 3.8.1：格子状态是主题徽章 span.csx-badge（图标 + 名称 + 已启用/
+        # 未启用/加载中三段式），模板里不再有任何 <v-chip>；卡头徽章
+        # 也是 span.csx-badge（"已启用 n / 8"）。
         template = _template(_read(MODULE_NAV_CARD))
-        self.assertEqual(template.count("<v-chip"), 1, "只留卡头一个 chip，tile 里不得再有 chip")
-        self.assertIn("module-nav-tile-status", template, "tile 应有状态 span")
+        self.assertEqual(template.count("<v-chip"), 0, "格子卡模板里不得再有 v-chip")
+        self.assertIn("csx-badge", template, "tile 应有主题徽章 span")
         self.assertIn("statusText(item.enabled)", template, "状态文案应由 statusText 产出")
-        self.assertIn("statusClass(item.enabled)", template, "状态样式应由 statusClass 产出")
+        self.assertIn("statusBadgeClass(item.enabled)", template, "状态样式应由 statusBadgeClass 产出")
 
     def test_status_span_cannot_shrink_or_wrap(self):
-        # 状态段是 flex 末项：flex-shrink-0（不参与压缩）+ white-space:
-        # nowrap（不换行）+ 12px 写死字号；即使宿主 .flex-shrink-0 工具类
-        # 缺失，flex 子项 min-width: auto 也保证它不被压到内容宽以下。
+        # 3.8.1：状态徽章是主题 .csx-badge（flex 末项）：white-space:
+        # nowrap（不换行）+ 0.73rem 写死字号；名称 .csx-tn 是唯一可
+        # 压缩段（flex: 1 1 auto + min-width: 0 + 省略号）。
         template = _template(_read(MODULE_NAV_CARD))
-        self.assertIn("flex-shrink-0", template, "状态段应标 flex-shrink-0")
-        block = _rule_block(_style_text(_read(MODULE_NAV_CARD)), ".module-nav-tile-status")
+        self.assertIn("csx-badge", template, "状态段应是主题徽章")
+        block = _rule_block(_read(THEME_CSS), ".csx-badge")
         self.assertIn("white-space: nowrap", block, "状态段不得换行")
-        self.assertIn("font-size: 12px", block, "状态字号应写死 12px")
+        self.assertIn("font-size: 0.73rem", block, "状态字号应写死 0.73rem")
 
     def test_title_absorbs_shrink_with_ellipsis(self):
-        # 名称是唯一可压缩段：flex: 1 1 auto + min-width: 0 + 省略号，
-        # 格子再挤也只挤名称，不挤状态。
-        block = _rule_block(_style_text(_read(MODULE_NAV_CARD)), ".module-nav-tile-title")
+        # 3.8.1：名称是主题 .csx-tn，唯一可压缩段：flex: 1 1 auto +
+        # min-width: 0 + 省略号，格子再挤也只挤名称，不挤状态。
+        block = _rule_block(_read(THEME_CSS), ".csx-tn")
         self.assertIn("flex: 1 1 auto", block, "名称段应是可压缩的 flex 子项")
         self.assertIn("min-width: 0", block, "名称段 min-width 须为 0 才能收缩")
         self.assertIn("overflow: hidden", block, "名称超长应裁剪")
         self.assertIn("text-overflow: ellipsis", block, "名称超长应省略号")
         self.assertIn("white-space: nowrap", block, "名称不得换行挤占状态段")
-        self.assertIn("font-size: 14px", block, "名称字号应写死 14px")
+        self.assertIn("font-size: 0.82rem", block, "名称字号应写死 0.82rem")
 
     def test_narrow_grid_and_tile_padding(self):
-        # ≤599px（390px 落在这里）：2 列、gap 7px、tile 内边距 9px 10px、
-        # 卡内 body 12px；≤370px：1 列。数值写死，不靠宿主网格。
-        style = _style_text(_read(MODULE_NAV_CARD))
-        narrow = _media_block(style, "max-width: 599px")
+        # 3.8.1：格子样式全进主题（csx-theme.css）。≤599px（390px 落在
+        # 这里）：2 列、gap 7px、卡内 body 12px；tile 内边距仍是桌面
+        # 10px 12px（无窄屏覆盖）；≤370px：1 列。数值写死，不靠宿主网格。
+        theme = _read(THEME_CSS)
+        narrow = _media_block(theme, "max-width: 599px")
         self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", narrow, "≤599px 应是 2 列")
         self.assertIn("gap: 7px", narrow, "≤599px 格间 gap 应是 7px")
-        self.assertIn("padding: 9px 10px", narrow, "≤599px tile 内边距应写死 9px 10px")
-        self.assertIn("padding: 12px", narrow, "≤599px 卡内 body 内边距应写死 12px")
-        tiny = _media_block(style, "max-width: 370px")
+        self.assertIn("padding: 11px 12px", narrow, "≤599px 卡内 body 内边距应写死 11px 12px")
+        tile = _rule_block(theme, ".csx-tile")
+        self.assertIn("padding: 10px 12px", tile, "tile 内边距应写死 10px 12px")
+        self.assertIn("min-height: 44px", tile)
+        tiny = _media_block(theme, "max-width: 370px")
         self.assertIn("grid-template-columns: minmax(0, 1fr)", tiny, "≤370px 应是 1 列")
 
     def test_longest_title_fits_390px(self):
@@ -146,19 +150,19 @@ class TestTileStatusVisibleAt390px377(unittest.TestCase):
             self.assertLessEqual(width, 8, f"模块名「{title}」显示宽不得超过 8 单位，否则 390px 下挤占状态段")
 
     def test_status_text_mapping(self):
-        # 未就绪（null/undefined）是中性占位 "—"，不是"未启用"；
-        # 就绪后非黑即白：已启用 / 未启用。
+        # 3.8.1：未就绪（null/undefined）是中性“加载中”，不再是“—”
+        # 占位（3.8.0 线上缺陷）；就绪后非黑即白：已启用 / 未启用。
         card = _read(MODULE_NAV_CARD)
-        self.assertIn('"—"', card, "未就绪时应渲染中性占位")
+        self.assertIn('"加载中"', card, "未就绪时应渲染中性“加载中”")
+        self.assertNotIn('"—"', card, "3.8.1 格子绝不渲染“—”占位")
         self.assertIn('"已启用"', card)
         self.assertIn('"未启用"', card)
-        style = _style_text(card)
+        theme = _read(THEME_CSS)
         for cls in (
-            "module-nav-tile-status--on",
-            "module-nav-tile-status--off",
-            "module-nav-tile-status--pending",
+            "csx-badge--green",
+            "csx-badge--neutral",
         ):
-            self.assertIn(cls, style, f"状态样式应有 {cls}")
+            self.assertIn(cls, theme, f"状态样式应有 {cls}")
 
     def test_no_count_badges_on_tiles(self):
         # Howard 反馈的"没有启用状态"正是 3.7.5 的数字徽标形态
@@ -173,14 +177,18 @@ class TestTopMarginChain377(unittest.TestCase):
     """2. 上边距链：每层数值写死，390px 下顶边 12px + 8px = 20px。"""
 
     def test_cloud_app_page_top_padding(self):
-        # 最外层 .cloud-app-page：桌面 padding-top 16px；≤959px 12px，
-        # 且 gap: 0（不让 flex gap 再吃掉这 12px）。
+        # 3.8.1：最外层 .cloud-app-page 不再叠加 gap/padding-top——它
+        # 直接落在 .csx-window 根元素上，顶部留白改由主题 .csx-window-header
+        #（14px 18px 10px）+ .csx-window-body（6px 16px 16px）给。
         style = _style_text(_read(WORKBENCH))
         block = _rule_block(style, ".cloud-app-page")
-        self.assertIn("padding-top: 16px", block, "桌面页顶留白应写死 16px")
-        narrow = _media_block(style, "max-width: 959px")
-        self.assertIn("padding-top: 12px", narrow, "窄屏页顶留白应写死 12px")
-        self.assertIn("gap: 0", narrow, "窄屏外层 gap 应为 0")
+        self.assertNotIn("padding", block, "3.8.1 .cloud-app-page 不再写 padding")
+        self.assertNotIn("gap", block, "3.8.1 .cloud-app-page 不再叠加 gap")
+        theme = _read(THEME_CSS)
+        header = _rule_block(theme, ".csx-window-header")
+        self.assertIn("padding: 14px 18px 10px", header, "顶栏留白由主题给")
+        body = _rule_block(theme, ".csx-window-body")
+        self.assertIn("padding: 6px 16px 16px", body, "窗体 body 留白由主题给")
 
     def test_no_padding_eating_wrapper_between_header_and_dashboard(self):
         # 顶栏与仪表盘之间只有 .workspace-body（滚动区，无 padding）
@@ -195,12 +203,13 @@ class TestTopMarginChain377(unittest.TestCase):
         self.assertNotIn("margin-top", header, "顶栏不得有 margin-top")
 
     def test_dashboard_page_top_padding_and_row_offset(self):
-        # 仪表盘自身：≤959px 容器 padding-top 12px + 首行 margin-top 8px
-        # = 20px 实打实落到账号卡顶（3.7.5 实测只有约 8px 的根因已除）。
-        style = _style_text(_read(DASHBOARD_PAGE))
-        narrow = _media_block(style, "max-width: 959px")
-        self.assertIn("padding: 12px 12px 20px", narrow, "窄屏容器 padding-top 应是 12px")
-        self.assertIn("margin-top: 8px", narrow, "窄屏首行 margin-top 应是 8px")
+        # 3.8.1：仪表盘自身不再写 padding——横向/顶部留白全由主题
+        # .csx-window-body 给：桌面 6px 16px 16px；≤768px 10px 10px 18px。
+        theme = _read(THEME_CSS)
+        body = _rule_block(theme, ".csx-window-body")
+        self.assertIn("padding: 6px 16px 16px", body, "桌面窗体 body 留白应写死")
+        narrow = _media_block(theme, "max-width: 768px")
+        self.assertIn("padding: 10px 10px 18px", narrow, "窄屏窗体 body 留白应写死")
 
     def test_no_host_grid_or_bare_card_text_in_mount_chain(self):
         # 整条挂载链（AppPage → PluginWorkbench → DashboardPage →
@@ -259,9 +268,9 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
         self.assertIn("Number(counts[countKey(tab)] || 0) > 0", page, "单模块启用口径与计数 chip 同款")
         self.assertIn("已启用 n / 8", page, "卡头应是已启用 n / 8（七模块 + 签到服务）")
 
-    def test_version_is_3_7_9(self):
-        # Howard 验证用的版本号：刷新后插件管理里应是 3.7.9，不是 3.7.8。
-        self.assertIn('VERSION = "3.8.0"', _read(VERSION_PY), "当前版本应是 3.8.0")
+    def test_version_is_3_8_1(self):
+        # Howard 验证用的版本号：刷新后插件管理里应是 3.8.1，不是 3.8.0。
+        self.assertIn('VERSION = "3.8.1"', _read(VERSION_PY), "当前版本应是 3.8.1")
 
 
 if __name__ == "__main__":

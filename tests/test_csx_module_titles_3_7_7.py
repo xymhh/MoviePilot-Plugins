@@ -41,6 +41,7 @@ VERSION_PY = os.path.join(
     REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"
 )
 PACKAGE_V3 = os.path.join(REPO_ROOT, "package.v3.json")
+THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 
 EXPECTED = [
     ("search", "网盘搜索"),
@@ -170,19 +171,13 @@ class TestSevenTitlesUnified(unittest.TestCase):
                 )
 
     def test_strm_title_does_not_wrap_or_break(self):
-        # 格子标题：ModuleNavCard 的 tile 标题本就 nowrap + 省略号。
-        card_style = "".join(
-            body
-            for _attrs, body in re.findall(
-                r"<style([^>]*)>(.*?)</style>",
-                _read(MODULE_NAV_CARD),
-                flags=re.DOTALL,
-            )
-        )
+        # 3.8.1：格子标题是主题 .csx-tn（nowrap + 省略号），不再是
+        # ModuleNavCard 的 scoped .module-nav-tile-title。
+        theme = _read(THEME_CSS)
         tile_rule = re.search(
-            r"\.module-nav-tile-title\s*\{([^}]*)\}", card_style
+            r"\.csx-tn\s*\{([^}]*)\}", theme
         )
-        self.assertIsNotNone(tile_rule, "格子标题样式规则仍在")
+        self.assertIsNotNone(tile_rule, "格子标题样式规则仍在（主题 .csx-tn）")
         self.assertIn(
             "white-space: nowrap", tile_rule.group(1), "格子标题不换行"
         )
@@ -201,14 +196,14 @@ class TestSevenTitlesUnified(unittest.TestCase):
             "white-space: nowrap", title_rule.group(1), "页签标题不换行"
         )
 
-    def test_version_is_3_7_9(self):
-        # 升版由协调员在整合时做：整合后版本应为 3.7.9。
+    def test_version_is_3_8_1(self):
+        # 3.8.1 升版：version.py 与 package.v3.json 一起翻到 3.8.1。
         version_py = _read(VERSION_PY)
         match = re.search(r'^VERSION\s*=\s*"([^"]+)"', version_py, flags=re.M)
         self.assertIsNotNone(match, "version.py 应声明 VERSION")
-        self.assertEqual(match.group(1), "3.8.0", "整合后版本应为 3.8.0")
+        self.assertEqual(match.group(1), "3.8.1", "当前版本应为 3.8.1")
         package_v3 = _read(PACKAGE_V3)
-        self.assertIn('"version": "3.8.0"', package_v3)
+        self.assertIn('"version": "3.8.1"', package_v3)
 
 
 if __name__ == "__main__":

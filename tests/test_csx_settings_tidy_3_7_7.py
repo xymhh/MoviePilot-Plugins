@@ -495,26 +495,25 @@ class TestRowMetricsUnified(unittest.TestCase):
     """行高/留白统一：--csx-config-* 变量是唯一来源，两处共用。"""
 
     def test_row_metrics_come_from_shared_variables(self):
+        # 3.8.1：组间分隔变量 --csx-config-divider-margin 已随 v-divider
+        # 删除而退役（组间距改 --csx-config-group-gap 22px）；其余统一
+        # 变量仍在，行内边距改 16px 横向（与卡片内边距对齐）。
         source = _read(SECTION_VUE)
         for var in (
             "--csx-config-row-pad-y:",
             "--csx-config-row-gap:",
             "--csx-config-row-label-gap:",
             "--csx-config-group-gap:",
-            "--csx-config-divider-margin:",
             "--csx-config-row-pad-y-mobile:",
             "--csx-config-row-gap-mobile:",
         ):
             self.assertIn(var, source, f"缺统一变量：{var}")
+        self.assertNotIn("--csx-config-divider-margin", source, "分隔变量已随 v-divider 删除")
         for selector, expected in (
-            (".config-field-row", "padding: var(--csx-config-row-pad-y) 0"),
+            (".config-field-row", "padding: var(--csx-config-row-pad-y) 16px"),
             (".config-field-row", "gap: var(--csx-config-row-gap)"),
             (".config-field-label", "gap: var(--csx-config-row-label-gap)"),
             (".config-group", "margin-bottom: var(--csx-config-group-gap)"),
-            (
-                ".config-group-divider",
-                "margin: var(--csx-config-divider-margin)",
-            ),
         ):
             block = re.search(
                 re.escape(selector) + r"\s*\{([^}]*)\}", source, re.S
@@ -664,25 +663,29 @@ class TestMobileNavSingleRow(unittest.TestCase):
         self.assertIn('inline: "center"', nav_click.group(1))
 
     def test_search_box_above_tabs_full_width(self):
-        # 搜索框在页签上方通栏：模板里 .sidebar-search 在导航之前；
+        # 3.8.1：搜索框改原生 .csx-search-box（主题样式），仍在页签上方
+        # 通栏：模板里 .csx-search-box 在 mobile-nav-tabs 之前；
         # 窄屏下侧栏满宽，搜索框随之满宽。
         sidebar = _read(SIDEBAR_VUE)
         self.assertLess(
-            sidebar.index("sidebar-search"),
+            sidebar.index("csx-search-box"),
             sidebar.index("mobile-nav-tabs"),
             "搜索框须在页签容器之前（页签上方）",
         )
         mobile = self._mobile_css()
         self.assertIn("width: 100% !important", mobile)
-        search = re.search(r"\.sidebar-search \{(.*?)\}", mobile, re.S)
-        self.assertIsNotNone(search, "移动端缺 .sidebar-search 规则")
+        search = re.search(r"\.csx-search-box \{(.*?)\}", mobile, re.S)
+        self.assertIsNotNone(search, "移动端缺 .csx-search-box 规则")
+        self.assertIn("margin: 2px 10px 4px", search.group(1))
 
     def test_desktop_sidebar_unchanged(self):
-        # 桌面端左侧边栏不动：分组层级结构与 props 原样保留。
+        # 3.8.1：桌面端左侧边栏改走主题 .csx-nav（分组标题 .csx-nav-group-title
+        # + 40px 项 .csx-nav-item），分组层级结构与 props 原样保留。
         sidebar = _read(SIDEBAR_VUE)
         self.assertIn('v-if="!isMobile"', sidebar)
-        self.assertIn("sidebar-nav-group", sidebar)
-        self.assertIn("sidebar-group-title", sidebar)
+        self.assertIn("csx-nav-group", sidebar)
+        self.assertIn("csx-nav-group-title", sidebar)
+        self.assertIn("csx-nav-item", sidebar)
         config = _read(CONFIG_VUE)
         self.assertIn(':nav-groups="navGroups"', config)
         self.assertIn(':active-tab="activeTab"', config)

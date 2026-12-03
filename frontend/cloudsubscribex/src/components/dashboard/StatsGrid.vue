@@ -25,8 +25,8 @@ defineProps({ stats: { type: Array, default: () => [] } })
   gap: 12px;
 }
 
-/* 3.7.4：与模块 tile 同形的紧凑数值行——outlined 卡一种样式、圆角
-   12px（与设置组卡片一致）、零阴影、hover 只换描边色，不上浮。 */
+/* 3.8.1：与模块 tile 同形的紧凑数值行——inset 底、圆角 11px、
+   hover 只换描边色，不上浮；颜色走主题 token（.csx-scope 内解析）。 */
 .stat-card {
   display: flex;
   align-items: center;
@@ -34,14 +34,14 @@ defineProps({ stats: { type: Array, default: () => [] } })
   min-width: 0;
   min-height: 44px;
   padding: 10px 12px;
-  color: rgb(var(--v-theme-on-surface));
-  background: rgb(var(--v-theme-surface));
-  border: 1px solid rgba(var(--v-border-color), 0.12);
-  border-radius: 12px;
+  color: var(--csx-text-primary, rgb(var(--v-theme-on-surface)));
+  background: var(--csx-bg-inset, rgb(var(--v-theme-surface)));
+  border: 1px solid transparent;
+  border-radius: 11px;
 }
 
 .stat-card:hover {
-  border-color: rgba(var(--v-theme-primary), 0.4);
+  border-color: rgba(46, 184, 240, 0.5);
 }
 
 .stat-label {

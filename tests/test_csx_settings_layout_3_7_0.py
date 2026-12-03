@@ -112,12 +112,17 @@ class TestLeftNavStructure(unittest.TestCase):
             self.assertNotIn(f'name: "{old}"', body)
 
     def test_sidebar_renders_groups_items_and_count_chips(self):
+        # 3.8.1：桌面端导航改主题 .csx-nav（分组标题 .csx-nav-group-title
+        # + 40px 项 .csx-nav-item + pill 计数 .csx-nav-count）；移动端
+        # 页签仍用 v-chip 计数；sidebar-active-pill 已删（选中态改
+        # .csx-nav-item--active 卡片底 + hair2 边框）。
         template = _template(SIDEBAR_VUE)
-        self.assertIn("sidebar-group-title", template)
-        self.assertIn("sidebar-nav-item", template)
-        self.assertIn("sidebar-active-pill", template)
-        self.assertIn("<v-chip", template)
+        self.assertIn("csx-nav-group-title", template)
+        self.assertIn("csx-nav-item", template)
+        self.assertIn("csx-nav-count", template)
         self.assertIn("sectionCounts[section.value]", template)
+        self.assertIn("<v-chip", template, "移动端页签仍用 v-chip 计数")
+        self.assertNotIn("sidebar-active-pill", template)
         self.assertIn('aria-label="配置导航"', template)
 
     def test_count_chips_gated_on_options_ready(self):

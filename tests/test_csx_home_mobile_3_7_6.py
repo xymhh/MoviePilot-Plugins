@@ -40,6 +40,7 @@ DASHBOARD_DIR = os.path.join(COMPONENTS, "dashboard")
 DASHBOARD_PAGE = os.path.join(DASHBOARD_DIR, "DashboardPage.vue")
 MODULE_NAV_CARD = os.path.join(DASHBOARD_DIR, "ModuleNavCard.vue")
 WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
+THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 CHANNEL_MANAGER = os.path.join(DASHBOARD_DIR, "ChannelManager.vue")
 
 HOME_TWO_FILES = (DASHBOARD_PAGE, MODULE_NAV_CARD)
@@ -92,59 +93,60 @@ class TestNarrowGutterRootCause376(unittest.TestCase):
         self.assertNotIn('md="5"', template)
 
     def test_top_row_is_plain_flex_with_dead_spacing(self):
-        # 7/5 分栏比、边距、gap 全部写死在 scoped 样式里；≤959px 上下堆叠。
-        style = _style_text(_read(DASHBOARD_PAGE))
-        self.assertIn(".dashboard-top-row", style)
-        self.assertIn("display: flex", style)
-        self.assertIn(".dashboard-top-col--main", style)
-        self.assertIn("flex: 7 1 0", style, "账户列仍是 7 份")
-        self.assertIn(".dashboard-top-col--side", style)
-        self.assertIn("flex: 5 1 0", style, "系统状态列仍是 5 份")
-        row_match = re.search(r"\.dashboard-top-row\s*\{([^}]*)\}", style)
-        self.assertIsNotNone(row_match, "样式里应有 .dashboard-top-row 规则")
-        row_block = row_match.group(1)
-        for dead in ("margin-top: 0", "margin-bottom: 0", "margin-left: 0", "margin-right: 0"):
-            self.assertIn(dead, row_block, f"首行边距应写死：{dead}")
-        self.assertIn("gap: 14px", row_block, "首行桌面 gap 仍是 14px")
-        narrow = _media_block(style, "max-width: 959px")
-        self.assertIn("flex-direction: column", narrow, "≤959px 首行应上下堆叠")
-        self.assertIn("margin-top: 8px", narrow, "窄屏首行 margin-top 8px，顶边共 12+8=20px")
+        # 3.8.1：7/5 分栏改 Bento 网格跨度——账户卡 .csx-span7、系统
+        # 状态卡 .csx-span5（各卡 AppleBentoCard 上的 class），≤900px
+        # 都折成 span 12 上下堆叠。
+        template = _template(_read(DASHBOARD_PAGE))
+        self.assertNotIn("<v-row", template, "首行不再用 v-row")
+        self.assertNotIn("<v-col", template, "首行不再用 v-col")
+        self.assertIn("<AccountCard", template)
+        self.assertIn("<SystemStatusCard", template)
+        theme = _read(THEME_CSS)
+        span7 = re.search(r"\.csx-span7\s*\{([^}]*)\}", theme)
+        self.assertIsNotNone(span7, "主题应有 .csx-span7 规则")
+        self.assertIn("grid-column: span 7", span7.group(1), "账户列仍是 7 份")
+        span5 = re.search(r"\.csx-span5\s*\{([^}]*)\}", theme)
+        self.assertIsNotNone(span5, "主题应有 .csx-span5 规则")
+        self.assertIn("grid-column: span 5", span5.group(1), "系统状态列仍是 5 份")
+        narrow = _media_block(theme, "max-width: 900px")
+        self.assertIn("grid-column: span 12", narrow, "≤900px 首行应上下堆叠")
 
     def test_container_gutters_and_row_gap_kept_on_desktop(self):
-        # 桌面 16px 上限不动、最大宽 1280 不动、行间 14px 基值不动。
-        style = _style_text(_read(DASHBOARD_PAGE))
-        self.assertIn("max-width: 1280px", style)
-        self.assertIn("padding: 16px 16px 24px", style)
-        self.assertIn("padding: 12px 12px 20px", style)
-        self.assertIn("gap: 14px", style)
+        # 3.8.1：桌面 16px 上限不动、最大宽 1280 不动、行间 14px 基值不动，
+        # 全部改由主题给（.csx-page-host / .csx-bento / .csx-window-body）。
+        theme = _read(THEME_CSS)
+        self.assertIn("width: min(1280px, calc(100vw - 24px))", theme)
+        self.assertIn("padding: 6px 16px 16px", theme)
+        bento = re.search(r"\.csx-bento\s*\{([^}]*)\}", theme)
+        self.assertIsNotNone(bento, "主题应有 .csx-bento 规则")
+        self.assertIn("gap: 14px", bento.group(1))
         self.assertNotIn("mb-4", _template(_read(DASHBOARD_PAGE)), "模板里不得再有 mb-4 混用")
 
-    def test_narrow_row_gap_is_16px(self):
-        # 窄屏行间 14px → 16px：390px 下两张通栏深色卡之间 14px 看着贴边，
-        # 功能配置概览卡顶部与上一张卡之间要有明确间距。
-        narrow = _media_block(_style_text(_read(DASHBOARD_PAGE)), "max-width: 959px")
-        self.assertIn("gap: 16px", narrow, "窄屏行间应是 16px")
+    def test_narrow_bento_gap_is_10px(self):
+        # 3.8.1：窄屏行间改由主题 .csx-bento 给——桌面 14px，≤599px 10px。
+        theme = _read(THEME_CSS)
+        bento = re.search(r"\.csx-bento\s*\{([^}]*)\}", theme)
+        self.assertIsNotNone(bento, "主题应有 .csx-bento 规则")
+        self.assertIn("gap: 14px", bento.group(1), "桌面行间应是 14px")
+        narrow = _media_block(theme, "max-width: 599px")
+        self.assertIn("gap: 10px", narrow, "窄屏行间应是 10px")
 
     def test_card_text_padding_is_dead_in_scoped_style(self):
-        # v-card-text 默认 16px 也是宿主值：两文件的卡内 body padding 必须
-        # 写死在 scoped 样式里，模板里不得再有裸 <v-card-text> 与 pt-0 工具类。
+        # 3.8.1：两文件的 scoped 样式只剩注释（卡内 body padding 全进
+        # 主题）；模板里仍不得有裸 <v-card-text> 与 pt-0/mb-4 工具类。
         for path in HOME_TWO_FILES:
             source = _read(path)
             template = _template(source)
             self.assertNotIn("<v-card-text>", template, f"{os.path.basename(path)} 不得再有裸 v-card-text")
             self.assertNotIn("pt-0", template, f"{os.path.basename(path)} 不得再用宿主 pt-0 工具类")
             self.assertNotIn("mb-4", template)
-        page_style = _style_text(_read(DASHBOARD_PAGE))
-        self.assertIn(".csx-card-body", page_style)
-        self.assertIn("padding-top: 0", page_style)
-        self.assertIn("padding-right: 16px", page_style)
-        self.assertIn("padding-bottom: 16px", page_style)
-        self.assertIn("padding-left: 16px", page_style)
-        card_style = _style_text(_read(MODULE_NAV_CARD))
-        self.assertIn(".module-nav-card-body", card_style)
-        self.assertIn("padding: 16px", card_style)
-        narrow_card = _media_block(card_style, "max-width: 599px")
-        self.assertIn("padding: 12px", narrow_card, "格子卡 ≤599px 内边距写死 12px")
+        theme = _read(THEME_CSS)
+        body = re.search(r"\.csx-window-body\s*\{([^}]*)\}", theme)
+        self.assertIsNotNone(body, "主题应有 .csx-window-body 规则")
+        self.assertIn("padding: 6px 16px 16px", body.group(1))
+        card_body = re.search(r"\.csx-card-body\s*\{([^}]*)\}", theme)
+        self.assertIsNotNone(card_body, "主题应有 .csx-card-body 规则")
+        self.assertIn("padding: 11px 12px", _media_block(theme, "max-width: 599px"), "格子卡 ≤599px 内边距写死 11px 12px")
 
     def test_no_new_global_css(self):
         for path in HOME_TWO_FILES:
@@ -215,22 +217,26 @@ class TestChannelCardRemoved376(unittest.TestCase):
         self.assertIn("channels/summary", manager, "ChannelManager 自己的汇总加载不受影响")
 
     def test_home_sections_after_removal(self):
-        # 删卡后首页节顺序：账户/系统 → 格子 → 统计 → 进行中 → 快捷行。
+        # 3.8.1：删卡后首页节顺序：账户/系统 → 格子 → 统计 → 进行中；
+        # 底部 Dock 不在仪表盘里，改由工作台 #footer 槽提供。
         template = _template(_read(DASHBOARD_PAGE))
         order = [
             ("<AccountCard", "账户卡"),
             ("<SystemStatusCard", "系统状态卡"),
-            ("<ModuleNavCard", "七模块导航格子"),
+            ("<ModuleNavCard", "八模块导航格子"),
             ("<StatsGrid", "转存统计"),
             ("<RuntimeCard", "进行中任务"),
-            ("dashboard-quick-row", "底部快捷行"),
         ]
         positions = []
         for marker, label in order:
             at = template.find(marker)
             self.assertGreater(at, -1, f"首页应有{label}（{marker}）")
             positions.append(at)
-        self.assertEqual(positions, sorted(positions), "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中 → 快捷行")
+        self.assertEqual(positions, sorted(positions), "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中")
+        self.assertNotIn("dashboard-quick-row", template, "3.8.1 快捷行已移出仪表盘，改工作台 Dock")
+        workbench = _template(_read(WORKBENCH))
+        for label in ("手动网盘整理", "立即搜索", "全量生成STRM", "智能体检"):
+            self.assertIn(label, workbench, f"工作台 Dock 应含「{label}」")
 
 
 class TestModuleTilesEnabledOnly376(unittest.TestCase):
@@ -250,13 +256,15 @@ class TestModuleTilesEnabledOnly376(unittest.TestCase):
     def test_tiles_show_enabled_state_only(self):
         card = _read(MODULE_NAV_CARD)
         template = _template(card)
-        # tile 里只剩一个 v-chip（卡头"已启用 n / 7"），tile 本身不再有 chip。
-        self.assertEqual(template.count("<v-chip"), 1, "tile 不得再有计数 chip，只留卡头一个")
-        self.assertIn("已启用 {{ enabledCount }} / {{ items.length }}", template, "卡头 chip 保留")
-        self.assertIn("module-nav-tile-status", template, "tile 应有状态段")
+        # 3.8.1：tile 里不再有 v-chip（卡头“已启用 n / 8”也是 span.csx-badge）；
+        # 未就绪显示中性“加载中”，绝不渲染“—”占位。
+        self.assertEqual(template.count("<v-chip"), 0, "tile 与卡头徽章都是 span.csx-badge，不再有 v-chip")
+        self.assertIn("已启用 {{ enabledCount }} / {{ items.length }}", template, "卡头徽章保留")
+        self.assertIn("csx-badge", template, "tile 应有主题徽章")
         self.assertIn("已启用", card, "tile 状态应含「已启用」")
         self.assertIn("未启用", card, "tile 状态应含「未启用」")
-        self.assertIn('"—"', card, "未就绪时应渲染中性占位，不先给错误的「未启用」")
+        self.assertIn('"加载中"', card, "未就绪时应渲染中性“加载中”，不先给错误的「未启用」")
+        self.assertNotIn('"—"', card, "3.8.1 格子绝不渲染“—”占位")
 
     def test_enabled_prop_uses_same_per_module_rule(self):
         # 启用口径沿用 enabledModuleCount 的单模块逻辑：该模块页签分组里
@@ -268,46 +276,51 @@ class TestModuleTilesEnabledOnly376(unittest.TestCase):
         card = _read(MODULE_NAV_CARD)
         self.assertIn("enabled", card, "ModuleNavCard 应接 enabled 布尔")
         self.assertIn("statusText(item.enabled)", card)
-        self.assertIn("statusClass(item.enabled)", card)
+        self.assertIn("statusBadgeClass(item.enabled)", card)
 
     def test_tiles_are_uniform_three_part_rows(self):
-        # 图标 + 名称 + 状态三段式，同一高度与内边距；名称字数不一不改名，
-        # 靠统一样式解决（tile 尺寸与 3.7.4 一致）。
-        style = _style_text(_read(MODULE_NAV_CARD))
-        self.assertIn("gap: 9px", style)
-        self.assertIn("padding: 10px 12px", style)
-        self.assertIn("min-height: 44px", style)
-        self.assertIn("font-size: 14px", style, "名称字号应写死 14px")
-        self.assertIn(".module-nav-tile-status", style)
-        self.assertIn("font-size: 12px", style, "状态字号应写死 12px")
-        self.assertIn("module-nav-tile-status--on", style)
-        self.assertIn("module-nav-tile-status--off", style)
-        self.assertIn("module-nav-tile-status--pending", style)
+        # 3.8.1：图标 + 名称 + 状态三段式，同一高度与内边距；样式全进
+        # 主题（.csx-tile 44px / .csx-tn 0.82rem / .csx-badge），名称
+        # 字数不一不改名，靠统一样式解决。
+        theme = _read(THEME_CSS)
+        tile = re.search(r"\.csx-tile\s*\{([^}]*)\}", theme)
+        self.assertIsNotNone(tile, "主题应有 .csx-tile 规则")
+        self.assertIn("gap: 9px", tile.group(1))
+        self.assertIn("padding: 10px 12px", tile.group(1))
+        self.assertIn("min-height: 44px", tile.group(1))
+        name = re.search(r"\.csx-tn\s*\{([^}]*)\}", theme)
+        self.assertIsNotNone(name, "主题应有 .csx-tn 规则")
+        self.assertIn("font-size: 0.82rem", name.group(1), "名称字号应写死 0.82rem")
+        self.assertIn(".csx-badge", theme)
         template = _template(_read(MODULE_NAV_CARD))
-        self.assertIn('<v-icon :icon="item.icon" color="primary" size="18"', template, "tile 图标仍是 18px")
-        self.assertIn("grid-template-columns: repeat(auto-fill, minmax(195px, 1fr))", style, "桌面 tile 网格不动")
-        self.assertIn("repeat(2, minmax(0, 1fr))", style, "≤599px 仍是 2 列")
+        self.assertIn('<v-icon :icon="item.icon" size="18"', template, "tile 图标仍是 18px")
+        self.assertIn("grid-template-columns: repeat(auto-fill, minmax(195px, 1fr))", theme, "桌面 tile 网格不动")
+        self.assertIn("repeat(2, minmax(0, 1fr))", theme, "≤599px 仍是 2 列")
 
 
 class TestQuickRowAndStopAll376(unittest.TestCase):
     """4. 底部快捷行 4 个含配置中心；进行中任务卡头有条件停止全部。"""
 
     def test_quick_row_has_four_buttons_including_config(self):
-        # 3.8.0：底部改成 Dock——手动网盘整理 / 立即搜索 / 全量生成STRM /
-        # 智能体检；配置中心已移回工作台顶栏（CsxWindow actions 槽）。
-        template = _template(_read(DASHBOARD_PAGE))
-        self.assertEqual(template.count("dashboard-quick-btn"), 4, "Dock 应正好 4 个按钮")
-        for label in ("手动网盘整理", "立即搜索", "全量生成STRM", "智能体检"):
-            self.assertIn(label, template, f"Dock 应含「{label}」")
+        # 3.8.1：底部改成工作台 #footer 槽 Dock——手动网盘整理 / 立即搜索 /
+        # 全量生成STRM / 智能体检；配置中心在工作台顶栏（CsxWindow actions 槽）。
+        # 移动端 390px 下 footer 允许换行，不复现原型“智能体检被裁”的溢出。
         workbench = _template(_read(WORKBENCH))
+        footer = workbench.split('<template v-if="mainTab === \'dashboard\'" #footer>', 1)[1]
+        footer = footer.split("</template>", 1)[0]
+        self.assertEqual(footer.count("<button"), 4, "Dock 应正好 4 个按钮")
+        for label in ("手动网盘整理", "立即搜索", "全量生成STRM", "智能体检"):
+            self.assertIn(label, footer, f"Dock 应含「{label}」")
         self.assertIn('title="配置中心"', workbench, "配置中心在工作台顶栏")
-        style = _style_text(_read(DASHBOARD_PAGE))
-        narrow = _media_block(style, "max-width: 599px")
-        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", narrow, "窄屏 2 列网格应放下 4 个按钮")
+        theme = _read(THEME_CSS)
+        footer_rule = re.search(r"\.csx-window-footer\s*\{([^}]*)\}", theme)
+        self.assertIsNotNone(footer_rule, "主题应有 .csx-window-footer 规则")
+        self.assertIn("flex-wrap: wrap", footer_rule.group(1), "窄屏 Dock 应换行放下 4 个按钮")
 
     def test_stop_all_button_in_running_tasks_header(self):
-        # 仅当 activeTaskCount > 0 时显示；新 emit stop-all，工作台接；
-        # 其余 emits 原样保留。
+        # 3.8.1：仅当 activeTaskCount > 0 时显示；新 emit stop-all，工作台接；
+        # 其余 emits 原样保留。按钮在进行中任务卡的 AppleBentoCard actions
+        # 槽里（.csx-btn--danger sm），不再是旧 dashboard-task-head-actions。
         page = _read(DASHBOARD_PAGE)
         template = _template(page)
         self.assertIn("停止全部", template, "进行中任务卡头应有停止全部按钮")
@@ -322,7 +335,8 @@ class TestQuickRowAndStopAll376(unittest.TestCase):
         runtime_at = template.find("<RuntimeCard")
         self.assertGreater(stop_at, -1)
         self.assertLess(stop_at, runtime_at, "停止全部应在进行中任务卡头，不在别处")
-        self.assertIn("dashboard-task-head-actions", _style_text(page), "卡头按钮与 chip 并排间距应写死")
+        self.assertIn("csx-btn--danger", template, "停止全部是 danger 按钮")
+        self.assertNotIn("dashboard-task-head-actions", _style_text(page), "旧卡头 actions 样式已随 AppleBentoCard 删除")
 
     def test_single_task_stop_still_uses_confirm_dialog(self):
         # 单任务停止仍走本页 ConfirmDialog（sync/task/stop），没被 stop-all 顶掉。

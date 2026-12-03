@@ -11,6 +11,12 @@ AppPage 与 AppPageChannels 去窗壳改成 plain v-container，PluginWorkbench
 useThemeAdapter.js 仍保持删除。其余接线（plain 容器、侧边栏、路由）
 不变。
 
+3.8.1 修订：复刻主题改由 src/theme.js 进联邦图（五个联邦入口
+AppPage / AppPageDashboard / AppPageChannels / AppPageTgMonitor /
+Config 各 import 一次，main.js 只覆盖本地预览）；DashboardPage 的
+自带标题行与底部快捷操作行删除（标题进 CsxWindow 顶栏，快捷操作
+进工作台 #footer Dock）；其余接线不变。
+
 只做静态断言（读源码文本）。注意：tests/test_sidebar_channels_1_9_89.py
 测的是 plugins.v2 的旧版注册表（v2 冻结不动），本文件测 plugins.v3。
 """
@@ -80,9 +86,12 @@ class TestDesignSystemRemoved(unittest.TestCase):
             )
 
     def test_no_source_imports_theme_system(self):
-        # 3.8.0 修订：main.js 导入 csx-theme.css 是复刻主题的唯一入口；
-        # tokens.css / useThemeAdapter 不得再被 import；csx-theme.css
-        # 本身不得含 .v- 选择器（§8.3 联邦 CSS 门禁）。
+        # 3.8.1 修订：复刻主题改由 src/theme.js 进联邦图——五个联邦入口
+        #（AppPage / AppPageDashboard / AppPageChannels / AppPageTgMonitor /
+        # Config）各 import 一次 theme.js；main.js 只覆盖本地预览（仍
+        # import csx-theme.css，另有单测锁定）；tokens.css / useThemeAdapter
+        # 不得再被 import；csx-theme.css 本身不得含 .v- 选择器（§8.3
+        # 联邦 CSS 门禁）。
         pattern = re.compile(
             r"^\s*(?:import|@import)\s+[^;\n]*(?:tokens\.css|useThemeAdapter)",
             re.MULTILINE,
@@ -99,6 +108,18 @@ class TestDesignSystemRemoved(unittest.TestCase):
                     )
         main = _read("main.js")
         self.assertIn("styles/csx-theme.css", main, "main.js 应导入复刻主题")
+        for relpath in (
+            "components/AppPage.vue",
+            "components/AppPageDashboard.vue",
+            "components/AppPageChannels.vue",
+            "components/AppPageTgMonitor.vue",
+            "components/Config.vue",
+        ):
+            self.assertIn(
+                '"../theme.js"',
+                _read(relpath),
+                f"3.8.1 联邦入口 {relpath} 应 import theme.js（主题进联邦图）",
+            )
         theme = _read(os.path.join("styles", "csx-theme.css"))
         self.assertNotRegex(
             theme, r"\.v-[a-z]", "复刻主题不得含 .v- 选择器（§8.3 门禁）"
@@ -189,7 +210,12 @@ class TestDashboardPage(unittest.TestCase):
 
     def test_dashboard_page_has_overview_and_links(self):
         source = _read("components/dashboard/DashboardPage.vue")
-        self.assertIn("网盘订阅仪表盘", source)
+        # 3.8.1：标题行已删——标题进 CsxWindow 顶栏（工作台与独立仪表盘
+        # 入口各传 title="网盘订阅助手"）；首页只留 Bento 内容区。
+        self.assertNotIn("dashboard-page__title", source, "3.8.1 首页不得再自带标题行")
+        self.assertNotIn("网盘订阅仪表盘", source, "3.8.1 首页标题应由窗口顶栏承载")
+        workbench = _read("components/PluginWorkbench.vue")
+        self.assertIn('title="网盘订阅助手"', workbench, "工作台顶栏标题应是网盘订阅助手")
         # 3.7.0 首页重构：转存概览不再嵌 Dashboard 小组件，改为直接用
         # StatsGrid（/overview 的 stats）+ RuntimeCard 拼首页；Dashboard.vue
         # 只留作 MP 仪表盘小组件。3.7.5：HistoryTable 随失败记录表删除。
@@ -216,13 +242,18 @@ class TestDashboardPage(unittest.TestCase):
             "入口应链到渠道管理",
         )
         # 仪表盘页只做概览与链接，不放操作按钮。
-        # 3.7.5：底部按 115STRM 截图加一排静态快捷按钮（立即搜索是其中之一），
-        # 上面这条旧规则作废；快捷操作只复用已有接线（立即搜索发
+        # 3.8.1：底部快捷操作行已删——快捷操作进工作台 CsxWindow 的
+        # #footer Dock（in-flow 页脚）；本页只 expose navTo / fullStrm /
+        # requestImmediateSearch 供 Dock 调用（立即搜索仍发
         # immediate-search 给工作台确认框，不直接调搜索接口）。
-        self.assertIn("dashboard-quick-row", source)
-        self.assertIn("立即搜索", source)
-        self.assertIn("emit('immediate-search')", source)
+        self.assertNotIn("dashboard-quick-row", source, "3.8.1 底部快捷操作行已删")
+        self.assertIn('emit("immediate-search")', source)
         self.assertNotIn("openImmediateSearch", source)
+        self.assertIn("defineExpose({ refreshAll, refreshing, navTo, fullStrm", source)
+        self.assertIn("requestImmediateSearch", source)
+        self.assertIn("手动网盘整理", workbench, "工作台 Dock 应有手动网盘整理")
+        self.assertIn("全量生成STRM", workbench, "工作台 Dock 应有全量生成STRM")
+        self.assertIn("智能体检", workbench, "工作台 Dock 应有智能体检")
         # 失败要显示错误文案，不许空白。3.7.6：“状态加载失败”字面量已随
         # 汇总加载删除，错误仍经 overviewError 由 v-alert 显示。
         self.assertIn("overviewError", source)
@@ -265,19 +296,19 @@ class TestChannelsRouteKept(unittest.TestCase):
 
 
 class TestVersion330Consistent(unittest.TestCase):
-    # 3.7.9：整理改名网盘整理、页签收拢与目录选择器升版，断言随之翻转（原 test_version_3_7_9_consistent）。
+    # 3.8.1：视觉还原返工升版，断言随之翻转（原 test_version_3_8_0_consistent）。
     def test_version_3_8_0_consistent(self):
         with open(
             os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"),
             encoding="utf-8",
         ) as handle:
             version_py = handle.read()
-        self.assertIn('VERSION = "3.8.0"', version_py)
+        self.assertIn('VERSION = "3.8.1"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.0")
-        notes = entry["history"]["v3.8.0"]
+        self.assertEqual(entry["version"], "3.8.1")
+        notes = entry["history"]["v3.8.1"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 

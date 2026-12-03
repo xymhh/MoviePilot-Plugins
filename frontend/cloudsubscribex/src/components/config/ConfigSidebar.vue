@@ -1,17 +1,9 @@
 <template>
-        <aside class="config-sidebar">
-          <div class="sidebar-brand">
-            <div class="sidebar-brand-main">
-              <div class="sidebar-brand-badge">
-                <v-icon icon="mdi-cloud-cog-outline" color="primary" size="18" class="sidebar-brand-icon" />
-              </div>
-              <div class="sidebar-brand-text">
-                <span class="sidebar-brand-title">网盘订阅助手</span>
-                <span class="sidebar-brand-subtitle">CloudSubscribeX</span>
-              </div>
-            </div>
-            <!-- 手机端顶部右侧操作栏（位置正确且直接置顶） -->
-            <div class="sidebar-mobile-actions d-md-none">
+        <aside class="config-sidebar csx-sidebar">
+          <!-- 3.8.1：桌面端无品牌头（115STRM 参照：侧栏只有搜索框 + 导航）；
+            移动端主顶栏隐藏，保留这一行放 返回/关闭（d-md-none）。 -->
+          <div class="sidebar-brand d-md-none">
+            <div class="sidebar-mobile-actions">
               <v-btn
                 v-if="showSwitch"
                 class="mobile-header-btn"
@@ -33,48 +25,56 @@
                 @click="emit('close')" />
             </div>
           </div>
-          <!-- 3.7.5：侧栏顶部 ⌘K 搜索框（115STRM 设置页截图为准）——与主区搜索
-            同一个 searchQuery（Config.vue 传入），⌘K 聚焦到这里。 -->
-          <div class="sidebar-search">
-            <v-text-field
+          <!-- 3.8.1：原生搜索框（复刻原型 .csx-search-box，主题样式）——
+            35px、field 底、hair 描边、圆角 10px，聚焦蓝边 + 光环；
+            替代 Vuetify v-text-field；⌘K 聚焦与 v-model 口径不变。 -->
+          <div class="csx-search-box">
+            <v-icon icon="mdi-magnify" size="16" />
+            <input
               ref="sidebarSearchInputRef"
-              :model-value="searchQuery"
-              density="compact"
-              variant="outlined"
-              prepend-inner-icon="mdi-magnify"
+              :value="searchQuery"
+              type="text"
               placeholder="搜索设置 (⌘K)"
-              clearable
-              hide-details
-              @update:model-value="emit('update:searchQuery', $event)"
-              @click:clear="emit('update:searchQuery', '')" />
+              aria-label="搜索设置"
+              @input="emit('update:searchQuery', $event.target.value)" />
+            <button
+              v-if="searchQuery"
+              type="button"
+              aria-label="清除搜索"
+              @click="emit('update:searchQuery', '')">
+              <v-icon icon="mdi-close-circle" size="16" />
+            </button>
           </div>
-          <nav class="sidebar-nav" aria-label="配置导航">
+          <!-- 3.8.1：桌面端导航改走主题 .csx-nav（40px 项 + 26px 渐变图标盒
+            .csx-ni + pill 计数 .csx-nav-count，选中态卡片底 + hair2 边框）；
+            移动端保持原有单行横滑页签（.sidebar-nav + 胶囊项）。 -->
+          <nav :class="isMobile ? 'sidebar-nav' : 'csx-nav'" aria-label="配置导航">
             <!-- 电脑端：带精美分组层级 -->
             <template v-if="!isMobile">
               <div
                 v-for="group in navGroups"
                 :key="group.name"
-                class="sidebar-nav-group">
-                <div class="sidebar-group-title">{{ group.name }}</div>
+                class="csx-nav-group">
+                <div class="csx-nav-group-title">{{ group.name }}</div>
                 <button
                   v-for="section in group.items"
                   :key="section.value"
                   type="button"
-                  class="sidebar-nav-item"
-                  :class="{ 'sidebar-nav-item--active': activeTab === section.value }"
+                  class="csx-nav-item"
+                  :class="{ 'csx-nav-item--active': activeTab === section.value }"
                   @click="emit('nav-click', section.value, $event)">
-                  <span v-if="activeTab === section.value" class="sidebar-active-pill"></span>
-                  <v-icon :icon="section.icon" size="17" class="sidebar-nav-icon" />
-                  <span class="sidebar-nav-title">{{ section.title }}</span>
-                  <!-- 计数徽标（3.5.0 改回上游：Vuetify v-chip；该分类下已开启的开关数，0 不显示；
+                  <span :class="['csx-ni', navTone(section)]">
+                    <v-icon :icon="section.icon" size="16" />
+                  </span>
+                  <span class="csx-nn">{{ section.title }}</span>
+                  <!-- 计数 pill（3.5.0 起 Vuetify v-chip；3.8.1 改主题
+                    .csx-nav-count；该分类下已开启的开关数，0 不显示；
                     3.7.0：只在该分组 options 加载完后渲染，未就绪不显示） -->
-                  <v-chip
+                  <span
                     v-if="sectionCountsReady[section.value] && (sectionCounts[section.value] || 0) > 0"
-                    size="x-small"
-                    variant="tonal"
-                    color="primary">
+                    class="csx-nav-count">
                     {{ sectionCounts[section.value] }}
-                  </v-chip>
+                  </span>
                 </button>
               </div>
             </template>
@@ -105,67 +105,6 @@
               </div>
             </template>
           </nav>
-          <!-- 3.7.7：全局“显示高级设置”开关已删——高级字段改随所在组收进
-            “高级 · 原标题”默认折叠组（fields.js），在主区按组展开，
-            不再由侧栏开关整批隐藏/显示。 -->
-          <!-- 电脑端左下角全高状态看板卡片（排版饱满高级，不显空旷） -->
-          <div class="sidebar-footer">
-            <div class="sidebar-status-panel">
-              <!-- 顶部：运行状态与版本标签 -->
-              <div class="status-panel-top">
-                <div class="status-live-badge">
-                  <span class="status-live-dot"></span>
-                  <span class="status-live-text">运行中</span>
-                </div>
-                <span v-if="pluginVersion" class="status-version-tag">v{{ pluginVersion }}</span>
-              </div>
-
-              <!-- 中部：元数据指标卡片网格 -->
-              <div class="status-info-grid">
-                <div v-if="pluginAuthor" class="status-info-row">
-                  <span class="status-info-label">作者</span>
-                  <span class="status-info-value">{{ pluginAuthor }}</span>
-                </div>
-              </div>
-
-              <!-- 底部：开源社区链接与支持 -->
-              <div class="status-panel-links">
-                <a
-                  v-if="repoUrl"
-                  :href="repoUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="status-action-link"
-                  title="访问 GitHub 开源项目仓库">
-                  <v-icon icon="mdi-github" size="13" class="mr-1" />
-                  <span>开源仓库</span>
-                  <v-icon icon="mdi-open-in-new" size="10" class="ml-auto opacity-50" />
-                </a>
-                <a
-                  v-if="issuesUrl"
-                  :href="issuesUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="status-action-link"
-                  title="提交问题反馈或功能建议">
-                  <v-icon icon="mdi-help-circle-outline" size="13" class="mr-1" />
-                  <span>反馈支持</span>
-                  <v-icon icon="mdi-chevron-right" size="12" class="ml-auto opacity-50" />
-                </a>
-                <a
-                  v-else-if="authorUrl && !repoUrl"
-                  :href="authorUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="status-action-link"
-                  title="访问插件作者主页">
-                  <v-icon icon="mdi-account-outline" size="13" class="mr-1" />
-                  <span>作者主页</span>
-                  <v-icon icon="mdi-open-in-new" size="10" class="ml-auto opacity-50" />
-                </a>
-              </div>
-            </div>
-          </div>
         </aside>
 </template>
 
@@ -183,17 +122,27 @@ const props = defineProps({
   // 未就绪时不渲染计数徽标，避免 options 未加载完先给一个偏小的数
   //（3.5.1 曾出现 4→9）。由 Config.vue 的 sectionCountsReady 传入。
   sectionCountsReady: { type: Object, default: () => ({}) },
-  pluginVersion: { type: String, default: "" },
-  pluginAuthor: { type: String, default: "" },
-  repoUrl: { type: String, default: "" },
-  issuesUrl: { type: String, default: "" },
-  authorUrl: { type: String, default: "" },
   showSwitch: { type: Boolean, default: false },
   // 3.7.5：侧栏顶部 ⌘K 搜索框绑定的查询（与 Config.vue 的 searchQuery
   // 同一个值；主区搜索框已移到这里，不再另设输入框）。
   searchQuery: { type: String, default: "" },
 })
 const emit = defineEmits(["nav-click", "switch", "close", "update:searchQuery"])
+
+// 3.8.1：导航图标盒色调（复刻原型分组配色）——基础设置蓝 / 订阅同步蓝 /
+// 网盘管理粉 / STRM生成蓝 / 其他功能琥珀 / 系统配置绿 / 常用设置蓝。
+const NAV_TONES = {
+  common: "csx-ni--blue",
+  basic: "csx-ni--blue",
+  "subscribe-sync": "csx-ni--blue",
+  "drive-mgmt": "csx-ni--pink",
+  "strm-gen": "csx-ni--blue",
+  other: "csx-ni--amber",
+  system: "csx-ni--green",
+}
+function navTone(section) {
+  return NAV_TONES[section?.value] || "csx-ni--blue"
+}
 
 const mobileNavTabsRef = ref(null)
 const sidebarSearchInputRef = ref(null)
@@ -225,7 +174,10 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
 </script>
 
 <style scoped>
-/* 侧边栏：3.8.0 复刻原型左栏 236px 宽度、清晰层次感左对齐排版 */
+/* 侧边栏：3.8.1 复刻原型左栏 236px 宽度——玻璃底 + blur(14px) +
+   padding 14px 12px + gap 12px 由主题 .csx-sidebar 给（见
+   styles/csx-theme.css）；这里只留布局骨架（宽/高/flex/滚动），
+   不再自设底色与右描边（此前 rgba 底 + border-right 会盖掉玻璃）。 */
 .config-sidebar {
   width: 236px !important;
   min-width: 236px !important;
@@ -236,90 +188,23 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: rgba(var(--v-theme-on-surface), 0.026) !important;
-  border-right: 1px solid rgba(var(--v-border-color), 0.12);
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
 }
 
-/* 顶部品牌微徽章与双行排版 */
+/* 3.8.1：品牌头只在移动端存在（主顶栏隐藏，返回/关闭放这里）；
+   桌面端由模板 d-md-none 隐藏。 */
 .sidebar-brand {
-  height: 52px;
-  min-height: 52px;
-  max-height: 52px;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  padding: 0 12px;
+  justify-content: flex-end;
+  padding: 2px 4px 0;
   flex-shrink: 0;
-  border-bottom: 1px solid rgba(var(--v-border-color), 0.08);
   box-sizing: border-box;
 }
 
-.sidebar-brand-main {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  overflow: hidden;
-}
-
-.sidebar-brand-badge {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  background: rgba(var(--v-theme-primary), 0.12);
-  border: 1px solid rgba(var(--v-theme-primary), 0.2);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.sidebar-brand-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.15;
-  overflow: hidden;
-}
-
-.sidebar-brand-title {
-  font-size: 0.835rem;
-  font-weight: 700;
-  color: rgb(var(--v-theme-on-surface));
-  white-space: nowrap;
-  letter-spacing: -0.01em;
-  text-align: left;
-}
-
-.sidebar-brand-subtitle {
-  font-size: 0.58rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  color: rgba(var(--v-theme-on-surface), 0.42);
-  letter-spacing: 0.02em;
-  text-align: left;
-}
-
-/* 3.7.5：侧栏顶部 ⌘K 搜索（115STRM 截图为准）——品牌栏之下、导航之上；
-   162px 窄栏内只留短占位文，输入框圆角 8px。 */
-.sidebar-search {
-  flex: 0 0 auto;
-  padding: 10px 8px 2px;
-  box-sizing: border-box;
-}
-
-.sidebar-search :deep(.v-field) {
-  border-radius: 8px;
-}
-
-.sidebar-search :deep(.v-field__input) {
-  font-size: 0.8125rem;
-  min-height: 34px;
-}
-
-/* 结构化分组与导航列表 */
+/* 移动端单行横滑页签的容器（桌面端导航走主题 .csx-nav）。 */
 .sidebar-nav {
   display: flex;
   flex-direction: column;
@@ -327,23 +212,6 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   padding: 8px 6px 10px;
   flex: 1 1 auto;
   box-sizing: border-box;
-}
-
-.sidebar-nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.sidebar-group-title {
-  padding: 4px 10px 2px;
-  text-align: left;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: rgba(var(--v-theme-on-surface), 0.42);
-  text-transform: uppercase;
-  user-select: none;
 }
 
 .sidebar-nav-item {
@@ -395,7 +263,8 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   transform: scale(1.06);
 }
 
-/* 激活状态（3.5.0 改回上游：plain Vuetify 平铺底色，不再渐变胶囊） */
+/* 激活状态（3.5.0 改回上游：plain Vuetify 平铺底色，不再渐变胶囊）——
+   仅移动端横滑页签用；桌面端激活态由主题 .csx-nav-item--active 给。 */
 .sidebar-nav-item--active {
   background: rgba(var(--v-theme-primary), 0.12) !important;
   color: rgb(var(--v-theme-primary)) !important;
@@ -405,139 +274,6 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
 .sidebar-nav-item--active .sidebar-nav-icon {
   opacity: 1;
   color: rgb(var(--v-theme-primary));
-}
-
-.sidebar-active-pill {
-  position: absolute;
-  left: 0;
-  top: 9px;
-  bottom: 9px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: rgb(var(--v-theme-primary));
-}
-
-/* 左下角全高状态看板卡片（占满下方空白，排版饱满高级） */
-.sidebar-footer {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: 8px 8px 12px;
-  box-sizing: border-box;
-}
-
-.sidebar-status-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 9px 10px;
-  background: rgba(var(--v-theme-on-surface), 0.025);
-  border: 1px solid rgba(var(--v-border-color), 0.08);
-  border-radius: 9px;
-  user-select: none;
-  transition: all 0.2s ease;
-}
-
-.sidebar-status-panel:hover {
-  background: rgba(var(--v-theme-on-surface), 0.045);
-  border-color: rgba(var(--v-border-color), 0.16);
-}
-
-.status-panel-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.status-live-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.status-live-dot {
-  width: 6.5px;
-  height: 6.5px;
-  border-radius: 50%;
-  background-color: #10b981;
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
-  animation: live-pulse 2s infinite ease-in-out;
-}
-
-@keyframes live-pulse {
-  0%, 100% {
-    transform: scale(1);
-    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
-  }
-  50% {
-    transform: scale(1.15);
-    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.1);
-  }
-}
-
-.status-live-text {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: rgba(var(--v-theme-on-surface), 0.75);
-}
-
-.status-version-tag {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(var(--v-theme-primary), 0.12);
-  color: rgb(var(--v-theme-primary));
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-
-.status-info-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 5px 0;
-  border-top: 1px dashed rgba(var(--v-border-color), 0.1);
-  border-bottom: 1px dashed rgba(var(--v-border-color), 0.1);
-}
-
-.status-info-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.6875rem;
-  line-height: 1.3;
-}
-
-.status-info-label {
-  color: rgba(var(--v-theme-on-surface), 0.45);
-}
-
-.status-info-value {
-  color: rgba(var(--v-theme-on-surface), 0.78);
-  font-weight: 500;
-}
-
-.status-panel-links {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.status-action-link {
-  display: flex;
-  align-items: center;
-  font-size: 0.6875rem;
-  color: rgba(var(--v-theme-on-surface), 0.65);
-  text-decoration: none;
-  padding: 3px 4px;
-  border-radius: 4px;
-  transition: all 0.15s ease;
-}
-
-.status-action-link:hover {
-  color: rgb(var(--v-theme-primary)) !important;
-  background: rgba(var(--v-theme-primary), 0.08);
 }
 
 @media (max-width: 768px) {
@@ -553,31 +289,18 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
     background: transparent !important;
     overflow: hidden !important;
   }
-  /* 移动端彻底隐藏左下角元数据卡片 */
-  .sidebar-footer {
-    display: none !important;
+  /* 3.8.1：移动端主题 .csx-sidebar 的 14px 12px 内边距与 12px 间距
+     不适用（子元素自带边距），清掉，只留横向条带。 */
+  .csx-sidebar {
+    padding: 0;
+    gap: 0;
   }
   .sidebar-brand {
     display: flex !important;
     align-items: center !important;
-    justify-content: space-between !important;
-    padding: 10px 12px 6px !important;
-    border-bottom: none !important;
+    justify-content: flex-end !important;
+    padding: 8px 10px 2px !important;
     margin-bottom: 0 !important;
-  }
-  .sidebar-brand-badge {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-  }
-  .sidebar-brand-main {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .sidebar-brand-title {
-    font-size: 0.875rem;
-    font-weight: 600;
   }
   .sidebar-mobile-actions {
     display: flex;
@@ -644,17 +367,10 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* 移动端横向 Tab 栏严禁显示 > 指示箭头与侧边指示条 */
-  .sidebar-active-indicator,
-  .sidebar-active-pill {
-    display: none !important;
-  }
-  .sidebar-brand-subtitle {
-    display: none !important;
-  }
-  /* 3.7.5：移动端侧栏搜索框置于品牌栏之下、单行横滑页签之上，满宽。 */
-  .sidebar-search {
-    padding: 2px 10px 4px;
+  /* 3.7.5：移动端侧栏搜索框置于品牌栏之下、单行横滑页签之上，满宽
+     （主题 .csx-search-box 是 aside 的直接子元素，横向用 margin 留白）。 */
+  .csx-search-box {
+    margin: 2px 10px 4px;
   }
   .sidebar-nav-item--active::before {
     display: none !important;

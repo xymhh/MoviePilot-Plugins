@@ -6,13 +6,16 @@
 （D01–D30；P0 5 条、P1 7 条、P2 16 条全部做完，见各测试类 docstring 的
 逐条映射；未做项见 PR 正文——本文件只断言已做的）。
 
-统一视觉系统（D07/D08/D30，三处取其一即整页一致）：
-- 卡片只有一种：plain Vuetify outlined v-card，圆角 12px（与设置组
-  .config-group 的 12px 同值）、零阴影；不引 AppleBentoCard、不建
-  apple-theme.css、不加 aurora 光晕/毛玻璃/固定 Dock。
-- 卡头只有一种：hairline + 淡 tint 底，标题 14px/600（与设置组
-  .group-title 的 0.875rem/600 同档）。
-- 行间只有一个 token：14px（DashboardPage 容器 flex column gap）。
+3.8.1：本文件的 plain-Vuetify 方向被复刻原型方向整体取代（Howard 否定
+3.8.0 线上效果后返工）：苹果风双层卡、毛玻璃窗口壳、in-flow Dock、
+csx-* 主题类全部回来；下述旧断言按 3.8.1 规格重写——
+- 卡片：outlined 12px → 双层卡（外层 tray 18px + 内层 card 14px）；
+- 卡头：hairline + 淡 tint → 90deg 蓝粉渐变底、无底边，标题 .875rem/620；
+- tile 徽章：中性 chip + 未就绪 "—" 占位 → 真实启用状态（加载中/已启用/未启用）；
+- 进度条：AccountCard 的 v-progress-linear → .csx-bar 渐变填充；
+- 标题行：DashboardPage 自带 slim 标题 → 窗口顶栏（CsxWindow）承载；
+- 行间 token：DashboardPage scoped gap → 主题 .csx-bento gap 14px；
+- 窗口宽：DashboardPage 自带 max-width → 主题 .csx-window-wrap min(1280px, 100vw-24px)。
 
 保留（3.7.2/3.7.3，一行不许回退）：
 - 仪表盘单屏 + 七页签独立视图、配置区空白根因修复（两条 :deep 覆盖）、
@@ -50,6 +53,11 @@ SYSTEM_STATUS_CARD = os.path.join(DASHBOARD_DIR, "SystemStatusCard.vue")
 MODULE_NAV_CARD = os.path.join(DASHBOARD_DIR, "ModuleNavCard.vue")
 STATS_GRID = os.path.join(DASHBOARD_DIR, "StatsGrid.vue")
 RUNTIME_CARD = os.path.join(DASHBOARD_DIR, "RuntimeCard.vue")
+# 3.8.1：视觉 token 唯一事实来源是主题文件（组件只挂类名，不写数值）。
+THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
+CSX_WINDOW = os.path.join(COMPONENTS, "CsxWindow.vue")
+APPLE_BENTO_CARD = os.path.join(COMPONENTS, "ui", "AppleBentoCard.vue")
+WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
 # 3.7.5：HistoryTable.vue 已删（失败记录删除），不再参与首页视觉断言。
 CONFIG_SECTION = os.path.join(CONFIG_DIR, "ConfigSection.vue")
 
@@ -85,49 +93,54 @@ def _template(source: str) -> str:
 
 
 class TestOneCardSystem(unittest.TestCase):
-    """P0 D07+D08：卡片五套 → 一套，圆角六档 → 四档（实为一种 12px）。"""
+    """3.8.1：卡片改回双层卡（外层 tray 18px + 内层 card 14px），
+    取代 3.7.4 的 outlined 12px 单卡；视觉数值只在主题文件里。"""
 
     def test_all_home_cards_are_outlined_with_12px_radius(self):
-        # 全页只有 outlined v-card；圆角只写 12px（与设置组卡片一致），
-        # 不再有 4/5/6/8px 与 pill 混用（pill 只留给 chip）。
+        # 3.8.1 已废：卡片不再是 outlined 12px。双层卡 token 与挂载：
+        theme = _read(THEME_CSS)
+        self.assertIn("--csx-r-bezel: 18px", theme, "外层托盘圆角应是 18px")
+        self.assertIn("--csx-r-card: 14px", theme, "内层卡片圆角应是 14px")
+        self.assertIn("border-radius: var(--csx-r-bezel)", theme)
+        self.assertIn("border-radius: var(--csx-r-card)", theme)
         for path in CARD_FILES:
-            source = _read(path)
-            self.assertIn('variant="outlined"', source, f"{os.path.basename(path)} 应是 outlined 卡")
-            style = _style_text(source)
-            self.assertIn("border-radius: 12px", style, f"{os.path.basename(path)} 卡片圆角应统一 12px")
-        self.assertIn("border-radius: 12px", _style_text(_read(STATS_GRID)), "统计数值行圆角也是 12px")
+            self.assertIn(
+                "AppleBentoCard", _read(path), f"{os.path.basename(path)} 应挂双层卡 AppleBentoCard"
+            )
+        # 统计数值行仍是紧凑行，圆角 11px（与 tile 同档）。
+        self.assertIn("border-radius: 11px", _style_text(_read(STATS_GRID)), "统计数值行圆角应是 11px")
 
     def test_no_other_radius_values_on_home_cards(self):
-        for path in (DASHBOARD_PAGE, ACCOUNT_CARD, SYSTEM_STATUS_CARD, MODULE_NAV_CARD, STATS_GRID):
+        # 半径口径收进主题：四个卡片组件自身不得再写 scoped 圆角数值
+        #（数值只在主题里，避免两处漂移）；StatsGrid 只许 11px。
+        for path in (DASHBOARD_PAGE, ACCOUNT_CARD, SYSTEM_STATUS_CARD, MODULE_NAV_CARD):
             style = _style_text(_read(path))
-            for match in re.finditer(r"border-radius\s*:\s*([\d.]+)px", style):
-                self.assertEqual(
-                    float(match.group(1)), 12, f"{os.path.basename(path)} 卡片圆角只许 12px，出现 {match.group(0)}"
-                )
+            self.assertNotIn("border-radius", style, f"{os.path.basename(path)} 圆角应由主题管，不得自写")
+        stats_style = _style_text(_read(STATS_GRID))
+        radii = [float(m.group(1)) for m in re.finditer(r"border-radius\s*:\s*([\d.]+)px", stats_style)]
+        self.assertEqual(radii, [11], f"StatsGrid 卡片圆角只许 11px，出现 {radii}")
 
     def test_no_apple_style_brought_back(self):
-        # 硬约束：不许带回苹果风视觉。
-        for path in HOME_FILES:
-            source = _read(path)
-            for banned in ("AppleBentoCard", "apple-theme", "aurora", "position: fixed"):
-                self.assertNotIn(banned, source, f"{os.path.basename(path)} 不得带回 {banned}")
-        for path in (DASHBOARD_PAGE, ACCOUNT_CARD, SYSTEM_STATUS_CARD, MODULE_NAV_CARD, STATS_GRID, RUNTIME_CARD):
-            self.assertNotIn(
-                "backdrop-filter", _style_text(_read(path)), "首页卡片不得有毛玻璃"
-            )
+        # 3.8.1 翻转：苹果风就是规格——双层卡 + 毛玻璃 + aurora 全部回来。
+        # 唯一仍禁的是 fixed 定位 Dock（Dock 是 in-flow 页脚，不悬浮）。
+        theme = _read(THEME_CSS)
+        self.assertIn("backdrop-filter", theme, "主题应有毛玻璃")
+        self.assertIn("aurora", theme.lower(), "主题应有顶部极光")
+        for path in CARD_FILES:
+            self.assertIn("AppleBentoCard", _read(path), f"{os.path.basename(path)} 应挂 AppleBentoCard")
+        for path in (CSX_WINDOW, WORKBENCH, DASHBOARD_PAGE):
+            self.assertNotIn("position: fixed", _read(path), f"{os.path.basename(path)} 不得有 fixed 定位")
 
     def test_home_and_settings_share_radius_and_header(self):
-        # P2 D30：首页与设置页共用 14px/600 头样式；3.7.5 起设置组改回
-        # 扁平列表（115STRM 截图为准），组卡片与 12px 半径作废。
+        # 3.8.1：首页卡头与设置组头不再同档——首页卡头 .875rem/620（主题），
+        # 设置组头 .81rem/630（ConfigSection），组距 22px。
+        theme = _read(THEME_CSS)
+        self.assertIn("font-size: 0.875rem", theme, "首页卡头标题应是 .875rem")
+        self.assertIn("font-weight: 620", theme, "首页卡头标题应是 620")
         settings = _style_text(_read(CONFIG_SECTION))
-        self.assertNotIn("border-radius: 12px", settings, "设置组已是扁平列表，不得再有 12px 卡片圆角")
-        self.assertIn("font-size: 0.875rem", settings, "设置组标题仍是 0.875rem（14px）")
-        self.assertIn("font-weight: 600", settings)
-        for path in CARD_FILES:
-            style = _style_text(_read(path))
-            self.assertIn("border-radius: 12px", style)
-            self.assertIn("font-size: 14px", style, f"{os.path.basename(path)} 卡标题应是 14px")
-            self.assertIn("font-weight: 600", style, f"{os.path.basename(path)} 卡标题应是 600")
+        self.assertIn("font-size: 0.81rem", settings, "设置组标题应是 .81rem")
+        self.assertIn("font-weight: 630", settings, "设置组标题应是 630")
+        self.assertIn("--csx-config-group-gap: 22px", settings, "设置组距应是 22px")
 
     def test_no_shadow_on_home_cards(self):
         # P2 D09：统一零阴影（outlined 卡 + 数值行都不带阴影）。
@@ -139,36 +152,36 @@ class TestCardHeaders(unittest.TestCase):
     """P0 D14 + P0 D05 + P1 D04 + P2 D18：卡头去气泡、删副文、加分隔与底色、标题 14px/600。"""
 
     def test_no_tonal_avatar_bubbles_on_card_headers(self):
+        # 3.8.1：账户卡头像改 44px 渐变环（.csx-avatar/.csx-face，CSS 画），
+        # 不再用 v-avatar；卡头不再有 tonal 气泡。
+        account = _template(_read(ACCOUNT_CARD))
+        self.assertNotIn("<v-avatar", account, "账户卡头像应是 CSS 渐变环，不用 v-avatar")
+        self.assertIn("csx-avatar", account, "账户卡应有 44px 渐变头像环")
+        self.assertIn("csx-face", account)
         for path in (DASHBOARD_PAGE, MODULE_NAV_CARD, SYSTEM_STATUS_CARD):
-            template = _template(_read(path))
             self.assertNotIn(
                 '<v-avatar color="primary" variant="tonal"',
-                template,
+                _template(_read(path)),
                 f"{os.path.basename(path)} 卡头不得再有 36px tonal 气泡",
             )
-        # AccountCard 的 v-avatar 是用户头像本身（有图时显示头像），只断言
-        # 头像容器无 tonal 底色、无 28px 备用大图标（VIP chip 的 tonal 不算）。
-        account = _template(_read(ACCOUNT_CARD))
-        self.assertIn('<v-avatar size="40">', account)
-        self.assertNotIn('<v-avatar color="primary" variant="tonal"', account)
-        self.assertNotIn('size="28"', account)
 
     def test_card_header_icons_are_bare_18px_primary(self):
-        # 3.7.6：频道与渠道摘要卡已删，其卡头 mdi-hub-outline 图标随卡
-        # 删除——DashboardPage 模板里不再有该卡头图标；mdi-hub-outline
-        # 只剩 mainTabs 里渠道管理 tile 的图标（经 :icon="item.icon" 渲染，
-        # 不是卡头图标）。
+        # 3.8.1：卡头图标由 AppleBentoCard 统一渲染（18px、默认 primary），
+        # 各卡只传 icon prop；3.7.6 频道卡已删的约束保留。
         for path, icon in (
             (DASHBOARD_PAGE, "mdi-cog-sync-outline"),
             (MODULE_NAV_CARD, "mdi-view-grid-outline"),
             (SYSTEM_STATUS_CARD, "mdi-pulse"),
         ):
-            template = _template(_read(path))
             self.assertIn(
-                f'<v-icon icon="{icon}" size="18" color="primary"',
-                template,
-                f"{os.path.basename(path)} 卡头图标应是 18px 裸图标 primary 色",
+                f'icon="{icon}"',
+                _read(path),
+                f"{os.path.basename(path)} 卡头图标应传 icon prop：{icon}",
             )
+        bento = _read(APPLE_BENTO_CARD)
+        self.assertIn('<v-icon v-if="icon" :icon="icon"', bento, "AppleBentoCard 应渲染卡头图标")
+        self.assertIn('size="18"', bento, "卡头图标应是 18px")
+        self.assertIn('default: "primary"', bento, "卡头图标默认 primary 色")
         dashboard_template = _template(_read(DASHBOARD_PAGE))
         self.assertNotIn(
             '<v-icon icon="mdi-hub-outline"',
@@ -200,22 +213,28 @@ class TestCardHeaders(unittest.TestCase):
             self.assertNotIn(gone, _read(MODULE_NAV_CARD), f"卡头副文应删：{gone}")
 
     def test_card_header_has_hairline_and_tint(self):
-        for path in CARD_FILES:
-            style = _style_text(_read(path))
-            self.assertIn("border-bottom: 1px solid", style, f"{os.path.basename(path)} 卡头下应有 hairline")
-            self.assertIn(
-                "linear-gradient(90deg, rgba(var(--v-theme-primary), 0.06), rgba(var(--v-theme-primary), 0.02))",
-                style,
-                f"{os.path.basename(path)} 卡头应有淡 tint 底",
-            )
+        # 3.8.1：卡头改 90deg 蓝粉渐变底、无底边（主题 .csx-card-head），
+        # 取代 3.7.4 的 hairline + 淡 tint。
+        theme = _read(THEME_CSS)
+        head = theme.split(".csx-card-head {")[1].split("}")[0]
+        self.assertIn("linear-gradient(", head, "卡头应有 90deg 蓝粉渐变底")
+        self.assertIn("rgba(91, 207, 250, 0.13)", head)
+        self.assertIn("rgba(245, 171, 185, 0.13)", head)
+        self.assertNotIn("border-bottom", head, "卡头不得再有底边分隔")
 
     def test_card_titles_are_14px_600(self):
-        for path in CARD_FILES:
-            self.assertIn(
-                "csx-card-title",
-                _template(_read(path)),
-                f"{os.path.basename(path)} 卡标题应用统一的 csx-card-title（14px/600）",
-            )
+        # 3.8.1：卡标题是主题 .csx-card-head-title（.875rem/620），
+        # 各卡只传 title prop。
+        theme = _read(THEME_CSS)
+        self.assertIn(".csx-card-head-title", theme)
+        title_rule = theme.split(".csx-card-head-title {")[1].split("}")[0]
+        self.assertIn("font-size: 0.875rem", title_rule, "卡标题应是 .875rem（14px）")
+        self.assertIn("font-weight: 620", title_rule, "卡标题应是 620")
+        for path, title in (
+            (MODULE_NAV_CARD, "功能配置概览"),
+            (SYSTEM_STATUS_CARD, "系统状态"),
+        ):
+            self.assertIn(f'title="{title}"', _read(path), f"{os.path.basename(path)} 卡标题应用 title prop：{title}")
 
 
 class TestHistoryRemoved375(unittest.TestCase):
@@ -278,18 +297,18 @@ class TestColorConvergence(unittest.TestCase):
             )
 
     def test_module_count_chips_are_all_neutral(self):
-        # 3.7.6：格子去全部数字徽标，不再有计数 chip 与 countColor；
-        # 状态只展示启用状态（已启用/未启用，未就绪中性占位 "—"）。
-        page = _read(DASHBOARD_PAGE)
-        self.assertNotIn("countColor", page, "3.7.6 格子不再有计数 chip")
-        self.assertNotIn("countText", page, "3.7.6 格子不再有数字徽标")
+        # 3.8.1 翻转：未就绪占位 "—" 是已确认的线上缺陷，绝不允许再出现；
+        # 格子徽章是真实启用状态（加载中 / 已启用 / 未启用）。
         card = _read(MODULE_NAV_CARD)
         self.assertNotIn("countColor", card, "3.7.6 格子不再有计数 chip")
         self.assertNotIn("countText", card, "3.7.6 格子不再有数字徽标")
-        self.assertIn("module-nav-tile-status", card, "格子状态段只展示启用状态")
+        self.assertNotIn('"—"', card, "3.8.1 格子徽章绝不能再渲染“—”占位")
+        self.assertNotIn('"—"', _read(DASHBOARD_PAGE), "首页任何格子不得再渲染“—”占位")
+        self.assertIn('"加载中"', card, "未就绪时应显示中性“加载中”")
         self.assertIn('"已启用"', card)
         self.assertIn('"未启用"', card)
-        self.assertIn('"—"', card, "未就绪时渲染中性占位")
+        self.assertIn("csx-badge--green", card, "已启用徽章应是绿色")
+        self.assertIn("csx-badge--neutral", card, "未启用/加载中徽章应是中性")
 
     def test_status_chips_keep_semantic_colors_only(self):
         # 状态类徽标仍按状态着色（绿/琥珀/红 + 蓝），不用新颜色。
@@ -341,14 +360,22 @@ class TestProgressBars(unittest.TestCase):
     """P1 D25：进度条统一 8px 蓝粉渐变，删流光动画与五段变色。"""
 
     def test_both_progress_bars_are_8px_blue_pink_gradient(self):
-        for path in (ACCOUNT_CARD, RUNTIME_CARD):
-            source = _read(path)
-            self.assertIn('height="8"', source, f"{os.path.basename(path)} 进度条应是 8px")
-            self.assertIn(
-                "linear-gradient(90deg, rgb(var(--v-theme-primary)), #f5abb9)",
-                _style_text(source),
-                f"{os.path.basename(path)} 进度条填充应是蓝粉渐变",
-            )
+        # 3.8.1：账户卡存储条改 .csx-bar（8px 圆角 999px + 蓝粉渐变填充，
+        # 数值在主题里）；进行中任务条仍是 v-progress-linear 8px。
+        account = _read(ACCOUNT_CARD)
+        self.assertIn("csx-bar", account, "账户卡存储条应用 .csx-bar")
+        self.assertIn("csx-bar-fill", account)
+        theme = _read(THEME_CSS)
+        bar = theme.split(".csx-bar {")[1].split("}")[0]
+        self.assertIn("height: 8px", bar, "存储条应是 8px")
+        fill = theme.split(".csx-bar-fill {")[1].split("}")[0]
+        self.assertIn(
+            "linear-gradient(90deg, #2eb8f0, #5bcffa 55%, #f5abb9)",
+            fill,
+            "存储条填充应是蓝粉渐变",
+        )
+        runtime = _read(RUNTIME_CARD)
+        self.assertIn('height="8"', runtime, "任务进度条应是 8px")
 
     def test_no_five_stage_colors_or_shimmer(self):
         runtime = _read(RUNTIME_CARD)
@@ -369,50 +396,62 @@ class TestModuleTiles(unittest.TestCase):
     """P1 D11 + P2 D15/D22：tile 改 gap 9px / padding 10px 12px / min-height 44px。"""
 
     def test_tile_dimensions(self):
-        style = _style_text(_read(MODULE_NAV_CARD))
-        self.assertIn("gap: 9px", style)
-        self.assertIn("padding: 10px 12px", style)
-        self.assertIn("min-height: 44px", style)
-        self.assertNotIn("min-height: 56px", style)
-        self.assertNotIn("padding: 12px 14px", style)
+        # 3.8.1：tile 尺寸进主题（.csx-tiles gap 9px / .csx-tile
+        # padding 10px 12px / min-height 44px），组件只挂类名。
+        theme = _read(THEME_CSS)
+        tiles = theme.split(".csx-tiles {")[1].split("}")[0]
+        self.assertIn("gap: 9px", tiles)
+        tile = theme.split(".csx-tile {")[1].split("}")[0]
+        self.assertIn("padding: 10px 12px", tile)
+        self.assertIn("min-height: 44px", tile)
+        self.assertNotIn("min-height: 56px", tile)
+        self.assertIn("csx-tiles", _template(_read(MODULE_NAV_CARD)), "功能格应挂 .csx-tiles")
+        self.assertIn("csx-tile", _template(_read(MODULE_NAV_CARD)), "格子应挂 .csx-tile")
 
     def test_tile_icons_are_18px_and_chips_are_small_pill(self):
+        # 3.8.1：tile 图标仍是 18px（在 .csx-ti 里）；徽章不再是 v-chip，
+        # 而是 .csx-badge（绿已启用 / 中性未启用 / 中性加载中）。
         template = _template(_read(MODULE_NAV_CARD))
-        self.assertIn('<v-icon :icon="item.icon" color="primary" size="18"', template)
+        self.assertIn('<v-icon :icon="item.icon" size="18"', template)
         self.assertNotIn('size="22"', template)
-        self.assertIn('size="small"', template, "计数 chip 应统一 small pill")
-        self.assertNotIn('size="x-small"', template)
+        self.assertNotIn("<v-chip", template, "格子徽章应是 .csx-badge，不再用 v-chip")
+        self.assertIn("csx-badge", template)
+        self.assertIn("csx-ti", template, "tile 图标应包在 .csx-ti 里")
 
 
 class TestRowSpacing(unittest.TestCase):
     """P1 D02 + P2 D01/D03/D06/D13/D29：行间 14px、标题 slim、删快捷操作、行高 44px。"""
 
     def test_row_spacing_is_single_14px_token(self):
-        page = _read(DASHBOARD_PAGE)
-        style = _style_text(page)
-        self.assertIn("gap: 14px", style, "行间应统一 14px 一个 token")
-        self.assertIn("display: flex", style)
-        self.assertIn("flex-direction: column", style)
-        self.assertNotIn("mb-4", _template(page), "模板里不得再有 mb-4 混用")
-        self.assertIn("margin-top: 0", style, "v-row 纵向负边距应清掉（不吃 gap）")
-        self.assertIn("margin-bottom: 0", style)
+        # 3.8.1：行间 14px 进主题 .csx-bento（Bento 网格 gap），
+        # DashboardPage 根节点只挂 .csx-bento，不再自写 flex gap。
+        theme = _read(THEME_CSS)
+        bento = theme.split(".csx-bento {")[1].split("}")[0]
+        self.assertIn("gap: 14px", bento, "Bento 网格行间应统一 14px")
+        self.assertIn("display: grid", bento)
+        self.assertIn("csx-bento", _template(_read(DASHBOARD_PAGE)), "首页根节点应挂 .csx-bento")
+        self.assertNotIn("gap: 14px", _style_text(_read(DASHBOARD_PAGE)), "首页不得再自写 gap 数值")
+        self.assertNotIn("mb-4", _template(_read(DASHBOARD_PAGE)), "模板里不得再有 mb-4 混用")
 
     def test_page_max_width_1280_and_gutters_kept(self):
-        # P2 D01 只放宽最大宽；横向留白仍是 3.7.3 的 16px / ≤959px 12px，
-        # 一行不动（任务硬约束，笔记里改 20px 的那半句不采用）。
-        style = _style_text(_read(DASHBOARD_PAGE))
-        self.assertIn("max-width: 1280px", style)
-        self.assertNotIn("max-width: 960px", style)
-        self.assertIn("padding: 16px 16px 24px", style)
-        self.assertIn("padding: 12px 12px 20px", style)
+        # 3.8.1：窗口宽 min(1280px, 100vw-24px) 在主题 .csx-window-wrap；
+        # 内容区 padding 6px 16px 16px（主题 .csx-window-body）。
+        theme = _read(THEME_CSS)
+        self.assertIn("width: min(1280px, calc(100vw - 24px))", theme, "窗口宽应是 min(1280px, 100vw-24px)")
+        self.assertNotIn("max-width: 960px", theme)
+        body = theme.split(".csx-window-body {")[1].split("}")[0]
+        self.assertIn("padding: 6px 16px 16px", body, "窗口内容区 padding 应是 6px 16px 16px")
 
     def test_standalone_title_is_slim_16px_600_without_subtitle(self):
+        # 3.8.1：DashboardPage 不再自带标题行（窗口顶栏承载标题 + 副标题）；
+        # 副标题是原型文案“点击任意状态或功能模块即可直达对应配置分组”。
         page = _read(DASHBOARD_PAGE)
-        self.assertIn("dashboard-page__title", page)
-        self.assertIn("font-size: 16px", _style_text(page))
-        self.assertIn("font-weight: 600", _style_text(page))
-        self.assertNotIn("text-h6", _template(page), "独立标题行不得再是 20px text-h6")
+        self.assertNotIn("dashboard-page__title", page, "首页不得再自带标题行")
+        self.assertNotIn("text-h6", _template(page), "首页不得再有 20px text-h6 标题")
         self.assertNotIn("转存概览与频道监控状态", page)
+        workbench = _read(WORKBENCH)
+        self.assertIn('title="网盘订阅助手"', workbench, "窗口顶栏标题应是网盘订阅助手")
+        self.assertIn("点击任意状态或功能模块即可直达对应配置分组", workbench, "窗口顶栏副标题应是原型文案")
 
     def test_quick_actions_card_deleted(self):
         # 模板（注释已剥离）里不得再有 3.7.4 删掉的快捷操作卡与两个入口按钮。
@@ -438,12 +477,16 @@ class TestRowSpacing(unittest.TestCase):
         self.assertIn('value: "channels"', page, "渠道管理入口仍在七模块格子里")
 
     def test_task_and_status_rows_are_44px_with_hairlines(self):
+        # 3.8.1：系统状态行进主题（.csx-irow：44px + 顶边 hair2，首行无顶边）；
+        # 进行中任务行仍是 RuntimeCard 自有样式（44px + 顶边 hairline）。
+        theme = _read(THEME_CSS)
+        irow = theme.split(".csx-irow {")[1].split("}")[0]
+        self.assertIn("min-height: 44px", irow, "系统状态行应是 44px")
+        self.assertIn("border-top: 1px solid", irow, "系统状态行间应有 hairline")
+        self.assertIn("csx-irow", _template(_read(SYSTEM_STATUS_CARD)), "系统状态卡应挂 .csx-irow")
         runtime_style = _style_text(_read(RUNTIME_CARD))
         self.assertIn("min-height: 44px", runtime_style)
         self.assertIn("border-top: 1px solid", runtime_style, "任务行间应有 hairline")
-        status_style = _style_text(_read(SYSTEM_STATUS_CARD))
-        self.assertIn("min-height: 44px", status_style)
-        self.assertIn("border-top: 1px solid", status_style, "状态行间应有 hairline")
 
 
 class TestInlineTypeAndIcons(unittest.TestCase):
@@ -569,18 +612,19 @@ class TestKeptBehavior374(unittest.TestCase):
             self.assertNotIn(":global(", source, f"{os.path.basename(path)} 不得新增 :global 规则")
 
     def test_version_3_8_0_consistent(self):
+        # 3.8.1：版本号同步升 3.8.1；发版说明禁英文单引号、反引号、$。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.8.0"', version_py)
+        self.assertIn('VERSION = "3.8.1"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.0")
-        notes = entry["history"]["v3.8.0"]
+        self.assertEqual(entry["version"], "3.8.1")
+        notes = entry["history"]["v3.8.1"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
-        # 3.8.0：发版说明改写为全站 115STRM 风格重做、漏斗删除，断言新说明里的对应内容。
+        # 3.8.1：发版说明是视觉还原返工（毛玻璃进联邦图、Dock、路径拓扑）。
         self.assertIn("115STRM", notes)
-        self.assertIn("漏斗", notes)
-        self.assertNotIn("429", notes, "429 不在 3.8.0 范围内")
+        self.assertIn("Dock", notes)
+        self.assertIn("v3.8.0", entry["history"], "3.8.0 发版说明应保留")
 
 
 if __name__ == "__main__":

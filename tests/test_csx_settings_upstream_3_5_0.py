@@ -336,26 +336,64 @@ def _template(path):
 
 class TestNoSelfStyledClasses(unittest.TestCase):
     def test_no_csx_classes_in_settings_templates(self):
-        # 3.8.0：主题命名空间根类 csx-scope 例外（115STRM 复刻主题的
-        # 作用域挂载点，见 styles/csx-theme.css）；其余自研 csx-* 类
-        # 名仍不得出现在设置模板里。
-        for path in (CONFIG_VUE, SIDEBAR_VUE, SECTION_VUE):
+        # 3.8.1：设置模板按 115STRM 复刻原型合法使用主题类名（见
+        # test_csx_channels_upstream_3_5_2.ALLOWED_RESIDUE），白名单
+        # 之外的自研类名仍不得出现；模板类名集合按实测值钉死。
+        expected = {
+            CONFIG_VUE: {
+                "csx-badge",
+                "csx-badge--amber",
+                "csx-badge--blue",
+                "csx-badge-dot",
+                "csx-btn",
+                "csx-btn--ghost",
+                "csx-btn--icon",
+                "csx-btn--pink",
+                "csx-btn--primary",
+                "csx-btn--sm",
+                "csx-btn--subtle",
+                "csx-btn--tonal",
+                "csx-scope",
+                "csx-spacer",
+            },
+            SIDEBAR_VUE: {
+                "csx-nav",
+                "csx-nav-count",
+                "csx-nav-group",
+                "csx-nav-group-title",
+                "csx-nav-item",
+                "csx-nav-item--active",
+                "csx-ni",
+                "csx-nn",
+                "csx-search-box",
+                "csx-sidebar",
+            },
+            SECTION_VUE: {"csx-bezel"},
+        }
+        for path, allowed in expected.items():
             template = _template(path)
-            found = re.findall(r"csx-[a-z][a-z-]*", template)
+            found = set(re.findall(r"csx-[a-z][a-z-]*", template))
             self.assertEqual(
-                [f for f in found if f != "csx-scope"],
-                [],
-                f"{os.path.basename(path)} 模板仍有自研类名",
+                found,
+                allowed,
+                f"{os.path.basename(path)} 模板主题类名超出白名单：{found - allowed}",
             )
 
-    def test_no_glass_rules_in_settings_files(self):
-        for path in (CONFIG_VUE, SIDEBAR_VUE, SECTION_VUE):
+    def test_glass_rules_in_settings_files(self):
+        # 3.8.1：毛玻璃是复刻原型的刻意设计，不再禁——Config.vue 的
+        # .config-shell（blur 22px saturate 170%）与底部 Dock
+        # .config-actions（blur 18px saturate 160%）必须有；侧栏与字段
+        # 区的玻璃在主题里（.csx-sidebar/.csx-bezel），本文件不得自带。
+        config = _read(CONFIG_VUE)
+        self.assertIn("backdrop-filter: blur(22px) saturate(170%)", config)
+        self.assertIn("backdrop-filter: blur(18px) saturate(160%)", config)
+        for path in (SIDEBAR_VUE, SECTION_VUE):
             source = _read(path)
             self.assertNotIn(
-                "backdrop-filter", source, f"{os.path.basename(path)} 仍有毛玻璃规则"
+                "backdrop-filter", source, f"{os.path.basename(path)} 不得自带毛玻璃规则（玻璃在主题里）"
             )
             self.assertNotIn(
-                "data-theme=\"transparent\"", source,
+                'data-theme="transparent"', source,
                 f"{os.path.basename(path)} 仍有透明主题特判",
             )
 
@@ -373,11 +411,14 @@ class TestNoSelfStyledClasses(unittest.TestCase):
 
 
 class TestNativeVuetifyReplacements(unittest.TestCase):
-    def test_dirty_badge_is_v_chip(self):
+    def test_dirty_badge_is_csx_badge(self):
+        # 3.8.1：脏态徽标改主题 .csx-badge（琥珀“有未保存修改”/蓝
+        # “已同步”），不再是 Vuetify v-chip；还原更改仍在顶栏，dirty 才显示。
         template = _template(CONFIG_VUE)
-        self.assertIn("<v-chip", template, "脏态徽标没有改回 Vuetify v-chip")
-        self.assertIn('color="warning"', template)
-        self.assertIn('color="success"', template)
+        self.assertNotIn("<v-chip", template, "3.8.1 设置顶栏徽标不再用 v-chip")
+        self.assertIn("csx-badge", template)
+        self.assertIn("csx-badge--amber", template)
+        self.assertIn("csx-badge--blue", template)
         self.assertIn("有未保存修改", template)
         self.assertIn("已同步", template)
         self.assertIn('@click="restoreConfig"', template, "脏态才显示的还原更改没了")

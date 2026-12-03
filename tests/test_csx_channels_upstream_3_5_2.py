@@ -128,21 +128,75 @@ GONE_IN_DIALOG = (
 
 # 其余 6 个文件里允许的 csx- 残留：注释里提已删的类名 + 一个功能键
 #（csx-config-expanded-groups:；3.7.7 起 csx-config-show-advanced 已退役）。
+# 3.8.1：设置页按 115STRM 复刻原型重做——模板里合法使用主题类
+#（Config.vue 的 csx-badge/csx-btn/csx-spacer、侧栏的 csx-nav/csx-ni/
+# csx-search-box、字段行的 csx-bezel），白名单按实测值钉死；组间分隔
+# 变量 csx-config-divider-margin 已随 v-divider 删除而退役，从白名单拿掉。
 ALLOWED_RESIDUE = {
-    # 3.8.0：Config.vue 模板挂主题作用域根类 csx-scope（复刻主题的
-    # 挂载点，见 styles/csx-theme.css），其余自研类名仍不得出现。
-    CONFIG: {"csx-*", "csx-theme.css", "csx-count-badge", "csx-scope"},
-    SIDEBAR: {"csx-count-badge"},
+    # 3.8.1：Config.vue 模板挂主题作用域根类 csx-scope，并用主题
+    # csx-badge（脏态徽标）/ csx-btn（顶栏与 Dock 按钮）/ csx-spacer。
+    CONFIG: {
+        "csx-*",
+        "csx-badge",
+        "csx-badge--amber",
+        "csx-badge--blue",
+        "csx-badge-dot",
+        "csx-border-hair",
+        "csx-border-hair-2",
+        "csx-btn",
+        "csx-btn--ghost",
+        "csx-btn--icon",
+        "csx-btn--pink",
+        "csx-btn--primary",
+        "csx-btn--sm",
+        "csx-btn--subtle",
+        "csx-btn--tonal",
+        "csx-count-badge",
+        "csx-glass",
+        "csx-scope",
+        "csx-spacer",
+        "csx-text-primary",
+        "csx-text-secondary",
+        "csx-theme",
+        "csx-theme.css",
+    },
+    # 3.8.1：侧栏导航改走主题 .csx-nav（40px 项 + 26px 渐变图标盒
+    # .csx-ni + pill 计数 .csx-nav-count），搜索框改原生 .csx-search-box。
+    SIDEBAR: {
+        "csx-count-badge",
+        "csx-nav",
+        "csx-nav-count",
+        "csx-nav-group",
+        "csx-nav-group-title",
+        "csx-nav-item",
+        "csx-nav-item--active",
+        "csx-ni",
+        "csx-ni--amber",
+        "csx-ni--blue",
+        "csx-ni--green",
+        "csx-ni--pink",
+        "csx-nn",
+        "csx-search-box",
+        "csx-sidebar",
+        "csx-theme.css",
+    },
     SECTION: {
+        "csx-bezel",
+        "csx-bg-card",
+        "csx-border-hair-2",
         "csx-config-expanded-groups",
         # 3.7.7：行高/留白统一变量（设置弹窗与七页签共用，见 ConfigSection）。
         "csx-config-row-pad-y",
         "csx-config-row-gap",
         "csx-config-row-label-gap",
         "csx-config-group-gap",
-        "csx-config-divider-margin",
         "csx-config-row-pad-y-mobile",
         "csx-config-row-gap-mobile",
+        # 3.8.1：字段列卡片面 token（.csx-bg-card / .csx-r-card /
+        # .csx-field-bg / .csx-text-secondary，见 .config-field-col）。
+        "csx-field-bg",
+        "csx-r-card",
+        "csx-text-secondary",
     },
     APP_PAGE: {"csx-page-host", "csx-window", "csx-aurora"},
     APP_PAGE_CHANNELS: {"csx-page-host", "csx-window"},
@@ -208,14 +262,15 @@ class TestNoSelfStyledClasses(unittest.TestCase):
             name = os.path.basename(path)
             if path.endswith(".vue"):
                 template = _template_no_comments(path)
-                # 模板里只允许主题作用域根类 csx-scope，其余 csx- 类名仍禁。
+                # 3.8.1：模板里允许主题类名（见 ALLOWED_RESIDUE），但不得
+                # 出现白名单之外的自研类名。
                 found_in_template = set(
                     re.findall(r"csx-[a-z0-9_*.\-]+", template)
                 )
                 self.assertEqual(
-                    found_in_template - {"csx-scope"},
+                    found_in_template - allowed,
                     set(),
-                    f"{name} 模板仍有自研类名",
+                    f"{name} 模板仍有白名单外的自研类名",
                 )
             found = set(re.findall(r"csx-[a-z0-9_*.\-]+", _read(path)))
             self.assertEqual(
