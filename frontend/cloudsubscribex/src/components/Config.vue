@@ -154,15 +154,37 @@
                   @notify="notify"
                   @save="save"
                   @goto-tg-monitor="gotoTgMonitor" />
+                <!-- 3.9.4：下载转存页扁平 6 组全在 DownloadTransferPage 里
+                  （内层 ConfigSection 渲染后 3 组）；下面原来独立挂的
+                  tabDownloadSection ConfigSection 已删，不再两处拼接。 -->
                 <DownloadTransferPage
                   v-else-if="currentSection?.value === 'subscribe-sync' && configSubView === 'transfer'"
                   :api="api"
                   :plugin-id="pluginId"
                   :config="config"
                   :options="options"
+                  :section="tabDownloadSection"
+                  :refreshing-accounts="refreshingAccounts"
+                  :testing-source="testingSource"
+                  :testing-auto-subscribe="testingAutoSubscribe"
+                  :testing-proxy="testingProxy"
+                  :testing-auto-subscribe-proxy="testingAutoSubscribeProxy"
+                  :hdhive-oauth-action="hdhiveOauthAction"
                   @scan="openQrCode"
-                  @save="save"
-                  @notify="notify" />
+                  @browse-directory="openDirectoryPicker"
+                  @test-source="openSourceTest"
+                  @test-auto-subscribe="testAutoSubscribe"
+                  @test-proxy="testSearchProxy"
+                  @test-auto-subscribe-proxy="testAutoSubscribeProxy"
+                  @refresh-account="refreshAccount"
+                  @hdhive-oauth-start="startHdhiveOAuth"
+                  @hdhive-oauth-exchange="exchangeHdhiveOAuth"
+                  @checkin-result="handleCheckinResult"
+                  @copy-text="copyText"
+                  @load-options="loadDynamicOptions"
+                  @refresh-options="refreshDynamicOptions"
+                  @notify="notify"
+                  @save="save" />
                 <template v-else-if="currentSection?.value === 'strm-gen'">
                   <ShareCleanupSection
                     :api="api"
@@ -227,36 +249,6 @@
                 <ConfigSection
                   v-else-if="currentSection"
                   :section="currentSection"
-                  :config="config"
-                  :options="options"
-                  :api="api"
-                  :refreshing-accounts="refreshingAccounts"
-                  :testing-source="testingSource"
-                  :testing-auto-subscribe="testingAutoSubscribe"
-                  :testing-proxy="testingProxy"
-                  :testing-auto-subscribe-proxy="testingAutoSubscribeProxy"
-                  :hdhive-oauth-action="hdhiveOauthAction"
-                  @scan="openQrCode"
-                  @browse-directory="openDirectoryPicker"
-                  @test-source="openSourceTest"
-                  @test-auto-subscribe="testAutoSubscribe"
-                  @test-proxy="testSearchProxy"
-                  @test-auto-subscribe-proxy="testAutoSubscribeProxy"
-                  @refresh-account="refreshAccount"
-                  @hdhive-oauth-start="startHdhiveOAuth"
-                  @hdhive-oauth-exchange="exchangeHdhiveOAuth"
-                  @checkin-result="handleCheckinResult"
-                  @copy-text="copyText"
-                  @load-options="loadDynamicOptions"
-                  @refresh-options="refreshDynamicOptions"
-                  @notify="notify" />
-                <!-- 3.9.2：下载转存页下半部分——下载页签的转存控制 /
-                  本地路径与 STRM / 转存目录组（与工作台下载页同一份
-                  分组）。独立 v-if（不在上面互斥链里）：只在转存页激活
-                  时与 DownloadTransferPage 一起渲染，其他页不渲染。 -->
-                <ConfigSection
-                  v-if="currentSection?.value === 'subscribe-sync' && configSubView === 'transfer'"
-                  :section="tabDownloadSection"
                   :config="config"
                   :options="options"
                   :api="api"
@@ -590,8 +582,8 @@ const subscribeSubSections = computed(() =>
 const subscribeSubSection = computed(() =>
   configSubView.value === "rank" ? subscribeSubSections.value.rank : subscribeSubSections.value.manage,
 )
-// 3.9.2：下载转存页下半部分——下载页签的转存控制 / 本地路径与 STRM /
-// 转存目录组（与工作台下载页同一份分组，不另起定义）。
+// 3.9.4：下载转存页后 3 组所在的页签（与工作台下载页同一份分组，
+// 不另起定义）；传给 DownloadTransferPage，由它内层 ConfigSection 渲染。
 const tabDownloadSection = computed(() =>
   createTabSections(options, config).find((s) => s.value === "download"),
 )

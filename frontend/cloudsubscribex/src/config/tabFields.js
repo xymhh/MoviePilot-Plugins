@@ -207,11 +207,11 @@ export const TAB_LAYOUT = [
     value: "download",
     title: "下载管理",
     icon: "mdi-cloud-download-outline",
-    // 3.9.2：原型下载转存页扁平 6 组——下载与直存 / 链接直达转存 /
-    // 下载支持的网盘在 DownloadTransferPage.vue 手写；本表只出后 3 组，
+    // 3.9.4：原型下载转存页扁平 6 组——下载与直存 / 链接直达转存 /
+    // 下载支持的网盘在 DownloadTransferPage.vue 手写，后 3 组（本表）
+    // 由它内层的 ConfigSection 按本页签渲染，6 组同处一个根容器；
     // 顺序即原型顺序：转存控制 / 本地路径与 STRM / 转存目录。
-    // 原“媒体与字幕识别 / 媒体库目录结构 / 本地缓存”3 组拆进后两组，
-    // “下载管理配置”子区外壳已删（见 DownloadTab.vue）。
+    // 原“媒体与字幕识别 / 媒体库目录结构 / 本地缓存”3 组拆进后两组。
     sources: [
       // 3.8.6：转存结果写入整理历史放组首（原型下载页转存控制组首项）。
       // cross_transfer_enabled 在定义顺序里本就排在它后面（总开关，

@@ -16,29 +16,36 @@
 
     <!-- 3.7.5：下载失败记录表已删（表组件与数据层一并删除，后端失败记录
       接口亦删，洗版入口除外）。 -->
-    <!-- 3.9.2：原型下载转存页扁平 6 组——前 3 组（下载与直存 / 链接直达
-      转存 / 下载支持的网盘）在 DownloadTransferPage 里，后 3 组（转存
-      控制 / 本地路径与 STRM / 转存目录）由下面 TabConfigSection 按
-      tabFields.js 下载页签分组扁平渲染；“下载管理配置”子区外壳已删，
-      不再有二级分组容器。 -->
+    <!-- 3.9.4：下载转存页扁平 6 组全在 DownloadTransferPage 里（内层
+      ConfigSection 渲染后 3 组），本页只挂它 + 保存栏；原来另挂的
+      TabConfigSection（后 3 组）已收进组件内，不再两处拼接。 -->
     <section aria-label="下载转存" class="mt-4">
       <DownloadTransferPage
         :api="api"
         :plugin-id="pluginId"
         :config="config"
         :options="options"
+        :section="section"
+        :refreshing-accounts="tabHandlers.refreshingAccounts"
+        :testing-proxy="tabHandlers.testingProxy"
+        :testing-auto-subscribe-proxy="tabHandlers.testingAutoSubscribeProxy"
         @scan="tabHandlers.settingsNotice('scan')"
+        @browse-directory="tabHandlers.browseDirectory"
+        @test-source="tabHandlers.settingsNotice('test-source')"
+        @test-auto-subscribe="tabHandlers.settingsNotice('test-auto-subscribe')"
+        @test-proxy="tabHandlers.testProxy"
+        @test-auto-subscribe-proxy="tabHandlers.testAutoSubscribeProxy"
+        @refresh-account="tabHandlers.refreshAccount"
+        @hdhive-oauth-start="tabHandlers.settingsNotice('hdhive-oauth')"
+        @hdhive-oauth-exchange="tabHandlers.settingsNotice('hdhive-oauth')"
+        @checkin-result="tabHandlers.notify"
+        @copy-text="tabHandlers.copyText"
+        @load-options="tabHandlers.loadOptions"
+        @refresh-options="tabHandlers.refreshOptions"
         @notify="tabHandlers.notify"
         @save="emit('save')" />
     </section>
-    <TabConfigSection
-      :api="api"
-      :section="section"
-      :config="config"
-      :options="options"
-      :dirty="dirty"
-      :saving="saving"
-      @save="emit('save')" />
+    <TabSaveBar :dirty="dirty" :saving="saving" @save="emit('save')" />
   </div>
 </template>
 
@@ -46,7 +53,7 @@
 import { inject } from "vue";
 import OfflineTasksPanel from "../dialogs/OfflineTasksPanel.vue";
 import DownloadTransferPage from "../config/DownloadTransferPage.vue";
-import TabConfigSection from "./TabConfigSection.vue";
+import TabSaveBar from "./TabSaveBar.vue";
 
 const props = defineProps({
   api: { type: [Object, Function], required: true },
@@ -63,7 +70,7 @@ const emit = defineEmits([
   "save",
 ])
 
-// PluginWorkbench 提供（provide/inject）：与 TabConfigSection 同一套 handler。
+// PluginWorkbench 提供（provide/inject）：内层 ConfigSection 用的同一套 handler。
 const tabHandlers = inject("tabConfigHandlers", {
   notify: () => {},
   settingsNotice: () => {},

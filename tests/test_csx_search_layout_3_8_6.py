@@ -346,12 +346,14 @@ class TestDownloadTransferSheet(unittest.TestCase):
         template = _template(_read(DOWNLOAD_TAB))
         self.assertIn("<DownloadTransferPage", template)
         self.assertIn('<section aria-label="下载转存"', template)
-        # 3.9.2：“下载管理配置”子区外壳已删，后 3 组由 TabConfigSection
-        # 直接扁平渲染，不再包在带标题的 section 里（注释里提及不算，
-        # 以去注释后的模板为准）。
+        # 3.9.4：后 3 组已收进 DownloadTransferPage（内层 ConfigSection
+        # 按 section 渲染），不再另挂 TabConfigSection；“下载管理配置”
+        # 子区标题不得再出现（注释里提及不算，以去注释后的模板为准）。
         self.assertNotIn("下载管理配置", template)
         self.assertNotIn('aria-label="下载管理配置"', template)
-        self.assertIn("<TabConfigSection", template)
+        self.assertIn(':section="section"', template)
+        self.assertIn("<TabSaveBar", template)
+        self.assertNotIn("<TabConfigSection", template)
 
 
 class TestTabSectionsPrototypeGroups(unittest.TestCase):
@@ -448,10 +450,10 @@ class TestVersion392(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'VERSION = "([^"]+)"', version_py)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "3.9.3")
+        self.assertEqual(match.group(1), "3.9.4")
         package = json.loads(_read(PACKAGE_V3))
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.3")
+        self.assertEqual(entry["version"], "3.9.4")
         note = entry["history"]["v3.9.2"]
         self.assertNotIn("'", note, "history notes 不得含英文单引号")
         self.assertNotIn("`", note, "history notes 不得含反引号")

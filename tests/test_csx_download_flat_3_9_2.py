@@ -302,12 +302,15 @@ class TestDownloadShellRemoved(unittest.TestCase):
 
     def test_no_legacy_subsection_shell(self):
         # 以去注释后的模板为准：注释里提及“下载管理配置”不算。
+        # 3.9.4：后 3 组已收进 DownloadTransferPage，不再另挂
+        # TabConfigSection（3.9.2 曾断言它在，现在断言它不在）。
         download_template = _template(_read(DOWNLOAD_TAB))
         self.assertNotIn("下载管理配置", download_template, "工作台下载页不得再有“下载管理配置”子区")
         self.assertNotIn("下载管理配置", _template(_read(CONFIG_VUE)), "设置页不得再有“下载管理配置”子区")
         self.assertIn("<DownloadTransferPage", download_template)
-        self.assertIn("<TabConfigSection", download_template)
-        # TabConfigSection 直接挂载，不再包在带标题的 section 里。
+        self.assertNotIn("<TabConfigSection", download_template)
+        self.assertIn("<TabSaveBar", download_template, "保存栏仍在，由 TabSaveBar 单独挂")
+        # 后 3 组在 DownloadTransferPage 内，不再包在带标题的 section 里。
         self.assertNotIn('aria-label="下载管理配置"', download_template)
         self.assertIn('<section aria-label="下载转存"', download_template)
 

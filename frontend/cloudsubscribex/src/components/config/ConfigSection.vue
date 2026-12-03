@@ -99,7 +99,7 @@
         <div :key="activeSubtab || 'main'" class="subtab-pane">
           <!-- 1.10.5：分组折叠。3.7.3：每组是可折叠卡片，默认全部展开，
             点标题切换；有修改的组标题旁有圆点。 -->
-          <div v-if="visibleGroups.length > 1" class="group-fold-toolbar">
+          <div v-if="visibleGroups.length > 1 && !hideFoldToolbar" class="group-fold-toolbar">
             <span class="group-fold-count">{{ visibleGroups.length }} 组</span>
             <div class="group-fold-actions">
               <button type="button" class="group-fold-btn" @click="expandAllGroups">全部展开</button>
@@ -562,6 +562,10 @@ const props = defineProps({
   testingProxy: { type: Boolean, default: false },
   testingAutoSubscribeProxy: {type: Boolean, default: false},
   hdhiveOauthAction: { type: String, default: "" },
+  // 3.9.4：内嵌到手写页（DownloadTransferPage）时不显示“ N 组 +
+  // 全部展开/全部收起”工具条——它会把后 3 组标成一个独立小块，
+  // 破坏 6 组扁平一列；默认 false，其他面不受影响。
+  hideFoldToolbar: { type: Boolean, default: false },
 })
 
 const residueCleaning = ref(false)

@@ -175,12 +175,15 @@ class TestBackpressureCardRemoved(unittest.TestCase):
         self.assertIn("当前网盘驱动不支持离线任务", template)
 
     def test_download_config_section_kept(self):
-        # 3.9.2：下载转存改原型扁平 6 组，“下载管理配置”子区外壳已删；
-        # 下载页签仍渲染配置（TabConfigSection + 下载转存 section），
-        # 只是不再有那个旧 aria-label 的二级容器。
+        # 3.9.4：下载转存 6 组已收进 DownloadTransferPage（内层
+        # ConfigSection 渲染后 3 组），下载页签不再另挂 TabConfigSection；
+        # 配置仍在（同一份下载 section + 保存栏），只是挂载点变了。
         template = _template(_read(DOWNLOAD_TAB))
         self.assertIn('<section aria-label="下载转存"', template)
-        self.assertIn("<TabConfigSection", template)
+        self.assertIn("<DownloadTransferPage", template)
+        self.assertIn(':section="section"', template)
+        self.assertIn("<TabSaveBar", template)
+        self.assertNotIn("<TabConfigSection", template)
         self.assertIn('@save="emit(\'save\')"', template)
         self.assertNotIn("下载管理配置", template)
 
@@ -239,8 +242,15 @@ class TestAllSixConfigSections(unittest.TestCase):
             )
             # 3.8.6：搜索页改挂 SearchChannelsPage（原型扁平 6 组 + 源 SHEET），
             # 不再走 TabConfigSection；其余五页仍挂 TabConfigSection。
+            # 3.9.4：下载页同理——6 组收进 DownloadTransferPage（内层
+            # ConfigSection 渲染后 3 组），不再另挂 TabConfigSection。
             if os.path.basename(path) == "SearchTab.vue":
                 self.assertIn("<SearchChannelsPage", template)
+                self.assertIn("<TabSaveBar", template)
+                self.assertNotIn("<TabConfigSection", template)
+            elif os.path.basename(path) == "DownloadTab.vue":
+                self.assertIn("<DownloadTransferPage", template)
+                self.assertIn(':section="section"', template)
                 self.assertIn("<TabSaveBar", template)
                 self.assertNotIn("<TabConfigSection", template)
             else:
