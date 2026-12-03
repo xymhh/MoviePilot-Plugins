@@ -630,11 +630,11 @@ const directoryMode = ref("cloud")
 const directoryProvider = ref("")
 const directoryInitialPath = ref("/")
 
-function openDirectoryPicker(fieldKey, provider, isLocal = false) {
+function openDirectoryPicker(fieldKey, provider, isLocal = false, defaultPath = "/") {
   directoryField.value = fieldKey
   directoryMode.value = isLocal ? "local" : "cloud";
   directoryProvider.value = String(provider || tabConfig.cloud_drive || "115")
-  directoryInitialPath.value = String(tabConfig[fieldKey] || "/").trim() || "/"
+  directoryInitialPath.value = String(tabConfig[fieldKey] || defaultPath || "/").trim() || "/"
   directoryVisible.value = true
 }
 

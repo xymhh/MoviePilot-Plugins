@@ -435,4 +435,18 @@ watch(
   align-items: center;
   min-height: 200px;
 }
+
+/* 窄屏（手机）：网盘列表与目录区上下堆叠，避免横向挤压溢出。 */
+@media (max-width: 600px) {
+  .directory-browser {
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .provider-list {
+    width: 100%;
+    flex: none;
+    max-height: 132px;
+  }
+}
 </style>

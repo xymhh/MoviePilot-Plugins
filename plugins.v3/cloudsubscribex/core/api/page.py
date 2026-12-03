@@ -36,6 +36,15 @@ _UI_OPTIONS_CACHE = create_platform_ttl_cache(
 )
 
 
+# 目录选择器结果缓存（对齐 115STRM browse_dir_api：按路径缓存 120 秒）。
+# 只缓存成功结果；refresh=true 绕过本缓存并刷新驱动层目录缓存。
+# 节流不另做：115 控制面调用已走 DriveRateLimiter（最小间隔 1.5 秒），
+# 连点选择器只会命中本缓存，不会把 115 接口打爆。
+_CLOUD_DIRECTORIES_CACHE = create_platform_ttl_cache(
+    "ui:cloud-directories", maxsize=256, ttl=2 * 60
+)
+
+
 
 def _platform_image_url(value: object, size: str = "w500") -> str:
     """使用 MoviePilot V3 官方图片缓存代理生成前端可直接加载的地址。"""
@@ -438,6 +447,13 @@ class PageApi(OwnerDelegator):
                 CloudDriveCapability.DIRECTORY_READ
         ):
             return {"success": False, "message": "当前网盘不支持目录浏览"}
+        cache_key = (
+            f"{provider_key or 'default'}:{normalized_path}"
+        )
+        if not refresh:
+            cached = _CLOUD_DIRECTORIES_CACHE.get(cache_key)
+            if cached is not None:
+                return copy.deepcopy(cached)
         try:
             service = drive.require(CloudDriveCapability.DIRECTORY_READ)
             if refresh:
@@ -448,7 +464,7 @@ class PageApi(OwnerDelegator):
             for part in (item for item in normalized_path.split("/") if item):
                 current_path = f"{current_path}/{part}"
                 breadcrumbs.append({"name": part, "path": current_path})
-            return {
+            result = {
                 "success": True,
                 "data": {
                     "path": normalized_path,
@@ -456,6 +472,8 @@ class PageApi(OwnerDelegator):
                     "directories": directories,
                 },
             }
+            _CLOUD_DIRECTORIES_CACHE.set(cache_key, copy.deepcopy(result))
+            return result
         except Exception as error:
             logger.error(f"读取网盘目录失败：{normalized_path}，{error}")
             return {"success": False, "message": f"读取网盘目录失败：{error}"}
@@ -593,6 +611,7 @@ class PageApi(OwnerDelegator):
 def clear_ui_options_cache() -> int:
     caches = (
         _UI_OPTIONS_CACHE,
+        _CLOUD_DIRECTORIES_CACHE,
     )
     count = sum(len(list(cache.items())) for cache in caches)
     for cache in caches:
