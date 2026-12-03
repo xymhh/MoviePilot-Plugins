@@ -3001,7 +3001,6 @@ class CloudSubscribeX(_PluginBase):
                 download_threads=int(
                     getattr(self, "_cross_transfer_download_threads", 5) or 5
                 ),
-                quota=getattr(self, "_upload_quota", None),
                 on_change=getattr(self, "_mark_runtime_changed", None),
                 organize_enabled_getter=(
                     lambda: bool(getattr(self, "_organize_after_transfer", True))

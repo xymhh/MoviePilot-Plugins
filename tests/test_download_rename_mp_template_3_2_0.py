@@ -585,7 +585,7 @@ class TestUnrenamedFileGoesToMpOrganize320(unittest.TestCase):
     def tearDown(self):
         transfer_ops.logger = self._original_logger
 
-    def _make_cross_env(self, organize_uploaded_result):
+    def _make_cross_env(self):
         owner = SimpleNamespace()
         owner._organize_after_upload = True
         owner._p115_media_path = MEDIA_ROOT
@@ -624,26 +624,13 @@ class TestUnrenamedFileGoesToMpOrganize320(unittest.TestCase):
         transfer_service = _FakeTransferService(completed)
         owner._transfer_service = transfer_service
         ops = _Ops(owner)
-        # _resolve_organize_target 按旧行为算出组织名（与本地文件名不
-        # 一致）：真实门在 _resolve_organize_target 里已拦（见
-        # test_transfer_fallback_3_2_0），这里桩出不一致的组织名，
-        # 只测 _transfer_file_impl 里 name_mismatch 的回落接线。
-        object.__setattr__(
-            ops, "_resolve_organize_target",
-            lambda *args, **kwargs: (MEDIA_DIR, STANDARD_TV_NAME),
-        )
-        object.__setattr__(
-            ops, "_organize_uploaded_file",
-            lambda *args, **kwargs: organize_uploaded_result,
-        )
         return ops, owner, transfer_service
 
-    def test_download_only_name_mismatch_falls_back_to_mp_organize(self):
-        """跨盘只下载到本地、组织名与本地文件名不一致时：不记失败，
-        本地文件直接交 MP 整理（由 MP 按模板改名），不经 CSX 上传改名。"""
-        ops, owner, _service = self._make_cross_env(
-            (False, {"reason": "name_mismatch", "message": "不一致"}),
-        )
+    def test_download_only_goes_straight_to_mp_organize(self):
+        """3.8.0：跨盘只下载到本地，本地文件直接交 MP 整理（由 MP 按
+        模板改名入库），不再经 CSX 上传到待整理目录；组织名与本地文件
+        名是否一致不再影响这条路。"""
+        ops, owner, _service = self._make_cross_env()
         file_item = {
             "id": "f1", "name": ORIGINAL_TV_NAME,
             "episode": 22, "season": 1, "size": 1000,
@@ -661,10 +648,11 @@ class TestUnrenamedFileGoesToMpOrganize320(unittest.TestCase):
         )
         self.assertTrue(file_item.get("_mp_organized"))
 
-    def test_download_only_other_upload_failure_still_fails(self):
-        """非 name_mismatch 的上传失败仍按失败处理，不误回落 MP 整理。"""
-        ops, owner, _service = self._make_cross_env(
-            (False, {"reason": "upload_failed", "message": "上传失败"}),
+    def test_download_only_mp_organize_failure_still_fails(self):
+        """MP 整理未接受时本项仍按失败处理（文件未进媒体库，下一轮重试）。"""
+        ops, owner, _service = self._make_cross_env()
+        owner.mp_organize.trigger_mp_organize = (
+            lambda *args, **kwargs: (False, {"reason": "not_accepted"})
         )
         file_item = {
             "id": "f1", "name": ORIGINAL_TV_NAME,
@@ -678,7 +666,7 @@ class TestUnrenamedFileGoesToMpOrganize320(unittest.TestCase):
                    "tmdb_id": 318349, "media_title": "宝珠"},
         )
         self.assertFalse(result)
-        self.assertEqual([], owner.mp_organize.calls)
+        self.assertFalse(file_item.get("_mp_organized"))
 
 
 if __name__ == "__main__":

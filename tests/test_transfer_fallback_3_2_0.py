@@ -7,8 +7,8 @@ CSX 链内原名回落有三处（transfer_ops.py）：
 1. ``_resolve_organize_target`` 末尾（:987）``final_name or target_name``；
 2. 同函数预存分支 ``_organize_name or target_name``；
 3. ``_transfer_file_impl`` 跨盘分支（:1383）``organize_name or result_name``；
-   同款还在 ``_organize_after_save``（:1031）与 ``_organize_uploaded_file``
-   （``or local.name``）。
+   同款还在 ``_organize_after_save``（:1031）。（3.8.0：跨盘上传分支与
+   ``_organize_uploaded_file`` 已删，本地文件直接交 MP 整理。）
 
 Q2 修法：组织名为空时一律返回 ("", "") / 拒绝入库，走 MP 整理回落，
 禁止用下载原名调 organize_one；同盘单文件分支按 organize_after_upload
@@ -21,8 +21,9 @@ Q6（Howard 2026-12-02 定“CSX 只有下载时重命名，其余重命名都�
 
 - 组织名不仅不能为空，还必须与文件现有名字一致——不一致即文件未经
   下载改名，``_resolve_organize_target`` 返回 ("", "")、``_organize_after_save``
-  与跨盘分支回落 MP 整理、``_organize_uploaded_file`` 拒绝上传（reason
-  为 ``name_mismatch``），CSX 不替它改名、也不原名入库；
+  与跨盘分支回落 MP 整理，CSX 不替它改名、也不原名入库；（3.8.0 起
+  跨盘本地文件直接交 MP 整理，``_organize_uploaded_file`` 及其
+  name_mismatch 上传拒绝已随上传分支删除。）
 - 文件名标准改按 MP 模板：不带 tmdb 标签（``RENAMED_NAME`` 去掉
   ``{tmdb-318349}``，旧带标名字保留为 ``OLD_TAGGED_NAME`` 供错名
   用例）；目录名仍带标签，不动；
@@ -332,72 +333,6 @@ class TestResolveOrganizeTarget320(unittest.TestCase):
         )
         self.assertEqual(("", ""), (target_dir, final_name))
         self.assertEqual([], owner.naming.calls)
-
-
-class TestOrganizeUploadedFile320(unittest.TestCase):
-    """_organize_uploaded_file：组织名为空拒绝入库；与本地名不一致
-    拒绝上传改名（Q6）；同名是正常移动，不打 warning。"""
-
-    def setUp(self):
-        self._original_logger = transfer_ops.logger
-        transfer_ops.logger = MagicMock()
-
-    def tearDown(self):
-        transfer_ops.logger = self._original_logger
-
-    def _ops_with_drive(self):
-        service = _FakeOrganizeService()
-        ops, owner = _make_ops(organize_service_obj=service)
-        drive = _FakeDrive()
-        object.__setattr__(ops, "_cloud_drive", drive)
-        # OwnerDelegator 的 __setattr__ 会委托到 owner；直接写 owner 也行，
-        # 这里经实例写是为确认 _cloud_drive 的读取路径。
-        owner._cloud_drive = drive
-        return ops, owner, service, drive
-
-    def test_empty_target_name_rejected_without_upload(self):
-        """组织名为空时返回 no_target_name，不上传、不调 organize_one。"""
-        ops, owner, service, drive = self._ops_with_drive()
-        ok, info = ops._organize_uploaded_file(
-            "/downloads/宝珠 S01E25.mp4", MEDIA_DIR, "",
-            episode=25, task_key="t1",
-        )
-        self.assertFalse(ok)
-        self.assertEqual("no_target_name", info.get("reason"))
-        self.assertEqual([], drive.upload.calls)
-        self.assertEqual([], service.calls)
-
-    def test_same_name_proceeds_without_warning(self):
-        """Q6：组织名与本地源文件名相同（已在下载时改好名）是正常
-        移动，不打 warning，正常入库。"""
-        ops, owner, service, drive = self._ops_with_drive()
-        ok, info = ops._organize_uploaded_file(
-            "/downloads/宝珠 S01E25.mp4", MEDIA_DIR, "宝珠 S01E25.mp4",
-            episode=25, task_key="t1",
-        )
-        self.assertTrue(ok, info)
-        self.assertEqual("organized", info.get("reason"))
-        warnings = [str(call[0][0]) for call in
-                    transfer_ops.logger.warning.call_args_list]
-        self.assertFalse(
-            any("相同" in text for text in warnings), warnings,
-        )
-        self.assertEqual(1, len(drive.upload.calls))
-        self.assertEqual(1, len(service.calls))
-
-    def test_different_name_refused_without_upload(self):
-        """Q6：组织名与本地源文件名不同（文件未经下载改名）时拒绝上传，
-        reason 为 name_mismatch，不上传、不调 organize_one——调用方
-        回落 MP 整理，而不是由 CSX 改名上传。"""
-        ops, owner, service, drive = self._ops_with_drive()
-        ok, info = ops._organize_uploaded_file(
-            "/downloads/宝珠 S01E25.mp4", MEDIA_DIR, RENAMED_NAME,
-            episode=25, task_key="t1",
-        )
-        self.assertFalse(ok)
-        self.assertEqual("name_mismatch", info.get("reason"))
-        self.assertEqual([], drive.upload.calls)
-        self.assertEqual([], service.calls)
 
 
 class TestOrganizeAfterSave320(unittest.TestCase):
