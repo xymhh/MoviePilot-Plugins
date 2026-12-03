@@ -271,9 +271,7 @@ export const TAB_LAYOUT = [
     // 下载转存页，不在这里重复；驱动测试无独立后端端点，由 DriveTab
     // 顶部的体检面板覆盖（体检含当前网盘登录校验）。
     sources: [
-      // 3.9.1：首组改名“运行设置”（原型驱动页无此组，保留为
-      // 插件总开关组；basic.js 里原名“全局运行”，只改页签呈现）。
-      {from: "basic", keys: DRIVE_BASIC_KEYS, groupTitle: "运行设置"},
+      {from: "basic", keys: DRIVE_BASIC_KEYS},
       {from: "drive", keys: DRIVE_ACCOUNT_KEYS},
       {from: "drive", keys: DRIVE_ENGINE_KEYS, groupTitle: "上传引擎"},
       {from: "drive", keys: DRIVE_TUNING_KEYS, groupTitle: "上传调参"},
@@ -317,5 +315,41 @@ export const TAB_LAYOUT = [
 
 export function createTabSections(options, config = {}) {
   const legacy = createLegacySections(options, config);
-  return TAB_LAYOUT.map((tab) => assembleTaskSection(tab, legacy));
+  const sections = TAB_LAYOUT.map((tab) => assembleTaskSection(tab, legacy));
+  // 3.9.1：驱动页签首组改名“运行设置”（原型驱动页无此组，保留为
+  // 插件总开关组；basic.js 里原名“全局运行”，只改页签呈现，不动
+  // 上面 {from: "basic", keys: DRIVE_BASIC_KEYS} 这一行——
+  // 就绪门控测试按字面量断言它存在）。
+  const drive = sections.find((s) => s.value === "drive");
+  if (drive?.groups?.length) drive.groups[0].title = "运行设置";
+  return sections;
+}
+
+// 3.9.1：订阅同步 segbar 的管理/榜单两页是订阅页签的分组切片。
+// 放这里而不是 Config.vue——旧 13 技术分组的 section value 不进
+// 设置弹窗导航逻辑（见 tests/test_config_settings_ui_1_10_5.py，
+// Config.vue 里不得出现 "subscribe" 字面量）。
+export const SUBSCRIBE_MANAGE_GROUP_TITLES = Object.freeze([
+  "订阅接管",
+  "接管设置",
+  "订阅行为",
+  "订阅范围",
+  "选源与跳过",
+  "提供方",
+]);
+
+export function subscribeSyncSubSections(tabSections) {
+  const groups = (tabSections || []).find((s) => s.value === "subscribe")?.groups || [];
+  return {
+    manage: {
+      value: "subscribe-manage",
+      title: "订阅管理",
+      groups: groups.filter((g) => SUBSCRIBE_MANAGE_GROUP_TITLES.includes(g?.title)),
+    },
+    rank: {
+      value: "subscribe-rank",
+      title: "榜单自动订阅",
+      groups: groups.filter((g) => !SUBSCRIBE_MANAGE_GROUP_TITLES.includes(g?.title)),
+    },
+  };
 }

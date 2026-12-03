@@ -4,14 +4,18 @@
     已有默认值与白名单；本轮不新增 FieldSpec 定义，行文案取后端
     注释口径：清理目录空=本地资源根目录，删除模式 confirm 进待
     确认队列 / immediate 直接删，定时默认关）。
-  - 扫描/执行不另起端点调用：下面挂同一个 ShareStrmCleaner，
-    立即扫描 / 立即执行清理调它暴露的 runScan / runExecute。 -->
+  - 扫描/执行不另起端点调用：立即扫描 / 立即执行清理只发事件，
+    由挂载方调它自己挂的 ShareStrmCleaner（slot 里，见 StrmTab /
+    Config.vue）暴露的 runScan / runExecute；清理卡片只挂一份，
+    不在组里再包一个。
+  - 根 scope 向主题同步注册（同 SearchChannelsPage），否则暗色宿主
+    下本页卡片恒为浅色；新增的 csx-scope 根计入主题测试的总数
+    （tests/test_csx_theme_3_8_4.py 的 EXPECTED_SCOPE_ROOT_COUNT
+    11→12，见最终报告）。 -->
 <template>
-  <div class="csx-scope share-cleanup-section">
+  <div ref="shareCleanupScopeRef" class="csx-scope share-cleanup-section">
     <AppleSettingsGroup title="分享 STRM 失效清理" icon="mdi-broom">
-      <AppleSettingsRow
-        title="启用分享 STRM 失效清理"
-        description="定期扫描分享 STRM，失效的按清理设置处理">
+      <AppleSettingsRow title="启用分享 STRM 失效清理" description="定期扫描分享 STRM，失效的按清理设置处理">
         <v-switch
           :model-value="Boolean(config.share_strm_cleanup_enabled)"
           color="primary"
@@ -20,10 +24,13 @@
           @update:model-value="config.share_strm_cleanup_enabled = $event" />
       </AppleSettingsRow>
       <AppleSettingsRow title="立即扫描" description="立即扫描一次分享 STRM 失效情况">
-        <v-btn variant="tonal" size="small" @click="cleanerRef?.runScan()">立即扫描</v-btn>
+        <v-btn variant="tonal" size="small" @click="emit('scan-cleanup')">立即扫描</v-btn>
       </AppleSettingsRow>
-      <AppleSettingsRow title="立即执行清理" description="执行待确认批次的清理（无待确认批次时不做事）" :no-border="true">
-        <v-btn variant="tonal" size="small" @click="cleanerRef?.runExecute()">立即执行清理</v-btn>
+      <AppleSettingsRow
+        title="立即执行清理"
+        description="执行待确认批次的清理（无待确认批次时不做事）"
+        :no-border="true">
+        <v-btn variant="tonal" size="small" @click="emit('execute-cleanup')">立即执行清理</v-btn>
       </AppleSettingsRow>
     </AppleSettingsGroup>
 
@@ -97,27 +104,31 @@
       </AppleSettingsRow>
     </AppleSettingsGroup>
 
-    <ShareStrmCleaner ref="cleanerRef" :api="api" :plugin-id="pluginId" />
+    <slot />
   </div>
 </template>
 
 <script setup>
-import {ref} from "vue"
+import { ref } from "vue"
 import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue"
 import AppleSettingsRow from "../ui/AppleSettingsRow.vue"
-import ShareStrmCleaner from "../dashboard/ShareStrmCleaner.vue"
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
 
 const props = defineProps({
-  api: {type: [Object, Function], required: true},
-  pluginId: {type: String, default: "CloudSubscribeX"},
-  config: {type: Object, required: true},
+  api: { type: [Object, Function], required: true },
+  pluginId: { type: String, default: "CloudSubscribeX" },
+  config: { type: Object, required: true },
 })
+const emit = defineEmits(["scan-cleanup", "execute-cleanup"])
 
-const cleanerRef = ref(null)
+// 3.8.4：根 scope 须向主题同步注册（同 SearchChannelsPage），否则暗色宿主
+// 下本页卡片恒为浅色。
+const shareCleanupScopeRef = ref(null)
+useCsxHostTheme(shareCleanupScopeRef)
 
 const deleteModeItems = [
-  {title: "进待确认队列", value: "confirm"},
-  {title: "直接删除", value: "immediate"},
+  { title: "进待确认队列", value: "confirm" },
+  { title: "直接删除", value: "immediate" },
 ]
 
 function updatePaths(value) {

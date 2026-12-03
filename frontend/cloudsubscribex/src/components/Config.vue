@@ -154,43 +154,24 @@
                   @notify="notify"
                   @save="save"
                   @goto-tg-monitor="gotoTgMonitor" />
-                <template v-else-if="currentSection?.value === 'subscribe-sync' && configSubView === 'transfer'">
-                  <DownloadTransferPage
+                <DownloadTransferPage
+                  v-else-if="currentSection?.value === 'subscribe-sync' && configSubView === 'transfer'"
+                  :api="api"
+                  :plugin-id="pluginId"
+                  :config="config"
+                  :options="options"
+                  @scan="openQrCode"
+                  @save="save"
+                  @notify="notify" />
+                <template v-else-if="currentSection?.value === 'strm-gen'">
+                  <ShareCleanupSection
                     :api="api"
                     :plugin-id="pluginId"
                     :config="config"
-                    :options="options"
-                    @scan="openQrCode"
-                    @save="save"
-                    @notify="notify" />
-                  <ConfigSection
-                    :section="tabDownloadSection"
-                    :config="config"
-                    :options="options"
-                    :api="api"
-                    :refreshing-accounts="refreshingAccounts"
-                    :testing-source="testingSource"
-                    :testing-auto-subscribe="testingAutoSubscribe"
-                    :testing-proxy="testingProxy"
-                    :testing-auto-subscribe-proxy="testingAutoSubscribeProxy"
-                    :hdhive-oauth-action="hdhiveOauthAction"
-                    @scan="openQrCode"
-                    @browse-directory="openDirectoryPicker"
-                    @test-source="openSourceTest"
-                    @test-auto-subscribe="testAutoSubscribe"
-                    @test-proxy="testSearchProxy"
-                    @test-auto-subscribe-proxy="testAutoSubscribeProxy"
-                    @refresh-account="refreshAccount"
-                    @hdhive-oauth-start="startHdhiveOAuth"
-                    @hdhive-oauth-exchange="exchangeHdhiveOAuth"
-                    @checkin-result="handleCheckinResult"
-                    @copy-text="copyText"
-                    @load-options="loadDynamicOptions"
-                    @refresh-options="refreshDynamicOptions"
-                    @notify="notify" />
-                </template>
-                <template v-else-if="currentSection?.value === 'strm-gen'">
-                  <ShareCleanupSection :api="api" :plugin-id="pluginId" :config="config" />
+                    @scan-cleanup="shareCleanerRef?.runScan()"
+                    @execute-cleanup="shareCleanerRef?.runExecute()">
+                    <ShareStrmCleaner ref="shareCleanerRef" :api="api" :plugin-id="pluginId" />
+                  </ShareCleanupSection>
                   <ConfigSection
                     :section="currentSection"
                     :config="config"
@@ -246,6 +227,37 @@
                 <ConfigSection
                   v-else-if="currentSection"
                   :section="currentSection"
+                  :config="config"
+                  :options="options"
+                  :api="api"
+                  :refreshing-accounts="refreshingAccounts"
+                  :testing-source="testingSource"
+                  :testing-auto-subscribe="testingAutoSubscribe"
+                  :testing-proxy="testingProxy"
+                  :testing-auto-subscribe-proxy="testingAutoSubscribeProxy"
+                  :hdhive-oauth-action="hdhiveOauthAction"
+                  @scan="openQrCode"
+                  @browse-directory="openDirectoryPicker"
+                  @test-source="openSourceTest"
+                  @test-auto-subscribe="testAutoSubscribe"
+                  @test-proxy="testSearchProxy"
+                  @test-auto-subscribe-proxy="testAutoSubscribeProxy"
+                  @refresh-account="refreshAccount"
+                  @hdhive-oauth-start="startHdhiveOAuth"
+                  @hdhive-oauth-exchange="exchangeHdhiveOAuth"
+                  @checkin-result="handleCheckinResult"
+                  @copy-text="copyText"
+                  @load-options="loadDynamicOptions"
+                  @refresh-options="refreshDynamicOptions"
+                  @notify="notify" />
+                <!-- 3.9.1：下载转存页下半部分——下载页签的转存控制 /
+                  媒体与字幕识别 / 媒体库目录结构 / 本地缓存组（与工作台
+                  下载页同一份分组）。独立 v-if（不在上面互斥链里）：
+                  只在转存页激活时与 DownloadTransferPage 一起渲染，
+                  其他页不渲染。 -->
+                <ConfigSection
+                  v-if="currentSection?.value === 'subscribe-sync' && configSubView === 'transfer'"
+                  :section="tabDownloadSection"
                   :config="config"
                   :options="options"
                   :api="api"
@@ -400,13 +412,14 @@ import ConfigSidebar from "./config/ConfigSidebar.vue";
 import DownloadTransferPage from "./config/DownloadTransferPage.vue";
 import SearchChannelsPage from "./config/SearchChannelsPage.vue";
 import ShareCleanupSection from "./config/ShareCleanupSection.vue";
+import ShareStrmCleaner from "./dashboard/ShareStrmCleaner.vue";
 import ConfigSourceTestDialog from "./config/ConfigSourceTestDialog.vue";
 import ConfigAutoSubscribeTestDialog from "./config/ConfigAutoSubscribeTestDialog.vue";
 import ConfigResourcePreviewDialog from "./config/ConfigResourcePreviewDialog.vue";
 import ConfigUnlockDialog from "./config/ConfigUnlockDialog.vue";
 import { canPreviewResource, previewResourceKey } from "../utils/sourceTestHelpers.js";
 import {createConfigSections} from "../config/fields.js";
-import {createTabSections} from "../config/tabFields.js";
+import {createTabSections, subscribeSyncSubSections} from "../config/tabFields.js";
 import {buildSearchResultSection} from "../config/search.js";
 // 3.8.3：宿主主题同步——暗色/透明覆盖写在 .csx-scope[data-csx-theme]
 // 选择器上，由本 composable 把宿主主题（3.8.5 起走官方 SDK v1
@@ -564,11 +577,11 @@ const activeTab = ref("common")
 
 // 3.9.1：订阅同步下的子页切换（复刻原型）：订阅管理 / 榜单自动订阅 /
 // 搜索渠道 / 下载转存；默认订阅管理（原型 section 的第一页）。
-// 管理页与榜单页取订阅页签（tabFields.js）的分组切片——页签的订阅
-// 分组已按原型拆好（订阅接管/接管设置/订阅行为/订阅范围/选源与跳过/
-// 提供方 + 榜单自动订阅 + 洗版）；不再用设置弹窗自己的
-// subscribe-sync section（它把搜索/转存/媒体组也混排进来，
-// 那就是 20:13 核对里“订阅列表混入搜索/转存/媒体组”的来源）。
+// 管理页与榜单页取订阅页签的分组切片（tabFields.js 的
+// subscribeSyncSubSections；页签的订阅分组已按原型拆好）；
+// 不再用设置弹窗自己的 subscribe-sync section（它把搜索/转存/
+// 媒体组也混排进来，那就是 20:13 核对里“订阅列表混入搜索/转存/
+// 媒体组”的来源）。
 const configSubView = ref("manage")
 const CONFIG_SUBVIEWS = [
   {value: "manage", label: "订阅管理", icon: "mdi-format-list-bulleted"},
@@ -576,33 +589,11 @@ const CONFIG_SUBVIEWS = [
   {value: "channels", label: "搜索渠道", icon: "mdi-magnify"},
   {value: "transfer", label: "下载转存", icon: "mdi-cloud-download-outline"},
 ]
-const tabSubscribeSection = computed(() =>
-  createTabSections(options, config).find((s) => s.value === "subscribe"),
+const subscribeSubSections = computed(() =>
+  subscribeSyncSubSections(createTabSections(options, config)),
 )
-const SUBSCRIBE_MANAGE_GROUP_TITLES = Object.freeze([
-  "订阅接管",
-  "接管设置",
-  "订阅行为",
-  "订阅范围",
-  "选源与跳过",
-  "提供方",
-])
-const subscribeManageSection = computed(() => ({
-  value: "subscribe-manage",
-  title: "订阅管理",
-  groups: (tabSubscribeSection.value?.groups || []).filter((g) =>
-    SUBSCRIBE_MANAGE_GROUP_TITLES.includes(g?.title),
-  ),
-}))
-const subscribeRankSection = computed(() => ({
-  value: "subscribe-rank",
-  title: "榜单自动订阅",
-  groups: (tabSubscribeSection.value?.groups || []).filter(
-    (g) => !SUBSCRIBE_MANAGE_GROUP_TITLES.includes(g?.title),
-  ),
-}))
 const subscribeSubSection = computed(() =>
-  configSubView.value === "rank" ? subscribeRankSection.value : subscribeManageSection.value,
+  configSubView.value === "rank" ? subscribeSubSections.value.rank : subscribeSubSections.value.manage,
 )
 // 3.9.1：下载转存页下半部分——下载页签的转存控制 / 媒体与字幕识别 /
 // 媒体库目录结构 / 本地缓存组（与工作台下载页同一份分组，不另起定义）。
@@ -614,6 +605,10 @@ function gotoTgMonitor() {
   activeTab.value = "other"
   configSubView.value = "channels"
 }
+
+// 3.9.1：STRM 生成页分享清理卡片的 ref（ShareCleanupSection 的
+// 立即扫描/立即执行清理经它调 ShareStrmCleaner 的 runScan/runExecute）。
+const shareCleanerRef = ref(null)
 
 // 3.8.1：Dock「智能体检」弹窗开关；「全量生成STRM」与首页 Dock 同款：
 // POST /strm/full_scan（后台线程执行）。旧「全量同步」（sync/start）已

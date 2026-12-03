@@ -109,7 +109,7 @@
         <v-card-text class="drive-sheet-body">
           <div v-if="sheetDrive.value === '115'" class="csx-callout csx-callout--info">
             <v-icon size="18" color="info" icon="mdi-information-outline" />
-            <span>这是分享直存的目标盘，凭证与「网盘驱动」页共用同一份 115 账号，在任一处修改都会同步到另一处。</span>
+            <span>分享直存走这张盘，凭证与「网盘驱动」页共用同一份 115 账号，在任一处修改都会同步到另一处。</span>
           </div>
           <AppleSettingsGroup title="凭证配置" icon="mdi-key-outline">
             <div class="drive-credential">
