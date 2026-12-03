@@ -99,6 +99,34 @@ def _run_node(script, cwd=None):
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
+def _compiler_sfc_available():
+    """@vue/compiler-sfc 是否能从 frontend 目录解析。
+
+    CI 不装前端依赖（node_modules 不存在）时返回 False，调用方应
+    skip 而不是失败——该环境的回归由同文件的正则断言兜底。
+    """
+    probe = "import('@vue/compiler-sfc').then(() => process.exit(0)).catch(() => process.exit(1));\n"
+    with tempfile.NamedTemporaryFile(
+        "w", suffix=".mjs", delete=False, encoding="utf-8", dir=FRONTEND_DIR,
+    ) as tmp:
+        tmp.write(probe)
+        tmp_path = tmp.name
+    try:
+        result = subprocess.run(
+            ["node", tmp_path],
+            cwd=FRONTEND_DIR,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    finally:
+        os.unlink(tmp_path)
+    return result.returncode == 0
+
+
 def _run_frontend_node(script):
     """在 frontend 目录跑 node（@vue/compiler-sfc 只能从这里解析）。"""
     return _run_node(script, cwd=FRONTEND_DIR)
@@ -184,6 +212,9 @@ class TestDownloadSheetState(unittest.TestCase):
         # 关键断言：compileScript 的 bindings 里必须有这两个名字。
         # 3.9.1/3.9.2 的坏状态下模板与脚本里到处是 sheetDrive /
         # sheetVisible 字面量，但 bindings 里没有——点击即 ReferenceError。
+        # CI 不装前端依赖时跳过（由 test_sheet_refs_declared_as_refs 兜底）。
+        if not _compiler_sfc_available():
+            self.skipTest("@vue/compiler-sfc 未安装（CI 未装前端依赖）")
         script = (
             "import { parse, compileScript } from '@vue/compiler-sfc';\n"
             "import fs from 'node:fs';\n"
