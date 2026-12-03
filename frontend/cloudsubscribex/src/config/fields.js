@@ -24,11 +24,10 @@ import {createEmbyProxySection} from "./fields/emby.js";
 // 挑字段重组，不复制定义；同一任务组内同名子分组自动合并（订阅同步的两个
 // “运行设置”合为一组）。后端动态下发的网盘驱动 / 搜索渠道 schema 不动，
 // 仍按原方式挂接（drive → 网盘管理，search → 订阅同步）。
-// origin 属于旧高级分组（organize/checkin/strm/emby/drive/upgrade）的
-// 字段打上 advanced: true；assembleTaskSection 把全高级的组收成
-// “高级 · 原标题”默认折叠组，由 ConfigSection 的分组折叠记忆展开，
-// 不再经 Config.vue 的全局开关做字段级隐藏（3.7.7 收拢；常用设置与
-// 搜索不受折叠影响）。
+// 3.9.1：origin 属于旧高级分组（organize/checkin/strm/emby/drive/upgrade）的
+// 字段仍打上 advanced: true（高级计数与搜索口径不变）；但组不再改名
+// “高级 · 原标题”、不再默认折叠——复刻原型里这些组都是展开的原名，
+// 折叠收拢是 3.7.7 的旧做法，3.9.1 按原型撤掉。
 const ADVANCED_FIELD_ORIGINS = new Set(["organize", "checkin", "strm", "emby", "drive", "upgrade"]);
 
 // 每项 source：from = 旧 section value；keys 缺省时整组搬迁；exclude
@@ -84,17 +83,56 @@ const NOTIFY_SYSTEM_KEYS = [
   "webhook_method",
   "webhook_timeout",
 ];
-// notify 里属于 STRM 的入库通知 4 键 + 媒体库通知 5 键。
-const STRM_NOTIFY_KEYS = [
-  "media_server_refresh_enabled",
-  "emby_mediainfo_enabled",
-  "media_server_refresh_delay",
-  "media_server_path_mappings",
-  "platform_media_sync_enabled",
-  "platform_deep_delete_enabled",
-  "platform_deep_delete_title_keywords",
-  "media_library_webhook_urls",
-  "media_library_webhook_help",
+// 3.9.1：原型网盘驱动页上传分组的键位（legacy drive“网盘驱动”组内按此拆分）。
+// 单一事实来源：tabFields.js 的驱动页签与下面 TASK_LAYOUT 的网盘管理
+// 共用同一份键表，不两处手抄。
+export const DRIVE_ENGINE_KEYS = [
+  "upload_engine",
+  "upload_verify_enabled",
+  "upload_verify_retries",
+  "upload_resume_enabled",
+];
+export const DRIVE_TUNING_KEYS = [
+  "cross_transfer_upload_concurrency",
+  "cross_transfer_upload_partsize_mb",
+  "cross_transfer_daily_upload_limit_gb",
+  "upload_rate_limit",
+  "cross_transfer_backpressure_threshold",
+];
+export const DRIVE_BREAKER_KEYS = [
+  "cross_transfer_upload_breaker_threshold",
+  "cross_transfer_upload_breaker_cooldown_seconds",
+  "upload_429_backoff_base_delay",
+  "upload_429_backoff_factor",
+  "upload_429_backoff_max_delay",
+];
+export const DRIVE_PROXY_KEYS = [
+  "cross_transfer_upload_proxy",
+  "cross_transfer_upload_proxy_username",
+  "cross_transfer_upload_proxy_password",
+];
+// 115账号 4 键 + 请求超时 9 键（组名不变，原样保留）。
+export const DRIVE_ACCOUNT_KEYS = ["account_info", "cookies", "p115_transfer_path", "p115_media_path"];
+export const DRIVE_TIMEOUT_KEYS = [
+  "timeout_enabled",
+  "timeout_default_connect",
+  "timeout_default_pool",
+  "timeout_default_read",
+  "timeout_default_write",
+  "timeout_slow_connect",
+  "timeout_slow_pool",
+  "timeout_slow_read",
+  "timeout_slow_write",
+];
+
+// 已按原型组拆分的驱动键（兜底 source 用 exclude 剔掉它们，只收动态新字段）。
+export const DRIVE_PICKED_KEYS = [
+  ...DRIVE_ACCOUNT_KEYS,
+  ...DRIVE_ENGINE_KEYS,
+  ...DRIVE_TUNING_KEYS,
+  ...DRIVE_BREAKER_KEYS,
+  ...DRIVE_PROXY_KEYS,
+  ...DRIVE_TIMEOUT_KEYS,
 ];
 
 const TASK_LAYOUT = [
@@ -131,12 +169,23 @@ const TASK_LAYOUT = [
     icon: "mdi-harddisk",
     sources: [
       {from: "basic", keys: ["cloud_drive"], groupTitle: "转存目标"},
-      {from: "drive"},
+      // 3.9.1：驱动组按原型拆成 115账号 / 上传引擎 / 上传调参 /
+      // 熔断与退避 / 上传代理 / 请求超时（与页签同一份键表），不再
+      // 是“网盘驱动”一个 17 键大组；subtabsFrom 已删——modal 里
+      // 不再渲染只剩“115”一项的横向 tab 条。
+      {from: "drive", keys: DRIVE_ACCOUNT_KEYS},
+      {from: "drive", keys: DRIVE_ENGINE_KEYS, groupTitle: "上传引擎"},
+      {from: "drive", keys: DRIVE_TUNING_KEYS, groupTitle: "上传调参"},
+      {from: "drive", keys: DRIVE_BREAKER_KEYS, groupTitle: "熔断与退避"},
+      {from: "drive", keys: DRIVE_PROXY_KEYS, groupTitle: "上传代理"},
+      {from: "drive", keys: DRIVE_TIMEOUT_KEYS},
+      // 兜底：后端动态 schema 里本表未列的新字段仍进网盘管理（用动态组
+      // 自身标题，不丢字段、不重复——已拆分的键由 exclude 剔掉）。
+      {from: "drive", exclude: DRIVE_PICKED_KEYS},
       {from: "organize"},
       {from: "transfer", keys: ORGANIZE_TRANSFER_KEYS, groupTitle: "整理开关"},
       {from: "transfer", keys: ["cross_transfer_download_path"], groupTitle: "本地缓存"},
     ],
-    subtabsFrom: "drive",
   },
   {
     value: "strm-gen",
@@ -144,9 +193,33 @@ const TASK_LAYOUT = [
     icon: "mdi-file-video-outline",
     sources: [
       {from: "strm"},
-      {from: "emby"},
+      // 3.9.1：Emby反代启用开关单拆“Emby反代”组（原型 Emby反代页
+      // 第一组），其余三项进“反代设置”；媒体信息 5 键从入库通知 /
+      // 媒体库通知收进“媒体信息”组（与页签同形）。
+      {from: "emby", keys: ["emby_proxy_enabled"], groupTitle: "Emby反代"},
+      {
+        from: "emby",
+        keys: ["emby_proxy_port", "emby_proxy_upstream", "emby_proxy_allowed_clients"],
+        groupTitle: "反代设置",
+      },
       {from: "basic", keys: ["media_servers"], groupTitle: "媒体库"},
-      {from: "notify", keys: STRM_NOTIFY_KEYS},
+      {from: "notify", keys: ["media_server_refresh_enabled"], groupTitle: "入库通知"},
+      {
+        from: "notify",
+        keys: [
+          "emby_mediainfo_enabled",
+          "media_server_refresh_delay",
+          "media_server_path_mappings",
+          "platform_deep_delete_enabled",
+          "platform_deep_delete_title_keywords",
+        ],
+        groupTitle: "媒体信息",
+      },
+      {
+        from: "notify",
+        keys: ["platform_media_sync_enabled", "media_library_webhook_urls", "media_library_webhook_help"],
+        groupTitle: "媒体库通知",
+      },
       {from: "transfer", keys: STRM_TRANSFER_KEYS, groupTitle: "本地媒体与刮削"},
     ],
   },
@@ -163,24 +236,6 @@ const TASK_LAYOUT = [
     sources: [{from: "notify", keys: NOTIFY_SYSTEM_KEYS}],
   },
 ];
-
-// 3.7.7：高级收拢——组内字段若全是 advanced（旧高级分组来源：
-// organize/checkin/strm/emby/drive/upgrade，见 ADVANCED_FIELD_ORIGINS），
-// 整组改名“高级 · 原标题”并默认折叠（defaultCollapsed），由 ConfigSection
-// 的分组折叠记忆（localStorage，按标题记）记住展开状态；核心组不动。
-// 只改呈现：字段一个不少、key/默认值/类型全不动，字段本身仍带
-// advanced: true 标记（高级计数与搜索口径不变）。全高级组与核心组在
-// 现状里天然不混排（见 tests/test_csx_settings_tidy_3_7_7.py 的断言），
-// 故此处按“整组全高级”判定即可，无需组内拆分。
-function markAdvancedGroups(groups) {
-  return (groups || []).map((group) => {
-    const fields = group.fields || [];
-    if (fields.length && fields.every((field) => field?.advanced)) {
-      return {...group, title: `高级 · ${group.title}`, defaultCollapsed: true};
-    }
-    return group;
-  });
-}
 
 export function assembleTaskSection(task, legacy) {
   const groupsByTitle = new Map();
@@ -219,7 +274,7 @@ export function assembleTaskSection(task, legacy) {
     value: task.value,
     title: task.title,
     icon: task.icon,
-    groups: markAdvancedGroups(groups),
+    groups,
   };
   if (task.subtabsFrom) {
     // subtabsFrom 可为单个 section 或数组（订阅同步取 search +

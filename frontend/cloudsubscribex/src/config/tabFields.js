@@ -28,7 +28,17 @@
 // 留在设置页（通知不单独成页，模板类配置留在设置里）；
 // notify_template_* 三字段按既有约定保留，不删。
 
-import {assembleTaskSection, createLegacySections} from "./fields.js";
+import {
+  assembleTaskSection,
+  createLegacySections,
+  DRIVE_ACCOUNT_KEYS,
+  DRIVE_BREAKER_KEYS,
+  DRIVE_ENGINE_KEYS,
+  DRIVE_PICKED_KEYS,
+  DRIVE_PROXY_KEYS,
+  DRIVE_TIMEOUT_KEYS,
+  DRIVE_TUNING_KEYS,
+} from "./fields.js";
 
 // transfer 里属于下载的键（转存控制去掉整理开关 + 媒体识别 + 跨盘缓存目录）。
 // 3.8.6：选源与跳过 4 键搬到订阅管理页（原型订阅管理页“选源与跳过”组）。
@@ -117,55 +127,8 @@ const DRIVE_BASIC_KEYS = [
   "direct_transfer_enabled",
 ];
 
-// 3.8.6：原型网盘驱动页上传分组的键位（legacy drive“网盘驱动”组内按此拆分）。
-const DRIVE_ENGINE_KEYS = [
-  "upload_engine",
-  "upload_verify_enabled",
-  "upload_verify_retries",
-  "upload_resume_enabled",
-];
-const DRIVE_TUNING_KEYS = [
-  "cross_transfer_upload_concurrency",
-  "cross_transfer_upload_partsize_mb",
-  "cross_transfer_daily_upload_limit_gb",
-  "upload_rate_limit",
-  "cross_transfer_backpressure_threshold",
-];
-const DRIVE_BREAKER_KEYS = [
-  "cross_transfer_upload_breaker_threshold",
-  "cross_transfer_upload_breaker_cooldown_seconds",
-  "upload_429_backoff_base_delay",
-  "upload_429_backoff_factor",
-  "upload_429_backoff_max_delay",
-];
-const DRIVE_PROXY_KEYS = [
-  "cross_transfer_upload_proxy",
-  "cross_transfer_upload_proxy_username",
-  "cross_transfer_upload_proxy_password",
-];
-// 115账号 4 键 + 请求超时 9 键（组名不变，原样保留）。
-const DRIVE_ACCOUNT_KEYS = ["account_info", "cookies", "p115_transfer_path", "p115_media_path"];
-const DRIVE_TIMEOUT_KEYS = [
-  "timeout_enabled",
-  "timeout_default_connect",
-  "timeout_default_pool",
-  "timeout_default_read",
-  "timeout_default_write",
-  "timeout_slow_connect",
-  "timeout_slow_pool",
-  "timeout_slow_read",
-  "timeout_slow_write",
-];
-
-// 已按原型组拆分的驱动键（兜底 source 用 exclude 剔掉它们，只收动态新字段）。
-const DRIVE_PICKED_KEYS = [
-  ...DRIVE_ACCOUNT_KEYS,
-  ...DRIVE_ENGINE_KEYS,
-  ...DRIVE_TUNING_KEYS,
-  ...DRIVE_BREAKER_KEYS,
-  ...DRIVE_PROXY_KEYS,
-  ...DRIVE_TIMEOUT_KEYS,
-];
+// 3.9.1：原型网盘驱动页上传分组的键位见 fields.js（DRIVE_*_KEYS，
+// 页签与设置弹窗网盘管理共用同一份键表，不两处手抄）。
 
 // 不进任何页签、只留在设置页的键（通知与 Webhook）。
 export const TAB_CONFIG_ONLY_KEYS = [
@@ -308,7 +271,9 @@ export const TAB_LAYOUT = [
     // 下载转存页，不在这里重复；驱动测试无独立后端端点，由 DriveTab
     // 顶部的体检面板覆盖（体检含当前网盘登录校验）。
     sources: [
-      {from: "basic", keys: DRIVE_BASIC_KEYS},
+      // 3.9.1：首组改名“运行设置”（原型驱动页无此组，保留为
+      // 插件总开关组；basic.js 里原名“全局运行”，只改页签呈现）。
+      {from: "basic", keys: DRIVE_BASIC_KEYS, groupTitle: "运行设置"},
       {from: "drive", keys: DRIVE_ACCOUNT_KEYS},
       {from: "drive", keys: DRIVE_ENGINE_KEYS, groupTitle: "上传引擎"},
       {from: "drive", keys: DRIVE_TUNING_KEYS, groupTitle: "上传调参"},
