@@ -6,8 +6,9 @@
   CSX 没有 115STRM 的 get_status 端点，不新增接口，三行全部取已有数据：
   插件状态（插件实例在运行即已启用）、网盘连接（ui_options 的
   account.connected，与 AccountCard 同源）、任务状态（/overview 的
-  runtime）。系统卡底部约 60px 留白是原型固有的（等高拉伸、内容只有
-  3 行），按原型保留，不加填充内容。 -->
+  runtime）。3.8.2：原型等高拉伸下本卡底部约 40px 空白（3.8.1 称约 60px，
+  按原型实高核对：账号卡约 214px、本卡约 176px，差约 38px）；不再保留——
+  .csx-bento 改 align-items: start，两卡各按内容高度贴顶，不加填充内容。 -->
 <template>
   <AppleBentoCard title="系统状态" icon="mdi-pulse" flush class="csx-span5">
     <button type="button" class="csx-irow" @click="emit('navigate', 'config')">

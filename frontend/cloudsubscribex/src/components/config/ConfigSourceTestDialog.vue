@@ -1,5 +1,5 @@
 <template>
-    <v-dialog :model-value="modelValue" max-width="640" class="source-test-dialog" @update:model-value="emit('update:modelValue', $event)">
+    <v-dialog :model-value="modelValue" max-width="640" class="source-test-dialog" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
       <v-card class="source-test-card" :class="{ 'source-test-card--results': tmdbSearched || testSubmitted }">
         <v-card-title class="source-test-header d-flex align-center ga-2">
           <v-icon icon="mdi-flask-outline" color="primary" />
@@ -237,6 +237,8 @@
 
 <script setup>
 import { formatElapsed, tmdbCandidateSubtitle, testItemStatus, canPreviewResource, previewResourceKey } from "../../utils/sourceTestHelpers.js"
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
+const { dialogContentClass } = useCsxHostTheme()
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

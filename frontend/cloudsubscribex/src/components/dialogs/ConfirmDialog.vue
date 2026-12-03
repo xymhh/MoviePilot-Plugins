@@ -1,5 +1,5 @@
 <template>
-  <v-dialog v-model="visible" max-width="460" :persistent="persistent">
+  <v-dialog v-model="visible" max-width="460" :persistent="persistent" :content-class="dialogContentClass">
     <v-card rounded="xl" class="confirm-dialog-card">
       <!-- 统一顶部标题栏 -->
       <v-card-title class="dialog-header d-flex align-center justify-space-between px-5 pt-4 pb-2">
@@ -94,6 +94,8 @@
 
 <script setup>
 import {computed, ref, watch} from "vue";
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
+const { dialogContentClass } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: Boolean,

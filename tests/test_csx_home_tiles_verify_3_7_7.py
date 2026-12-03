@@ -268,9 +268,9 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
         self.assertIn("Number(counts[countKey(tab)] || 0) > 0", page, "单模块启用口径与计数 chip 同款")
         self.assertIn("已启用 n / 8", page, "卡头应是已启用 n / 8（七模块 + 签到服务）")
 
-    def test_version_is_3_8_1(self):
+    def test_version_is_3_8_2(self):
         # Howard 验证用的版本号：刷新后插件管理里应是 3.8.1，不是 3.8.0。
-        self.assertIn('VERSION = "3.8.1"', _read(VERSION_PY), "当前版本应是 3.8.1")
+        self.assertIn('VERSION = "3.8.2"', _read(VERSION_PY), "当前版本应是 3.8.2")
 
 
 if __name__ == "__main__":

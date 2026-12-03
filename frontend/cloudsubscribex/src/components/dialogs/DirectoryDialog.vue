@@ -1,5 +1,5 @@
 <template>
-  <v-dialog v-model="visible" :max-width="providerItems.length > 1 ? 760 : 560">
+  <v-dialog v-model="visible" :max-width="providerItems.length > 1 ? 760 : 560" :content-class="dialogContentClass">
     <v-card class="directory-card rounded-xl overflow-hidden">
       <!-- 美化后的弹窗顶部 Header -->
       <div class="dialog-header d-flex align-center px-4 py-3 border-b">
@@ -107,7 +107,7 @@
     </v-card>
   </v-dialog>
 
-  <v-dialog v-model="createDirectoryVisible" max-width="420" persistent>
+  <v-dialog v-model="createDirectoryVisible" max-width="420" persistent :content-class="dialogContentClass">
     <v-card rounded="xl">
       <div class="dialog-header d-flex align-center px-4 py-3 border-b">
         <div class="dialog-header-icon mr-2">
@@ -142,6 +142,8 @@
 <script setup>
 import {computed, ref, watch} from "vue";
 import DirectoryTreeNode from "./DirectoryTreeNode.vue";
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
+const { dialogContentClass } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

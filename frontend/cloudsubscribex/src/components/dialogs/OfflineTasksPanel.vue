@@ -161,7 +161,7 @@
       </v-card-text>
     </v-card>
 
-  <v-dialog v-model="confirmVisible" max-width="440" persistent>
+  <v-dialog v-model="confirmVisible" max-width="440" persistent :content-class="dialogContentClass">
     <v-card>
       <v-card-title class="text-subtitle-1">删除离线任务</v-card-title>
       <v-card-text>
@@ -187,6 +187,8 @@
 
 <script setup>
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
+const { dialogContentClass } = useCsxHostTheme();
 
 const props = defineProps({
   api: {type: [Object, Function], required: true},

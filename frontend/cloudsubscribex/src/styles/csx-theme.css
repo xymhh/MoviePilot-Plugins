@@ -23,6 +23,34 @@
   --v-theme-secondary: 236, 132, 156;
   --v-theme-on-secondary: 255, 255, 255;
   --v-theme-info: 46, 184, 240;
+  --v-theme-on-info: 255, 255, 255;
+
+  /* 3.8.2：115STRM 只定义 primary/secondary/info，但 CSX 组件样式还
+     大量直接引用 --v-theme-surface / on-surface / surface-variant /
+     background / success / warning / error（共 300+ 处，均无 fallback），
+     这些变量以前全由宿主 MP 主题透进来——深色宿主下卡片底、文字、
+     成功/警告/错误色全部走样。按 115STRM 的隔离做法，在 scope 上
+     把 Vuetify 主题变量一次定义全，宿主值再也进不来。 */
+  --v-theme-surface: 255, 255, 255;
+  --v-theme-on-surface: 15, 23, 42;
+  --v-theme-surface-variant: 241, 245, 249;
+  --v-theme-on-surface-variant: 100, 116, 139;
+  --v-theme-background: 246, 249, 252;
+  --v-theme-on-background: 15, 23, 42;
+  --v-theme-success: 52, 199, 89;
+  --v-theme-on-success: 255, 255, 255;
+  --v-theme-warning: 255, 159, 10;
+  --v-theme-on-warning: 255, 255, 255;
+  --v-theme-error: 255, 59, 48;
+  --v-theme-on-error: 255, 255, 255;
+  /* 3.8.2：Vuetify 边框/强调变量——组件样式 60 余处直接引用
+     rgba(var(--v-border-color), var(--v-border-opacity)) 与
+     var(--v-high-emphasis-opacity)，无 fallback，以前全是宿主值。
+     取值按 Vuetify 默认（边框不透明度 0.12、强调 0.87），颜色走
+     CSX 自己的 on-surface。 */
+  --v-border-color: 15, 23, 42;
+  --v-border-opacity: 0.12;
+  --v-high-emphasis-opacity: 0.87;
 
   /* Apple Semantic Colors */
   --csx-green: #34c759;
@@ -104,6 +132,27 @@
   --v-theme-secondary: 236, 132, 156;
   --v-theme-on-secondary: 255, 255, 255;
   --v-theme-info: 46, 184, 240;
+  --v-theme-on-info: 255, 255, 255;
+  --v-theme-surface: 255, 255, 255;
+  --v-theme-on-surface: 15, 23, 42;
+  --v-theme-surface-variant: 241, 245, 249;
+  --v-theme-on-surface-variant: 100, 116, 139;
+  --v-theme-background: 246, 249, 252;
+  --v-theme-on-background: 15, 23, 42;
+  --v-theme-success: 52, 199, 89;
+  --v-theme-on-success: 255, 255, 255;
+  --v-theme-warning: 255, 159, 10;
+  --v-theme-on-warning: 255, 255, 255;
+  --v-theme-error: 255, 59, 48;
+  --v-theme-on-error: 255, 255, 255;
+  /* 3.8.2：Vuetify 边框/强调变量——组件样式 60 余处直接引用
+     rgba(var(--v-border-color), var(--v-border-opacity)) 与
+     var(--v-high-emphasis-opacity)，无 fallback，以前全是宿主值。
+     取值按 Vuetify 默认（边框不透明度 0.12、强调 0.87），颜色走
+     CSX 自己的 on-surface。 */
+  --v-border-color: 15, 23, 42;
+  --v-border-opacity: 0.12;
+  --v-high-emphasis-opacity: 0.87;
 }
 
 /* Dark & Purple Host Themes */
@@ -124,6 +173,25 @@
   --v-theme-secondary: 245, 171, 185;
   --v-theme-on-secondary: 45, 10, 22;
   --v-theme-info: 91, 207, 250;
+  --v-theme-on-info: 5, 38, 59;
+
+  /* 3.8.2：暗色档同样补全——暗色文字与 surface 全部写死自己的值，
+     不引用宿主变量（115STRM 暗色文字就是写死 rgba(255,255,255,…)）。 */
+  --v-theme-surface: 22, 32, 47;
+  --v-theme-on-surface: 241, 245, 249;
+  --v-theme-surface-variant: 30, 41, 59;
+  --v-theme-on-surface-variant: 203, 213, 225;
+  --v-theme-background: 11, 18, 32;
+  --v-theme-on-background: 241, 245, 249;
+  --v-theme-success: 74, 222, 128;
+  --v-theme-on-success: 5, 46, 22;
+  --v-theme-warning: 251, 191, 36;
+  --v-theme-on-warning: 69, 26, 3;
+  --v-theme-error: 248, 113, 113;
+  --v-theme-on-error: 69, 10, 10;
+  --v-border-color: 241, 245, 249;
+  --v-border-opacity: 0.12;
+  --v-high-emphasis-opacity: 0.87;
 
   --csx-bg-window: rgba(11, 18, 32, 0.66);
   --csx-bg-sheet: rgb(22, 32, 47);
@@ -169,6 +237,22 @@
   --v-theme-secondary: 245, 171, 185;
   --v-theme-on-secondary: 45, 10, 22;
   --v-theme-info: 91, 207, 250;
+  --v-theme-on-info: 5, 38, 59;
+  --v-theme-surface: 22, 32, 47;
+  --v-theme-on-surface: 241, 245, 249;
+  --v-theme-surface-variant: 30, 41, 59;
+  --v-theme-on-surface-variant: 203, 213, 225;
+  --v-theme-background: 11, 18, 32;
+  --v-theme-on-background: 241, 245, 249;
+  --v-theme-success: 74, 222, 128;
+  --v-theme-on-success: 5, 46, 22;
+  --v-theme-warning: 251, 191, 36;
+  --v-theme-on-warning: 69, 26, 3;
+  --v-theme-error: 248, 113, 113;
+  --v-theme-on-error: 69, 10, 10;
+  --v-border-color: 241, 245, 249;
+  --v-border-opacity: 0.12;
+  --v-high-emphasis-opacity: 0.87;
 }
 
 /* MoviePilot V3 Transparent Wallpaper Glass Theme */
@@ -1091,12 +1175,17 @@
    Settings Sidebar & Stage（复刻原型新增类；全部 .csx- 前缀，过滤安全）
    ========================================================================== */
 
-/* Bento 12 列网格：账号 span7 + 系统 span5，功能概览 / 路径拓扑 span12。 */
+/* Bento 12 列网格：账号 span7 + 系统 span5，功能概览 / 路径拓扑 span12。
+   3.8.2：align-items: start——网格默认 stretch 会把同行两卡拉成等高，
+   内容短的那张底部就空出一大块（原型里系统卡因此有约 40px 空白；
+   线上加载中/未登录/存储不可用分支下账号卡内容更短，两卡都空）。
+   卡片按各自内容高度贴顶，不再为等高留白；等高外观让位于无空白。 */
 .csx-bento {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 14px;
   min-width: 0;
+  align-items: start;
 }
 
 .csx-span5 { grid-column: span 5; }

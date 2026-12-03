@@ -6,16 +6,25 @@
     渠道管理组件本身不动，直达地址 #/plugin-app/CloudSubscribeX/channels
     仍能打开。 -->
   <v-container fluid class="app-page-channels-root">
-    <div class="cloud-channels-page">
+    <!-- 3.8.2：渠道管理无 CsxWindow 壳，在此包一层主题作用域并同步宿主
+      主题，否则整页拿宿主 Vuetify 主题色；渠道组件本身保持上游 plain，
+      作用域只由挂载壳提供（见 test_csx_channels_upstream_3_5_2）。 -->
+    <div ref="channelsScopeRef" class="cloud-channels-page csx-scope">
       <ChannelManager :api="api" :plugin-id="pluginId" :active="true" />
     </div>
   </v-container>
 </template>
 
 <script setup>
+import { ref } from "vue";
 // 3.8.1：复刻主题进联邦图（见 src/theme.js；main.js 只覆盖本地预览）。
 import "../theme.js";
+import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 import ChannelManager from "./dashboard/ChannelManager.vue";
+
+// 3.8.2：渠道页的作用域根（见模板注释）。
+const channelsScopeRef = ref(null);
+useCsxHostTheme(channelsScopeRef);
 
 const props = defineProps({
   api: { type: [Object, Function], default: () => ({}) },

@@ -396,18 +396,18 @@ class TestSettingsPage(unittest.TestCase):
         self.assertIn("font-size: 0.84rem", field, "输入框字号应是 .84rem")
 
 
-class TestVersion381Consistent(unittest.TestCase):
-    def test_version_3_8_1_consistent(self):
+class TestVersion382Consistent(unittest.TestCase):
+    def test_version_3_8_2_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.8.1"', version_py)
+        self.assertIn('VERSION = "3.8.2"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.1")
-        notes = entry["history"]["v3.8.1"]
+        self.assertEqual(entry["version"], "3.8.2")
+        notes = entry["history"]["v3.8.2"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("115STRM", notes)
-        self.assertIn("Dock", notes)
+        self.assertIn("csx-dialog-overlay", notes)
 
     def test_no_380_version_markers_left(self):
         version_py = _read(VERSION_PY)

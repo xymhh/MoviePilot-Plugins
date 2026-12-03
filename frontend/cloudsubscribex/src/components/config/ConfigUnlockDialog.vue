@@ -1,5 +1,5 @@
 <template>
-    <v-dialog :model-value="modelValue" max-width="440" :persistent="unlocking" @update:model-value="emit('update:modelValue', $event)">
+    <v-dialog :model-value="modelValue" max-width="440" :persistent="unlocking" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
       <v-card>
         <v-card-title class="d-flex align-center ga-2">
           <v-icon icon="mdi-lock-open-outline" color="warning" />
@@ -37,6 +37,8 @@
 </template>
 
 <script setup>
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
+const { dialogContentClass } = useCsxHostTheme()
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   unlockItem: { type: Object, default: null },

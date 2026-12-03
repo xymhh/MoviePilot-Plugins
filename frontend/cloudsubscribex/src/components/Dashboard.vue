@@ -5,7 +5,7 @@
     :config="config"
     :allow-refresh="allowRefresh"
     :refresh-interval="refreshInterval" />
-  <div v-else ref="widgetRef" class="cloud-dashboard">
+  <div v-else ref="widgetRef" class="cloud-dashboard csx-scope">
     <v-card :flat="cardFlat" :loading="loading" class="dashboard-card">
       <v-card-item class="dashboard-header">
         <template #prepend>
@@ -64,6 +64,13 @@
 import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import {connectRuntimeStream} from "../utils/runtimeStream.js";
 import CheckinDashboard from "./dashboard/CheckinDashboard.vue";
+import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
+
+// 3.8.2：首页 widget 直挂 MP 首页（Dashboard expose，无 CsxWindow），
+// 根节点自己挂 .csx-scope 并同步宿主主题；widgetRef 此前只在模板里
+// 引用、未在 script 里声明，这里一并声明。
+const widgetRef = ref(null);
+useCsxHostTheme(widgetRef);
 
 const props = defineProps({
   api: {type: Object, default: () => ({})},

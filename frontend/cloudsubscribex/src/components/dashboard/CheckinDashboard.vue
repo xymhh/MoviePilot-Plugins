@@ -1,5 +1,5 @@
 <template>
-  <div class="checkin-dashboard">
+  <div ref="scopeRef" class="checkin-dashboard csx-scope">
     <v-card :flat="cardFlat" :loading="loading" class="checkin-dashboard-card">
       <v-card-item class="checkin-dashboard-header">
         <template #prepend>
@@ -107,6 +107,12 @@
 
 <script setup>
 import {computed, onMounted, onUnmounted, ref, watch} from "vue";
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
+
+// 3.8.2：签到 widget 可直接挂在 MP 首页（Dashboard expose，无 CsxWindow），
+// 根节点自己挂 .csx-scope 并同步宿主主题，否则整卡拿宿主 Vuetify 主题色。
+const scopeRef = ref(null);
+useCsxHostTheme(scopeRef);
 
 const props = defineProps({
   api: {type: Object, default: () => ({})},
