@@ -83,7 +83,11 @@ export function createOrganizeSection() {
             suffix: "小时",
             hint: "默认 24 小时；修改后需保存并重启插件生效",
             cols: 4,
-            show: enabled("organize_schedule_enabled"),
+            // 3.9.3：常渲染、开关关时禁用（与整理台 OrganizeWorkbench
+            // 的 :disabled 行为一致）。不要改回 show: enabled(...)——
+            // 开关关（Howard 现存值就是未勾选）时字段会直接消失，
+            // 真机就看不到 24 小时。只改本字段的渲染条件。
+            disabled: (config) => !config.organize_schedule_enabled,
           },
           {
             key: "organize_schedule_auto_execute",
