@@ -17,9 +17,100 @@
 from __future__ import annotations
 
 import datetime
+import re
 from typing import Any, Dict, Optional
 
 from app.log import logger
+
+#: 整理定时改间隔（3.8.0）：新键 organize_schedule_interval_hours（小时）。
+ORGANIZE_SCHEDULE_INTERVAL_DEFAULT = 24
+ORGANIZE_SCHEDULE_INTERVAL_MIN = 1
+ORGANIZE_SCHEDULE_INTERVAL_MAX = 168
+#: 存量 organize_schedule_cron 的默认值（每天 04:00 一次）。
+ORGANIZE_SCHEDULE_CRON_DEFAULT = "0 4 * * *"
+
+
+def clamp_organize_schedule_interval_hours(value: Any) -> int:
+    """把整理定时间隔钳制到 1–168 小时；非法值回落默认 24 小时。"""
+    if isinstance(value, bool):
+        return ORGANIZE_SCHEDULE_INTERVAL_DEFAULT
+    try:
+        hours = int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return ORGANIZE_SCHEDULE_INTERVAL_DEFAULT
+    if hours < ORGANIZE_SCHEDULE_INTERVAL_MIN:
+        return ORGANIZE_SCHEDULE_INTERVAL_DEFAULT
+    return min(hours, ORGANIZE_SCHEDULE_INTERVAL_MAX)
+
+
+def cron_to_organize_interval_hours(cron: Any) -> int:
+    """存量 organize_schedule_cron → 等效间隔小时数（3.8.0 一次性迁移）。
+
+    映射规则（解析不了的一律落到 24 小时，频率只降不升、绝不加速）：
+    - ``0 */N * * *``（每 N 小时）→ N 小时；
+    - ``0 H1,H2,... * * *``（每天固定 k 个时刻，等距）→ 24/k 小时；
+    - ``0 H * * *``（每天固定时刻一次，任意 H）→ 24 小时；
+    - ``*/M * * * *``（M>=60 且整除 60）→ M/60 小时；
+    - 其余（每周/每月/不规则/非法）→ 24 小时。
+    注意间隔触发不保留原 cron 的壁钟时刻：原每天 04:00 一次的用户
+    迁移后为每 24 小时一次（首次在插件启动/保存后 24 小时内触发，
+    由 APScheduler IntervalTrigger 决定），频率不变、时刻不再固定。
+    """
+    text = str(cron or "").strip()
+    if not text:
+        return ORGANIZE_SCHEDULE_INTERVAL_DEFAULT
+    parts = text.split()
+    if len(parts) != 5:
+        return ORGANIZE_SCHEDULE_INTERVAL_DEFAULT
+    minute, hour, dom, month, dow = parts
+    if dom != "*" or month != "*" or dow != "*":
+        return ORGANIZE_SCHEDULE_INTERVAL_DEFAULT
+
+    def _single_int(field: str) -> Optional[int]:
+        if not re.fullmatch(r"\d+", field or ""):
+            return None
+        return int(field)
+
+    def _step(field: str) -> Optional[int]:
+        match = re.fullmatch(r"\*/(\d+)", field or "")
+        if not match:
+            return None
+        return int(match.group(1))
+
+    minute_value = _single_int(minute)
+    if minute_value is None or not 0 <= minute_value <= 59:
+        # 分字段是步长：*/M 且小时字段为 * 时按分钟换算小时。
+        minute_step = _step(minute)
+        if minute_step and hour == "*" and minute_step >= 60 and minute_step % 60 == 0:
+            hours = minute_step // 60
+            if 1 <= hours <= ORGANIZE_SCHEDULE_INTERVAL_MAX:
+                return hours
+        return ORGANIZE_SCHEDULE_INTERVAL_DEFAULT
+    hour_step = _step(hour)
+    if hour_step is not None:
+        if hour_step < 1:
+            return ORGANIZE_SCHEDULE_INTERVAL_DEFAULT
+        return min(hour_step, ORGANIZE_SCHEDULE_INTERVAL_MAX)
+    hour_value = _single_int(hour)
+    if hour_value is not None:
+        return ORGANIZE_SCHEDULE_INTERVAL_DEFAULT
+    hour_list = [
+        int(item) for item in str(hour).split(",") if re.fullmatch(r"\d+", item)
+    ]
+    if (
+        len(hour_list) >= 2
+        and len(hour_list) == len(str(hour).split(","))
+        and all(0 <= value <= 23 for value in hour_list)
+        and len(set(hour_list)) == len(hour_list)
+    ):
+        ordered = sorted(hour_list)
+        gaps = {
+            ordered[index + 1] - ordered[index]
+            for index in range(len(ordered) - 1)
+        } | {ordered[0] + 24 - ordered[-1]}
+        if len(gaps) == 1 and 24 % len(ordered) == 0:
+            return 24 // len(ordered)
+    return ORGANIZE_SCHEDULE_INTERVAL_DEFAULT
 
 #: 自动追更起算年月的键：7 个榜单来源各一对（mikan 多一个当年 year 键）。
 _AUTO_SUBSCRIBE_YEAR_KEYS = (
@@ -105,10 +196,10 @@ def normalize_plugin_config(config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             #（不再读该键；若留在配置里会在 _apply_plugin_config 的白名单
             # 循环里报“忽略未知插件配置键”警告）。
             "quality_prefer_enabled",
-            # v1.30.0 阶段 4：整理台源目录与转存后自动整理随漏斗接管退役，
-            # 旧值静默丢弃。整理台定时任务改为漏斗 04:00 扫描对账触发器，
-            # 扫描源目录改读 funnel_target_dir；手动整理仍可在整理台页
-            # 面上现选源目录。
+            # v1.30.0 阶段 4：整理台源目录与转存后自动整理退役，旧值静默
+            # 丢弃；3.8.0 漏斗删除后定时整理改为间隔触发，扫描源目录改读
+            # organize_staging_path（待整理目录）。手动整理仍可在整理台
+            # 页面上现选源目录。
             "organize_source_path",
             "organize_after_transfer",
             # 阶段 D：Lite 模式已删（后端键 + 前端字段均已移除），旧用户
@@ -127,4 +218,17 @@ def normalize_plugin_config(config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             logger.warning(f"未知平台下载策略：{policy}，已回退为阻止平台下载")
             policy = "block"
         config["platform_download_policy"] = policy
+    # 3.8.0：整理定时由 cron 改间隔。存量 organize_schedule_cron 若还在
+    # 且新键尚未写入过，按 cron_to_organize_interval_hours 派生一次
+    # （只在新键缺失时派生，已写入的新键绝不被旧 cron 覆盖）；新键
+    # 随后钳制到 1–168 小时。organize_schedule_cron 键本身保留定义，
+    # 不再参与调度、不再出现在 UI（见 core/config.py）。
+    if "organize_schedule_interval_hours" not in config and "organize_schedule_cron" in config:
+        config["organize_schedule_interval_hours"] = cron_to_organize_interval_hours(
+            config.get("organize_schedule_cron")
+        )
+    if "organize_schedule_interval_hours" in config:
+        config["organize_schedule_interval_hours"] = clamp_organize_schedule_interval_hours(
+            config.get("organize_schedule_interval_hours")
+        )
     return config

@@ -74,10 +74,6 @@ FORMERLY_SUPPRESSED_DEFAULTS = {
     "strm_full_scan_enabled": False,
     "strm_increment_enabled": True,
     "organize_schedule_enabled": False,
-    "funnel_enabled": True,
-    "funnel_phase1_enabled": False,
-    "funnel_phase2_enabled": False,
-    "funnel_phase3_enabled": False,
 }
 
 _SNAPSHOT_NAMESPACES = ("cloudsubscribex", "app")

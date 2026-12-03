@@ -29,6 +29,7 @@ from ..agent import (
     CloudSubscribeSyncTool,
 )
 from ..config import UIConfig
+from ..config_normalize import clamp_organize_schedule_interval_hours
 from ...emby.proxy import emby_proxy_status, restart_emby_proxy
 from ...telemetry import get_telemetry_status
 
@@ -264,6 +265,13 @@ class MoviePilotRegistration(OwnerDelegator):
                 "methods": ["POST"],
                 "auth": "bear",
                 "summary": "按指定订阅手动添加资源链接",
+            },
+            {
+                "path": "/transfer/share",
+                "endpoint": self.api_vue_transfer_share,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "链接直达转存：115 分享链接跳过搜索直接转存到转存目录",
             },
             {
                 "path": "/sync/manual/resolve",
@@ -988,22 +996,23 @@ class MoviePilotRegistration(OwnerDelegator):
                 "kwargs": {},
             })
         if bool(getattr(self, "_organize_schedule_enabled", False)):
-            cron = str(getattr(self, "_organize_schedule_cron", "") or "")
-            # 阶段 C：04:00 定时任务恢复成真正的整理定时（见
-            # _run_scheduled_organize_scan：先跑整理扫描，漏斗开时再跑
-            # dry-run 对账）。注册条件只读整理定时开关 + cron 合法性，
-            # 不再以漏斗总闸/阶段 1 为门禁（漏斗关时只跑整理，不跳过）。
-            if not self._cron_is_valid(cron):
-                logger.warning(f"整理台定时任务 Cron 无效：{cron}，未注册")
-            else:
-                services.append({
-                    "id": "CloudSubscribe_Organize",
-                    "name": "115 网盘整理",
-                    "trigger": CronTrigger.from_crontab(cron),
-                    "func": self._run_scheduled_task,
-                    "func_kwargs": {"task": "organize"},
-                    "kwargs": {},
-                })
+            # 3.8.0：整理定时由 cron 改间隔（organize_schedule_interval_hours，
+            # 默认 24 小时）。同一 job id 重新注册，不丢不重；存量 cron 已由
+            # normalize_plugin_config 一次性迁移为间隔，不再参与调度。
+            # 阶段 C：定时任务是真正的整理定时（见 _run_scheduled_organize_scan：
+            # 先跑整理扫描，再按 organize_schedule_auto_execute 决定是否立即执行）。
+            # 注册条件只读整理定时开关。3.8.0 漏斗已删，dry-run 对账随之取消。
+            hours = clamp_organize_schedule_interval_hours(
+                getattr(self, "_organize_schedule_interval_hours", 24)
+            )
+            services.append({
+                "id": "CloudSubscribe_Organize",
+                "name": "115 网盘整理",
+                "trigger": IntervalTrigger(hours=hours),
+                "func": self._run_scheduled_task,
+                "func_kwargs": {"task": "organize"},
+                "kwargs": {},
+            })
         # 每天清理一次过期的重试索引行（失败 90 天、待修复 30 天）。
         services.append({
             "id": "CloudSubscribe_RetryIndexMaintenance",

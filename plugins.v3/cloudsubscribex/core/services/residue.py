@@ -32,12 +32,6 @@ from ..residue import (
 #: 与文件新旧无关。
 ORPHAN_MIN_AGE_SECONDS = 60
 
-#: 漏斗里仍需自动重试的状态。held 不在此列：held 表示不再自动重试，
-#: 本地副本再留一个保留期就是纯占盘（删的时候逐条记名，便于追溯）。
-FUNNEL_PROTECTED_STATUSES = ("queued", "processing", "failed")
-
-#: 保护名单一次最多取多少行，避免大表拖慢清理。
-FUNNEL_PROTECTED_LIMIT = 500
 
 
 class ResidueService(OwnerDelegator):
@@ -73,10 +67,6 @@ class ResidueService(OwnerDelegator):
             except Exception:  # noqa: BLE001 - 取不到在途列表也不影响清理
                 active_names = set()
             active_names.discard("")
-        # 1.32.0：漏斗里还在自动重试的行指向的本地文件，一律不删。
-        protected_names = self._funnel_protected_names()
-        if protected_names:
-            active_names |= protected_names
         real_name_age = self._real_name_min_age_seconds()
         result = self._empty_residue_result()
         roots = self._residue_roots()
@@ -126,34 +116,6 @@ class ResidueService(OwnerDelegator):
         if hours <= 0:
             return 0.0
         return min(hours, 168.0) * 3600.0
-
-    def _funnel_protected_names(self) -> set:
-        """漏斗里仍在自动重试的行的本地文件名（staging_name / file_name）。"""
-        names: set = set()
-        store_getter = getattr(self, "_get_data_store", None)
-        if not callable(store_getter):
-            return names
-        try:
-            store = store_getter()
-            repository = getattr(
-                getattr(store, "repositories", None), "funnel_queue", None
-            )
-            if repository is None:
-                return names
-            rows = repository.list_by_status(
-                FUNNEL_PROTECTED_STATUSES, limit=FUNNEL_PROTECTED_LIMIT
-            )
-        except Exception as error:  # noqa: BLE001 - 取不到保护名单时按无保护处理
-            logger.debug(f"读取漏斗在途行失败（跳过保护名单）：{error}", exc_info=True)
-            return names
-        for row in rows or ():
-            for key in ("staging_name", "file_name"):
-                text = str((row or {}).get(key) or "").strip()
-                if not text:
-                    continue
-                names.add(text)
-                names.add(Path(text).name)
-        return names
 
     @staticmethod
     def _empty_residue_result() -> dict:

@@ -56,6 +56,7 @@ from .plan import (
     suffix_name,
 )
 from .recognize import recognize_package
+from ..core.config_normalize import clamp_organize_schedule_interval_hours
 
 logger = logging.getLogger(__name__)
 
@@ -1428,8 +1429,9 @@ class OrganizeService:
             "schedule_enabled": bool(
                 self._config("organize_schedule_enabled", False)
             ),
-            "schedule_cron": str(
-                self._config("organize_schedule_cron", "0 4 * * *") or "0 4 * * *"
+            # 3.8.0：整理定时改间隔；cron 不再出现在快照里。
+            "schedule_interval_hours": clamp_organize_schedule_interval_hours(
+                self._config("organize_schedule_interval_hours", 24)
             ),
             "schedule_auto_execute": bool(
                 self._config("organize_schedule_auto_execute", True)

@@ -30,9 +30,6 @@
   视频改名后补齐会写出第二份 .strm。但 11-21 的事故不是它造成的
   （两份 .strm 都是实时入库时写的），按“不是根因不顺手修”，这里不动；
   改名触发的重复由本页扫描发现、人工删除。
-* 漏斗 worker 改名步（``funnel.py:858-880``）在整理前把 staging 名
-  改成规范名，.strm 在改名后才生成，改名前 staging 名从未有过 .strm——
-  不是根因，不动。
 * ``.nfo`` 重复是视频重复的后果，不是独立问题：``_scrape_metadata``
   按（cloud_dir, file_name）给每份视频各刮一份，.nfo 名取视频主干
   （``Path(file_name).stem + ".nfo"``），两份视频主干不同就有两份
@@ -454,9 +451,9 @@ class StrmDuplicatesService(OwnerDelegator):
         """取重复扫描状态存储（runtime_records 命名空间 strm_duplicates）。
 
         走插件的 ``_get_data_store()``（经宿主 ``_plugin`` 取；SyncHandler
-        本身没有该属性，直接 getattr 拿不到，见 FunnelService._repository
-        的同款注释）；测试替身可能直接挂在宿主上。存储不可用时返回
-        None，调用方 fail-open（扫描/核对照常跑，只是不持久化）。
+        本身没有该属性，直接 getattr 拿不到）；测试替身可能直接挂在宿主上。
+        存储不可用时返回 None，调用方 fail-open（扫描/核对照常跑，
+        只不持久化）。
         """
         plugin = getattr(self._owner, "_plugin", None)
         get_store = getattr(plugin, "_get_data_store", None) if plugin is not None else None

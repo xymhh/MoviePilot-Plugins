@@ -23,36 +23,6 @@ from ...drive.common import format_size
 class MovieSyncProcessor(OwnerDelegator):
     """处理电影订阅同步。"""
 
-    def _subscribe_has_active_funnel_rows(self, subscribe) -> bool:
-        """v1.29.9 阶段 3：订阅是否还有漏斗在途行（queued/processing/
-        failed）。与 TelevisionSyncProcessor 同一守卫：轮次结束结算前
-        调用，在途行未终态时绝不结算，终态成功时由
-        _finish_pending_subscription 回写。
-
-        v1.29.10 热修复（评审 B4）：守卫改查未终态行（多一个 held——
-        held 行的集没入库，订阅绝不能因此结算）；漏斗组件不可用或
-        查询异常时 fail-closed（返回 True，暂缓结算）。"""
-        try:
-            subscribe_id = int(getattr(subscribe, "id", 0) or 0)
-            if subscribe_id <= 0:
-                return False
-            has_unsettled = getattr(
-                self._owner, "funnel_has_unsettled_rows", None
-            )
-            if not callable(has_unsettled):
-                logger.warning(
-                    "漏斗组件缺 funnel_has_unsettled_rows，订阅结算暂缓："
-                    f"subscribe_id={subscribe_id}"
-                )
-                return True
-            return bool(has_unsettled(subscribe_id))
-        except Exception as error:  # noqa: BLE001 - 查询异常暂缓结算
-            logger.warning(
-                "查询订阅漏斗未终态行失败，订阅结算暂缓："
-                f"subscribe_id={getattr(subscribe, 'id', '')}，{error}"
-            )
-            return True
-
     def process_movie_subscribe(
             self,
             subscribe,
@@ -222,20 +192,11 @@ class MovieSyncProcessor(OwnerDelegator):
                     self._owner._generate_strm(cloud_dir, file_name)
                     self._scrape_metadata(cloud_dir, file_name, mediainfo)
                     if not transient_target:
-                        # v1.29.10 热修复（评审 B4）：快路径结算前同样守卫
-                        # （与剧集 :429 一致）——漏斗还有未终态行时不结算，
-                        # 等行终态成功后的回写再结。
-                        if self._subscribe_has_active_funnel_rows(subscribe):
-                            logger.info(
-                                f"电影 {mediainfo.title_year} 已在库，"
-                                "但漏斗有未终态行，暂缓结算"
-                            )
-                        else:
-                            self._subscribe_handler.check_and_finish_subscribe(
-                                subscribe=subscribe,
-                                mediainfo=mediainfo,
-                                success_episodes=[1],
-                            )
+                        self._subscribe_handler.check_and_finish_subscribe(
+                            subscribe=subscribe,
+                            mediainfo=mediainfo,
+                            success_episodes=[1],
+                        )
                     if track_points and self._search_handler:
                         self._search_handler.clear_subscription_budgets(sub_key)
                     self._owner._last_skip_reason = "库中已存在该电影，无需转存"
@@ -759,22 +720,13 @@ class MovieSyncProcessor(OwnerDelegator):
                             )
 
                             if not pending_key and not transient_target:
-                                # v1.29.9 阶段 3：订阅仍有漏斗在途行时不结算
-                                # （与电视流水线同一守卫），终态成功时由
-                                # _finish_pending_subscription 回写。
-                                if self._subscribe_has_active_funnel_rows(subscribe):
-                                    logger.info(
-                                        f"{mediainfo.title_year} 仍有漏斗在途行，"
-                                        "本轮不结算订阅，终态成功后回写"
-                                    )
-                                else:
-                                    self._subscribe_handler.check_and_finish_subscribe(
-                                        subscribe=subscribe,
-                                        mediainfo=mediainfo,
-                                        success_episodes=[1],
-                                    )
-                                    if track_points and self._search_handler:
-                                        self._search_handler.clear_subscription_budgets(sub_key)
+                                self._subscribe_handler.check_and_finish_subscribe(
+                                    subscribe=subscribe,
+                                    mediainfo=mediainfo,
+                                    success_episodes=[1],
+                                )
+                                if track_points and self._search_handler:
+                                    self._search_handler.clear_subscription_budgets(sub_key)
                         else:
                             logger.error(f"转存失败：{mediainfo.title}")
 

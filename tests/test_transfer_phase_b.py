@@ -191,22 +191,6 @@ class FakeDownloader:
         return str(dest)
 
 
-class FakeQuota:
-    """假每日上传额度：can_start / add。"""
-
-    def __init__(self, limit_bytes=900 * 1024 * 1024 * 1024):
-        self.limit_bytes = limit_bytes
-        self.used = 0
-
-    def can_start(self, size_bytes):
-        if self.used + int(size_bytes or 0) > self.limit_bytes:
-            return False, "每日上传额度已满"
-        return True, ""
-
-    def add(self, size_bytes):
-        self.used += max(0, int(size_bytes or 0))
-
-
 class FakeShareTransfer:
     """假 115 分享转存服务：记调用，返回预设结果。"""
 
@@ -270,7 +254,6 @@ class _TransferTestBase(unittest.TestCase):
         kwargs.setdefault("transfer_dir", TRANSFER_DIR)
         kwargs.setdefault("download_dir", self.download_dir)
         kwargs.setdefault("max_concurrent", 2)
-        kwargs.setdefault("quota", FakeQuota())
         trigger = DebouncedOrganizeTrigger(debounce_seconds=0)
         trigger.bind_trigger(lambda paths: self.hook_calls.append(list(paths)))
         kwargs.setdefault("organize_trigger", trigger)
@@ -373,9 +356,9 @@ class Test115Source(_TransferTestBase):
 
 
 class TestQuarkSource(_TransferTestBase):
-    """夸克来源：下载到本地再上传到 115 转存目录。"""
+    """夸克来源：只下载到本地（3.8.0 起不再上传到 115 转存目录）。"""
 
-    def test_download_then_upload(self):
+    def test_download_only_by_default(self):
         content = b"q" * 2048
         fake = _DynamicFakeClient()
         fake.dir_listings[123] = []
@@ -392,15 +375,15 @@ class TestQuarkSource(_TransferTestBase):
         )
         done = self._wait_task(service, task["id"])
         self.assertEqual(done["status"], "success", done)
-        self.assertEqual(done["method"], "upload")
+        self.assertEqual(done["method"], "download_only")
         self.assertEqual(done["result_file_name"], "夸克剧集.mkv")
         self.assertEqual(len(downloader.downloaded), 1)
-        self.assertEqual(len(self.fallback_calls), 1)  # 真实上传发生过
-        # 上传完本地中继文件已清理。
-        self.assertFalse(os.path.exists(downloader.downloaded[0][1]))
-        self.assertEqual(self.hook_calls, [[f"{TRANSFER_DIR}/夸克剧集.mkv"]])
+        self.assertEqual(self.fallback_calls, [])  # 3.8.0 起不再上传
+        # 本地文件归 MP 整理所有，任务结束不删；本地路径不触发整理钩子。
+        self.assertTrue(os.path.exists(downloader.downloaded[0][1]))
+        self.assertEqual(self.hook_calls, [])
 
-    def test_rapid_hit_zero_transfer(self):
+    def test_no_upload_even_when_driver_would_reuse(self):
         content = b"q" * 1024
         fake = _DynamicFakeClient()
         fake.dir_listings[123] = []
@@ -417,9 +400,11 @@ class TestQuarkSource(_TransferTestBase):
         )
         done = self._wait_task(service, task["id"])
         self.assertEqual(done["status"], "success", done)
-        self.assertEqual(done["method"], "rapid")
-        self.assertEqual(self.fallback_calls, [])  # 秒传命中，零传输
+        # 驱动本可秒传复用，但 3.8.0 起跨盘来源根本不调上传：只下载到本地。
+        self.assertEqual(done["method"], "download_only")
+        self.assertEqual(self.fallback_calls, [])
         self.assertEqual(len(downloader.downloaded), 1)
+        self.assertTrue(os.path.exists(downloader.downloaded[0][1]))
 
     def test_dedup_reuse_skips_download(self):
         content = b"q" * 1024
@@ -499,7 +484,9 @@ class TestQuarkSource(_TransferTestBase):
         done = self._wait_task(service, task_id)
         self.assertEqual(downloader.resolve_calls, ["https://pan.quark.cn/s/xyz"])
         self.assertEqual(done["status"], "success", done)
-        self.assertEqual(done["method"], "upload")
+        # 3.8.0 起分享链接解析后同样只下载到本地，不再上传。
+        self.assertEqual(done["method"], "download_only")
+        self.assertTrue(os.path.isfile(done["result_local_path"]))
 
     def test_missing_downloader_fails_cleanly(self):
         fake = FakeP115Client()
@@ -516,27 +503,8 @@ class TestQuarkSource(_TransferTestBase):
         self.assertIn("未配置 quark 下载器", done["error"])
 
 
-class TestQuotaAndDriver(_TransferTestBase):
-    """额度与驱动未就绪。"""
-
-    def test_quota_exceeded_skips_task(self):
-        fake = FakeP115Client()
-        fake.dir_listings[123] = []
-        driver, _ = self._driver(fake)
-        downloader = FakeDownloader({"夸克剧集.mkv": b"q" * 100})
-        service = self._service(
-            driver, {"quark": downloader}, quota=FakeQuota(limit_bytes=0)
-        )
-        task = service.create_from_cloud_file(
-            "quark",
-            {"id": "q1", "name": "夸克剧集.mkv", "size": 100},
-            "115", TRANSFER_DIR, "夸克剧集.mkv",
-        )
-        done = self._wait_task(service, task["id"])
-        self.assertEqual(done["status"], "skipped", done)
-        self.assertEqual(done["progress"], 100)
-        self.assertEqual(downloader.downloaded, [])  # 超限直接跳过，不下载
-        self.assertFalse(service.wait(task["id"]))
+class TestDriver(_TransferTestBase):
+    """驱动未就绪。"""
 
     def test_no_driver_fails_cleanly(self):
         downloader = FakeDownloader({"夸克剧集.mkv": b"q" * 100})
@@ -549,26 +517,6 @@ class TestQuotaAndDriver(_TransferTestBase):
         done = self._wait_task(service, task["id"])
         self.assertEqual(done["status"], "failed", done)
         self.assertIn("驱动未就绪", done["error"])
-
-    def test_quota_counts_real_upload_only(self):
-        content = b"q" * 2048
-        fake = _DynamicFakeClient()
-        fake.dir_listings[123] = []
-        fake.appear_after["upload_file_init"] = [
-            _raw_file_item(777, "夸克剧集.mkv", len(content))
-        ]
-        driver, _ = self._driver(fake, verify_size=len(content))
-        quota = FakeQuota()
-        downloader = FakeDownloader({"夸克剧集.mkv": content})
-        service = self._service(driver, {"quark": downloader}, quota=quota)
-        task = service.create_from_cloud_file(
-            "quark",
-            {"id": "q1", "name": "夸克剧集.mkv", "size": len(content)},
-            "115", TRANSFER_DIR, "夸克剧集.mkv",
-        )
-        done = self._wait_task(service, task["id"])
-        self.assertEqual(done["status"], "success", done)
-        self.assertEqual(quota.used, len(content))  # 真实上传计入额度
 
 
 class TestQueueProgressCancel(_TransferTestBase):

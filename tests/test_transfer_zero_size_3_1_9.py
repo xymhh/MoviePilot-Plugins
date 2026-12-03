@@ -54,12 +54,14 @@ class TestTransferZeroSize319(_TransferTestBase):
             "x.mkv", 2048, TRANSFER_DIR,
         )
 
-    def test_downloader_upload_missing_target_fails(self):
-        """下载器来源：上传引擎报成功、但随后在转存目录里找不到目标
-        文件时，任务必须记 failed（旧代码凭空拼预期大小记 success）。"""
+    def test_downloader_no_longer_checks_115_target(self):
+        """3.8.0：跨盘来源不再上传，115 转存目录里有没有目标文件与
+        任务成败无关——下载到本地成功即 success（旧“上传后找不到目
+        标文件记 failed”的守卫随上传分支删除；3.1.9 剩余的防假成功
+        守卫是 ``_success_result`` 的 0 字节拒绝，见本文件第一测）。"""
         content = b"q" * 2048
         fake = _DynamicFakeClient()
-        fake.dir_listings[123] = []  # 上传后目标始终不出现
+        fake.dir_listings[123] = []  # 115 目标始终不出现
         driver, _ = self._driver(fake, verify_size=len(content))
         downloader = FakeDownloader({"夸克剧集.mkv": content})
         service = self._service(driver, {"quark": downloader})
@@ -69,10 +71,30 @@ class TestTransferZeroSize319(_TransferTestBase):
             "115", TRANSFER_DIR, "夸克剧集.mkv",
         )
         done = self._wait_task(service, task["id"])
-        self.assertEqual(done["status"], "failed", done)
-        self.assertIn("未找到目标文件", done.get("error") or "")
-        # 整理钩子不触发：没有成功结果可整理。
+        self.assertEqual(done["status"], "success", done)
+        self.assertEqual(done["method"], "download_only")
+        self.assertTrue(os.path.isfile(done["result_local_path"]))
+        # 整理钩子不触发：本地路径不走转存后整理。
         self.assertEqual(self.hook_calls, [])
+
+    def test_downloader_missing_local_file_fails(self):
+        """3.8.0 等价守卫：下载器返回的本地路径不存在时，任务记 failed
+        （不再凭空拼结果记成功）。"""
+        driver, _ = self._driver()
+
+        class _GhostDownloader:
+            def download(self, info, download_dir, progress_cb=None):
+                return os.path.join(download_dir, "不存在.mkv")
+
+        service = self._service(driver, {"quark": _GhostDownloader()})
+        task = service.create_from_cloud_file(
+            "quark",
+            {"id": "q1", "name": "夸克剧集.mkv", "size": 2048},
+            "115", TRANSFER_DIR, "夸克剧集.mkv",
+        )
+        done = self._wait_task(service, task["id"])
+        self.assertEqual(done["status"], "failed", done)
+        self.assertIn("下载完成但本地文件不存在", done.get("error") or "")
 
 
 if __name__ == "__main__":
