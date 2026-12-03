@@ -37,7 +37,7 @@ from .mikan.service import filter_fansubs
 from .pansou import PanSouSearchService
 from .registry import create_search_registry
 from .scanner import SearchSourceRegistry
-from .types import normalize_resource_type
+from .types import DEFAULT_ENABLED_RESOURCE_TYPES, normalize_resource_type
 from ..utils.cache import create_platform_ttl_cache
 
 _COMPONENT_TYPES = (
@@ -132,7 +132,7 @@ class SearchService:
         self._anime_pack_preferred = bool(anime_pack_preferred)
         resource_type_order = get_val("resource_type_order")
         self._resource_type_order_config = list(
-            ["115", "ed2k"]
+            list(DEFAULT_ENABLED_RESOURCE_TYPES)
             if resource_type_order is None else resource_type_order
         )
         self._resource_type_order_map = {}

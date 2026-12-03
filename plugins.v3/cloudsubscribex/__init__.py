@@ -103,10 +103,13 @@ from .core.downloader_view import (
     task_to_files,
 )
 from .core.subscribe import AutoSubscribeService
-from .drive.scanner import DriverRegistry
 from .handlers import SearchHandler, SyncHandler, SubscribeHandler, WebhookHandler
 from .search.scanner import SearchSourceRegistry
-from .search.types import ensure_magnet_for_cloud_policy
+from .search.types import (
+    DEFAULT_ENABLED_RESOURCE_TYPES,
+    SUPPORTED_RESOURCE_TYPES,
+    ensure_magnet_for_cloud_policy,
+)
 from . import subscribe  # noqa: F401 - 导入即注册自动订阅渠道
 from .utils import FileMatcher, configure_magnet_metadata_url
 from .utils.file_parser import MediaFileParser
@@ -251,7 +254,9 @@ class CloudSubscribeX(_PluginBase):
     _webhook_method: str = "POST"
     _webhook_timeout: int = 10
     _cloud_drive_key: str = "115"
-    _resource_type_order: List[str] = ["115", "ed2k"]
+    # 3.9.1：默认开启原型搜索顺序里的 6 个（见 search/types.py 的
+    # DEFAULT_ENABLED_RESOURCE_TYPES）；完整顺序 12 行见 RESOURCE_TYPE_ORDER。
+    _resource_type_order: List[str] = list(DEFAULT_ENABLED_RESOURCE_TYPES)
     # 订阅搜索可落地的资源类型（内部键），由 CloudDriveManager 按驱动能力回写
     _cloud_drive_resource_types: Tuple[str, ...] = ()
     _magnet_metadata_url_template: str = "https://itorrents.org/torrent/{info_hash}.torrent"
@@ -2396,14 +2401,21 @@ class CloudSubscribeX(_PluginBase):
             self, self._cross_transfer_daily_upload_limit_gb
         )
 
-        configured_resource_order = config.get("resource_type_order", ["115", "ed2k"])
+        # 3.9.1：顺序是“搜索顺序”（复刻原型 12 行），不是驱动清单——
+        # 百度/UC/迅雷没有对应驱动，但搜索源（如片库）能返回这类结果；
+        # 因此只按 SUPPORTED_RESOURCE_TYPES（原型 12 项）过滤，不再按
+        # 驱动 id 过滤（旧逻辑会把百度/UC/迅雷连同用户已保存的顺序一起丢掉）。
+        # 驱动能力收窄另有 _cloud_drive_resource_types（drive_manager 回写），
+        # 订阅搜索的 PanSou 等渠道仍按它判断结果能不能落盘。
+        configured_resource_order = config.get(
+            "resource_type_order", list(DEFAULT_ENABLED_RESOURCE_TYPES)
+        )
         if not isinstance(configured_resource_order, list):
             configured_resource_order = [configured_resource_order]
-        supported_resource_types = {d.id for d in DriverRegistry.get_definitions()} | {"ed2k", "magnet"}
         self._resource_type_order = list(dict.fromkeys(
             str(item).strip().lower()
             for item in configured_resource_order
-            if str(item).strip().lower() in supported_resource_types
+            if str(item).strip().lower() in SUPPORTED_RESOURCE_TYPES
         ))
         # 注意：_platform_download_policy 在 _apply_sync_config 里才落到
         # self 上（后于本函数），这里必须从 config 字典里读，不能读 self。

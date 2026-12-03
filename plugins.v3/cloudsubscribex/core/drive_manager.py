@@ -134,7 +134,17 @@ class CloudDriveManager:
         return self._clients.get(key)
 
     def _filter_supported_resource_types(self) -> None:
-        """根据当前活动网盘的能力及跨盘配置，过滤不支持的资源类型。"""
+        """根据当前活动网盘的能力及跨盘配置，算出可直接落盘的资源类型。
+
+        3.9.1：只回写 ``_cloud_drive_resource_types``（订阅搜索的 PanSou
+        等渠道按它判断结果能不能落盘），绝不再重写插件的
+        ``_resource_type_order``——那是用户在搜索顺序页配好的 12 行
+        （复刻原型），目标盘不支持的类型只是“不能直存目标盘”，不是
+        “不参与搜索”（非 115 源可经本地下载再上传，见 11:14 架构）；
+        旧逻辑在这里把顺序砍到目标盘能力子集，是真机搜索顺序只剩
+        9 行（3.8.6）甚至 3 行（3.9.0，跨盘关时只剩 115/磁力/电驴）
+        的后端一环（另一环在前端 createResourceTypeItems 的驱动过滤）。
+        """
         # 每次重算，避免切换网盘后残留上一台的能力集合
         self._plugin._cloud_drive_resource_types = ()
         if not self.active_drive:
@@ -168,7 +178,6 @@ class CloudDriveManager:
         resource_types: List[str] = list(getattr(self._plugin, "_resource_type_order", []) or [])
         supported = [val for val in resource_types if resource_supported(val)]
         unsupported = [val for val in resource_types if not resource_supported(val)]
-        self._plugin._resource_type_order = supported
         # 订阅搜索要据此收窄允许类型：目标盘自身能转存的 + 可跨盘转存的来源盘类型。
         # 之前这个属性只有读、没有写，搜索侧只能拿到「目标盘 + 直通链接」的兜底集合，
         # 导致移动云盘（需跨盘）等来源在任何情况下都进不了候选。
@@ -182,7 +191,10 @@ class CloudDriveManager:
 
         if unsupported:
             logger.info(
-                f"当前转存网盘为 {self.active_drive.name}，已忽略不支持的资源类型：{', '.join(unsupported)}"
+                f"当前转存网盘为 {self.active_drive.name}，目标盘直接支持的"
+                f"资源类型只有：{', '.join(supported) or '无'}；"
+                f"{', '.join(unsupported)} 仍保留在搜索顺序里，"
+                "转存可行性由 _cloud_drive_resource_types 单独约束"
             )
 
     def close(self) -> None:

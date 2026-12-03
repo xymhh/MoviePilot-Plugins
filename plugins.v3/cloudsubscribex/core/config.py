@@ -19,6 +19,7 @@ from .config_normalize import (
 )
 from .media import tmdb_id_of
 from ..notify.templates import DEFAULT_TEMPLATES
+from ..search.types import DEFAULT_ENABLED_RESOURCE_TYPES
 
 DEFAULT_AUTO_SUBSCRIBE_USERNAME = "网盘订阅助手"
 
@@ -414,6 +415,11 @@ class UIConfig:
             "timeout_slow_read": 300,
             "timeout_slow_write": 300,
             "search_source_order": ["pansou"],
+            # 3.9.1：搜索顺序按复刻原型 12 行（见 search/types.py 的
+            # RESOURCE_TYPE_ORDER）；默认只开启其中 6 个（115/123/夸克/
+            # 阿里/百度/磁力），其余 6 个默认关闭、仍在顺序里占位，前端
+            # 开关可随时打开。存量用户已保存的顺序不受影响。
+            "resource_type_order": list(DEFAULT_ENABLED_RESOURCE_TYPES),
             "search_proxy": "",
             "search_proxy_username": "",
             "search_proxy_password": "",
