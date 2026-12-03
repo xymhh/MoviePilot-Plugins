@@ -1,9 +1,11 @@
-<!-- 3.9.2：下载转存页是原型扁平 6 组（顺序即原型顺序）——本组件手写前
-  3 组（下载与直存 / 链接直达转存 / 下载支持的网盘），后 3 组（转存
-  控制 / 本地路径与 STRM / 转存目录）由挂载方按 tabFields.js 下载页签
-  分组扁平渲染（工作台 DownloadTab 的 TabConfigSection、设置页
-  Config.vue 的 tabDownloadSection）；“下载管理配置”子区外壳已删，
-  6 组之间不再有二级分组容器。
+<!-- 3.9.4：下载转存页是原型扁平 6 组（顺序即原型顺序），6 组全在本
+  组件一个根 flex 容器里渲染：前 3 组（下载与直存 / 链接直达转存 /
+  下载支持的网盘）手写，后 3 组（转存控制 / 本地路径与 STRM / 转存
+  目录）由内层 ConfigSection 按 section（tabFields.js 下载页签）
+  渲染；挂载方（工作台 DownloadTab / SubscribeTab、设置页 Config.vue）
+  只挂本组件，不再另行渲染后 3 组。3.9.2 的两半拼接已删——它在工作台
+  订阅同步页（SubscribeTab transfer 子页）漏了“下载管理配置”子区
+  标题，3.9.3 真机判未过。
   3.8.0：下载转存页（订阅同步分类下，复刻原型）。
   - 下载与直存（3.9.1 补回）：非 115 资源下载到本地 /
     115 分享直存转存目录两开关，分别绑后端键
@@ -101,6 +103,21 @@
       </AppleSettingsRow>
     </AppleSettingsGroup>
 
+    <!-- 3.9.4：后 3 组（转存控制 / 本地路径与 STRM / 转存目录）由内层
+      ConfigSection 按 section 下发分组渲染，与前 3 组同处本组件根
+      flex 容器，6 组扁平一列；hide-fold-toolbar 关掉内层“3 组 +
+      全部展开/全部收起”工具条，不让它把后 3 组标成独立小块。 -->
+    <ConfigSection
+      v-if="section"
+      :section="section"
+      :config="config"
+      :options="options"
+      :api="api"
+      :hide-fold-toolbar="true"
+      v-bind="$attrs"
+      @scan="reEmit('scan')"
+      @notify="reEmit('notify')" />
+
     <!-- 网盘凭证 SHEET（原型 openDriveSheet）。 -->
     <v-dialog v-model="sheetVisible" max-width="640" :content-class="dialogContentClass">
       <v-card v-if="sheetDrive" class="drive-sheet-card">
@@ -169,15 +186,30 @@
 import { computed, ref } from "vue"
 import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue"
 import AppleSettingsRow from "../ui/AppleSettingsRow.vue"
+import ConfigSection from "./ConfigSection.vue"
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
+
+// 3.9.4：其余 ConfigSection 属性与事件经 $attrs 透传（同
+// SearchChannelsPage）；本页自己发出的事件（scan / notify / save）
+// 在 defineEmits 里声明，内层 ConfigSection 的 scan / notify 显式转发。
+defineOptions({ inheritAttrs: false })
 
 const props = defineProps({
   api: { type: [Object, Function], required: true },
   pluginId: { type: String, default: "CloudSubscribeX" },
   config: { type: Object, required: true },
   options: { type: Object, default: () => ({}) },
+  // 下载页签 section（tabFields.js 的 download 项）：后 3 组
+  // （转存控制 / 本地路径与 STRM / 转存目录）由内层 ConfigSection
+  // 按它渲染；三个挂载方都传。
+  section: { type: Object, default: null },
 })
 const emit = defineEmits(["scan", "notify", "save"])
+
+/** 内层 ConfigSection 事件显式转发（声明的事件不再进 $attrs）。 */
+function reEmit(event) {
+  return (...args) => emit(event, ...args)
+}
 
 // 3.8.4：根 scope 须向主题同步注册（同 DashboardPage），否则暗色宿主
 // 下本页卡片恒为浅色；dialogContentClass 给凭证 SHEET 弹层兜住主题隔离。

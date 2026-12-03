@@ -13,7 +13,7 @@
       管理/榜单走订阅页签的分组切片（tabFields.js 的
       subscribeSyncSubSections，与 Config.vue 同一函数）；搜索渠道
       复用 SearchChannelsPage（与搜索页签同一组件）；下载转存复用
-      DownloadTransferPage + 下载页签分组（与下载页签同一组件）。
+      DownloadTransferPage（6 组全在组件内，与下载页签同一组件）。
       扫码登录 / 源测试 / 榜单测试 / HDHive 授权仍需在设置页完成，
       这里经 tabConfigHandlers.settingsNotice 给提示，不静默失效；
       去频道监控切工作台渠道管理页。 -->
@@ -65,27 +65,36 @@
     </section>
 
     <template v-else-if="subView === 'transfer'">
+      <!-- 3.9.4：下载转存页扁平 6 组全在 DownloadTransferPage 里；原来
+        另挂的“下载管理配置”子区（标题 + TabConfigSection 后 3 组）已删，
+        它是 3.9.2 漏掉的那处，3.9.3 真机判未过。 -->
       <section aria-label="下载转存" class="mt-4">
         <DownloadTransferPage
           :api="api"
           :plugin-id="pluginId"
           :config="config"
           :options="options"
+          :section="downloadSection"
+          :refreshing-accounts="tabHandlers.refreshingAccounts"
+          :testing-proxy="tabHandlers.testingProxy"
+          :testing-auto-subscribe-proxy="tabHandlers.testingAutoSubscribeProxy"
           @scan="tabHandlers.settingsNotice('scan')"
+          @browse-directory="tabHandlers.browseDirectory"
+          @test-source="tabHandlers.settingsNotice('test-source')"
+          @test-auto-subscribe="tabHandlers.settingsNotice('test-auto-subscribe')"
+          @test-proxy="tabHandlers.testProxy"
+          @test-auto-subscribe-proxy="tabHandlers.testAutoSubscribeProxy"
+          @refresh-account="tabHandlers.refreshAccount"
+          @hdhive-oauth-start="tabHandlers.settingsNotice('hdhive-oauth')"
+          @hdhive-oauth-exchange="tabHandlers.settingsNotice('hdhive-oauth')"
+          @checkin-result="tabHandlers.notify"
+          @copy-text="tabHandlers.copyText"
+          @load-options="tabHandlers.loadOptions"
+          @refresh-options="tabHandlers.refreshOptions"
           @notify="tabHandlers.notify"
           @save="emit('save')" />
       </section>
-      <section aria-label="下载管理配置" class="mt-4">
-        <div class="text-subtitle-1 mb-2">下载管理配置</div>
-        <TabConfigSection
-          :api="api"
-          :section="downloadSection"
-          :config="config"
-          :options="options"
-          :dirty="dirty"
-          :saving="saving"
-          @save="emit('save')" />
-      </section>
+      <TabSaveBar :dirty="dirty" :saving="saving" @save="emit('save')" />
     </template>
   </div>
 </template>
