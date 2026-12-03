@@ -27,6 +27,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .cache import calc_sha1
 from .retry import UPLOAD_RETRY_POLICY, retry_delay, is_rate_limit_error
+from .tools import get_ios_ua_app
 
 logger = logging.getLogger(__name__)
 
@@ -119,8 +120,11 @@ def _split_save_path(save_path: Any) -> Tuple[str, str]:
 
 
 def _resolve_pid(client: Any, parent_dir: str) -> int:
-    """用 ``fs_dir_getid`` 解析父目录 ID（不建目录，建目录归上层）。"""
-    resp = client.fs_dir_getid(parent_dir)
+    """用 ``fs_dir_getid`` 解析父目录 ID（不建目录，建目录归上层）。
+
+    带 iOS UA（web 接口，app=False；P115DiskX 的 get_pid 路同款）。
+    """
+    resp = client.fs_dir_getid(parent_dir, **get_ios_ua_app(app=False))
     _check_response(resp)
     data = resp.get("data") if isinstance(resp, dict) else None
     pid = None
@@ -278,8 +282,10 @@ def _get_oss_token(client: Any) -> Tuple[str, str, str, str, datetime]:
 
     endpoint 固定用 http（与 P115DiskX 同款；p115oss 路径的 https 是
     ``client.upload_file`` 内部的 OSS endpoint，与这里无关）。
+    ``upload_gettoken`` 带 iOS UA（P115DiskX ``_get_oss_token`` 同款）；
+    ``upload_file_init`` 不带（P115DiskX 的 init 调用也不带 UA）。
     """
-    token_resp = client.upload_gettoken()
+    token_resp = client.upload_gettoken(**get_ios_ua_app(app=False))
     _check_response(token_resp)
     endpoint = "http://oss-cn-shenzhen.aliyuncs.com"
     expiration_raw = str(token_resp.get("Expiration") or "")
@@ -432,23 +438,21 @@ def upload_via_oss2(
         local_path, save_path, part_size // 1024 // 1024, max(1, int(concurrency or 1)),
     )
 
-    # 断点续传：恢复已完成分片（part_number -> etag）。
+    # 断点续传（3.7.8：明确砍掉跨次续传）：
+    # 每次 upload_via_oss2 都全新 init_multipart_upload 拿新 upload_id，
+    # 绝不复用旧 upload_id、绝不把旧 etag 交给新 upload_id——旧实现按
+    # object_name 匹配就认旧分片，object_name 每次 init 都可能变，旧
+    # etag 交给新 upload_id 会导致 complete 失败。ResumeStore 只保留
+    # 同次 abort 后的状态记录（失败时保存本次已传分片、成功时清除），
+    # 不作为下一次上传的恢复依据。P115DiskX 本来就没有跨次续传
+    # （upload_id 只在内存里，失败即 abort）。
     completed: Dict[int, str] = {}
-    if resume_store is not None and resume_key:
-        try:
-            saved = resume_store.load(resume_key) or {}
-            if saved.get("upload_id") == upload_id or saved.get("object_name") == object_name:
-                completed = {
-                    int(k): str(v) for k, v in (saved.get("parts") or {}).items()
-                }
-        except Exception:  # noqa: BLE001 - 续传状态损坏即从头传
-            completed = {}
     if resume_store is not None and resume_key:
         try:
             resume_store.save(resume_key, {
                 "upload_id": upload_id, "object_name": object_name,
                 "bucket": bucket_name, "local_path": str(local_path),
-                "size": file_size, "part_size": part_size, "parts": completed,
+                "size": file_size, "part_size": part_size, "parts": {},
             })
         except Exception:  # noqa: BLE001 - 续传状态写失败不阻塞上传
             pass

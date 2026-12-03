@@ -38,7 +38,7 @@ def _load_driver_modules():
     register_package(DRIVER_PKG, paths=[DRIVER_BASE])
     mods = {}
     for name in (
-        "retry", "ratelimit", "cache", "transport", "client",
+        "retry", "ratelimit", "cache", "transport", "tools", "client",
         "resume", "engine", "upload", "storage", "provider",
     ):
         mods[name] = load_module(f"{DRIVER_PKG}.{name}", f"{DRIVER_BASE}/{name}.py")
@@ -100,6 +100,17 @@ class FakeP115Client:
         cid = self.dir_ids.get(path, 123)
         return self._ok({"cid": cid, "name": path.rsplit("/", 1)[-1] or "/"})
 
+    def fs_dir_getid_app(self, payload, **kwargs):
+        self._record("fs_dir_getid_app", payload)
+        path = payload if isinstance(payload, str) else payload.get("path", "/")
+        cid = self.dir_ids.get(path, 123)
+        return self._ok({"cid": cid, "name": path.rsplit("/", 1)[-1] or "/"})
+
+    def fs_makedirs_app(self, path, pid=0, **kwargs):
+        self._record("fs_makedirs_app", path, pid=pid)
+        self.dir_ids[path] = 456
+        return self._ok({"cid": 456})
+
     def fs_makedirs(self, path, pid=0, **kwargs):
         self._record("fs_makedirs", path, pid=pid)
         self.dir_ids[path] = 456
@@ -108,6 +119,18 @@ class FakeP115Client:
     def fs_mkdir(self, path, pid=0, **kwargs):
         self._record("fs_mkdir", path, pid=pid)
         return self._ok({"cid": 999})
+
+    def fs_move_app(self, payload, pid=0, **kwargs):
+        self._record("fs_move_app", payload, pid=pid)
+        return self._ok({})
+
+    def fs_copy_app(self, payload, pid=0, **kwargs):
+        self._record("fs_copy_app", payload, pid=pid)
+        return self._ok({})
+
+    def fs_rename_app(self, payload, **kwargs):
+        self._record("fs_rename_app", payload)
+        return self._ok({})
 
     # -- 目录列表 --
     def fs_files(self, payload=None, **kwargs):
@@ -224,6 +247,81 @@ def _raw_file_item(file_id, name, size, is_dir=False):
     return {"fid": file_id, "n": name, "s": size, "pt": 1700000000, "pc": "pc1"}
 
 
+def _direct_query_fns(fake):
+    """按 FakeP115Client 的 dir_ids/dir_listings 实现直接查询二件套。
+
+    返回 ``(get_id_to_path, get_attr)``，签名与
+    ``p115client.tool.attr`` 同款（多余 kwargs 如 refresh/headers 忽略）：
+    按父目录 id + 名在 listings 里找条目，找不到抛 FileNotFoundError；
+    根目录 id 为 0。供 storage 的 ``_p115_get_id_to_path`` /
+    ``_p115_get_attr`` 打桩（mock.patch.object），让单测不依赖真实
+    p115client 的 dirnode 缓存与网络。
+    """
+    def _find(path):
+        path = str(path or "").strip().replace("\\", "/")
+        if not path.startswith("/"):
+            path = "/" + path
+        if path == "/":
+            return 0, None
+        parent, _, name = path.rstrip("/").rpartition("/")
+        parent = parent or "/"
+        pid = 0 if parent == "/" else fake.dir_ids.get(parent)
+        if pid is None:
+            raise FileNotFoundError(f"no such path: {path!r}")
+        for raw in fake.dir_listings.get(int(pid), []):
+            raw_name = raw.get("n") or raw.get("name")
+            if raw_name == name:
+                fid = raw.get("fid") or raw.get("cid") or raw.get("id")
+                return int(fid), raw
+        raise FileNotFoundError(f"no such path: {path!r}")
+
+    def get_id_to_path(client, path, **kwargs):
+        file_id, _ = _find(path)
+        return file_id
+
+    def get_attr(client, file_id=None, id=None, **kwargs):  # noqa: A002
+        fid = file_id if file_id is not None else id
+        if fid is None:
+            raise FileNotFoundError("no such id: None")
+        fid = int(fid)
+        if fid == 0:
+            return {
+                "id": 0, "name": "", "is_dir": True, "size": 0,
+                "parent_id": 0, "mtime": 0, "pickcode": "",
+            }
+        for items in fake.dir_listings.values():
+            for raw in items:
+                rid = raw.get("fid") or raw.get("cid") or raw.get("id")
+                if rid is not None and int(rid) == fid:
+                    return {
+                        "id": fid,
+                        "name": raw.get("n") or raw.get("name") or "",
+                        "is_dir": "fid" not in raw,
+                        "size": raw.get("s") if raw.get("s") is not None else raw.get("size"),
+                        "parent_id": raw.get("pid") or raw.get("parent_id"),
+                        "mtime": raw.get("pt") or raw.get("te") or raw.get("ctime"),
+                        "pickcode": raw.get("pc") or raw.get("pickcode"),
+                    }
+        raise FileNotFoundError(f"no such id: {fid}")
+
+    return get_id_to_path, get_attr
+
+
+def _install_direct_query(testcase, storage_mod, fake):
+    """把 storage 模块的直接查询接到 fake 上（用例结束自动恢复）。"""
+    from unittest import mock
+
+    get_id_to_path, get_attr = _direct_query_fns(fake)
+    patcher1 = mock.patch.object(
+        storage_mod, "_p115_get_id_to_path", get_id_to_path
+    )
+    patcher2 = mock.patch.object(storage_mod, "_p115_get_attr", get_attr)
+    patcher1.start()
+    patcher2.start()
+    testcase.addCleanup(patcher1.stop)
+    testcase.addCleanup(patcher2.stop)
+
+
 class TestDriverAssembly(unittest.TestCase):
     def test_no_cookie_client_is_none(self):
         driver = MODS["__init__"].create_driver({"cookie": ""})
@@ -310,7 +408,8 @@ class TestRetryPolicy(unittest.TestCase):
         policy = self.retry.UPLOAD_RETRY_POLICY
         self.assertEqual(policy["init"]["attempts"], 3)
         self.assertEqual(policy["init"]["base_delay"], 2.0)
-        self.assertEqual(policy["part"]["attempts"], 2)
+        # 3.7.8：分片重试由 2 次对齐回 P115DiskX 的 3 次。
+        self.assertEqual(policy["part"]["attempts"], 3)
         self.assertEqual(policy["part"]["base_delay"], 1.0)
         self.assertEqual(policy["file"]["attempts"], 3)
         self.assertEqual(policy["range"]["base_delay"], 0.5)
@@ -713,7 +812,10 @@ class TestStorageMethods(unittest.TestCase):
         self.assertEqual(names, {"电影.mkv", "剧集"})
 
     def test_get_file_item(self):
-        driver, _ = self._driver()
+        # 3.7.8：普通查询走直接查询（get_id_to_path + get_attr），
+        # 不再列父目录按名匹配；直接查询接 fake 的 listings。
+        driver, fake = self._driver()
+        _install_direct_query(self, MODS["storage"], fake)
         item = driver.storage.get_file_item("115网盘Plus", Path("/转存/电影.mkv"))
         self.assertIsNotNone(item)
         self.assertEqual(getattr(item, "name", None), "电影.mkv")

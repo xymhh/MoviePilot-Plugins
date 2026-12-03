@@ -34,6 +34,7 @@ from typing import Any, Callable, ClassVar, Dict, List, Optional, Tuple
 
 from .cache import IdPathCache, ItemIdCache, Sha1Cache
 from .retry import guarded_call
+from .tools import get_ios_ua_app
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +131,36 @@ def _make_storage_usage(total: int, available: int) -> Any:
 def _check_response(resp: Any) -> None:
     if isinstance(resp, dict) and not resp.get("state", True):
         raise RuntimeError(f"115 接口返回失败：{resp.get('error') or resp}")
+
+
+def _p115_get_id_to_path(client: Any, path: str, **kwargs: Any) -> int:
+    """``p115client.tool.attr.get_id_to_path`` 的惰性入口（单测可打桩）。
+
+    方法内惰性 import：本模块在 MP 进程外（单测）不依赖 p115client
+    也能独立加载。测试给本模块的这两个名字打桩，接 FakeP115Client。
+    """
+    from p115client.tool.attr import get_id_to_path
+
+    return get_id_to_path(client, path, **kwargs)
+
+
+def _p115_get_attr(client: Any, file_id: Any, **kwargs: Any) -> Dict[str, Any]:
+    """``p115client.tool.attr.get_attr`` 的惰性入口（单测可打桩）。"""
+    from p115client.tool.attr import get_attr
+
+    return get_attr(client, id=file_id, **kwargs)
+
+
+def _get_storage_chain() -> Any:
+    """取 MP 的 StorageChain（u115 降级用）。
+
+    方法内惰性 import：MP 进程外不可用时抛 ImportError，调用方按降级
+    不可用处理（严格查询转成 StorageQueryError，普通查询记失败后
+    返回 None，删除/列举按失败处理）。
+    """
+    from app.chain.storage import StorageChain
+
+    return StorageChain()
 
 
 def _normalize_raw_item(raw: Dict[str, Any]) -> Dict[str, Any]:
@@ -259,7 +290,20 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         self.upload_service = upload_service
         self.download_user_agent = download_user_agent
         self._folder_lock = threading.RLock()
+        #: u115 降级总开关（默认开）：直查/列举/删除的降级都先看它。
+        #: 3.7.7 之前这里是死赋值（只写不读），3.7.8 起真正接线。
         self._storage_chain_fallback = True
+        #: web/app 交替调用计数器（P115DiskX 同款：每次 +1 再 % 2，
+        #: 0 走 web、1 走 app；115 偶发 405 只打 web 接口时容灾）。
+        self._delete_call_counter = 0
+        self._rename_call_counter = 0
+        self._move_call_counter = 0
+        self._copy_call_counter = 0
+        #: 连续不存在黑名单（P115DiskX 同款）：10 秒窗口内连续失败 3 次
+        #: → 黑名单 15 秒；成功/缓存命中清失败记录。只由普通查询维护，
+        #: 严格查询不读它（永远现场确认）。
+        self._get_item_fail_records: Dict[str, Dict[str, float]] = {}
+        self._get_item_blacklist: Dict[str, float] = {}
 
     # -- 内部工具 --
 
@@ -348,15 +392,22 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             pickcode=item.get("pickcode"),
         )
 
-    def _list_dir_raw(self, dir_id: int) -> Optional[List[Dict[str, Any]]]:
+    def _list_dir_raw(
+        self, dir_id: int, path: Optional[str] = None
+    ) -> Optional[List[Dict[str, Any]]]:
         """列一个目录的原始条目（分页拉全）。
 
         优先用 ``p115client.tool.fs_files.fs_files_iter``（P115DiskX 同款，
-        自带分页与冷却）；拿不到时退回 ``client.fs_files`` 单页调用。
+        自带分页与冷却，带 iOS UA）；拿不到时退回 ``client.fs_files`` 单页调用。
         每页条目先过 ``p115client.tool.attr.normalize_attr``（P115DiskX
         同款），归一化失败时保留原始条目，由 ``_to_file_item`` 再认短键。
         两路各 pacing 一次：``fs_files_iter`` 自带 ``cooldown=1.5``；
         回退的单页 ``fs_files`` 走 ``_paced_call``（#46）。
+
+        异常时降级走 MP 自带 u115（``StorageChain().list_files``，
+        P115DiskX list 同款；``P115NotADirectoryError`` 时先清该 id 缓存、
+        降级不带 fileid）；降级总开关 ``_storage_chain_fallback`` 关、
+        MP 进程外或 u115 本身失败时返回 None（调用方按查不到处理）。
         """
         try:
             from p115client.tool.fs_files import fs_files_iter
@@ -366,25 +417,108 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             from p115client.tool.attr import normalize_attr
         except ImportError:
             normalize_attr = None
+        try:
+            items: List[Dict[str, Any]] = []
+            if fs_files_iter is not None:
+                for page in fs_files_iter(
+                    self.client, dir_id, cooldown=1.5,
+                    **get_ios_ua_app(app=False),
+                ):
+                    for raw in page.get("data", []) or []:
+                        if normalize_attr is not None:
+                            try:
+                                raw = normalize_attr(raw)
+                            except Exception:  # noqa: BLE001 - 归一化失败保留原始条目
+                                pass
+                        items.append(raw)
+                return items
+            resp = self._paced_call(
+                self.client.fs_files, {"cid": int(dir_id), "limit": 1150, "show_dir": 1},
+                **get_ios_ua_app(app=False),
+            )
+            _check_response(resp)
+            data = resp.get("data") if isinstance(resp, dict) else None
+            if isinstance(data, list):
+                return list(data)
+            return []
+        except Exception as error:  # noqa: BLE001 - 降级失败返回 None
+            logger.warning("列目录失败：cid=%s - %s", dir_id, error)
+            is_not_dir = False
+            try:
+                from p115client.exception import P115NotADirectoryError
+
+                is_not_dir = isinstance(error, P115NotADirectoryError)
+            except Exception:  # noqa: BLE001 - p115client 未装时跳过该判断
+                pass
+            if is_not_dir:
+                try:
+                    self.id_cache.remove(id=int(dir_id))
+                    self.item_cache.remove(id=int(dir_id))
+                except Exception:  # noqa: BLE001
+                    pass
+            return self._list_dir_u115_fallback(
+                dir_id, path, with_fileid=not is_not_dir
+            )
+
+    def _list_dir_u115_fallback(
+        self, dir_id: int, path: Optional[str], with_fileid: bool = True
+    ) -> Optional[List[Dict[str, Any]]]:
+        """列目录的 u115 降级：``StorageChain().list_files``。
+
+        结果转回归一化长键的原始条目形态（``_to_file_item`` 可直接认，
+        同时写双缓存——P115DiskX list 降级同款，存储名改回本存储）。
+        ``with_fileid=False``（P115NotADirectoryError 时）不带 fileid，
+        只按路径查。降级总开关关、MP 进程外或 u115 失败时返回 None。
+        """
+        if not self._storage_chain_fallback:
+            return None
+        try:
+            chain = _get_storage_chain()
+            dir_path = _normalize_path(path) if path else "/"
+            fileitem = _make_file_item(
+                storage="u115",
+                fileid=str(dir_id) if with_fileid and dir_id else None,
+                path=dir_path + "/" if not dir_path.endswith("/") else dir_path,
+                name=Path(dir_path).name if dir_path != "/" else "",
+                basename=Path(dir_path).name if dir_path != "/" else "",
+                type="dir",
+            )
+            fallback_items = chain.list_files(fileitem=fileitem, recursion=False)
+        except Exception as error:  # noqa: BLE001 - 降级失败不掩盖原错
+            logger.warning("列目录 u115 降级失败：cid=%s - %s", dir_id, error)
+            return None
+        if not fallback_items:
+            return []
         items: List[Dict[str, Any]] = []
-        if fs_files_iter is not None:
-            for page in fs_files_iter(self.client, dir_id, cooldown=1.5):
-                for raw in page.get("data", []) or []:
-                    if normalize_attr is not None:
-                        try:
-                            raw = normalize_attr(raw)
-                        except Exception:  # noqa: BLE001 - 归一化失败保留原始条目
-                            pass
-                    items.append(raw)
-            return items
-        resp = self._paced_call(
-            self.client.fs_files, {"cid": int(dir_id), "limit": 1150, "show_dir": 1}
-        )
-        _check_response(resp)
-        data = resp.get("data") if isinstance(resp, dict) else None
-        if isinstance(data, list):
-            return list(data)
-        return []
+        for item in fallback_items or []:
+            fileid = getattr(item, "fileid", None)
+            try:
+                fileid = int(fileid) if fileid is not None else 0
+            except (TypeError, ValueError):
+                fileid = 0
+            if fileid:
+                item_path = str(getattr(item, "path", None) or "")
+                self.id_cache.add_cache(
+                    id=fileid, directory=item_path.rstrip("/") or "/"
+                )
+                self.item_cache.add_cache(id=fileid, item={
+                    "path": item_path,
+                    "id": fileid,
+                    "size": getattr(item, "size", None),
+                    "modify_time": getattr(item, "modify_time", None),
+                    "pickcode": getattr(item, "pickcode", None),
+                    "is_dir": getattr(item, "type", None) == "dir",
+                })
+            items.append({
+                "id": fileid,
+                "name": getattr(item, "name", None),
+                "is_dir": getattr(item, "type", None) == "dir",
+                "size": getattr(item, "size", None),
+                "parent_id": getattr(item, "parent_fileid", None),
+                "ctime": getattr(item, "modify_time", None),
+                "pickcode": getattr(item, "pickcode", None),
+            })
+        return items
 
     def _list_dir(self, fileitem: Any) -> Optional[List[Any]]:
         """列目录 → FileItem 列表（文件项本身是文件时返回 [自身详情]）。"""
@@ -401,7 +535,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             if dir_id in (None, -1):
                 return None
         try:
-            raw_items = self._list_dir_raw(int(dir_id))
+            raw_items = self._list_dir_raw(int(dir_id), path)
         except Exception as error:  # noqa: BLE001
             logger.warning("列目录失败：%s - %s", path, error)
             return None
@@ -414,38 +548,107 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         ]
 
     def get_pid_by_path(self, path: Any) -> int:
-        """通过路径取目录 ID：缓存命中直接返回，否则调 fs_dir_getid。
+        """通过路径取目录 ID（P115DiskX 回退链）。
 
-        返回 -1 表示目录不存在（P115DiskX 同款约定）。
+        ``/`` 返回 0；缓存命中直接返回；否则 app 接口
+        ``fs_dir_getid_app`` 优先、失败回退 web ``fs_dir_getid``（均带
+        iOS UA；115 偶发 405 只打 web 接口时 app 路先顶上）；``pid==0``
+        时 ``fs_makedirs_app`` 建目录；两路都失败时 ``get_item`` 兜底；
+        仍查不到返回 -1。
+
+        节流仍走共享的 ``_paced_call``（DriveRateLimiter），不用
+        P115DiskX 的 per-op RateLimiter（#46 收敛决定，见清单 §6）。
         """
         path_str = _normalize_path(path)
-        if path_str == "/":
-            return 0
-        cached = self.id_cache.get_id_by_dir(path_str)
-        if cached:
-            return int(cached)
-        if self.client is None:
-            return -1
         try:
-            resp = self._paced_call(self.client.fs_dir_getid, path_str)
-            _check_response(resp)
-            data = resp.get("data") if isinstance(resp, dict) else None
-            pid = None
-            if isinstance(data, dict):
-                pid = data.get("cid") or data.get("id") or data.get("file_id")
-            if pid is None and isinstance(resp, dict):
-                pid = resp.get("cid") or resp.get("id")
-            if pid is None:
+            if path_str == "/":
+                return 0
+            cached = self.id_cache.get_id_by_dir(path_str)
+            if cached:
+                return int(cached)
+            if self.client is None:
                 return -1
-            pid = int(pid)
-            self.id_cache.add_cache(id=pid, directory=path_str)
-            return pid
-        except Exception as error:  # noqa: BLE001
+            api_errors: List[str] = []
+            pid: Optional[int] = None
+            # app 接口优先，web 接口偶发 405，仅作为回退（P115DiskX 同款）。
+            for label, getter in (
+                (
+                    "app",
+                    lambda: self._paced_call(
+                        self.client.fs_dir_getid_app, path_str,
+                        **get_ios_ua_app(),
+                    ),
+                ),
+                (
+                    "web",
+                    lambda: self._paced_call(
+                        self.client.fs_dir_getid, path_str,
+                        **get_ios_ua_app(app=False),
+                    ),
+                ),
+            ):
+                try:
+                    resp = getter()
+                    _check_response(resp)
+                    # 注意：cid == 0 是合法值（目录不存在、待建），不能用
+                    # `or` 链解析（0 会被当成缺失）；逐个判 None。
+                    data = resp.get("data") if isinstance(resp, dict) else None
+                    found = None
+                    if isinstance(data, dict):
+                        for key in ("cid", "id", "file_id"):
+                            if data.get(key) is not None:
+                                found = data[key]
+                                break
+                    if found is None and isinstance(resp, dict):
+                        for key in ("cid", "id"):
+                            if resp.get(key) is not None:
+                                found = resp[key]
+                                break
+                    if found is None:
+                        raise OSError("响应缺少有效目录ID")
+                    pid = int(found)
+                    break
+                except Exception as api_error:  # noqa: BLE001 - 记下错误走下一路
+                    api_errors.append(f"{label}: {api_error}")
+            if pid is None:
+                raise OSError("; ".join(api_errors) or "获取目录ID失败")
+            if pid == 0:
+                resp = self._paced_call(
+                    self.client.fs_makedirs_app, path_str, pid=0,
+                    **get_ios_ua_app(),
+                )
+                _check_response(resp)
+                new_id = None
+                if isinstance(resp, dict):
+                    new_id = resp.get("cid") or resp.get("file_id")
+                    if new_id is None and isinstance(resp.get("data"), dict):
+                        data = resp["data"]
+                        new_id = data.get("cid") or data.get("id") or data.get("file_id")
+                if not new_id:
+                    raise OSError("建目录响应缺少目录ID")
+                pid = int(new_id)
+                self.id_cache.add_cache(id=pid, directory=path_str)
+                return pid
+            if pid > 0:
+                # 命中后写入路径缓存，避免后续 list 重复请求 115 接口。
+                self.id_cache.add_cache(id=pid, directory=path_str)
+                return pid
+            return -1
+        except Exception as error:  # noqa: BLE001 - 接口异常时 get_item 兜底
             logger.debug("解析目录 ID 失败：%s - %s", path_str, error)
+            try:
+                item = self.get_item(Path(path_str))
+            except Exception:  # noqa: BLE001 - 兜底失败即返回 -1
+                item = None
+            if item is not None:
+                try:
+                    return int(getattr(item, "fileid", None) or -1)
+                except (TypeError, ValueError):
+                    return -1
             return -1
 
     def detail(self, fileitem: Any) -> Optional[Any]:
-        """取文件详情（先查 ItemIdCache，再列父目录匹配）。"""
+        """取文件详情（先查 ItemIdCache，未命中再 get_item 直接查询）。"""
         fileid = getattr(fileitem, "fileid", None)
         if fileid:
             try:
@@ -468,6 +671,203 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
                     pickcode=cached.get("pickcode"),
                 )
         return self.get_item(Path(str(getattr(fileitem, "path", "/"))))
+
+    # -- 直接查询 / 黑名单 / u115 降级（3.7.8 自 P115DiskX 完整移植）--
+
+    def _get_cached_item(self, path_str: str) -> Optional[Any]:
+        """正缓存取文件项（普通查询用；命中清失败记录）。
+
+        注意：严格查询不调这里（3.1.9：30 分钟 TTL 的陈旧项不能当成
+        “存在”的证据）；P115DiskX 的 get_item_strict 虽查正缓存，CSX
+        在此有意偏离（见 get_item_strict 的注释）。
+        """
+        cached_id = self.id_cache.get_id_by_dir(path_str)
+        if not cached_id:
+            return None
+        try:
+            cached = self.item_cache.get_item(int(cached_id))
+        except Exception:  # noqa: BLE001
+            cached = None
+        if not cached:
+            return None
+        self._get_item_fail_records.pop(path_str, None)
+        return _make_file_item(
+            storage=self.disk_name,
+            fileid=str(cached.get("id") or cached_id),
+            name=Path(str(cached.get("path") or path_str)).name,
+            basename=Path(str(cached.get("path") or path_str)).stem,
+            type="dir" if cached.get("is_dir") else "file",
+            path=str(cached.get("path") or path_str),
+            size=cached.get("size"),
+            modify_time=cached.get("modify_time"),
+            pickcode=cached.get("pickcode"),
+        )
+
+    def _query_item(self, path: Any) -> Any:
+        """直接查询远端文件项并写正缓存（P115DiskX _query_item 同款）。
+
+        ``get_id_to_path`` + ``get_attr``（约 2 次请求），不走逐级列举；
+        ``KeyError`` 时 ``refresh=True`` 再查一次。命中写正缓存并清失败
+        记录；不存在时底层抛 ``FileNotFoundError``（调用方据此区分
+        “确认不存在”与“查不出来”）。
+        """
+        path_str = _normalize_path(path)
+        try:
+            file_id = _p115_get_id_to_path(
+                self.client, path_str, **get_ios_ua_app(app=False)
+            )
+        except KeyError:
+            file_id = _p115_get_id_to_path(
+                self.client, path_str, refresh=True,
+                **get_ios_ua_app(app=False),
+            )
+        attr = _p115_get_attr(self.client, file_id, **get_ios_ua_app(app=False))
+        if not isinstance(attr, dict) or not attr.get("id"):
+            raise FileNotFoundError(f"115 上不存在：{path_str}")
+        self._get_item_fail_records.pop(path_str, None)
+        file_id = int(attr["id"])
+        is_dir = bool(attr.get("is_dir"))
+        file_path = path_str + "/" if is_dir and not path_str.endswith("/") else path_str
+        self.id_cache.add_cache(id=file_id, directory=path_str)
+        self.item_cache.add_cache(id=file_id, item={
+            "path": file_path,
+            "id": file_id,
+            "size": attr.get("size"),
+            "modify_time": attr.get("mtime"),
+            "pickcode": attr.get("pickcode"),
+            "is_dir": is_dir,
+        })
+        return _make_file_item(
+            storage=self.disk_name,
+            fileid=str(file_id),
+            parent_fileid=str(attr.get("parent_id")) if attr.get("parent_id") else None,
+            name=str(attr.get("name") or Path(path_str).name),
+            basename=Path(path_str).stem,
+            extension=Path(path_str).suffix[1:] if not is_dir else None,
+            type="dir" if is_dir else "file",
+            path=file_path,
+            size=attr.get("size") if not is_dir else None,
+            modify_time=attr.get("mtime"),
+            pickcode=attr.get("pickcode"),
+        )
+
+    def _record_get_item_failure(self, path_str: str, now: float) -> None:
+        """记一次普通查询失败：10 秒窗口内连续 3 次 → 黑名单 15 秒。
+
+        P115DiskX ``_record_get_item_failure`` 同款。黑名单只由普通查询
+        （get_file_item）维护；严格查询不读它（永远现场确认）。
+        """
+        record = self._get_item_fail_records.get(path_str)
+        if record is None:
+            record = {"count": 0, "first_fail_time": now}
+            self._get_item_fail_records[path_str] = record
+        if now - record["first_fail_time"] > 10:
+            record["count"] = 0
+            record["first_fail_time"] = now
+        record["count"] += 1
+        if record["count"] >= 3:
+            self._get_item_blacklist[path_str] = now + 15.0
+            del self._get_item_fail_records[path_str]
+
+    def _get_u115_item(self, path_str: str) -> Optional[Any]:
+        """经 MP 自带 u115 降级查询文件项，命中写正缓存并清失败记录。
+
+        P115DiskX ``_get_u115_item`` 同款（``StorageChain().get_file_item
+        (storage="u115", path=...)``）。u115 不可用（import 失败）或链
+        本身抛错时直接抛给调用方：严格查询转成 StorageQueryError，
+        普通查询记失败后返回 None。降级总开关
+        ``_storage_chain_fallback`` 关时直接返回 None（不发请求）。
+        """
+        if not self._storage_chain_fallback:
+            return None
+        chain = _get_storage_chain()
+        file_item = chain.get_file_item(storage="u115", path=Path(path_str))
+        if not file_item:
+            return None
+        self._get_item_fail_records.pop(path_str, None)
+        try:
+            file_id = int(getattr(file_item, "fileid", None) or 0)
+        except (TypeError, ValueError):
+            file_id = 0
+        if file_id:
+            self.id_cache.add_cache(id=file_id, directory=path_str)
+            self.item_cache.add_cache(id=file_id, item={
+                "path": str(getattr(file_item, "path", None) or path_str),
+                "id": file_id,
+                "size": getattr(file_item, "size", None),
+                "modify_time": getattr(file_item, "modify_time", None),
+                "pickcode": getattr(file_item, "pickcode", None),
+                "is_dir": getattr(file_item, "type", None) == "dir",
+            })
+        dump = getattr(file_item, "model_dump", None)
+        fields = None
+        if callable(dump):
+            try:
+                fields = dump(exclude={"storage"})
+            except Exception:  # noqa: BLE001 - 模型差异时走属性兜底
+                fields = None
+        if not isinstance(fields, dict):
+            fields = {
+                "fileid": getattr(file_item, "fileid", None),
+                "parent_fileid": getattr(file_item, "parent_fileid", None),
+                "name": getattr(file_item, "name", None),
+                "basename": getattr(file_item, "basename", None),
+                "extension": getattr(file_item, "extension", None),
+                "type": getattr(file_item, "type", None),
+                "path": getattr(file_item, "path", None),
+                "size": getattr(file_item, "size", None),
+                "modify_time": getattr(file_item, "modify_time", None),
+                "pickcode": getattr(file_item, "pickcode", None),
+            }
+        fields["storage"] = self.disk_name
+        return _make_file_item(**fields)
+
+    def _to_u115_item(self, fileitem: Any) -> Any:
+        """把本存储的 FileItem 转成 storage="u115" 的同款项（降级调用用）。"""
+        dump = getattr(fileitem, "model_dump", None)
+        fields = None
+        if callable(dump):
+            try:
+                fields = dump(exclude={"storage"})
+            except Exception:  # noqa: BLE001 - 模型差异时走属性兜底
+                fields = None
+        if not isinstance(fields, dict):
+            fields = {
+                "fileid": getattr(fileitem, "fileid", None),
+                "parent_fileid": getattr(fileitem, "parent_fileid", None),
+                "name": getattr(fileitem, "name", None),
+                "basename": getattr(fileitem, "basename", None),
+                "extension": getattr(fileitem, "extension", None),
+                "type": getattr(fileitem, "type", None),
+                "path": getattr(fileitem, "path", None),
+                "size": getattr(fileitem, "size", None),
+                "modify_time": getattr(fileitem, "modify_time", None),
+                "pickcode": getattr(fileitem, "pickcode", None),
+            }
+        return _make_file_item(storage="u115", **fields)
+
+    def _delete_via_u115(self, fileitem: Any) -> bool:
+        """经 MP 自带 u115 降级删除（P115DiskX delete 同款）。
+
+        降级总开关关或 MP 进程外（import 失败）时返回 False；u115 本身
+        抛错时直接抛给调用方（由 delete_file 转成 False）。
+        """
+        if not self._storage_chain_fallback:
+            return False
+        chain = _get_storage_chain()
+        return bool(chain.delete_file(fileitem=self._to_u115_item(fileitem)))
+
+    def _clear_cache_for_delete(self, fileitem: Any) -> None:
+        """删除成功后的缓存清理：目录清全部，文件清单条。"""
+        if getattr(fileitem, "type", None) == "dir":
+            self.id_cache.clear()
+            self.item_cache.clear()
+        else:
+            try:
+                self.id_cache.remove(id=int(fileitem.fileid))
+                self.item_cache.remove(id=int(fileitem.fileid))
+            except Exception:  # noqa: BLE001
+                pass
 
     # -- MP 存储接口（get_module 的 17 个方法）--
 
@@ -564,7 +964,8 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
                 logger.error("创建目录失败：父目录不存在：%s", new_path)
                 return None
             resp = self._guarded_call(
-                self.client.fs_mkdir, {"cname": name, "pid": parent_id}
+                self.client.fs_mkdir, {"cname": name, "pid": parent_id},
+                **get_ios_ua_app(app=False),
             )
             _check_response(resp)
             data = resp.get("cid", resp.get("file_id")) if isinstance(resp, dict) else None
@@ -620,8 +1021,19 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
                 if item is not None:
                     return item
             try:
-                resp = self._guarded_call(self.client.fs_makedirs, path_str, pid=0)
-                _check_response(resp)
+                # app 接口优先（fs_makedirs_app + iOS UA），失败回退 web。
+                try:
+                    resp = self._guarded_call(
+                        self.client.fs_makedirs_app, path_str, pid=0,
+                        **get_ios_ua_app(),
+                    )
+                    _check_response(resp)
+                except Exception:  # noqa: BLE001 - app 路失败回退 web
+                    resp = self._guarded_call(
+                        self.client.fs_makedirs, path_str, pid=0,
+                        **get_ios_ua_app(app=False),
+                    )
+                    _check_response(resp)
             except Exception as error:  # noqa: BLE001
                 logger.error("创建目录失败：%s - %s", path_str, error)
                 return None
@@ -643,7 +1055,14 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         )
 
     def get_file_item(self, storage: str, path: Any) -> Optional[Any]:
-        """根据路径取文件项（存储不匹配或不存在返回 None）。"""
+        """根据路径取文件项（存储不匹配或不存在返回 None）。
+
+        P115DiskX get_item 同款顺序：黑名单先行 → 正缓存 →
+        pacing → 直接查询（``get_id_to_path`` + ``get_attr``）；
+        ``FileNotFoundError`` 记失败，其他异常走 u115 降级，降级未命中
+        也记失败。3.7.7 之前这里是列父目录按名匹配（无直查、无降级、
+        无黑名单），不存在路径每次都重新列父目录打 API。
+        """
         if not self._check_storage(storage) or self.client is None:
             return None
         path_str = _normalize_path(path)
@@ -652,47 +1071,31 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
                 storage=self.disk_name, fileid="0", path="/", name="",
                 basename="", type="dir",
             )
-        # 先查文件详情缓存。
-        cached_id = self.id_cache.get_id_by_dir(path_str)
-        if cached_id:
+        now = time.monotonic()
+        # 黑名单先行：15 秒内直接返回 None，不发请求。
+        if path_str in self._get_item_blacklist:
+            if now < self._get_item_blacklist[path_str]:
+                return None
+            del self._get_item_blacklist[path_str]
+        # 正缓存命中直接返回（同时清失败记录）。
+        cached = self._get_cached_item(path_str)
+        if cached is not None:
+            return cached
+        # 直接查询；不存在记失败，其他异常走 u115 降级。
+        try:
+            return self._paced_call(self._query_item, Path(path_str))
+        except FileNotFoundError:
+            self._record_get_item_failure(path_str, now)
+            return None
+        except Exception:  # noqa: BLE001 - 直查异常走 u115 降级
             try:
-                cached = self.item_cache.get_item(int(cached_id))
-            except Exception:  # noqa: BLE001
-                cached = None
-            if cached:
-                return _make_file_item(
-                    storage=self.disk_name,
-                    fileid=str(cached.get("id") or cached_id),
-                    name=Path(str(cached.get("path") or path_str)).name,
-                    basename=Path(str(cached.get("path") or path_str)).stem,
-                    type="dir" if cached.get("is_dir") else "file",
-                    path=str(cached.get("path") or path_str),
-                    size=cached.get("size"),
-                    modify_time=cached.get("modify_time"),
-                    pickcode=cached.get("pickcode"),
-                )
-        # 列父目录，按名匹配。
-        parent, name = _split_parent(path_str)
-        if parent == path_str:
+                item = self._get_u115_item(path_str)
+            except Exception:  # noqa: BLE001 - 降级不可用也记失败
+                item = None
+            if item is not None:
+                return item
+            self._record_get_item_failure(path_str, now)
             return None
-        parent_item = _make_file_item(
-            storage=self.disk_name, fileid=None, path=parent + "/",
-            name=Path(parent).name, basename=Path(parent).stem, type="dir",
-        )
-        parent_pid = self.get_pid_by_path(Path(parent))
-        if parent_pid != -1:
-            parent_item = _make_file_item(
-                storage=self.disk_name, fileid=str(parent_pid),
-                path=parent + "/", name=Path(parent).name,
-                basename=Path(parent).stem, type="dir",
-            )
-        children = self._list_dir(parent_item)
-        if children is None:
-            return None
-        for child in children:
-            if getattr(child, "name", None) == name:
-                return child
-        return None
 
     def get_file_item_strict(self, storage: str, path: Any) -> Optional[Any]:
         """严格查询回执：确认存在/不存在才返回，无法确认时抛错。
@@ -709,7 +1112,7 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             from app.schemas.file import FileItemQueryResult
         except Exception as error:  # noqa: BLE001
             raise StorageQueryError("当前宿主不支持严格查询回执") from error
-        item = self.get_file_item(storage=storage, path=path)
+        item = self.get_item_strict(path)
         return FileItemQueryResult(item=item)
 
     def get_item_strict(self, path: Any) -> Optional[Any]:
@@ -720,12 +1123,17 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         基类默认实现一抛错就碰 self.schema（本类当时没声明）变成
         AttributeError，宝珠 E21–E26 与吞噬 E252 全部整理失败。
 
-        实现刻意不走 id/item 缓存（30 分钟 TTL 的陈旧项不能当成“存在”
-        的证据，否则会出现“成功 + 0.00 B”这类目标根本不存在却报成功
-        的假成功）：先用缓存 pid 快查父目录，列举失败或 pid 解析不到
-        时落到从根逐级现场列举——某级确认不存在即返回 None（目标不可
-        能存在，刚建季目录等首次整理就靠这条）；列举本身失败则抛
-        StorageQueryError（MP 安全跳过本次整理）。
+        3.7.8 改为 P115DiskX 的直接查询（``get_id_to_path`` +
+        ``get_attr``，约 2 次请求）+ u115 降级，双失败抛
+        ``StorageQueryError``（MP 安全跳过本次整理），替代 3.1.9 的
+        逐级列举慢路径（九级多次请求，115 偶发 405 时最容易在半路失败，
+        是 2026-12-03 405 偶发的根因链）。
+
+        有意偏离 P115DiskX 的一点：不读 id/item 正缓存当存在性证据
+        （P115DiskX 的 get_item_strict 先查正缓存，黑名单也不读）。
+        3.1.9 堵 E252 假成功的教训优先于逐字移植：30 分钟 TTL 的陈旧项
+        不能证明目标存在，上传后核对（storage.upload_file）也靠这条。
+        严格查询永远现场确认。
         """
         if self.client is None:
             raise StorageQueryError("存储尚未初始化，无法确认文件是否存在")
@@ -735,72 +1143,23 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
                 storage=self.disk_name, fileid="0", path="/", name="",
                 basename="", type="dir",
             )
-        parent, name = _split_parent(path_str)
-        # 快路径：解析父目录 id 后现场列父目录。
         try:
-            pid = self.get_pid_by_path(Path(parent))
-        except Exception as error:
-            raise StorageQueryError(
-                f"【115网盘Plus】严格查询父目录解析失败：{path_str} - {error}"
-            ) from error
-        if pid != -1:
-            parent_item = _make_file_item(
-                storage=self.disk_name, fileid=str(pid),
-                path=parent + "/" if parent != "/" else "/",
-                name=Path(parent).name if parent != "/" else "",
-                basename=Path(parent).name if parent != "/" else "",
-                type="dir",
-            )
-            items = self._list_dir(parent_item)
-            if items is not None:
-                for child in items:
-                    if getattr(child, "name", None) == name:
-                        return child
-                return None
-            # 列举失败：pid 可能陈旧，落到现场逐级核对，不直接认不存在。
-        return self._strict_find_live(parent, name, path_str)
-
-    def _strict_find_live(
-        self, parent: str, name: str, path_str: str
-    ) -> Any | None:
-        """从根逐级现场列举找目标（严格查询的慢路径，不走任何缓存）。"""
-        try:
-            dir_id = 0
-            current = "/"
-            for segment in [s for s in parent.strip("/").split("/") if s]:
-                raw_items = self._list_dir_raw(dir_id)
-                if raw_items is None:
-                    raise StorageQueryError(
-                        f"【115网盘Plus】严格查询未返回完整结果：{path_str}"
-                    )
-                found_id = None
-                for raw in raw_items:
-                    item = self._to_file_item(raw, current)
-                    if (
-                        item is not None
-                        and getattr(item, "name", None) == segment
-                        and getattr(item, "type", None) == "dir"
-                    ):
-                        found_id = getattr(item, "fileid", None)
-                        break
-                if not found_id:
-                    # 某级目录确认不存在 → 目标不可能存在。
-                    return None
-                dir_id = int(found_id)
-                current = current.rstrip("/") + "/" + segment
-            raw_items = self._list_dir_raw(dir_id)
-            if raw_items is None:
-                raise StorageQueryError(
-                    f"【115网盘Plus】严格查询未返回完整结果：{path_str}"
-                )
-            for raw in raw_items:
-                item = self._to_file_item(raw, parent)
-                if item is not None and getattr(item, "name", None) == name:
-                    return item
+            return self._paced_call(self._query_item, Path(path_str))
+        except (FileNotFoundError, NotADirectoryError):
             return None
-        except StorageQueryError:
-            raise
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - 直查异常走 u115 降级
+            try:
+                item = self._get_u115_item(path_str)
+            except Exception as fallback_error:  # noqa: BLE001 - 降级不可用也抛错
+                raise StorageQueryError(
+                    f"【115网盘Plus】严格查询失败：{path_str} - {error}；"
+                    f"u115 降级查询失败：{fallback_error}"
+                ) from fallback_error
+            if item is not None:
+                logger.warning(
+                    "【115网盘Plus】直接查询失败，已通过 u115 获取：%s", path_str
+                )
+                return item
             raise StorageQueryError(
                 f"【115网盘Plus】严格查询失败：{path_str} - {error}"
             ) from error
@@ -946,39 +1305,65 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         return target
 
     def delete_file(self, fileitem: Any) -> Optional[bool]:
-        """删文件或目录（进回收站）；失败时返回 False。"""
+        """删文件或目录（进回收站）；失败时返回 False。
+
+        web/app 按调用计数交替（P115DiskX 同款：首次走 app、其次走
+        web，115 偶发 405 只打 web 接口时容灾）；失败时降级走 MP 自带
+        u115（``StorageChain().delete_file``），降级也失败返回 False。
+        全部调用仍过 ``_guarded_call`` 门（熔断 + pacing + 429）。
+        """
         if getattr(fileitem, "storage", None) != self.disk_name or self.client is None:
             return None
+        self._delete_call_counter = (self._delete_call_counter + 1) % 2
         try:
-            resp = self._guarded_call(self.client.fs_delete, fileitem.fileid)
-            _check_response(resp)
-            if getattr(fileitem, "type", None) == "dir":
-                self.id_cache.clear()
-                self.item_cache.clear()
+            if self._delete_call_counter == 0:
+                resp = self._guarded_call(
+                    self.client.fs_delete, fileitem.fileid,
+                    **get_ios_ua_app(app=False),
+                )
             else:
-                try:
-                    self.id_cache.remove(id=int(fileitem.fileid))
-                    self.item_cache.remove(id=int(fileitem.fileid))
-                except Exception:  # noqa: BLE001
-                    pass
+                resp = self._guarded_call(
+                    self.client.fs_delete_app, fileitem.fileid,
+                    **get_ios_ua_app(),
+                )
+            _check_response(resp)
+            self._clear_cache_for_delete(fileitem)
             return True
-        except Exception as error:  # noqa: BLE001 - fs_delete_app 回退
+        except Exception as error:  # noqa: BLE001 - 主路失败走 u115 降级
+            logger.warning(
+                "删除文件失败，尝试 u115 降级：%s - %s",
+                getattr(fileitem, "path", ""), error,
+            )
             try:
-                resp = self._guarded_call(self.client.fs_delete_app, fileitem.fileid)
-                _check_response(resp)
-                return True
-            except Exception as error2:  # noqa: BLE001
-                logger.warning("删除文件失败：%s - %s", getattr(fileitem, "path", ""), error2)
-                return False
+                if self._delete_via_u115(fileitem):
+                    self._clear_cache_for_delete(fileitem)
+                    return True
+            except Exception as fallback_error:  # noqa: BLE001 - 降级失败即 False
+                logger.warning(
+                    "删除文件 u115 降级失败：%s - %s",
+                    getattr(fileitem, "path", ""), fallback_error,
+                )
+            return False
 
     def rename_file(self, fileitem: Any, name: str) -> Optional[bool]:
-        """改名（fs_rename 接 (fileid, 新名) 元组）。"""
+        """改名（fs_rename 接 (fileid, 新名) 元组）。
+
+        web/app 按调用计数交替（P115DiskX 同款），仍过 ``_guarded_call`` 门。
+        """
         if getattr(fileitem, "storage", None) != self.disk_name or self.client is None:
             return None
+        self._rename_call_counter = (self._rename_call_counter + 1) % 2
         try:
-            resp = self._guarded_call(
-                self.client.fs_rename, (int(fileitem.fileid), name)
-            )
+            if self._rename_call_counter == 0:
+                resp = self._guarded_call(
+                    self.client.fs_rename, (int(fileitem.fileid), name),
+                    **get_ios_ua_app(app=False),
+                )
+            else:
+                resp = self._guarded_call(
+                    self.client.fs_rename_app, (int(fileitem.fileid), name),
+                    **get_ios_ua_app(),
+                )
             _check_response(resp)
             if getattr(fileitem, "type", None) == "dir":
                 self.id_cache.clear()
@@ -1091,7 +1476,9 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         if not self._check_storage(storage) or self.client is None:
             return None
         try:
-            resp = self._paced_call(self.client.fs_index_info, 0)
+            resp = self._paced_call(
+                self.client.fs_index_info, 0, **get_ios_ua_app(app=False)
+            )
             _check_response(resp)
             space = resp["data"]["space_info"]["all_total"]["size"]
             used = resp["data"]["space_info"]["all_use"]["size"]
@@ -1243,7 +1630,17 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             parent_id = self.get_pid_by_path(Path(_normalize_path(path)))
             if parent_id == -1:
                 return False
-            resp = self._guarded_call(self.client.fs_move, fileitem.fileid, pid=parent_id)
+            self._move_call_counter = (self._move_call_counter + 1) % 2
+            if self._move_call_counter == 0:
+                resp = self._guarded_call(
+                    self.client.fs_move, fileitem.fileid, pid=parent_id,
+                    **get_ios_ua_app(app=False),
+                )
+            else:
+                resp = self._guarded_call(
+                    self.client.fs_move_app, fileitem.fileid, pid=parent_id,
+                    **get_ios_ua_app(),
+                )
             _check_response(resp)
             source_name = getattr(fileitem, "name", None) or Path(str(getattr(fileitem, "path", ""))).name
             new_path = str(Path(_normalize_path(path)) / source_name)
@@ -1313,7 +1710,17 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             if existing is None:
                 return False
             known_ids = {str(item.fileid) for item in existing if getattr(item, "fileid", None)}
-            resp = self._guarded_call(self.client.fs_copy, fileitem.fileid, pid=parent_id)
+            self._copy_call_counter = (self._copy_call_counter + 1) % 2
+            if self._copy_call_counter == 0:
+                resp = self._guarded_call(
+                    self.client.fs_copy, fileitem.fileid, pid=parent_id,
+                    **get_ios_ua_app(app=False),
+                )
+            else:
+                resp = self._guarded_call(
+                    self.client.fs_copy_app, fileitem.fileid, pid=parent_id,
+                    **get_ios_ua_app(),
+                )
             _check_response(resp)
             new_item = self._find_new_item(target_dir, known_ids, fileitem)
             if not new_item:

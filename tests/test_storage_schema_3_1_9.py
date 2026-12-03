@@ -34,7 +34,11 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 
-from test_driver_p115_phase_a import FakeP115Client, _raw_file_item
+from test_driver_p115_phase_a import (
+    FakeP115Client,
+    _install_direct_query,
+    _raw_file_item,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 #: moviepilot-core 位置：默认与仓库同级的检出；可用环境变量覆盖。
@@ -220,22 +224,12 @@ def _load_driver_storage():
     return module
 
 
-class _GetIdFailingClient(FakeP115Client):
-    """fs_dir_getid 对指定路径报不存在（模拟目录根本没建的真机情形）。"""
-
-    def __init__(self, fail_paths=()):
-        super().__init__()
-        self.fail_paths = set(fail_paths)
-
-    def fs_dir_getid(self, payload, **kwargs):
-        path = payload if isinstance(payload, str) else payload.get("path", "/")
-        if path in self.fail_paths:
-            return {"state": False, "error": "no such file"}
-        return super().fs_dir_getid(payload, **kwargs)
-
-
 class _MakedirsListingClient(FakeP115Client):
     """fs_makedirs 后把新目录追加进父目录列表（模拟 115 索引刷新）。"""
+
+    def fs_makedirs_app(self, path, pid=0, **kwargs):
+        # get_folder 优先调 app 接口：与 web 路同款追加进父目录列表。
+        return self.fs_makedirs(path, pid=pid, **kwargs)
 
     def fs_makedirs(self, path, pid=0, **kwargs):
         out = super().fs_makedirs(path, pid=pid, **kwargs)
@@ -256,6 +250,10 @@ class _CopyAppendingClient(FakeP115Client):
         super().__init__()
         self.new_item = new_item
         self.target_cid = target_cid
+
+    def fs_copy_app(self, payload, pid=0, **kwargs):
+        # copy 首次走 app 接口：与 web 路同款追加新条目。
+        return self.fs_copy(payload, pid=pid, **kwargs)
 
     def fs_copy(self, payload, pid=0, **kwargs):
         out = super().fs_copy(payload, pid=pid, **kwargs)
@@ -342,6 +340,15 @@ class TestP115StorageSchema319(unittest.TestCase):
             path="/转存/宝珠.mkv", name="宝珠.mkv", size=size,
         )
 
+    def _use_direct_query(self, client):
+        """把本文件加载的 storage 模块的直接查询接到 fake 的 listings 上。
+
+        3.7.8 起严格查询走 get_id_to_path + get_attr，不再列父目录；
+        真实 p115client 函数接不上 FakeP115Client（要 user_id 与
+        dirnode 缓存），故用 _direct_query_fns 打桩（用例结束自动恢复）。
+        """
+        _install_direct_query(self, self.storage_mod, client)
+
     # -- schema / transtype / 快照 --
 
     def test_schema_declared_with_u115plus_value(self):
@@ -394,6 +401,7 @@ class TestP115StorageSchema319(unittest.TestCase):
             [_raw_file_item(777, "宝珠.mkv", 1000)]
         )
         storage = self._make_storage(client=client)
+        self._use_direct_query(client)
         item = storage.get_item_strict("/媒体库/宝珠.mkv")
         self.assertIsNotNone(item)
         self.assertEqual(item.name, "宝珠.mkv")
@@ -405,14 +413,15 @@ class TestP115StorageSchema319(unittest.TestCase):
             [_raw_file_item(1, "其他.mkv", 500)]
         )
         storage = self._make_storage(client=client)
+        self._use_direct_query(client)
         self.assertIsNone(storage.get_item_strict("/媒体库/宝珠.mkv"))
 
     def test_get_item_strict_returns_none_when_parent_missing(self):
         """严格查询：父目录根本不存在时返回 None（不抛错）——新季首次
         整理就靠这条，否则每次进新目录都会失败。"""
-        client = _GetIdFailingClient(fail_paths={"/新季/Season 1"})
-        client.dir_listings[0] = [_raw_file_item(10, "媒体库", 0, is_dir=True)]
+        client = self._media_client()
         storage = self._make_storage(client=client)
+        self._use_direct_query(client)
         self.assertIsNone(storage.get_item_strict("/新季/Season 1/宝珠.mkv"))
 
     def test_get_item_strict_raises_without_client(self):
@@ -422,18 +431,25 @@ class TestP115StorageSchema319(unittest.TestCase):
             storage.get_item_strict("/媒体库/宝珠.mkv")
 
     def test_get_item_strict_raises_when_listing_fails(self):
-        """严格查询：列举本身失败时抛错，不许把“查不出来”认成“不存在”。"""
+        """严格查询：直接查询本身失败且 u115 降级不可用时抛错，不许把
+        “查不出来”认成“不存在”。"""
+        from unittest import mock
+
         client = self._media_client()
-        client.raise_on = {"fs_files": RuntimeError("接口 500")}
         storage = self._make_storage(client=client)
-        with self.assertRaises(self.storage_mod.StorageQueryError):
-            storage.get_item_strict("/媒体库/宝珠.mkv")
+        with mock.patch.object(
+            self.storage_mod, "_p115_get_id_to_path",
+            side_effect=RuntimeError("接口 500"),
+        ):
+            with self.assertRaises(self.storage_mod.StorageQueryError):
+                storage.get_item_strict("/媒体库/宝珠.mkv")
 
     def test_get_item_strict_ignores_stale_cache(self):
         """严格查询不许认 30 分钟 TTL 缓存：缓存里有“幽灵”条目、115 上
         根本没这个文件时，必须返回 None——这是 E252 假成功的来源之一。"""
         client = self._media_client(listings=[])
         storage = self._make_storage(client=client)
+        self._use_direct_query(client)
         storage.id_cache.add_cache(id=999, directory="/媒体库/幽灵.mkv")
         storage.item_cache.add_cache(id=999, item={
             "path": "/媒体库/幽灵.mkv", "id": 999, "size": 1860000000,
@@ -493,6 +509,7 @@ class TestP115StorageSchema319(unittest.TestCase):
     def test_get_folder_single_arg_interface(self):
         """整理链的调用方式：get_folder(path) 一个参数，不能报 TypeError。"""
         storage = self._make_storage(client=self._season_client())
+        self._use_direct_query(storage.client)
         item = storage.get_folder("/媒体库/Season 1")
         self.assertIsNotNone(item)
         self.assertEqual(item.name, "Season 1")
@@ -501,6 +518,7 @@ class TestP115StorageSchema319(unittest.TestCase):
     def test_get_folder_two_arg_table_call(self):
         """get_module 方法表的调用方式：get_folder(storage, path) 仍要认。"""
         storage = self._make_storage(client=self._season_client())
+        self._use_direct_query(storage.client)
         item = storage.get_folder("115网盘Plus", "/媒体库/Season 1")
         self.assertIsNotNone(item)
         self.assertEqual(item.name, "Season 1")
@@ -510,6 +528,7 @@ class TestP115StorageSchema319(unittest.TestCase):
     def test_get_folder_single_arg_creates_missing_dir(self):
         """整理链的调用方式：目录不存在时单参调用也要能创建出来。"""
         storage = self._make_storage(client=_MakedirsListingClient())
+        self._use_direct_query(storage.client)
         storage.client.dir_ids["/媒体库"] = 10
         storage.client.dir_listings[10] = []
         item = storage.get_folder("/媒体库/新季")
@@ -531,6 +550,7 @@ class TestP115StorageSchema319(unittest.TestCase):
         storage = self._make_storage(
             client=client, upload_service=_FakeUploadService()
         )
+        self._use_direct_query(client)
         with tempfile.TemporaryDirectory() as tmp:
             local = Path(tmp) / "f.mkv"
             local.write_bytes(b"x" * 100)
@@ -544,6 +564,7 @@ class TestP115StorageSchema319(unittest.TestCase):
         storage = self._make_storage(
             client=client, upload_service=_FakeUploadService()
         )
+        self._use_direct_query(client)
         with tempfile.TemporaryDirectory() as tmp:
             local = Path(tmp) / "f.mkv"
             local.write_bytes(b"x" * 100)
@@ -556,12 +577,14 @@ class TestP115StorageSchema319(unittest.TestCase):
         """移动：fs_move 成功、但目标大小与源对不上时，返回 False。"""
         client = self._media_client([_raw_file_item(888, "宝珠.mkv", 999)])
         storage = self._make_storage(client=client)
+        self._use_direct_query(client)
         self.assertFalse(storage.move(self._source_item(size=1000), "/媒体库", "宝珠.mkv"))
 
     def test_move_returns_true_when_size_matches(self):
         """移动：目标存在且大小一致时，返回 True。"""
         client = self._media_client([_raw_file_item(888, "宝珠.mkv", 1000)])
         storage = self._make_storage(client=client)
+        self._use_direct_query(client)
         self.assertTrue(storage.move(self._source_item(size=1000), "/媒体库", "宝珠.mkv"))
 
     def test_copy_rejects_size_mismatch(self):

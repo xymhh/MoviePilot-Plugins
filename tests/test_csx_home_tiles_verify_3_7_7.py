@@ -253,9 +253,9 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
         self.assertIn("enabled: props.moduleCountsReady", page, "未就绪时 enabled 应为 null")
         self.assertIn("Number(counts[tab.value] || 0) > 0", page, "单模块启用口径与计数 chip 同款")
 
-    def test_version_is_3_7_7(self):
-        # Howard 验证用的版本号：刷新后插件管理里应是 3.7.7，不是 3.7.6。
-        self.assertIn('VERSION = "3.7.7"', _read(VERSION_PY), "当前版本应是 3.7.7")
+    def test_version_is_3_7_8(self):
+        # Howard 验证用的版本号：刷新后插件管理里应是 3.7.8，不是 3.7.7。
+        self.assertIn('VERSION = "3.7.8"', _read(VERSION_PY), "当前版本应是 3.7.8")
 
 
 if __name__ == "__main__":

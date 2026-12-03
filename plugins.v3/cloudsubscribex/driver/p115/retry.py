@@ -11,11 +11,12 @@ logger = logging.getLogger(__name__)
 #: 阶段 -> {attempts: 最多尝试次数, base_delay: 首次退避秒数,
 #: factor: 指数底数, jitter: 抖动比例（±）}。
 #: 次数与基数沿用 v1.17.0 各实现的既有值，只把散落的常量收拢到一张表：
-#: init 3 次 / 2 秒起、每片 2 次 / 1 秒起、整文件 3 次 / 2 秒起、
-#: 源盘 Range 读 3 次 / 0.5 秒起。
+#: init 3 次 / 2 秒起、每片 3 次 / 1 秒起、整文件 3 次 / 2 秒起、
+#: 源盘 Range 读 3 次 / 0.5 秒起。part 的 3 次与 P115DiskX 对齐
+#: （3.7.8：此前 CSX 是 2 次，P115DiskX 串行/并发分片均为 3 次）。
 UPLOAD_RETRY_POLICY: Dict[str, Dict[str, float]] = {
     "init": {"attempts": 3, "base_delay": 2.0, "factor": 2.0, "jitter": 0.2},
-    "part": {"attempts": 2, "base_delay": 1.0, "factor": 2.0, "jitter": 0.2},
+    "part": {"attempts": 3, "base_delay": 1.0, "factor": 2.0, "jitter": 0.2},
     "file": {"attempts": 3, "base_delay": 2.0, "factor": 2.0, "jitter": 0.2},
     "range": {"attempts": 3, "base_delay": 0.5, "factor": 2.0, "jitter": 0.2},
 }

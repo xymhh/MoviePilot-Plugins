@@ -265,6 +265,12 @@ class CloudSubscribeX(_PluginBase):
     _search_proxy_password: str = ""
     # 真实上传 115 的代理（空=直连）与每日字节额度（硬上限 900GB）
     _cross_transfer_upload_proxy: str = ""
+    # 3.7.8：上传代理的拆分形态（不含鉴权的地址 + 用户名 + 密码），
+    # 供 _init_driver_p115 以 dict 形式传给新驱动（driver 的
+    # _resolve_proxy_url 支持 dict）；组合 URL 仍保留给旧驱动用。
+    _cross_transfer_upload_proxy_server: str = ""
+    _cross_transfer_upload_proxy_username: str = ""
+    _cross_transfer_upload_proxy_password: str = ""
     _cross_transfer_daily_upload_limit_gb: int = 900
     _upload_quota: Any = None
     _search_cache_enabled: bool = True
@@ -2413,9 +2419,16 @@ class CloudSubscribeX(_PluginBase):
             self._cross_transfer_upload_proxy = build_proxy_url(
                 upload_proxy_addr, upload_proxy_user, upload_proxy_pwd,
             )
+            # 3.7.8：同时存拆分形态给新驱动（dict 形式，见 _init_driver_p115）。
+            self._cross_transfer_upload_proxy_server = upload_proxy_addr
+            self._cross_transfer_upload_proxy_username = upload_proxy_user
+            self._cross_transfer_upload_proxy_password = upload_proxy_pwd
         except ValueError as error:
             logger.warning(f"115 上传代理配置无效，本次使用直连：{error}")
             self._cross_transfer_upload_proxy = ""
+            self._cross_transfer_upload_proxy_server = ""
+            self._cross_transfer_upload_proxy_username = ""
+            self._cross_transfer_upload_proxy_password = ""
         self._cross_transfer_daily_upload_limit_gb = clamp_limit_gb(
             config.get("cross_transfer_daily_upload_limit_gb", CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_daily_upload_limit_gb"]["default"])
         )
@@ -2840,7 +2853,21 @@ class CloudSubscribeX(_PluginBase):
             self._driver_p115 = create_driver(
                 {
                     "cookie": cookies,
-                    "proxy": str(self._cross_transfer_upload_proxy or ""),
+                    # 3.7.8：代理以 dict 形式传（server/username/password），
+                    # 驱动的 _resolve_proxy_url 支持 dict；此前只传组合
+                    # URL 字符串，鉴权字段到不了驱动（definition 与
+                    # migration 里鉴权字段都有，但壳永远只给字符串）。
+                    "proxy": {
+                        "server": str(
+                            self._cross_transfer_upload_proxy_server or ""
+                        ),
+                        "username": str(
+                            self._cross_transfer_upload_proxy_username or ""
+                        ),
+                        "password": str(
+                            self._cross_transfer_upload_proxy_password or ""
+                        ),
+                    },
                     # 上传/熔断参数：与旧驱动共用同一套 cross_transfer_upload_* 配置键
                     #（阈值 5 / 冷却 300 秒 / 分片 64MB / 并发 2 均为表默认值）；
                     # 每次应用配置都会重建驱动，改配置即生效。
