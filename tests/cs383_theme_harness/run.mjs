@@ -8,8 +8,9 @@
 // - MutationObserver：记录 observe() 的 attributeFilter，可手动触发回调；
 // - vuetify：经 loader.mjs 重定向到 vuetify-stub.mjs，useTheme() 返回
 //   全局可控的假主题对象（或抛错，模拟无宿主 Vuetify 上下文）；
-// - vue：真实 node_modules 解析（reactive/computed 在 node 下可用；
-//   onMounted/onUnmounted 在无组件实例时只告警，测试期间屏蔽 warn）。
+// - vue：经 loader.mjs 重定向到 vue-stub.mjs（CI 没有 node_modules，
+//   真实解析会报 ERR_MODULE_NOT_FOUND）。桩只实现 composable 用到的
+//   computed/reactive/onMounted/onUnmounted，computed 为惰性求值。
 //
 // 每个场景用带不同 ?s= 查询串的 URL 重新 import composable，拿到全新
 // 的模块级单例状态（_state/_observer/_vuetifyTheme/_roots 互不干扰）。
