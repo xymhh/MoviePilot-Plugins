@@ -301,8 +301,11 @@ class TestConfigDefaultSubView(unittest.TestCase):
         self.assertIn('const configSubView = ref("manage")', config)
         self.assertNotIn('configSubView.value = "list"', config)
         self.assertNotIn("配置列表", config)
+        # 3.9.2：segbar 定义从 Config.vue 搬到 tabFields.js 共享常量
+        # SUBSCRIBE_SYNC_SUBVIEWS，设置弹窗与工作台共用同一份。
+        shared = _read(TAB_FIELDS_JS)
         for view in ("manage", "rank", "channels", "transfer"):
-            self.assertIn(f'value: "{view}"', config, f"segbar 缺少 {view} 页")
+            self.assertIn(f'value: "{view}"', shared, f"segbar 缺少 {view} 页")
         self.assertIn('@save="save"', config)
 
     def test_workbench_goto_tg_monitor_switches_to_channels(self):
