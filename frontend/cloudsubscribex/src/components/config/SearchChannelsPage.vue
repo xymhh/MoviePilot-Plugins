@@ -11,7 +11,7 @@
   - 其余 ConfigSection 属性与事件经 $attrs 透传（inheritAttrs: false），
     Config.vue 挂载时按 ConfigSection 同一套写法传。 -->
 <template>
-  <div class="csx-scope search-channels-page">
+  <div ref="searchChannelsScopeRef" class="csx-scope search-channels-page">
     <AppleSettingsGroup
       title="搜索顺序"
       icon="mdi-sort"
@@ -107,6 +107,7 @@ import { computed, ref } from "vue"
 import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue"
 import AppleSettingsRow from "../ui/AppleSettingsRow.vue"
 import ConfigSection from "./ConfigSection.vue"
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
 
 defineOptions({ inheritAttrs: false })
 
@@ -120,6 +121,11 @@ const props = defineProps({
   section: { type: Object, required: true },
 })
 const emit = defineEmits(["goto-tg-monitor"])
+
+// 3.8.4：根 scope 须向主题同步注册（同 DashboardPage），否则暗色宿主
+// 下本页卡片恒为浅色。
+const searchChannelsScopeRef = ref(null)
+useCsxHostTheme(searchChannelsScopeRef)
 
 // 12 种资源类型（原型口径；以后端 resourceTypes 下发的 items 为准，
 // 未下发时用这份静态表兜底，value 与后端注册值一致）。

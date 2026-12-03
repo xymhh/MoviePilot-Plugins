@@ -9,7 +9,7 @@
   本页只 expose navTo / fullStrm / requestImmediateSearch 供 Dock 调用。
   3.7.5：最近转存（失败记录表）已删；3.7.6：渠道摘要卡已删。 -->
 <template>
-  <div class="csx-bento csx-scope">
+  <div ref="dashboardScopeRef" class="csx-bento csx-scope">
     <AccountCard
       :account="account"
       :provider-key="providerKey"
@@ -199,6 +199,7 @@ import AccountCard from "./AccountCard.vue"
 import SystemStatusCard from "./SystemStatusCard.vue"
 import ModuleNavCard from "./ModuleNavCard.vue"
 import AppleBentoCard from "../ui/AppleBentoCard.vue"
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
 
 const ConfirmDialog = defineAsyncComponent(() => import("../dialogs/ConfirmDialog.vue"))
 
@@ -219,6 +220,12 @@ const props = defineProps({
 })
 
 const emit = defineEmits(["navigate", "open-cache", "immediate-search", "open-config", "stop-all"])
+
+// 3.8.4：根节点自己挂 .csx-scope 并同步宿主主题，否则整页卡片拿不到
+// data-csx-theme="dark"，自身重声明的浅色 token 会遮住窗口根继承来
+// 的暗色值（3.8.3 真机验证：深色下卡片仍是白色，Dock 与窗口外框已变深）。
+const dashboardScopeRef = ref(null)
+useCsxHostTheme(dashboardScopeRef)
 
 const api = props.api
 const pluginId = props.pluginId

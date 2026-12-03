@@ -11,7 +11,7 @@
   - 转存控制（动漫优先下载合集、跳过其他季目录、跨季路径守卫、
     媒体库已存在时跳过转存）与订阅范围整组在订阅管理页，不在本页。 -->
 <template>
-  <div class="csx-scope download-transfer-page">
+  <div ref="downloadTransferScopeRef" class="csx-scope download-transfer-page">
     <AppleSettingsGroup
       title="下载支持的网盘"
       icon="mdi-cloud-download-outline"
@@ -105,6 +105,7 @@
 import { computed, ref } from "vue"
 import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue"
 import AppleSettingsRow from "../ui/AppleSettingsRow.vue"
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
 
 const props = defineProps({
   api: { type: [Object, Function], required: true },
@@ -113,6 +114,11 @@ const props = defineProps({
   options: { type: Object, default: () => ({}) },
 })
 const emit = defineEmits(["scan", "notify"])
+
+// 3.8.4：根 scope 须向主题同步注册（同 DashboardPage），否则暗色宿主
+// 下本页卡片恒为浅色。
+const downloadTransferScopeRef = ref(null)
+useCsxHostTheme(downloadTransferScopeRef)
 
 // 7 个盘（原型口径）；凭证键以后端 core/config.py 白名单为准。
 const DRIVES = [

@@ -15,7 +15,7 @@
     一键 /organize/staging（execute=true）、停止 /organize/stop。
     不调 /organize/history（无记录区）。 -->
 <template>
-  <div class="csx-scope organize-workbench">
+  <div ref="organizeScopeRef" class="csx-scope organize-workbench">
     <AppleSettingsGroup
       title="源目录"
       icon="mdi-folder-search-outline"
@@ -158,6 +158,7 @@ import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue"
 import AppleSettingsRow from "../ui/AppleSettingsRow.vue"
 import CsxDirSelectorDialog from "../dialogs/CsxDirSelectorDialog.vue"
 import { useDirSelector } from "../../composables/useDirSelector.js"
+import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
 
 const props = defineProps({
   api: { type: [Object, Function], required: true },
@@ -168,6 +169,11 @@ const props = defineProps({
 
 const STAGING_DEFAULT = "/Alist/影视/moviepilot/转存/"
 const sourceDir = computed(() => String(props.config.organize_staging_path || STAGING_DEFAULT))
+
+// 3.8.4：根 scope 须向主题同步注册（同 DashboardPage），否则暗色宿主
+// 下本页卡片恒为浅色。
+const organizeScopeRef = ref(null)
+useCsxHostTheme(organizeScopeRef)
 
 const dirPairs = computed(() => [
   {
