@@ -1,17 +1,89 @@
-<!-- 3.8.0：搜索渠道子页（订阅同步分类下，复刻原型）。
-  - 搜索顺序：12 种资源类型每行带开关（开才参与搜索，顺序只对开着的算；
-    全部关掉显示真实 CSX 提示“请先在搜索顺序中选择至少一种资源类型”）。
-    状态即 config.resource_type_order（后端 list，见 registry.py）。
-  - 15 个搜索源：每行点开是各自真实配置页——字段照各源 definition.py 的
-    get_config_groups 实搬（后端动态 schema，随 section.groups 下发，
-    本页只按 subtab 分组渲染，不复制定义）。
-  - 唯一例外 TG 频道：其 get_config_groups 返回空（推送型渠道，
-    create_provider 返回 None），本页只留开关位并指去频道监控。
-  - 通用设置（搜索代理 / 搜索性能 / 故障熔断）照常渲染。
+<!-- 3.8.6：搜索渠道子页（订阅同步分类下，复刻原型搜索页，一模一样）。
+  原型形态（搜索渠道页，6 组扁平列表，无横向 tab 条）：
+  ①搜索缓存（启用搜索缓存开关）②搜索渠道（15 源各一行：源名 +
+  配置组名 + “N 项配置” + 启用开关 + chevron，点行开 SHEET；
+  底部“测试全部渠道”行）③搜索顺序（12 种资源类型每行带开关，
+  下方附注当前参与搜索的优先级序列）④搜索代理 ⑤搜索性能
+  ⑥故障熔断。搜索顺序与通用设置组的顺序与原型一致。
+  - 15 个搜索源：点行开 v-dialog SHEET（非行内展开）：sheet 头是
+    “源名 · 搜索源配置”+ 已启用/已停用徽标，内含启用开关卡 + 该源
+    各配置组（字段照各源 definition.py 的 get_config_groups 实搬，
+    后端动态 schema，随 section.groups 下发，本页只按 subtab 分组
+    渲染，不复制定义）+ 底部 测试搜索 / 关闭 / 保存（保存走现有
+    保存链，不另起保存逻辑）。
+  - 启用开关接线：源启用态在渠道库（channels.json），不是配置项；
+    本页调既有渠道端点读/写（GET /channels，PUT /channels/{id}，
+    无记录时 POST /channels 新建）；无记录的源按运行态视为停用。
+  - 唯一例外 TG 频道：其 get_config_groups 返回空（推送型渠道），
+    点行只给原型那句 toast 提示，不开 sheet；行内不放开关（TG 启用
+    是逐频道，在频道监控里管），放“去频道监控”按钮。
+  - “测试全部渠道”：对已启用的源逐个调既有 POST
+    /channels/{id}/test 探活，汇总一次 notify；无渠道记录的源跳过。
   - 其余 ConfigSection 属性与事件经 $attrs 透传（inheritAttrs: false），
-    Config.vue 挂载时按 ConfigSection 同一套写法传。 -->
+    Config.vue 挂载时按 ConfigSection 同一套写法传；本页自己从
+    script 发出的事件（goto-tg-monitor / save / notify / test-source）
+    在 defineEmits 里声明，并对内层 ConfigSection 显式转发
+    test-source 与 notify（声明后它们不再进 $attrs）。 -->
 <template>
   <div ref="searchChannelsScopeRef" class="csx-scope search-channels-page">
+    <AppleSettingsGroup v-if="cacheGroups.length" title="搜索缓存" icon="mdi-cached">
+      <ConfigSection
+        :section="{ value: 'search-cache', title: '搜索缓存', groups: cacheGroups }"
+        :config="config"
+        :options="options"
+        :api="api"
+        v-bind="$attrs"
+        @test-source="reEmit('test-source')"
+        @notify="reEmit('notify')" />
+    </AppleSettingsGroup>
+
+    <AppleSettingsGroup
+      title="搜索渠道"
+      icon="mdi-magnify"
+      footer-note="点开每一行是该源的真实配置页；TG 频道是推送型渠道，没有配置项。">
+      <AppleSettingsRow
+        v-for="source in sources"
+        :key="source.value"
+        :title="source.title"
+        :description="sourceDescription(source.value)"
+        :no-border="source.value === sources[sources.length - 1]?.value"
+        @click="openSourceRow(source.value)">
+        <v-switch
+          v-if="!isTgSource(source.value)"
+          :model-value="isSourceEnabled(source.value)"
+          color="primary"
+          density="compact"
+          hide-details
+          :loading="togglingSource === source.value"
+          :disabled="togglingSource === source.value"
+          @click.stop
+          @update:model-value="toggleSource(source.value, $event)" />
+        <v-btn
+          v-if="isTgSource(source.value)"
+          variant="text"
+          size="small"
+          color="primary"
+          @click.stop="emit('goto-tg-monitor')">
+          去频道监控
+        </v-btn>
+        <v-icon v-if="sourceHasGroups(source.value)" icon="mdi-chevron-right" size="18" />
+      </AppleSettingsRow>
+      <div v-if="!sources.length" class="csx-callout csx-callout--info">
+        <v-icon size="18" color="info" icon="mdi-information-outline" />
+        <span>搜索渠道由后端动态下发，暂未加载到渠道列表。</span>
+      </div>
+      <AppleSettingsRow title="测试全部渠道" description="逐个测试已启用搜索源的连通性" :no-border="true">
+        <v-btn
+          variant="tonal"
+          size="small"
+          :loading="testingAll"
+          :disabled="testingAll || !sources.length"
+          @click="testAllSources">
+          测试全部渠道
+        </v-btn>
+      </AppleSettingsRow>
+    </AppleSettingsGroup>
+
     <AppleSettingsGroup
       title="搜索顺序"
       icon="mdi-sort"
@@ -45,65 +117,81 @@
           hide-details
           @update:model-value="toggleType(type.value, $event)" />
       </AppleSettingsRow>
+      <div v-if="enabledCount > 0" class="csx-callout csx-callout--info">
+        <span>当前参与搜索（按优先级）：{{ enabledNames.join(" → ") }}</span>
+      </div>
       <div v-if="enabledCount === 0" class="csx-callout csx-callout--warn">
         <v-icon size="18" color="warning" icon="mdi-alert-circle-outline" />
         <span>请先在搜索顺序中选择至少一种资源类型</span>
       </div>
     </AppleSettingsGroup>
 
-    <AppleSettingsGroup
-      title="搜索渠道"
-      icon="mdi-magnify"
-      footer-note="点开每一行是该源的真实配置页；TG 频道是推送型渠道，没有配置项。">
-      <AppleSettingsRow
-        v-for="source in sources"
-        :key="source.value"
-        :title="source.title"
-        :description="sourceHasGroups(source.value) ? '点开查看该源配置' : '推送型渠道，无配置项'"
-        :subtray-open="openSource === source.value"
-        :no-border="source.value === sources[sources.length - 1]?.value">
-        <v-btn
-          variant="text"
-          size="small"
-          :prepend-icon="openSource === source.value ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-          @click="openSource = openSource === source.value ? '' : source.value">
-          {{ openSource === source.value ? "收起" : "配置" }}
-        </v-btn>
-        <template #subtray>
-          <div v-if="sourceHasGroups(source.value)">
-            <ConfigSection
-              :section="sourceSection(source.value)"
-              :config="config"
-              :options="options"
-              :api="api"
-              v-bind="$attrs" />
-          </div>
-          <div v-else class="csx-callout csx-callout--info">
-            <v-icon size="18" color="info" icon="mdi-information-outline" />
-            <span>TG 频道是推送型渠道（get_config_groups 返回空），没有配置项； 频道列表由“频道监控”分组维护。</span>
-            <v-btn variant="text" size="small" color="primary" @click="emit('goto-tg-monitor')">去频道监控</v-btn>
-          </div>
-        </template>
-      </AppleSettingsRow>
-      <div v-if="!sources.length" class="csx-callout csx-callout--info">
-        <v-icon size="18" color="info" icon="mdi-information-outline" />
-        <span>搜索渠道由后端动态下发，暂未加载到渠道列表。</span>
-      </div>
-    </AppleSettingsGroup>
-
-    <AppleSettingsGroup v-if="commonGroups.length" title="通用设置" icon="mdi-tune">
+    <AppleSettingsGroup v-if="restCommonGroups.length" title="通用设置" icon="mdi-tune">
       <ConfigSection
-        :section="{ value: 'search-common', title: '通用设置', groups: commonGroups }"
+        :section="{ value: 'search-common', title: '通用设置', groups: restCommonGroups }"
         :config="config"
         :options="options"
         :api="api"
-        v-bind="$attrs" />
+        v-bind="$attrs"
+        @test-source="reEmit('test-source')"
+        @notify="reEmit('notify')" />
     </AppleSettingsGroup>
+
+    <!-- 源配置 SHEET（原型 openSourceSheet）：启用开关卡 + 该源各配置组 +
+      底部 测试搜索 / 关闭 / 保存。 -->
+    <v-dialog
+      v-model="sheetVisible"
+      max-width="640"
+      :content-class="dialogContentClass"
+      @update:model-value="onSheetClosed">
+      <v-card v-if="sheetSource" class="source-sheet-card">
+        <v-card-title class="source-sheet-header d-flex align-center ga-2">
+          <v-icon icon="mdi-magnify" color="primary" />
+          {{ sheetSourceTitle }} · 搜索源配置
+          <span :class="['csx-badge', isSourceEnabled(sheetSource) ? 'csx-badge--green' : 'csx-badge--neutral']">
+            {{ isSourceEnabled(sheetSource) ? "已启用" : "已停用" }}
+          </span>
+          <v-spacer />
+          <v-btn icon="mdi-close" size="small" variant="text" title="关闭" @click="sheetVisible = false" />
+        </v-card-title>
+        <v-card-text class="source-sheet-body">
+          <AppleSettingsGroup title="启用开关" icon="mdi-power">
+            <AppleSettingsRow
+              :title="`启用 ${sheetSourceTitle}`"
+              :description="sourceDescription(sheetSource)"
+              :no-border="true">
+              <v-switch
+                :model-value="isSourceEnabled(sheetSource)"
+                color="primary"
+                density="compact"
+                hide-details
+                :loading="togglingSource === sheetSource"
+                :disabled="togglingSource === sheetSource"
+                @update:model-value="toggleSource(sheetSource, $event)" />
+            </AppleSettingsRow>
+          </AppleSettingsGroup>
+          <ConfigSection
+            :section="sourceSection(sheetSource)"
+            :config="config"
+            :options="options"
+            :api="api"
+            v-bind="$attrs"
+            @test-source="reEmit('test-source')"
+            @notify="reEmit('notify')" />
+        </v-card-text>
+        <v-card-actions class="source-sheet-footer">
+          <v-btn variant="tonal" size="small" @click="emit('test-source', sheetSource)">测试搜索</v-btn>
+          <v-spacer />
+          <v-btn variant="text" size="small" @click="sheetVisible = false">关闭</v-btn>
+          <v-btn color="primary" variant="flat" size="small" @click="emit('save')">保存</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from "vue"
+import { computed, onMounted, ref } from "vue"
 import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue"
 import AppleSettingsRow from "../ui/AppleSettingsRow.vue"
 import ConfigSection from "./ConfigSection.vue"
@@ -120,12 +208,17 @@ const props = defineProps({
   // 通用组与各源动态组（group.tab === 源 subtab 值）。
   section: { type: Object, required: true },
 })
-const emit = defineEmits(["goto-tg-monitor"])
+const emit = defineEmits(["goto-tg-monitor", "save", "notify", "test-source"])
 
 // 3.8.4：根 scope 须向主题同步注册（同 DashboardPage），否则暗色宿主
-// 下本页卡片恒为浅色。
+// 下本页卡片恒为浅色；dialogContentClass 给 SHEET 弹层兜住主题隔离。
 const searchChannelsScopeRef = ref(null)
-useCsxHostTheme(searchChannelsScopeRef)
+const { dialogContentClass } = useCsxHostTheme(searchChannelsScopeRef)
+
+/** 内层 ConfigSection 事件显式转发（声明的事件不再进 $attrs）。 */
+function reEmit(event) {
+  return (...args) => emit(event, ...args)
+}
 
 // 12 种资源类型（原型口径；以后端 resourceTypes 下发的 items 为准，
 // 未下发时用这份静态表兜底，value 与后端注册值一致）。
@@ -175,6 +268,11 @@ const orderedTypes = computed(() => {
   return [...head, ...tail]
 })
 
+const enabledNames = computed(() => {
+  const byValue = new Map(allTypes.value.map((t) => [t.value, t.title]))
+  return enabledOrder.value.map((v) => byValue.get(v) || v)
+})
+
 function isTypeEnabled(value) {
   return enabledOrder.value.includes(value)
 }
@@ -200,7 +298,9 @@ function moveType(value, delta) {
 
 const sources = computed(() => (props.section?.subtabs || []).filter((t) => t?.value && t.value !== "common"))
 
-const openSource = ref("")
+function isTgSource(value) {
+  return String(value || "").toLowerCase() === "tg_channel" || String(value || "").toLowerCase() === "tgchannels"
+}
 
 function sourceGroups(value) {
   return (props.section?.groups || []).filter((g) => g?.tab === value)
@@ -208,6 +308,18 @@ function sourceGroups(value) {
 
 function sourceHasGroups(value) {
   return sourceGroups(value).length > 0
+}
+
+function sourceFieldCount(value) {
+  return sourceGroups(value).reduce((n, g) => n + (g?.fields || []).length, 0)
+}
+
+function sourceDescription(value) {
+  if (isTgSource(value)) return "推送型渠道，无配置项"
+  const count = sourceFieldCount(value)
+  if (!count) return "无独立配置项"
+  const titles = sourceGroups(value).map((g) => g?.title).filter(Boolean)
+  return titles.length ? `${titles.join("、")} · ${count} 项配置` : `${count} 项配置`
 }
 
 function sourceSection(value) {
@@ -218,6 +330,140 @@ function sourceSection(value) {
 const commonGroups = computed(() =>
   (props.section?.groups || []).filter((g) => g?.tab === "common" && g?.title !== "搜索顺序"),
 )
+
+const cacheGroups = computed(() => commonGroups.value.filter((g) => g?.title === "搜索缓存"))
+
+const restCommonGroups = computed(() =>
+  commonGroups.value.filter((g) => g?.title !== "搜索缓存"),
+)
+
+// -------------------------------------------------------------- 渠道库：源启用态
+// 启用态唯一来源是渠道库（plugin.get_enabled_search_sources）；
+// 无记录的源按运行态视为停用，打开开关时新建一条渠道记录。
+
+async function channelRequest(method, url, body) {
+  const handler = props.api?.[method]
+  if (typeof handler !== "function") throw new Error(`宿主缺少 api.${method}`)
+  const result = await handler.call(props.api, url, body)
+  if (result && typeof result === "object" && "success" in result && result.success === false) {
+    throw new Error(result.message || "请求失败")
+  }
+  return result?.data ?? result
+}
+
+const channelByType = ref(new Map())
+const togglingSource = ref("")
+const testingAll = ref(false)
+
+async function loadChannels() {
+  try {
+    const data = await channelRequest("get", `plugin/${props.pluginId}/channels`)
+    const map = new Map()
+    for (const item of Array.isArray(data?.items) ? data.items : []) {
+      const type = String(item?.type || "").toLowerCase()
+      if (type && type !== "tg_channel" && !map.has(type)) {
+        map.set(type, { id: item.id, enabled: Boolean(item.enabled) })
+      }
+    }
+    channelByType.value = map
+  } catch {
+    // 渠道列表拉不到时开关按停用显示、点按再报错，不阻塞整页渲染。
+    channelByType.value = new Map()
+  }
+}
+
+function isSourceEnabled(value) {
+  const record = channelByType.value.get(String(value || "").toLowerCase())
+  return record ? Boolean(record.enabled) : false
+}
+
+function sourceTitle(value) {
+  return (props.section?.subtabs || []).find((t) => t.value === value)?.title || value
+}
+
+async function toggleSource(value, on) {
+  const key = String(value || "").toLowerCase()
+  if (!key || togglingSource.value) return
+  togglingSource.value = value
+  try {
+    const record = channelByType.value.get(key)
+    if (record?.id) {
+      await channelRequest("put", `plugin/${props.pluginId}/channels/${record.id}`, { enabled: !!on })
+    } else {
+      await channelRequest("post", `plugin/${props.pluginId}/channels`, {
+        type: key,
+        name: sourceTitle(value),
+        enabled: !!on,
+      })
+    }
+    await loadChannels()
+  } catch (error) {
+    await loadChannels()
+    emit("notify", `${sourceTitle(value)}${on ? "启用" : "停用"}失败：${error?.message || error}`, "error")
+  } finally {
+    togglingSource.value = ""
+  }
+}
+
+async function testAllSources() {
+  if (testingAll.value) return
+  testingAll.value = true
+  try {
+    await loadChannels()
+    const targets = sources.value.filter((s) => !isTgSource(s.value) && isSourceEnabled(s.value))
+    if (!targets.length) {
+      emit("notify", "没有已启用的搜索源可测试", "warning")
+      return
+    }
+    const failed = []
+    let ok = 0
+    for (const target of targets) {
+      const record = channelByType.value.get(String(target.value).toLowerCase())
+      if (!record?.id) continue
+      try {
+        await channelRequest("post", `plugin/${props.pluginId}/channels/${record.id}/test`)
+        ok += 1
+      } catch (error) {
+        failed.push(sourceTitle(target.value))
+      }
+    }
+    if (failed.length) {
+      emit("notify", `渠道测试完成：${ok} 个可用，${failed.length} 个失败（${failed.join("、")}）`, "error")
+    } else {
+      emit("notify", `渠道测试完成：${ok} 个搜索源全部可用`)
+    }
+  } finally {
+    testingAll.value = false
+  }
+}
+
+// -------------------------------------------------------------- 源 SHEET
+const sheetVisible = ref(false)
+const sheetSource = ref("")
+
+const sheetSourceTitle = computed(() => (sheetSource.value ? sourceTitle(sheetSource.value) : ""))
+
+function openSourceRow(value) {
+  if (isTgSource(value)) {
+    // 原型：TG 频道没有独立配置，频道列表在「频道监控 / TG 账号」分组维护。
+    emit("notify", "TG 频道没有独立配置，频道列表在「频道监控 / TG 账号」分组维护", "info")
+    return
+  }
+  if (!sourceHasGroups(value)) {
+    emit("notify", "该源没有独立配置项", "info")
+    return
+  }
+  sheetSource.value = value
+  sheetVisible.value = true
+}
+
+function onSheetClosed(visible) {
+  if (!visible) sheetSource.value = ""
+}
+
+onMounted(() => {
+  void loadChannels()
+})
 </script>
 
 <style scoped>
@@ -225,5 +471,15 @@ const commonGroups = computed(() =>
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.source-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.source-sheet-footer {
+  padding: 12px 16px;
 }
 </style>

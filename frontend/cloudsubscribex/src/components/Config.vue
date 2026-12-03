@@ -150,6 +150,7 @@
                   @load-options="loadDynamicOptions"
                   @refresh-options="refreshDynamicOptions"
                   @notify="notify"
+                  @save="save"
                   @goto-tg-monitor="gotoTgMonitor" />
                 <DownloadTransferPage
                   v-else-if="currentSection?.value === 'subscribe-sync' && configSubView === 'transfer'"
@@ -158,6 +159,7 @@
                   :config="config"
                   :options="options"
                   @scan="openQrCode"
+                  @save="save"
                   @notify="notify" />
                 <ConfigSection
                   v-else-if="currentSection"
@@ -477,8 +479,12 @@ const config = reactive(JSON.parse(JSON.stringify(props.initialConfig || {})))
 const activeTab = ref("common")
 
 // 3.8.0：订阅同步下的子页切换（复刻原型）：配置列表 / 搜索渠道 /
-// 下载转存；切分组时回到配置列表。
-const configSubView = ref("list")
+// 下载转存；切分组时回到搜索渠道。
+// 3.8.6：默认子视图从配置列表改成搜索渠道——原型订阅同步 section
+// 的页面分段器没有“配置列表”这一页，搜索渠道才是默认页；
+// 配置列表仍保留在分段器里（订阅接管 / 榜单 / 洗版等字段在设置弹窗
+// 里只有这里能看到），保存/脏状态行为不变。
+const configSubView = ref("channels")
 const CONFIG_SUBVIEWS = [
   {value: "list", label: "配置列表", icon: "mdi-format-list-bulleted"},
   {value: "channels", label: "搜索渠道", icon: "mdi-magnify"},
@@ -487,7 +493,7 @@ const CONFIG_SUBVIEWS = [
 function gotoTgMonitor() {
   // TG 频道列表由其他功能 → 频道监控分组维护。
   activeTab.value = "other"
-  configSubView.value = "list"
+  configSubView.value = "channels"
 }
 
 // 3.8.1：Dock「智能体检」弹窗开关；「全量生成STRM」与首页 Dock 同款：
@@ -538,7 +544,7 @@ function restoreConfig() {
 
 function onNavClick(val, event) {
   activeTab.value = val;
-  configSubView.value = "list";
+  configSubView.value = "channels";
   if (event?.currentTarget) {
     event.currentTarget.scrollIntoView({behavior: "smooth", inline: "center", block: "nearest"});
   }

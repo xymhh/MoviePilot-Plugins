@@ -9,7 +9,11 @@
   - 下载到本地 /downloads/：非 115 源先下载到本地，再走 MP 下载器
     监控 + 整理链搬到 115 媒体库。
   - 转存控制（动漫优先下载合集、跳过其他季目录、跨季路径守卫、
-    媒体库已存在时跳过转存）与订阅范围整组在订阅管理页，不在本页。 -->
+    媒体库已存在时跳过转存）与订阅范围整组在订阅管理页，不在本页。
+  - 3.8.6：凭证行从行内展开改成 v-dialog 弹层（原型 openDriveSheet，
+    与搜索源 SHEET 同形）：sheet 头是“盘名 · 凭证配置”+ 目标盘/
+    登录徽标，内含凭证配置组 + 扫码登录组（扫码登录按钮 + 二维码
+    占位）+ 底部 关闭 / 保存（保存走现有保存链，不另起保存逻辑）。 -->
 <template>
   <div ref="downloadTransferScopeRef" class="csx-scope download-transfer-page">
     <AppleSettingsGroup
@@ -21,44 +25,13 @@
         :key="drive.value"
         :title="drive.title"
         :description="drive.note"
-        :subtray-open="openDrive === drive.value"
-        :no-border="drive.value === drives[drives.length - 1]?.value">
+        :no-border="drive.value === drives[drives.length - 1]?.value"
+        @click="openDriveSheet(drive.value)">
         <template #badge>
           <span v-if="drive.value === targetDrive" class="csx-badge csx-badge--pink">目标盘</span>
         </template>
         <span :class="['csx-badge', loginBadgeClass(drive.value)]">{{ loginStatusText(drive.value) }}</span>
-        <v-btn
-          variant="text"
-          size="small"
-          :prepend-icon="openDrive === drive.value ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-          @click="openDrive = openDrive === drive.value ? '' : drive.value">
-          {{ openDrive === drive.value ? "收起" : "凭证" }}
-        </v-btn>
-        <template #subtray>
-          <div class="drive-credential">
-            <div v-for="field in drive.fields" :key="field.key" class="drive-credential-field">
-              <label class="drive-credential-label">{{ field.label }}</label>
-              <v-text-field
-                :model-value="config[field.key] || ''"
-                :type="field.type === 'password' ? 'password' : 'text'"
-                :placeholder="field.placeholder || ''"
-                variant="outlined"
-                density="compact"
-                hide-details
-                autocomplete="off"
-                @update:model-value="config[field.key] = $event" />
-              <div v-if="field.hint" class="drive-credential-hint">{{ field.hint }}</div>
-            </div>
-            <div class="drive-credential-actions">
-              <v-btn variant="outlined" size="small" prepend-icon="mdi-qrcode-scan" @click="emit('scan', drive.value)">
-                扫码登录
-              </v-btn>
-              <span v-if="drive.value === '115'" class="drive-credential-hint">
-                与网盘驱动页共用同一份 115 Cookie。
-              </span>
-            </div>
-          </div>
-        </template>
+        <v-icon icon="mdi-chevron-right" size="18" />
       </AppleSettingsRow>
     </AppleSettingsGroup>
 
@@ -98,6 +71,65 @@
         </span>
       </div>
     </AppleSettingsGroup>
+
+    <!-- 网盘凭证 SHEET（原型 openDriveSheet）。 -->
+    <v-dialog v-model="sheetVisible" max-width="640" :content-class="dialogContentClass">
+      <v-card v-if="sheetDrive" class="drive-sheet-card">
+        <v-card-title class="drive-sheet-header d-flex align-center ga-2">
+          <v-icon icon="mdi-cloud-download-outline" color="primary" />
+          {{ sheetDrive.title }} · 凭证配置
+          <span v-if="sheetDrive.value === targetDrive" class="csx-badge csx-badge--pink">目标盘</span>
+          <span :class="['csx-badge', loginBadgeClass(sheetDrive.value)]">{{ loginStatusText(sheetDrive.value) }}</span>
+          <v-spacer />
+          <v-btn icon="mdi-close" size="small" variant="text" title="关闭" @click="sheetVisible = false" />
+        </v-card-title>
+        <v-card-text class="drive-sheet-body">
+          <div v-if="sheetDrive.value === '115'" class="csx-callout csx-callout--info">
+            <v-icon size="18" color="info" icon="mdi-information-outline" />
+            <span>这是分享直存的目标盘，凭证与「网盘驱动」页共用同一份 115 账号，在任一处修改都会同步到另一处。</span>
+          </div>
+          <AppleSettingsGroup title="凭证配置" icon="mdi-key-outline">
+            <div class="drive-credential">
+              <div v-for="field in sheetDrive.fields" :key="field.key" class="drive-credential-field">
+                <label class="drive-credential-label">{{ field.label }}</label>
+                <v-text-field
+                  :model-value="config[field.key] || ''"
+                  :type="field.type === 'password' ? 'password' : 'text'"
+                  :placeholder="field.placeholder || ''"
+                  variant="outlined"
+                  density="compact"
+                  hide-details
+                  autocomplete="off"
+                  @update:model-value="config[field.key] = $event" />
+                <div v-if="field.hint" class="drive-credential-hint">{{ field.hint }}</div>
+              </div>
+              <div v-if="!sheetDrive.fields.length" class="csx-callout csx-callout--info">
+                <span>该网盘暂无凭证字段。</span>
+              </div>
+            </div>
+          </AppleSettingsGroup>
+          <AppleSettingsGroup title="扫码登录" icon="mdi-qrcode-scan">
+            <AppleSettingsRow
+              :title="qrButtonLabel(sheetDrive.value)"
+              :description="qrTip(sheetDrive.value)"
+              :no-border="true">
+              <v-btn variant="tonal" size="small" prepend-icon="mdi-qrcode-scan" @click="emit('scan', sheetDrive.value)">
+                扫码登录
+              </v-btn>
+            </AppleSettingsRow>
+            <div class="drive-qr-placeholder">
+              <v-icon icon="mdi-qrcode" size="40" />
+              <span>扫码登录占位：点「扫码登录」打开登录二维码，扫码成功后凭证自动回填</span>
+            </div>
+          </AppleSettingsGroup>
+        </v-card-text>
+        <v-card-actions class="drive-sheet-footer">
+          <v-spacer />
+          <v-btn variant="text" size="small" @click="sheetVisible = false">关闭</v-btn>
+          <v-btn color="primary" variant="flat" size="small" @click="emit('save')">保存</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
@@ -113,12 +145,12 @@ const props = defineProps({
   config: { type: Object, required: true },
   options: { type: Object, default: () => ({}) },
 })
-const emit = defineEmits(["scan", "notify"])
+const emit = defineEmits(["scan", "notify", "save"])
 
 // 3.8.4：根 scope 须向主题同步注册（同 DashboardPage），否则暗色宿主
-// 下本页卡片恒为浅色。
+// 下本页卡片恒为浅色；dialogContentClass 给凭证 SHEET 弹层兜住主题隔离。
 const downloadTransferScopeRef = ref(null)
-useCsxHostTheme(downloadTransferScopeRef)
+const { dialogContentClass } = useCsxHostTheme(downloadTransferScopeRef)
 
 // 7 个盘（原型口径）；凭证键以后端 core/config.py 白名单为准。
 const DRIVES = [
@@ -157,7 +189,7 @@ const DRIVES = [
   },
   {
     value: "tianyi",
-    title: "天翼",
+    title: "天翼云盘",
     note: "天翼云盘",
     fields: [
       { key: "tianyi_cookie", label: "天翼 Cookie", type: "password" },
@@ -183,8 +215,6 @@ const drives = computed(() => {
 
 const targetDrive = computed(() => String(props.config.cloud_drive || "115"))
 
-const openDrive = ref("")
-
 function accountState(value) {
   const accounts = props.options.accounts || props.options.searchAccounts || {}
   const entry = accounts?.[value]
@@ -209,6 +239,33 @@ function loginBadgeClass(value) {
   if (text === "已登录" || text === "已填凭证") return "csx-badge--green"
   if (text === "未登录") return "csx-badge--red"
   return "csx-badge--neutral"
+}
+
+// 扫码登录文案（原型 openDriveSheet 的 qrBtn / qrTip 口径）。
+const QR_TEXT = {
+  "115": { btn: "115客户端扫码登录", tip: "请使用 115 客户端 App 扫描二维码登录，扫码成功后凭证自动回填" },
+  "123": { btn: "123云盘 App 扫码", tip: "请使用 123云盘 App 扫描二维码登录，扫码成功后凭证自动回填" },
+  quark: { btn: "夸克 App 扫码", tip: "请使用夸克 App 扫描二维码登录，扫码成功后凭证自动回填" },
+  alipan: { btn: "阿里云盘 App 扫码", tip: "请使用阿里云盘 App 扫描二维码登录，扫码成功后凭证自动回填" },
+  guangya: { btn: "扫码授权", tip: "请使用光鸭云盘 App 扫描二维码授权，扫码成功后凭证自动回填" },
+  tianyi: { btn: "小翼管家 / 支付宝 / 天翼云盘 App 扫码", tip: "请使用小翼管家 / 支付宝 / 天翼云盘 App 扫描二维码登录，扫码成功后凭证自动回填" },
+  yun139: { btn: "中国移动云盘 App 扫码", tip: "请使用中国移动云盘 App 扫描二维码登录，扫码成功后凭证自动回填" },
+}
+
+function qrButtonLabel(value) {
+  return QR_TEXT[value]?.btn || "扫码登录"
+}
+
+function qrTip(value) {
+  return QR_TEXT[value]?.tip || "扫码成功后凭证自动回填"
+}
+
+const sheetVisible = ref(false)
+const sheetDrive = ref(null)
+
+function openDriveSheet(value) {
+  sheetDrive.value = drives.value.find((d) => d.value === value) || null
+  if (sheetDrive.value) sheetVisible.value = true
 }
 
 const shareLink = ref("")
@@ -278,11 +335,27 @@ async function directTransfer() {
   color: var(--csx-text-secondary);
 }
 
-.drive-credential-actions {
+.drive-qr-placeholder {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px dashed var(--csx-border-hairline);
+  border-radius: 12px;
+  font-size: 0.78rem;
+  color: var(--csx-text-secondary);
+  line-height: 1.5;
+}
+
+.drive-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.drive-sheet-footer {
+  padding: 12px 16px;
 }
 
 .direct-transfer {

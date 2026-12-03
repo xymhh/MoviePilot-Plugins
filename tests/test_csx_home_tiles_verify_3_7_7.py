@@ -242,7 +242,8 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
         # 就绪门控要求 7 个页签分组都有 group；7 组全有静态来源，不用等
         # 动态 schema：网盘驱动靠 basic 的 8 个静态键（DRIVE_BASIC_KEYS），
         # 搜索靠 createCommonSearchGroups（无 searchSchemas 也有），
-        # 渠道管理靠 tg + checkin 的 baseGroups——首屏配置一加载完门就开。
+        # 渠道管理靠 tg（3.8.6 拆成频道监控/TG账号/监控频道/画质偏好 4 组）
+        # + checkin 的 baseGroups——首屏配置一加载完门就开。
         workbench = _read(WORKBENCH)
         self.assertIn("tabConfigLoaded.value", workbench, "门控应等配置加载完")
         self.assertIn("(section.groups || []).length > 0", workbench, "门控应逐组检查 groups")
@@ -253,7 +254,8 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
         self.assertIn("...createCommonSearchGroups(resourceTypeItems)", search, "搜索分组应含静态通用组")
         checkin = _read(FIELDS_CHECKIN)
         self.assertIn("const baseGroups = [", checkin, "签到分组应含静态 baseGroups")
-        self.assertIn('sources: [{from: "tg"}, {from: "checkin"}]', tab_fields, "渠道管理分组应是 tg + checkin")
+        self.assertIn('{from: "tg", keys: ["tg_monitor_enabled"], groupTitle: "频道监控"}', tab_fields, "渠道管理分组应含 tg 频道监控静态组")
+        self.assertIn('{from: "checkin"}', tab_fields, "渠道管理分组应含 checkin 静态组")
 
     def test_enabled_rule_matches_header_chip(self):
         # tile 的 enabled 与卡头"已启用 n / 8"同一口径：该模块页签分组里
@@ -269,8 +271,8 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
         self.assertIn("已启用 n / 8", page, "卡头应是已启用 n / 8（七模块 + 签到服务）")
 
     def test_version_is_3_8_2(self):
-        # Howard 验证用的版本号：刷新后插件管理里应是 3.8.5，不是 3.8.4。
-        self.assertIn('VERSION = "3.8.5"', _read(VERSION_PY), "当前版本应是 3.8.5")
+        # Howard 验证用的版本号：刷新后插件管理里应是 3.8.6，不是 3.8.5。
+        self.assertIn('VERSION = "3.8.6"', _read(VERSION_PY), "当前版本应是 3.8.6")
 
 
 if __name__ == "__main__":

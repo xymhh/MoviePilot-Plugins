@@ -110,7 +110,8 @@
           :section="tabSection('search')"
           :dirty="tabDirty"
           :saving="tabSaving"
-          @save="saveTabConfig" />
+          @save="saveTabConfig"
+          @goto-tg-monitor="mainTab = 'channels'" />
       </div>
 
       <div v-show="mainTab === 'subscribe'" class="workspace-pane subscribe-pane">

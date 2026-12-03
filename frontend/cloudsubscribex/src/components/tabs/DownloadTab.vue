@@ -16,6 +16,20 @@
 
     <!-- 3.7.5：下载失败记录表已删（表组件与数据层一并删除，后端失败记录
       接口亦删，洗版入口除外）。 -->
+    <!-- 3.8.6：复刻原型下载转存页——挂 DownloadTransferPage（下载支持
+      的网盘 7 行点开是凭证 SHEET + 链接直达转存 + 下载到本地），
+      与设置页订阅同步 → 下载转存子页同一组件；扫码登录仍需在设置页
+      完成，这里经 tabConfigHandlers.settingsNotice 给提示，不静默失效。 -->
+    <section aria-label="下载转存" class="mt-4">
+      <DownloadTransferPage
+        :api="api"
+        :plugin-id="pluginId"
+        :config="config"
+        :options="options"
+        @scan="tabHandlers.settingsNotice('scan')"
+        @notify="tabHandlers.notify"
+        @save="emit('save')" />
+    </section>
     <section aria-label="下载管理配置" class="mt-4">
       <div class="text-subtitle-1 mb-2">下载管理配置</div>
       <TabConfigSection
@@ -31,7 +45,9 @@
 </template>
 
 <script setup>
+import { inject } from "vue";
 import OfflineTasksPanel from "../dialogs/OfflineTasksPanel.vue";
+import DownloadTransferPage from "../config/DownloadTransferPage.vue";
 import TabConfigSection from "./TabConfigSection.vue";
 
 const props = defineProps({
@@ -48,4 +64,10 @@ const props = defineProps({
 const emit = defineEmits([
   "save",
 ])
+
+// PluginWorkbench 提供（provide/inject）：与 TabConfigSection 同一套 handler。
+const tabHandlers = inject("tabConfigHandlers", {
+  notify: () => {},
+  settingsNotice: () => {},
+})
 </script>
