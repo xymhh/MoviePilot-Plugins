@@ -135,10 +135,11 @@ class TestSidebarGroupsIconsCounts(unittest.TestCase):
         self.assertIn("sidebar-nav-item--active", template)
         self.assertIn("sidebar-active-pill", template)
 
-    def test_sidebar_width_kept_162px(self):
+    def test_sidebar_width_kept_236px(self):
+        # 3.8.0：左栏 236px（复刻原型），不再是 162px。
         sidebar = _style_block(SIDEBAR, ".config-sidebar")
-        self.assertIn("width: 162px", sidebar)
-        self.assertIn("flex: 0 0 162px", sidebar)
+        self.assertIn("width: 236px", sidebar)
+        self.assertIn("flex: 0 0 236px", sidebar)
 
 
 class TestFlatGroupList(unittest.TestCase):
@@ -261,8 +262,11 @@ class TestBottomBarSave(unittest.TestCase):
         self.assertIn('class="save-config-button"', footer)
         self.assertIn('@click="save"', footer)
         self.assertIn(':loading="saving"', footer)
-        # 截图的捐赠/授权、全量同步不进 CSX：底栏不新增按钮。
-        self.assertNotIn("全量同步", footer)
+        # 3.8.0：底栏是 Dock——右侧新增全量同步（调 fullSync，仍是
+        # 全页唯一保存入口旁的同步入口）；捐赠不进 CSX。
+        self.assertIn("全量同步", footer)
+        self.assertIn('@click="fullSync"', footer)
+        self.assertIn(":loading=\"fullSyncing\"", footer)
         self.assertNotIn("捐赠", footer)
 
     def test_footer_is_static_full_width_bar(self):
@@ -337,7 +341,9 @@ class TestSettingsStructureUnchanged(unittest.TestCase):
         self.assertIn('<main class="config-main">', CONFIG)
 
     def test_nav_groups_and_common_kept(self):
-        for name in ("常用设置", "追更", "转存", "播放", "通知与签到", "渠道", "网盘与基础"):
+        # 3.8.0：6 个任务组改名重组（基础设置/订阅同步/网盘管理/
+        # STRM生成/其他功能/系统配置），常用设置仍排第一。
+        for name in ("常用设置", "基础设置", "订阅同步", "网盘管理", "STRM生成", "其他功能", "系统配置"):
             self.assertIn(f'name: "{name}"', CONFIG)
         self.assertIn('value: "common"', CONFIG)
 

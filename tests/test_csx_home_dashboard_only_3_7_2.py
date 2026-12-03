@@ -220,23 +220,30 @@ class TestDashboardOnlyHome(unittest.TestCase):
 
     def test_tabs_sticky_within_single_scroll_area(self):
         # 3.7.6：页签切换条已删，不再有页签栏 sticky；唯一滚动区仍是
-        # .workspace-body，顶栏固定在滚动区外的外层 flex 列里。
+        # 顶栏之外的外层容器。3.8.0：顶栏与滚动区都搬进 CsxWindow 壳——
+        # <header> 在 .csx-window-body 之前，body 是唯一实际滚动区
+        # （overflow-y: auto，见 csx-theme.css）；.workspace-body 在
+        # 它里面按内容撑开，保留 overflow 规则但不内滚。
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
         style = "".join(body for _attrs, body in _style_blocks(workbench))
         self.assertNotIn(".workspace-tabs-wrap", workbench, "3.7.6 页签切换条已删")
         self.assertNotIn("position: sticky", style, "3.7.6 不再有页签栏 sticky")
-        template = re.sub(
-            r"<!--.*?-->", "", workbench.split("<script")[0], flags=re.DOTALL
-        )
+        window = _read(os.path.join(COMPONENTS, "CsxWindow.vue"))
+        template = window.split("<template>", 1)[1]
         self.assertLess(
             template.index("<header"),
-            template.index('class="workspace-body"'),
+            template.index('class="csx-window-body"'),
             "顶栏应在滚动区之外（外层 flex 列），不跟内容走",
         )
+        theme = _read(os.path.join(SRC, "styles", "csx-theme.css"))
+        body_rule = re.search(r"\.csx-window-body\s*\{([^}]*)\}", theme)
+        self.assertIsNotNone(body_rule)
+        self.assertIn("overflow-y: auto", body_rule.group(1), "唯一实际滚动区是 .csx-window-body")
+        self.assertIn("overflow-x: hidden", body_rule.group(1), "唯一滚动区仍不得横向溢出")
+        self.assertIn("<CsxWindow", workbench, "工作台应挂 CsxWindow 窗口壳")
         body_rule = re.search(r"\.workspace-body\s*\{([^}]*)\}", style)
         self.assertIsNotNone(body_rule)
-        self.assertIn("overflow-y: auto", body_rule.group(1), "唯一滚动区仍是 .workspace-body")
-        self.assertIn("overflow-x: hidden", body_rule.group(1), "唯一滚动区仍不得横向溢出")
+        self.assertIn("overflow-y: auto", body_rule.group(1), "内容容器仍保留 overflow-y: auto")
 
     def test_dashboard_tab_switch_scrolls_to_top(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
@@ -293,8 +300,10 @@ class TestDashboardNavigation(unittest.TestCase):
         # stop-all（停止全部），emit 随之变为五项。
         self.assertIn('defineEmits(["navigate", "open-cache", "immediate-search", "open-config", "stop-all"])', page)
         self.assertIn("function navTo(value)", page)
-        self.assertIn('if (props.embedded) emit("navigate", value)', page)
-        self.assertIn("else goTab(value)", page, "独立仪表盘保持写 sessionStorage")
+        # 3.8.0：签到服务格复用 channels 分组（target 映射），其余直通。
+        self.assertIn('const target = value === "checkin" ? "channels" : value', page)
+        self.assertIn('if (props.embedded) emit("navigate", target)', page)
+        self.assertIn("else goTab(target)", page, "独立仪表盘保持写 sessionStorage")
 
     def test_embedded_hides_header_and_quick_actions(self):
         # 3.7.4：底部「快捷操作」卡已直接删除（入口都在格子/页签里），
@@ -317,7 +326,7 @@ class TestDashboardNavigation(unittest.TestCase):
         # 七模块格子——tile 发 navigate，工作台 onDashboardNavigate 切页签。
         self.assertNotIn("@click=\"navTo('channels')\"", page, "3.7.6 频道卡已删，不再有直切渠道页签的按钮")
         self.assertIn("function navTo(value)", page)
-        self.assertIn('if (props.embedded) emit("navigate", value)', page)
+        self.assertIn('if (props.embedded) emit("navigate", target)', page)
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
         self.assertIn('@navigate="onDashboardNavigate"', workbench, "格子 navigate 由工作台接住切页签")
         self.assertIn("function onDashboardNavigate(value)", workbench)

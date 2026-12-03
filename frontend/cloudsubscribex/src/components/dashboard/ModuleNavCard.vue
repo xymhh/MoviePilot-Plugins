@@ -1,5 +1,5 @@
-<!-- 3.7.0 首页重构：七模块导航卡（115STRM 首页“功能配置概览”8 tile 的
-  plain Vuetify 翻译，7 项即 CSX 七模块）。每 tile 是可点击的 v-card，
+<!-- 3.7.0 首页重构：八格导航卡（115STRM 首页“功能配置概览”8 tile 的
+  plain Vuetify 翻译，8 格 = CSX 七模块 + 签到服务）。每 tile 是可点击的 v-card，
   点按跳到对应页签（经 sessionStorage 指名首屏页签，见 DashboardPage.goTab）
   或渠道管理直达路由；启用状态由父组件从已有状态传入（七模块开关计数，
   本组件不拉接口）。

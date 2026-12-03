@@ -106,22 +106,22 @@ class TestSubsourcesSplit(unittest.TestCase):
 
     def test_config_nav_and_provider_names_follow_split(self):
         source = _read("frontend/cloudsubscribex/src/components/Config.vue")
-        # v1.29.5：导航是常用设置 + 6 个任务组直出，不再有 13 个技术分组。
+        # 3.8.0：导航是常用设置 + 6 个新任务组直出，不再有 13 个技术分组。
         for value in (
             "common",
-            "tracking",
-            "transfer",
-            "playback",
-            "notify",
-            "channels",
-            "drive",
+            "basic",
+            "subscribe-sync",
+            "drive-mgmt",
+            "strm-gen",
+            "other",
+            "system",
         ):
             self.assertIn(f'"{value}"', source)
         # 旧 13 个技术分组的 section value 不再出现在导航/取数逻辑里
         #（"search"/"checkin" 仍是后端 ui_options scope 名，见
-        # optionScopeByTab 与 onMounted 的 loadOptions("search")，不在此列）。
+        # optionScopeByTab 与 onMounted 的 loadOptions("search")，不在此列；
+        # "basic" 3.8.0 起是任务组名，不在此列）。
         for value in (
-            '"basic"',
             '"organize"',
             '"subscribe"',
             '"subsources"',
@@ -138,7 +138,7 @@ class TestSubsourcesSplit(unittest.TestCase):
         )
         self.assertIsNotNone(provider_names)
         body = provider_names.group(1)
-        self.assertIn('s.value === "tracking"', body)
+        self.assertIn('s.value === "subscribe-sync"', body)
         self.assertNotIn('s.value === "subsources"', body)
         self.assertNotIn('s.value === "subscribe"', body)
 
@@ -150,12 +150,14 @@ class TestSubsourcesSplit(unittest.TestCase):
 
 @unittest.skipIf(shutil.which("node") is None, "node 不可用")
 class TestSectionAssemblyRuntime(unittest.TestCase):
-    """真实跑一遍 createConfigSections：6 个任务分组、239 项、key 无重叠。
+    """真实跑一遍 createConfigSections：6 个任务分组、251 项、key 无重叠。
 
     v1.29.9 阶段 3 在转存组“整理队列”再加 funnel_phase3_enabled，
     转存组 73→74、总数 234→235；v1.32.0 在转存组加
     cross_transfer_real_name_retention_hours，转存组 74→75、总数 235→236
     （高级字段数不变，本键不 advanced）。
+    3.8.0：6 组改名重组（基础设置/订阅同步/网盘管理/STRM生成/其他功能/
+    系统配置），232 − 11 漏斗键 + 驱动静态 30 = 251；高级字段 36 + 30 = 66。
     """
 
     def test_sections_assemble(self):
@@ -175,8 +177,8 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
             "  valuesUnique: new Set(sections.map((s) => s.value)).size === sections.length,\n"
             "  counts: Object.fromEntries(sections.map((s) => [s.value, "
             "(s.groups || []).flatMap((g) => g.fields || []).length])),\n"
-            "  trackingSubtabs: (byValue.tracking.subtabs || []).map((t) => t.value),\n"
-            "  channelsSubtabs: (byValue.channels.subtabs || []).map((t) => t.value),\n"
+            "  trackingSubtabs: (byValue[\"subscribe-sync\"].subtabs || []).map((t) => t.value),\n"
+            "  otherSubtabs: (byValue.other.subtabs || []).map((t) => t.value),\n"
             "  totalKeys: allKeys.length,\n"
             "  uniqueKeys: new Set(allKeys).size,\n"
             "  advancedKeys: advancedKeys.length,\n"
@@ -208,33 +210,31 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
         self.assertEqual(data["sections"], 6)
         self.assertEqual(
             data["values"],
-            ["tracking", "transfer", "playback", "notify", "channels", "drive"],
+            ["basic", "subscribe-sync", "drive-mgmt", "strm-gen", "other", "system"],
         )
         self.assertTrue(data["valuesUnique"])
         self.assertEqual(
             data["counts"],
             {
-                "tracking": 91,
-                # 阶段 E：转存 +3、通知 -3、渠道 -1（见 regroup 测试注释）。
-                # 3.2.0 media_exists 守卫：转存 +1（media_exists_guard_enabled）。
-                # #46：转存 −8（fields/transfer.js 删 8 个与 definition.py 重复的上传字段，见 regroup 测试注释），总数 240→232。
-                "transfer": 75,
-                "playback": 18,
-                "notify": 18,
-                "channels": 23,
-                "drive": 7,
+                # 3.8.0：6 组重组，232 − 11 漏斗键 + 驱动静态 30 = 251。
+                "basic": 7,
+                "subscribe-sync": 148,
+                "drive-mgmt": 46,
+                "strm-gen": 26,
+                "other": 15,
+                "system": 9,
             },
         )
         self.assertEqual(
             data["trackingSubtabs"],
-            ["douban", "maoyan", "tmdb", "mikan", "bangumi", "anilist", "netflix"],
+            ["common", "douban", "maoyan", "tmdb", "mikan", "bangumi", "anilist", "netflix"],
         )
-        self.assertEqual(data["channelsSubtabs"], ["common"])
-        self.assertEqual(data["totalKeys"], 232)
-        self.assertEqual(data["uniqueKeys"], 232)
+        self.assertEqual(data["otherSubtabs"], [])
+        self.assertEqual(data["totalKeys"], 251)
+        self.assertEqual(data["uniqueKeys"], 251)
         # 静态高级字段：organize 8（v1.30.0 阶段 4 删 organize_source_path）
-        # + upgrade 11 + strm 9 + emby 4 + checkin 4。
-        self.assertEqual(data["advancedKeys"], 36)
+        # + upgrade 11 + strm 9 + emby 4 + checkin 4 + 3.8.0 驱动静态 30。
+        self.assertEqual(data["advancedKeys"], 66)
 
 
 class TestGroupFolding(unittest.TestCase):

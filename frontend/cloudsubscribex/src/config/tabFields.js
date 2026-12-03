@@ -8,7 +8,7 @@
 // 分组口径（csx-seven-modules.md）：
 // - 搜索：search 通用设置 + 后端动态搜索渠道 schema；
 // - 订阅：追更（basic 11 + subscribe + subsources）+ 洗版 upgrade +
-//   订阅范围 + 整理队列里的漏斗键（funnel_*，订阅进漏斗）；
+//   订阅范围；
 // - 下载：transfer 剩余的转存控制/媒体识别/aria2/上传键 + 跨盘缓存目录；
 // - 整理：organize.js 全部 8 键 + transfer.js 前部整理开关
 //   （mp_organize_after_share_save / organize_subtitles /
@@ -94,23 +94,8 @@ const ORGANIZE_TRANSFER_KEYS = [
   "organize_staging_cleanup",
 ];
 
-// transfer 里属于订阅的键：订阅范围 3 键 + 漏斗 11 键。
-const SUBSCRIBE_TRANSFER_KEYS = [
-  "subscribe_filter_mode",
-  "exclude_subscribes",
-  "include_subscribes",
-  "funnel_enabled",
-  "funnel_recent_done_window_hours",
-  "funnel_phase1_enabled",
-  "funnel_phase2_enabled",
-  "funnel_phase3_enabled",
-  "funnel_target_dir",
-  "funnel_trigger",
-  "funnel_inflight_lease_seconds",
-  "funnel_max_attempts",
-  "funnel_dedup_strict",
-  "funnel_scan_dry_run",
-];
+// transfer 里属于订阅的键：订阅范围 3 键（3.8.0：漏斗 11 键已删）。
+const SUBSCRIBE_TRANSFER_KEYS = ["subscribe_filter_mode", "exclude_subscribes", "include_subscribes"];
 
 // notify 里属于 STRM 的键：入库通知 4 键在 playback 组里已含 media_server_*，
 // 这里只列媒体库通知 5 键；入库通知 4 键见 STRM_TAB_NOTIFY_KEYS。
@@ -179,7 +164,7 @@ export const TAB_LAYOUT = [
       {from: "subscribe"},
       {from: "subsources"},
       {from: "upgrade"},
-      {from: "transfer", keys: SUBSCRIBE_TRANSFER_KEYS, groupTitle: "订阅与漏斗"},
+      {from: "transfer", keys: SUBSCRIBE_TRANSFER_KEYS, groupTitle: "订阅范围"},
     ],
     subtabsFrom: "subsources",
   },

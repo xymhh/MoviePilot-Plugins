@@ -130,12 +130,19 @@ class TestHomeLayoutGrid(unittest.TestCase):
 
 class TestNoNewGlobalCss(unittest.TestCase):
     def test_no_new_global_css_files(self):
-        for banned in ("csx-theme.css", "tokens.css", "apple-theme.css"):
+        # 3.8.0：styles/csx-theme.css 是任务书指定的复刻主题（115STRM
+        # apple-theme.css 改名前缀），唯一允许的全局 CSS；tokens.css 与
+        # 未改名的 apple-theme.css 仍禁。
+        for banned in ("tokens.css", "apple-theme.css"):
             found = []
             for root, _dirs, files in os.walk(SRC):
                 if banned in files:
                     found.append(os.path.join(root, banned))
             self.assertEqual(found, [], f"不许新增全局 CSS {banned}：{found}")
+        self.assertTrue(
+            os.path.exists(os.path.join(SRC, "styles", "csx-theme.css")),
+            "3.8.0 应有复刻主题 styles/csx-theme.css",
+        )
 
     def test_new_component_styles_are_scoped(self):
         for name in ("DashboardPage.vue", *NEW_COMPONENTS):

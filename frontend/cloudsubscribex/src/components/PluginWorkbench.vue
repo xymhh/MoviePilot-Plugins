@@ -1,34 +1,24 @@
 <template>
-  <div :class="['cloud-app-page', { 'is-host-dialog-page': isHostDialogPage }]">
-    <header class="app-header">
-      <v-btn
-        v-if="isHostDialogPage"
-        class="close-action"
-        variant="tonal"
-        color="primary"
-        icon="mdi-arrow-left"
-        title="返回"
-        aria-label="返回"
-        @click="closeHostDialog" />
-      <div class="app-identity">
-        <v-avatar color="primary" variant="tonal" size="42">
-          <v-icon icon="mdi-cloud-sync-outline" size="23" />
-        </v-avatar>
-        <div class="identity-text">
-          <div class="identity-title-row">
-            <h1>网盘订阅助手</h1>
-            <!-- 3.7.5：顶栏按 115STRM 首页截图重排——标题 + 已启用徽标。
-              页面在 MP 里能打开即插件已启用（与 DashboardPage 传给
-              SystemStatusCard 的 :plugin-enabled="true" 同一口径）；
-              3.7.4 真机验证确认的残留全部删掉：副文、版本 chip、
-              “同步中/就绪”状态 chip。 -->
-            <v-chip size="small" color="success" variant="tonal" class="enabled-chip">
-              <span class="enabled-dot" />已启用
-            </v-chip>
-          </div>
-        </div>
-      </div>
-    </header>
+  <!-- 3.8.0：115STRM 式毛玻璃窗口壳（复刻原型）：顶部 aurora 光晕 →
+    顶栏（圆角图标 + 标题 + 已启用/任务运行中徽标 + 副标题；右侧：
+    刷新状态 / 配置中心 / 关闭）→ 内容区。 -->
+  <CsxWindow
+    ref="csxWindowRef"
+    title="网盘订阅助手"
+    subtitle="搜索、订阅、下载、整理、STRM 一站式"
+    :task-running="taskRunning"
+    :on-close="isHostDialogPage ? closeHostDialog : null"
+    :class="['cloud-app-page', { 'is-host-dialog-page': isHostDialogPage }]">
+    <template #actions>
+      <button type="button" class="csx-btn csx-btn--ghost csx-btn--sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
+        <v-icon size="16" icon="mdi-refresh" />
+        <span>刷新状态</span>
+      </button>
+      <button type="button" class="csx-btn csx-btn--ghost csx-btn--sm" title="配置中心" @click="openConfig">
+        <v-icon size="16" icon="mdi-cog-outline" />
+        <span>配置中心</span>
+      </button>
+    </template>
 
     <!-- 3.7.2：首页只留仪表盘（DashboardPage 嵌入，115STRM 首页版式：
       账户 + 系统状态 → 七模块导航 → 转存统计 → 进行中任务 → 最近转存
@@ -57,6 +47,7 @@
         时显示；切到七页签时隐藏，不再与页签同屏。数据随工作台首屏加载。 -->
       <div v-show="mainTab === 'dashboard'" class="workspace-dashboard">
         <DashboardPage
+          ref="dashboardRef"
           embedded
           :api="api"
           :plugin-id="pluginId"
@@ -130,6 +121,13 @@
           <h2 class="pane-title">网盘整理</h2>
           <span class="pane-title-spacer" />
         </div>
+        <!-- 3.8.0：115STRM 式网盘整理工作台（源目录选择器 + 目录对卡片 +
+          2 开关 + 间隔定时 + 立即执行）；下方仍是整理配置。 -->
+        <OrganizeWorkbench
+          :api="api"
+          :plugin-id="pluginId"
+          :config="tabConfig"
+          :options="tabOptions" />
         <OrganizeTab
           :api="api"
           :plugin-id="pluginId"
@@ -254,7 +252,7 @@
     <v-snackbar v-model="fallbackVisible" :color="fallbackType" :style="snackbarTextStyle" location="top" timeout="3000">
       {{ fallbackMessage }}
     </v-snackbar>
-  </div>
+  </CsxWindow>
 </template>
 
 <script setup>
@@ -262,7 +260,9 @@ import {computed, defineAsyncComponent, nextTick, onMounted, provide, reactive, 
 import {useDisplay} from "vuetify";
 
 import ChannelManager from "./dashboard/ChannelManager.vue";
+import CsxWindow from "./CsxWindow.vue";
 import DashboardPage from "./dashboard/DashboardPage.vue";
+import OrganizeWorkbench from "./organize/OrganizeWorkbench.vue";
 import SearchTab from "./tabs/SearchTab.vue";
 import SubscribeTab from "./tabs/SubscribeTab.vue";
 import DownloadTab from "./tabs/DownloadTab.vue";
@@ -846,18 +846,33 @@ onMounted(() => {
 watch(mainTab, (tab, prev) => {
   const scope = TAB_OPTION_SCOPES[tab]
   if (scope) void loadTabOptions(scope).catch(() => {})
-  // 3.7.2：仪表盘↔页签切换时，nextTick 后把 .workspace-body 的
-  // scrollTop 置 0（仪表盘很长，不置 0 会落到页签内容中间）；页签
-  // 之间切换不置 0，保持现有行为。
+  // 3.7.2：仪表盘↔页签切换时，nextTick 后把滚动区 scrollTop 置 0
+  // （仪表盘很长，不置 0 会落到页签内容中间）；页签之间切换不置 0，
+  // 保持现有行为。3.8.0：实际滚动区是 CsxWindow 的 .csx-window-body，
+  // .workspace-body 只按内容撑开——两处都置 0（内层是兼容旧测试的
+  // 保留接线，实际生效的是窗口 body）。
   if (tab === "dashboard" || prev === "dashboard") {
     nextTick(() => {
       if (workspaceBodyRef.value) workspaceBodyRef.value.scrollTop = 0
+      csxWindowRef.value?.scrollBodyToTop?.()
     })
   }
 })
 const stoppableTaskCount = computed(
   () => (runtime.tasks || []).filter((task) => ["queued", "running"].includes(task.status)).length,
 )
+
+// 3.8.0：顶栏“任务运行中”徽标口径 = 有等待或运行中的任务。
+const taskRunning = computed(() => stoppableTaskCount.value > 0)
+
+// 3.8.0：顶栏“刷新状态”调仪表盘的 refreshAll（DashboardPage 已 expose）。
+const dashboardRef = ref(null)
+// 3.8.0：CsxWindow 窗口壳 ref（页签切换时经它把窗口滚动区滚回顶部）。
+const csxWindowRef = ref(null)
+const dashboardRefreshing = computed(() => Boolean(dashboardRef.value?.refreshing))
+function refreshDashboard() {
+  dashboardRef.value?.refreshAll?.()
+}
 
 // 3.7.6：立即搜索入口只剩首页底部快捷行（DashboardPage @immediate-search
 // 发给工作台确认框）；确认框本身仍在工作台，顶栏同步按钮已删。
@@ -939,9 +954,10 @@ async function clearCache(categories) {
 </script>
 
 <style scoped>
-/* #46 §6：上游结构样式——plain Vuetify，不自研类名。滚动骨架：全站唯一
-   滚动区是 .workspace-body（顶栏与 Tab 栏固定在外层 flex 列里，不跟内容
-   走）；不锁 html/body 滚动，表格与卡片内部不另设滚动区。 */
+/* #46 §6：上游结构样式——plain Vuetify，不自研类名。滚动骨架：3.8.0 起
+   全站唯一实际滚动区是 CsxWindow 的 .csx-window-body（顶栏固定在它之外
+   的外层 flex 列里，不跟内容走）；.workspace-body 在它里面按内容撑开，
+   不内滚；不锁 html/body 滚动，表格与卡片内部不另设滚动区。 */
 .cloud-app-page {
   display: flex;
   box-sizing: border-box;
