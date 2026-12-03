@@ -111,7 +111,9 @@ class TestNestedScopeRootsRegistered(unittest.TestCase):
                     if not ref:
                         unregistered.append(f"{relpath}：csx-scope 根没有 ref")
                         continue
-                    pattern = r"useCsxHostTheme\(\s*" + re.escape(ref) + r"\s*\)"
+                    # 3.8.5：入口调用多了可选第二参 props.hostSdk（显式传入
+                    # 官方 SDK），正则允许有或无第二参；内层根仍是单参调用。
+                    pattern = r"useCsxHostTheme\(\s*" + re.escape(ref) + r"(\s*,[^)]*)?\s*\)"
                     if not re.search(pattern, source):
                         unregistered.append(
                             f"{relpath}：根 ref {ref} 未调 useCsxHostTheme({ref})"
@@ -235,16 +237,18 @@ class TestBuiltDarkTokens(unittest.TestCase):
 
 class TestVersion384Consistent(unittest.TestCase):
     def test_version_3_8_4_consistent(self):
+        # 3.8.5：沿 3.8.4 的先例（旧文件版本断言跟当前版本走，名不变），
+        # 值与发版说明键改为 3.8.5；断言词改为 3.8.5 说明里实际有的词。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.8.4"', version_py)
+        self.assertIn('VERSION = "3.8.5"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.4")
-        notes = entry["history"]["v3.8.4"]
+        self.assertEqual(entry["version"], "3.8.5")
+        notes = entry["history"]["v3.8.5"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
-        self.assertIn("深色卡片", notes)
-        self.assertIn("useCsxHostTheme", notes)
+        self.assertIn("environment", notes)
+        self.assertIn("hostSdk", notes)
 
 
 if __name__ == "__main__":

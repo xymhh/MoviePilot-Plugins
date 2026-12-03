@@ -10,6 +10,7 @@
       ref="csxWindowRef"
       title="网盘订阅助手"
       subtitle="点击任意状态或功能模块即可直达对应配置分组"
+      :host-sdk="props.hostSdk"
       :on-close="isHostDialogPage ? closeHostDialog : null">
       <template #actions>
         <button type="button" class="csx-btn csx-btn--subtle csx-btn--sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
@@ -66,7 +67,6 @@ import DashboardPage from "./dashboard/DashboardPage.vue";
 import { useModuleSwitchCounts } from "../composables/useModuleSwitchCounts.js";
 import { useRuntimeData } from "../composables/useRuntimeData.js";
 import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
-const { dialogContentClass } = useCsxHostTheme();
 
 const Config = defineAsyncComponent(() => import("./Config.vue"));
 const ConfirmDialog = defineAsyncComponent(() => import("./dialogs/ConfirmDialog.vue"));
@@ -76,7 +76,14 @@ const props = defineProps({
   pluginId: { type: String, default: "CloudSubscribeX" },
   navKey: { type: String, default: "dashboard" },
   onClose: { type: Function, default: null },
+  // 3.8.5：宿主把官方 SDK v1 经 :host-sdk 传给联邦入口组件（见
+  // PluginHostProps.hostSdk）；主题同步改走 SDK 的 environment 能力。
+  hostSdk: { type: Object, default: null },
 });
+
+// 3.8.5：本页无 scope 根（只拿 dialogContentClass），显式 hostSdk 优先于
+// inject('moviepilot:sdk')，SDK 订阅仍由模块级单例建立一次。
+const { dialogContentClass } = useCsxHostTheme(null, props.hostSdk);
 
 const api = props.api;
 const pluginId = props.pluginId;

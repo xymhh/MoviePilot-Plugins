@@ -24,14 +24,19 @@ import ChannelManager from "./dashboard/ChannelManager.vue";
 
 // 3.8.2：渠道页的作用域根（见模板注释）。
 const channelsScopeRef = ref(null);
-useCsxHostTheme(channelsScopeRef);
 
 const props = defineProps({
   api: { type: [Object, Function], default: () => ({}) },
   pluginId: { type: String, default: "CloudSubscribeX" },
   navKey: { type: String, default: "channels" },
   onClose: { type: Function, default: null },
+  // 3.8.5：宿主把官方 SDK v1 经 :host-sdk 传给联邦入口组件（见
+  // PluginHostProps.hostSdk）；主题同步改走 SDK 的 environment 能力。
+  hostSdk: { type: Object, default: null },
 });
+
+// 3.8.5：显式 hostSdk 优先于 inject('moviepilot:sdk')。
+useCsxHostTheme(channelsScopeRef, props.hostSdk);
 
 const api = props.api;
 const pluginId = props.pluginId;

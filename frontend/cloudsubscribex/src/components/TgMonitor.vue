@@ -343,14 +343,18 @@ import { useCsxHostTheme } from "../composables/useCsxHostTheme.js"
 // 3.8.2：本组件可独立挂载（AppPageTgMonitor 直挂，无 CsxWindow），
 // 根节点自己挂 .csx-scope 并同步宿主主题，否则整页拿宿主 Vuetify 主题色。
 const scopeRef = ref(null)
-const { dialogContentClass } = useCsxHostTheme(scopeRef)
 
 const props = defineProps({
   api: { type: Object, required: true },
   notify: { type: Function, default: () => {} },
   active: { type: Boolean, default: false },
   pluginId: { type: String, default: "CloudSubscribeX" },
+  // 3.8.5：AppPageTgMonitor 把宿主官方 SDK v1 经 :host-sdk 传下来；
+  // 主题同步改走 SDK 的 environment 能力。
+  hostSdk: { type: Object, default: null },
 })
+// 3.8.5：显式 hostSdk 优先于 inject('moviepilot:sdk')。
+const { dialogContentClass } = useCsxHostTheme(scopeRef, props.hostSdk)
 const status = ref({
   enabled: false,
   configured: false,

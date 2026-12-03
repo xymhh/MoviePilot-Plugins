@@ -52,21 +52,26 @@
 import { ref } from "vue"
 import { useCsxHostTheme } from "../composables/useCsxHostTheme.js"
 
-defineProps({
+const props = defineProps({
   title: { type: String, default: "网盘订阅助手" },
   subtitle: { type: String, default: "" },
   icon: { type: String, default: "mdi-cloud-sync-outline" },
   enabled: { type: Boolean, default: true },
   taskRunning: { type: Boolean, default: false },
   onClose: { type: Function, default: null },
+  // 3.8.5：父级入口把宿主官方 SDK v1 经 :host-sdk 传下来；主题同步改走
+  // SDK 的 environment 能力。不传时靠 inject('moviepilot:sdk')。
+  hostSdk: { type: Object, default: null },
 })
 
 // 3.8.3：宿主主题同步——三重信号（Vuetify useTheme() / html[data-theme]
 // / v-theme--dark 类）变化时把 data-csx-theme / data-csx-transparent
 // 写到窗口根元素上，主题的暗色/透明覆盖才能生效（联邦 CSS 过滤会删掉
 // `html[...]` 开头的选择器，不能直接依赖它）。
+// 3.8.5：信号源改为官方 SDK v1 environment（见 useCsxHostTheme.js），
+// 三重信号只在 SDK 不可用时作 fallback；显式 hostSdk 优先于 inject。
 const windowRef = ref(null)
-useCsxHostTheme(windowRef)
+useCsxHostTheme(windowRef, props.hostSdk)
 
 // 3.8.0：.csx-window-body 是窗口唯一的实际滚动区（.workspace-body
 // 在它里面按内容高度撑开、不内滚）；页签切换滚回顶部走这里。

@@ -303,12 +303,12 @@ class TestVersion330Consistent(unittest.TestCase):
             encoding="utf-8",
         ) as handle:
             version_py = handle.read()
-        self.assertIn('VERSION = "3.8.4"', version_py)
+        self.assertIn('VERSION = "3.8.5"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.4")
-        notes = entry["history"]["v3.8.4"]
+        self.assertEqual(entry["version"], "3.8.5")
+        notes = entry["history"]["v3.8.5"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 
