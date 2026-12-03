@@ -494,6 +494,10 @@ class UIConfig:
             # 整理由 OrganizeService 完成，不再依赖 MP 整理链与 115 存储适配器。
             "organize_after_upload": False,
             "organize_staging_path": "",
+            # 3.9.1：未识别文件隔离子目录名（复刻原型整理页“待整理与未识别
+            # 目录”组）。整理把识别不了的文件挪到 <源>/<本值>/<原目录名>/，
+            # 扫描时跳过已在该目录下的条目；默认 _未识别，与旧写死值一致。
+            "organize_quarantine_dir": "_未识别",
             # 整理成功后清掉待整理目录里的空子目录。
             "organize_staging_cleanup": True,
             "upgrade_mode": "largest",

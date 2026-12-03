@@ -323,6 +323,9 @@ class CloudSubscribeX(_PluginBase):
     # 1.35.0：上传到待整理目录后由 CS 自己整理（默认关）。
     _organize_after_upload: bool = False
     _organize_staging_path: str = ""
+    # 3.9.1：未识别隔离子目录名（配置键 organize_quarantine_dir，默认
+    # 与 organize/plan.py 的 QUARANTINE_DIR 一致，见 _apply_sync_config）。
+    _organize_quarantine_dir: str = "_未识别"
     _organize_staging_cleanup: bool = True
     # 1.32.0：真名落盘媒体残留的保留期（小时，0=关闭）。
     _cross_transfer_real_name_retention_hours: int = 24
@@ -2672,6 +2675,13 @@ class CloudSubscribeX(_PluginBase):
         self._organize_max_depth = max(1, min(organize_max_depth, 20))
         self._organize_include_subtitles = bool(config.get("organize_include_subtitles", True))
         self._organize_conflict_policy = str(config.get("organize_conflict_policy", "skip") or "skip")
+        # 3.9.1：未识别隔离子目录名（配置键 organize_quarantine_dir，
+        # 默认 "_未识别"，与 organize/plan.py 的 QUARANTINE_DIR 一致）；
+        # 只取纯目录名（去首尾斜杠），空值回落默认，避免拼出非法路径。
+        self._organize_quarantine_dir = (
+            str(config.get("organize_quarantine_dir", "_未识别") or "_未识别")
+            .strip().strip("/") or "_未识别"
+        )
         self._organize_schedule_enabled = bool(config.get("organize_schedule_enabled", False))
         self._organize_schedule_cron = str(config.get("organize_schedule_cron", "0 4 * * *") or "0 4 * * *")
         # 3.8.0：整理定时改间隔；cron 键仍读入（存量值保留），但不再参与调度。
