@@ -173,6 +173,9 @@ class TestDockSingleRowScroll(unittest.TestCase):
         base = _rule_body(css, ".csx-btn")
         self.assertIn("white-space: nowrap", base, "按钮文字不换行")
 
+    @unittest.skipUnless(
+        os.path.exists(PROTOTYPE), "原型 artifact 只在本机有，CI 跳过；回归由本文件字面量断言兜底"
+    )
     def test_prototype_dock_is_single_row_scroll(self):
         proto = _read(PROTOTYPE)
         # 原型有两个 <style> 块，取含 .dock 的主样式块。
