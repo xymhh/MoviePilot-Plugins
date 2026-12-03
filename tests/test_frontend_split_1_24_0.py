@@ -155,18 +155,17 @@ class ConfigSplitTest(unittest.TestCase):
             self.assertNotIn(name, config, f"纯函数仍留在 Config.vue：{name}")
 
     def test_config_keeps_pinned_wiring(self):
-        # 1.10.3 / 1.10.5 钉在 Config.vue 的逻辑不得随拆分搬走。
-        # v1.29.5：导航白名单已由 6 个任务组直出替代，旧白名单片段
+        # 3.8.0：导航白名单已由 6 个新任务组直出替代，旧白名单片段
         # '"subscribe", "subsources", "upgrade"' 不再存在；提供方名
-        # 改从任务组“追更”的 subtabs 取，逻辑本身仍钉在 Config.vue。
+        # 改从任务组“订阅同步”的 subtabs 取，逻辑本身仍钉在 Config.vue。
         config = _read(CONFIG)
         self.assertIn("allSections", config)
         # 3.7.7：全局高级开关已删，showAdvanced 与 csx-config-show-advanced
         # 不再存在（高级字段改随所在组收进默认折叠组，见 fields.js）。
         self.assertNotIn("showAdvanced", config)
         self.assertNotIn("csx-config-show-advanced", config)
-        self.assertIn('items: ["tracking"]', config)
-        self.assertIn('s.value === "tracking"', config)
+        self.assertIn('items: ["subscribe-sync"]', config)
+        self.assertIn('s.value === "subscribe-sync"', config)
         self.assertIn("const autoSubscribeProviderNames = computed(() => {", config)
         self.assertIn("defaults: {},", config)
         self.assertIn("options.defaults = data.defaults", config)

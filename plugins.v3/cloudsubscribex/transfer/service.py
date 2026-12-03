@@ -11,21 +11,26 @@
   操作，不传数据；分享链接走 ``drive/p115/share.py`` 的分享转存能力，
   不重写）。上传/转存前先用驱动 ``find_file`` 查转存目录，同名且
   大小一致即视为已存在、跳过（记 ``reused``，不重复下载）。
-- **夸克来源**：``downloader``（``QuarkDownloader``）先下载到本地
-  ``download_dir``（默认 ``/downloads``），再经驱动 ``upload_file``
-  上传到转存目录（上传内部自带秒传探针）。夸克必须走本地下载，不许直传。
-- **download_only**（订阅链路 P2，现调用方仍传）：只下载到本地，
-  不上传，成功后本地文件归 MP 整理所有（任务结束不删）；115 来源
-  的文件已在 115 内时直接记 ``reuse``，不下载。
+- **夸克来源**：``downloader``（``QuarkDownloader``）只下载到本地
+  ``download_dir``（默认 ``/downloads``），不再经驱动上传到 115——
+  3.8.0 起 CSX 主链路不自己上传到 115 媒体库（Howard 2026-12-03
+  11:14 定架构）：本地文件归 MP 下载器监控 + 整理链，由 MP 搬到
+  115 媒体库。夸克必须走本地下载，不许直传。
+- **download_only**：3.8.0 起跨盘来源恒为仅下载到本地（上传分支
+  已删）；参数保留作签名兼容，传 False 也只下载到本地。成功后本地
+  文件归 MP 整理所有（任务结束不删）；115 来源的文件已在 115 内时
+  直接记 ``reuse``，不下载。
 
 任务模型与旧 manager 对齐（``runtime.py`` 渲染 / ``transfer_ops.py``
 读取的字段都在）：每任务一线程 + 任务 dict + 信号量
 ``max_concurrent``（默认 2）；进度单调；阶段 pending →
-downloading → uploading → done/failed；``list()`` / ``wait(task_id)`` /
+downloading → done/failed；``list()`` / ``wait(task_id)`` /
 ``cancel(task_id)`` / ``cancel_parent(parent_task_id)``；失败即
-failed，重试靠历史重试重建任务，本层不重试；每日上传额度沿用
-``cross_transfer_daily_upload_limit_gb``（默认 900），超限任务直接
-skipped；本层不发用户通知（只调 ``on_change`` 刷新运行状态）。
+failed，重试靠历史重试重建任务，本层不重试；本层不发用户通知
+（只调 ``on_change`` 刷新运行状态）。
+3.8.0 起本层不再上传：每日上传额度预检与累加已随上传分支删除
+（额度对象本身保留，p115 驱动上传仍用它，见 ``upload/service.py``；
+``cross_transfer_daily_upload_limit_gb`` 配置键保留）。
 
 转存后整理：结果落在 115 转存目录时经 ``transfer.hooks`` 的防抖
 钩子触发（默认空操作，阶段 C 绑定真正整理服务）；本地下载后交
@@ -59,8 +64,8 @@ __all__ = ["TransferService"]
 DEFAULT_TRANSFER_DIR = "/Alist/影视/moviepilot/转存"
 DEFAULT_DOWNLOAD_DIR = "/downloads"
 
-#: 每日上传额度不计入的方法：秒传命中 / 已存在复用不产生真实上传字节。
-#: （download_only 成功时 uploaded_bytes 本来就是 0，add 也是空操作。）
+#: 每日上传额度不计入的方法（3.8.0 起本层不再上传，额度累加已删；
+#: 保留常量供历史兼容，p115 驱动上传仍用额度对象本身）。
 QUOTA_FREE_METHODS = frozenset({"rapid", "reuse"})
 
 #: 本地落盘文件名清洗：去非法字符、空白折叠、截断到 200 字符（保留扩展名）。
@@ -157,8 +162,6 @@ class TransferService:
     - ``max_concurrent``：转移任务并发上限（默认 2，取
       ``cross_transfer_max_concurrent``，钳制 1-10）。
     - ``download_threads``：下载分片并发（默认 5，透传给下载器）。
-    - ``quota``：每日上传额度对象（``can_start(size)`` / ``add(bytes)``，
-      如插件的 ``UploadQuota``；为空时不限额）。
     - ``on_change``：任务变化回调（刷新运行状态，如插件的
       ``_mark_runtime_changed``）。
     - ``organize_trigger``：整理触发（``OrganizeTrigger`` / callable /
@@ -191,7 +194,6 @@ class TransferService:
         download_dir: str = "",
         max_concurrent: int = 2,
         download_threads: int = 5,
-        quota: Any = None,
         on_change: Optional[Callable[[], None]] = None,
         organize_trigger: Any = None,
         organize_enabled: bool = True,
@@ -219,7 +221,6 @@ class TransferService:
             logger.warning("创建本地下载目录失败 %s：%s", self._download_dir, error)
         self._max_concurrent = max(1, min(int(max_concurrent or 2), 10))
         self._download_threads = max(1, min(int(download_threads or 5), 64))
-        self._quota = quota
         self._on_change = on_change
         if isinstance(organize_trigger, DebouncedOrganizeTrigger):
             self._organize_trigger = organize_trigger
@@ -356,6 +357,9 @@ class TransferService:
         ``size`` / ``sha1`` / ``md5``）；只给 ``share_url`` 时由来源
         下载器先解析出文件信息（115 来源分享链接则直接走分享转存）。
         ``save_path`` 为空时用转存目录；``target_name`` 为空时用源文件名。
+        ``download_only`` 保留作签名兼容：3.8.0 起跨盘来源恒为仅下载到
+        本地（上传分支已删），传 False 也只下载到本地；115 来源传 True
+        仍报错（文件已在 115 内，无需下载）。
         """
         info = normalize_file_info(file_info) if file_info is not None else {}
         name = str(target_name or "").strip() or str(info.get("name") or "").strip()
@@ -566,16 +570,6 @@ class TransferService:
                 task["updated_at"] = time.time()
                 changed = True
         if changed:
-            # 每日额度只累加「真实上传」字节：秒传命中(rapid)/复用(reuse) 不计
-            if (
-                    values.get("status") == "success"
-                    and self._quota is not None
-                    and str(values.get("method") or "") not in QUOTA_FREE_METHODS
-            ):
-                try:
-                    self._quota.add(int(values.get("uploaded_bytes") or 0))
-                except Exception as error:  # noqa: BLE001 - 额度累加失败不影响任务
-                    logger.debug("每日上传额度累加失败：%s", error)
             self._notify_change()
 
     # -- 内部：执行 --
@@ -648,21 +642,6 @@ class TransferService:
             target_path = str(task["target_path"] or self._transfer_dir)
             target_name = str(task["title"] or "")
             download_only = bool(task.get("download_only"))
-            total = int(task.get("total") or 0)
-        # 每日上传额度预检：超限直接跳过本次，不下载、不占本地缓存，等次日恢复
-        if self._quota is not None:
-            try:
-                allowed, quota_reason = self._quota.can_start(total)
-            except Exception as error:  # noqa: BLE001 - 预检失败时放行
-                logger.debug("每日上传额度预检失败，本次放行：%s", error)
-                allowed, quota_reason = True, ""
-            if not allowed:
-                self._update(
-                    task_id, status="skipped", phase="done", progress=100,
-                    message=quota_reason, error=quota_reason,
-                    finished_at=time.time(),
-                )
-                return
         local_path = ""
         try:
             self._update(
@@ -684,8 +663,8 @@ class TransferService:
                 )
             else:
                 local_path = self._run_downloader_source(
-                    task_id, task, driver, provider, target_path, target_name,
-                    download_only, source_key,
+                    task_id, task, provider, target_path, target_name,
+                    source_key,
                 )
         except InterruptedError:
             self._update(
@@ -701,12 +680,13 @@ class TransferService:
                 speed_bytes_per_second=0.0, finished_at=time.time(),
             )
         finally:
-            # download_only 成功时本地文件归 MP 整理所有：MP 整理会把它
-            # 移出下载目录，任务结束不能删（否则 MP 整理读不到文件）；
-            # 其余情况（上传完 / 失败 / 取消）本地中继文件随任务清理。
+            # 下载成功时本地文件归 MP 整理所有：MP 整理会把它移出下载
+            # 目录，任务结束不能删（否则 MP 整理读不到文件）；失败 / 取消
+            # 时本地文件随任务清理。115 来源任务没有本地文件（task_local
+            # 为空），这条对它无影响。
             with self._lock:
                 task = self._tasks.get(task_id) or {}
-                keep_local = bool(task.get("download_only")) and (
+                keep_local = (
                     str(task.get("status") or "") == "success"
                 )
                 task_local = str(task.get("local_path") or local_path or "")
@@ -866,11 +846,11 @@ class TransferService:
             result_file, name, size, target_path,
         )
 
-    # -- 下载器来源：下载到本地 →（可选）上传到 115 转存目录 --
+    # -- 下载器来源：只下载到本地（3.8.0 起不再上传到 115） --
 
     def _run_downloader_source(
-        self, task_id: str, task: dict, driver: Any, provider: Any,
-        target_path: str, target_name: str, download_only: bool,
+        self, task_id: str, task: dict, provider: Any,
+        target_path: str, target_name: str,
         source_key: str,
     ) -> str:
         stop_event = task["stop_event"]
@@ -961,73 +941,21 @@ class TransferService:
                     live["local_path"] = str(local_path)
         if stop_event.is_set():
             raise InterruptedError
-        if download_only:
-            # 只下载到本地：本地文件已就绪，不再走秒传/上传；调用方
-            # 触发 MP 整理，由 MP 把它上传进媒体库。本地文件归 MP
-            # 整理所有：finally 的清理对此任务跳过（见 _run_locked）。
-            self._update(
-                task_id, status="success", phase="done", progress=100,
-                transferred=size, speed_bytes_per_second=0.0,
-                downloaded_bytes=size, uploaded_bytes=0,
-                stage_transferred=0, stage_total=0,
-                message="已下载到本地，待 MP 整理上传到 115",
-                method="download_only",
-                result_local_path=str(local_path),
-                result_file_name=name,
-                result_file_size=size,
-                result_sha1=str(info.get("sha1") or ""),
-                result_md5=str(info.get("md5") or ""),
-                finished_at=time.time(),
-            )
-            return str(local_path)
-        # 上传到 115 转存目录（驱动内部先秒传探针，命中即零传输返回）。
-        upload_speed = _SpeedSampler()
-
-        def upload_progress(done: int, total_bytes: int) -> None:
-            if stop_event.is_set():
-                raise InterruptedError
-            raw_percent = min(99, int(done * 100 / total_bytes)) if total_bytes else 0
-            percent = 52 + min(47, raw_percent // 2)
-            display_total = int(task.get("total") or total_bytes or 0)
-            speed = upload_speed.update(done)
-            self._update(
-                task_id, phase="uploading", message="正在上传到 115 转存目录",
-                progress=percent, transferred=int(display_total * percent / 100),
-                total=display_total, uploaded_bytes=done,
-                upload_speed_bytes_per_second=speed,
-                stage_transferred=done, stage_total=total_bytes,
-                speed_bytes_per_second=speed,
-            )
-
-        self._update(task_id, phase="uploading",
-                     message="正在上传到 115 转存目录", progress=52,
-                     stage_transferred=0, stage_total=0)
-        full_target = f"{target_path.rstrip('/')}/{name}"
-        sha1 = str(info.get("sha1") or "").strip().upper() or None
-        result = driver.upload_file(str(local_path), full_target, sha1=sha1)
-        if not isinstance(result, dict) or not result.get("success"):
-            detail = ""
-            if isinstance(result, dict):
-                detail = str(result.get("error") or "").strip()
-            raise RuntimeError(f"上传到 115 失败：{detail}" if detail else "上传到 115 失败")
-        try:
-            uploaded_bytes = int(result.get("bytes_uploaded") or size)
-        except (TypeError, ValueError):
-            uploaded_bytes = size
-        result_file = provider.find_file(target_path, name)
-        if result_file is None:
-            # find_file 只返回 dict 或 None（见 provider.find_file 签名），
-            # 这里用 is None 而不用 isinstance 检查——与 _run_115_source
-            # 的旧写法等价，且不触发 TRY004。
-            # 上传引擎已报成功却找不到目标文件时，不许用预期大小拼一条
-            # 假结果记成功（旧代码就是这么造出“成功 + 预期大小”的假成功）：
-            # 直接失败，让任务重试；重传走秒传，不会重复传数据。
-            raise RuntimeError(f"上传后未找到目标文件：{name}")
-        self._success_result(
-            task_id, "rapid" if result.get("reused") else "upload",
-            f"已秒传到 115 转存目录：{name}" if result.get("reused")
-            else f"已上传到 115 转存目录：{name}",
-            result_file, name, size, target_path,
-            downloaded_bytes=size, uploaded_bytes=uploaded_bytes,
+        # 3.8.0 起只下载到本地：本地文件已就绪，不再走秒传/上传；调用方
+        # 触发 MP 整理，由 MP 把它上传进媒体库。本地文件归 MP 整理所有：
+        # finally 的清理对此任务跳过（见 _run_locked）。
+        self._update(
+            task_id, status="success", phase="done", progress=100,
+            transferred=size, speed_bytes_per_second=0.0,
+            downloaded_bytes=size, uploaded_bytes=0,
+            stage_transferred=0, stage_total=0,
+            message="已下载到本地，待 MP 整理上传到 115",
+            method="download_only",
+            result_local_path=str(local_path),
+            result_file_name=name,
+            result_file_size=size,
+            result_sha1=str(info.get("sha1") or ""),
+            result_md5=str(info.get("md5") or ""),
+            finished_at=time.time(),
         )
         return str(local_path)

@@ -203,14 +203,14 @@ class TestChannelCardRemoved376(unittest.TestCase):
     def test_no_other_component_used_dashboard_summary(self):
         # DashboardPage 的 summary 只服务于本页的卡与格子：工作台不读它，
         # ChannelManager 是独立组件，自己调汇总接口。
-        # 3.7.6：工作台顶栏刷新按钮随瘦身删除，dashboardRef/refreshAll/
-        # refreshing 的调用一并取消（仪表盘 onMounted 自加载，账号卡自带
-        # 刷新按钮）；DashboardPage 的 expose 保留作兼容。
+        # 3.8.0：工作台顶栏刷新状态按钮回来了（CsxWindow actions 槽），
+        # dashboardRef/refreshDashboard 随之恢复；DashboardPage 的 expose 保留。
         workbench = _read(WORKBENCH)
         self.assertNotIn("dashboardRef.value?.summary", workbench)
         self.assertNotIn("dashboardRef?.summary", workbench)
-        self.assertNotIn("dashboardRef", workbench, "工作台 3.7.6 起不再调 refreshAll/refreshing")
-        self.assertNotIn("refreshTopBar", workbench, "顶栏刷新入口已删")
+        self.assertIn("dashboardRef", workbench, "工作台 3.8.0 起恢复 dashboardRef（顶栏刷新）")
+        self.assertIn("function refreshDashboard()", workbench)
+        self.assertNotIn("refreshTopBar", workbench, "旧顶栏刷新接线已删")
         manager = _read(CHANNEL_MANAGER)
         self.assertIn("channels/summary", manager, "ChannelManager 自己的汇总加载不受影响")
 
@@ -261,9 +261,10 @@ class TestModuleTilesEnabledOnly376(unittest.TestCase):
     def test_enabled_prop_uses_same_per_module_rule(self):
         # 启用口径沿用 enabledModuleCount 的单模块逻辑：该模块页签分组里
         # 至少一个开关开即已启用（moduleSwitchCounts + moduleCountsReady 下发）。
+        # 3.8.0：签到服务格复用 channels 分组计数（countKey 映射）。
         page = _read(DASHBOARD_PAGE)
-        self.assertIn("enabled: props.moduleCountsReady", page, "未就绪时 enabled 应为 null")
-        self.assertIn("Number(counts[tab.value] || 0) > 0", page, "单模块启用口径与计数 chip 同款")
+        self.assertIn("enabled: props.moduleCountsReady ? Number(counts[countKey(tab)] || 0) > 0 : null", page, "未就绪时 enabled 应为 null")
+        self.assertIn("Number(counts[countKey(tab)] || 0) > 0", page, "单模块启用口径与计数 chip 同款")
         card = _read(MODULE_NAV_CARD)
         self.assertIn("enabled", card, "ModuleNavCard 应接 enabled 布尔")
         self.assertIn("statusText(item.enabled)", card)
@@ -292,11 +293,14 @@ class TestQuickRowAndStopAll376(unittest.TestCase):
     """4. 底部快捷行 4 个含配置中心；进行中任务卡头有条件停止全部。"""
 
     def test_quick_row_has_four_buttons_including_config(self):
+        # 3.8.0：底部改成 Dock——手动网盘整理 / 立即搜索 / 全量生成STRM /
+        # 智能体检；配置中心已移回工作台顶栏（CsxWindow actions 槽）。
         template = _template(_read(DASHBOARD_PAGE))
-        self.assertEqual(template.count("dashboard-quick-btn"), 4, "快捷行应正好 4 个按钮")
-        for label in ("立即搜索", "智能体检", "清理缓存", "配置中心"):
-            self.assertIn(label, template, f"快捷行应含「{label}」")
-        self.assertIn("emit('open-config')", template, "配置中心应发 open-config 给工作台")
+        self.assertEqual(template.count("dashboard-quick-btn"), 4, "Dock 应正好 4 个按钮")
+        for label in ("手动网盘整理", "立即搜索", "全量生成STRM", "智能体检"):
+            self.assertIn(label, template, f"Dock 应含「{label}」")
+        workbench = _template(_read(WORKBENCH))
+        self.assertIn('title="配置中心"', workbench, "配置中心在工作台顶栏")
         style = _style_text(_read(DASHBOARD_PAGE))
         narrow = _media_block(style, "max-width: 599px")
         self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", narrow, "窄屏 2 列网格应放下 4 个按钮")

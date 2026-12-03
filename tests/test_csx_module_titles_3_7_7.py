@@ -52,6 +52,10 @@ EXPECTED = [
     ("channels", "渠道管理"),
 ]
 
+# 3.8.0：仪表盘功能概览是 8 格——七模块 + 签到服务（签到属渠道管理
+# 的子功能，格子点开深链到渠道管理；TAB_LAYOUT 与页签标题行仍是七模块）。
+DASHBOARD_EXPECTED = EXPECTED + [("checkin", "签到服务")]
+
 # 旧 2 字版标题（只钉模块标题本身；后端 stage/通知文案里的同字串
 # 如 state.py STAGE_SEARCHING“搜索”不是模块标题，不在此列）。
 OLD_TITLES = ("搜索", "订阅", "下载", "整理", "STRM")
@@ -104,14 +108,14 @@ class TestSevenTitlesUnified(unittest.TestCase):
         dashboard = _titles_from_dashboard(_read(DASHBOARD))
         tab_fields = _titles_from_tab_fields(_read(TAB_FIELDS))
         workbench = _titles_from_workbench(_read(WORKBENCH))
-        self.assertEqual(dashboard, EXPECTED, "仪表盘格子标题应为统一后的七标题")
+        self.assertEqual(dashboard, DASHBOARD_EXPECTED, "仪表盘格子标题应为七模块 + 签到服务")
         self.assertEqual(tab_fields, EXPECTED, "TAB_LAYOUT 标题应与仪表盘同一份")
         self.assertEqual(
             workbench,
             [title for _value, title in EXPECTED],
             "页签视图标题行应与仪表盘同一份顺序与文案",
         )
-        for value, title in EXPECTED:
+        for value, title in DASHBOARD_EXPECTED:
             self.assertEqual(
                 _display_width(title),
                 8,
@@ -202,9 +206,9 @@ class TestSevenTitlesUnified(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'^VERSION\s*=\s*"([^"]+)"', version_py, flags=re.M)
         self.assertIsNotNone(match, "version.py 应声明 VERSION")
-        self.assertEqual(match.group(1), "3.7.9", "整合后版本应为 3.7.9")
+        self.assertEqual(match.group(1), "3.8.0", "整合后版本应为 3.8.0")
         package_v3 = _read(PACKAGE_V3)
-        self.assertIn('"version": "3.7.9"', package_v3)
+        self.assertIn('"version": "3.8.0"', package_v3)
 
 
 if __name__ == "__main__":

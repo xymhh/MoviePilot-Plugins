@@ -348,35 +348,6 @@ class TransferOpsMixin(OwnerDelegator):
                         save_target_name = (
                             item["target_name"] if organize_enabled else item["file"].get("name")
                         )
-                        # 1.35.0：开关开时先在调用方算好媒体库目标路径（这里
-                        # 手上有 mediainfo/subscribe/season，_transfer_file_impl
-                        # 里拿不到），交给下面的 download_only 分支自己整理。
-                        # 算不出来就留空，_transfer_file_impl 会回落 MP 整理。
-                        if organize_enabled and self._organize_after_upload_enabled():
-                            try:
-                                # _ingest_stage_transfer 没有 subscribe（签名
-                                # 只到 mediainfo/season）；naming 对 subscribe=None
-                                # 有降级路径（跳过订阅级自定义词与年份覆盖），
-                                # 分类仍按 mediainfo 规则算。
-                                organize_dir, organize_name = self._owner.naming._platform_target(
-                                    str(getattr(self, "_p115_media_path", "") or ""),
-                                    None,
-                                    mediainfo,
-                                    str(item["file"].get("name") or ""),
-                                    season,
-                                    item.get("episode") or item["file"].get("episode"),
-                                )
-                            except Exception as error:  # noqa: BLE001 - 算不出按回落
-                                logger.debug(
-                                    f"计算整理目标路径失败（回落 MP 整理）：{error}",
-                                    exc_info=True,
-                                )
-                                organize_dir, organize_name = "", ""
-                            if organize_dir:
-                                item["file"]["_organize_target"] = organize_dir
-                                item["file"]["_organize_name"] = (
-                                    organize_name or save_target_name
-                                )
                         success = self._transfer_file(
                             str(item["file"].get("url") or share_url),
                             item["file"],
@@ -740,21 +711,21 @@ class TransferOpsMixin(OwnerDelegator):
                         item.get("mp_organize")
                         or (item.get("file") or {}).get("mp_organize")
                     ),
-                    # v1.29.7 阶段 1：手动提交的漏斗归属随订阅对象下沉
-                    # （_do_sync 里按 funnel_route 置位），随项进 pending
-                    # 记录；finalize 边界按此标记入队整理队列。
-                    "funnel_route": bool(getattr(subscribe, "_funnel_route", False)),
                     # v1.29.8 阶段 2：TG 来源标识随项进 pending 记录与漏斗行
                     # （_do_sync 里随订阅对象下沉）；入队时 source 即此 via。
                     "discovered_via": str(getattr(subscribe, "_discovered_via", "") or ""),
-                    # v1.29.9 阶段 3：生产者标记随项进漏斗行（subscribe /
-                    # upgrade / manual）；入队时 source 取 subscribe:<id>，
-                    # 同目录 STRM 分支靠它区分订阅轮次项与手动同目录项。
-                    "funnel_producer": str(getattr(subscribe, "_funnel_producer", "") or ""),
+                    # 3.8.0：_mp_organized 只说明“整理接手了”，MP 整理与
+                    # CSX 自己整理都会置位；只有 MP 真触发（_self_organized
+                    # 为假）时 MP 才写了历史、这里才跳过。CSX 整理项
+                    # （_self_organized）必须进后处理补写，否则 #/history
+                    # 永远看不到这些转存（见 history_backfill）。
                     "skip_history": bool(
                         (item.get("resource") or {}).get("skip_history")
                         or str(item["file"]["id"]) in mp_organized_ids
-                        or item["file"].get("_mp_organized")
+                        or (
+                            item["file"].get("_mp_organized")
+                            and not item["file"].get("_self_organized")
+                        )
                     ),
                 }
                 for item in processed_items
@@ -1110,13 +1081,6 @@ class TransferOpsMixin(OwnerDelegator):
             return "", ""
         return str(target_dir), str(final_name).strip()
 
-    def _staging_root(self) -> str:
-        """待整理目录：显式配置优先，空则回退 115 转存目录。"""
-        text = str(getattr(self, "_organize_staging_path", "") or "").strip()
-        if text:
-            return text.rstrip("/")
-        return str(getattr(self, "_p115_transfer_path", "") or "").strip().rstrip("/")
-
     def _organize_service(self):
         """取整理服务（阶段 C：壳直接持有的 organize.OrganizeService）；
         宿主没接上时返回 None（调用方 fail-open）。"""
@@ -1186,111 +1150,6 @@ class TransferOpsMixin(OwnerDelegator):
         return self._owner.mp_organize.trigger_mp_organize(
             save_dir, file_name, mediainfo=media, season=season,
         )
-
-    def _organize_uploaded_file(
-            self,
-            local_path: str,
-            target_dir: str,
-            target_name: str,
-            episode: int = 0,
-            task_key: str = "",
-    ) -> Tuple[bool, Dict[str, Any]]:
-        """上传到待整理目录 → 由本插件整理进媒体库（1.35.0）。
-
-        与 ``trigger_mp_organize`` 同语义返回 ``(是否成功, 说明)``；失败时文件
-        留在待整理目录（不再占 /downloads），下一轮重试可复用。
-        """
-        staging_root = self._staging_root()
-        if not staging_root:
-            return False, {
-                "reason": "no_staging",
-                "message": "待整理目录未配置：请填「待整理目录」或 115 转存目录",
-            }
-        local = PurePosixPath(str(local_path or "").strip())
-        if not local.name:
-            return False, {
-                "reason": "no_source",
-                "message": "本地文件路径为空，未上传待整理目录",
-            }
-        target_dir = str(target_dir or "").strip().rstrip("/")
-        target_name = str(target_name or "").strip()
-        # 组织名为空时拒绝入库（3.2.0 Q2）：不许用本地源文件名（下载原名）
-        # 顶替，文件留在待整理目录，下一轮重试可复用。
-        if not target_name:
-            return False, {
-                "reason": "no_target_name",
-                "message": "未解析到组织文件名，文件未进媒体库",
-            }
-        # 3.2.0 Q6：上传即落盘名，组织名必须与本地文件名一致（文件已在
-        # 下载时改好名）。不一致说明文件未经下载改名：拒绝上传，文件留
-        # 在本地、由调用方回落 MP 整理——绝不用组织名替它改名上传，也
-        # 不用原名上传进待整理目录再由 CSX 原名入库。
-        if target_name != local.name:
-            return False, {
-                "reason": "name_mismatch",
-                "message": (
-                    "组织名与本地文件名不一致，CSX 不再改名上传："
-                    f"{local.name}（组织名 {target_name}），请走 MP 整理"
-                ),
-            }
-        if not target_dir:
-            return False, {
-                "reason": "no_target_dir",
-                "message": "未解析到媒体库目标目录，文件未进媒体库",
-            }
-        drive = getattr(self, "_cloud_drive", None)
-        if drive is None:
-            return False, {
-                "reason": "unavailable",
-                "message": "网盘未就绪，文件留在本地待下轮重试",
-            }
-        staging_key = str(task_key or local.stem or "job")
-        staging_key = staging_key.replace(":", "-").replace("/", "-")[:60]
-        staging_dir = f"{staging_root}/{staging_key}"
-        try:
-            upload = drive.require(CloudDriveCapability.LOCAL_UPLOAD)
-        except Exception as error:  # noqa: BLE001 - 能力缺失按不可用
-            return False, {
-                "reason": "unavailable",
-                "message": f"目标网盘不支持本地上传：{error}",
-            }
-        try:
-            uploaded = bool(upload.upload_file(local_path, staging_dir, target_name))
-        except Exception as error:  # noqa: BLE001 - 上传异常按失败
-            logger.debug(f"上传待整理目录异常：{error}", exc_info=True)
-            uploaded = False
-        if not uploaded:
-            detail = str(getattr(upload, "last_error", "") or "").strip()
-            return False, {
-                "reason": "upload_failed",
-                "message": f"上传待整理目录失败：{detail or '目标盘未返回原因'}",
-            }
-        logger.info(f"已上传待整理目录：{staging_dir}/{target_name}")
-        service = self._organize_service()
-        if service is None:
-            return False, {
-                "reason": "unavailable",
-                "message": "整理组件未就绪，文件留在待整理目录",
-            }
-        result = service.organize_one(
-            staging_dir, target_name, target_dir, target_name,
-            episode=int(episode or 0),
-        )
-        if not result.get("success"):
-            return False, {
-                "reason": "organize_failed",
-                "message": str(result.get("message") or "整理失败"),
-            }
-        if bool(getattr(self, "_organize_staging_cleanup", True)):
-            try:
-                service.cleanup_empty_dirs(staging_root)
-            except Exception as error:  # noqa: BLE001 - 清理失败不影响整理结论
-                logger.debug(f"清理待整理空目录失败：{error}", exc_info=True)
-        return True, {
-            "reason": "organized",
-            "staging": f"{staging_dir}/{target_name}",
-            "target": str(result.get("target") or ""),
-        }
 
     def _transfer_file(
             self, share_url: str, file_item: Dict[str, Any], save_path: str,
@@ -1541,15 +1400,14 @@ class TransferOpsMixin(OwnerDelegator):
                     )
                     if result_size > 0:
                         file_item["size"] = result_size
-                    # P2：跨盘只下载到本地，上传交给 MP 整理。download_only
-                    # 成功时文件在本地 /downloads；秒传命中（rapid/reuse）
-                    # 时文件已在 115 /转存；两种都触发 MP 整理进媒体库。
-                    # 整理未接受时本项记失败（文件不在媒体库，下一轮同步
-                    # 重试；本地缓存复用，不重复下载）。
-                    if not (
-                            self._owner.mp_organize._mp_organize_enabled()
-                            or self._organize_after_upload_enabled()
-                    ):
+                    # 3.8.0：跨盘只下载到本地，上传交给 MP 整理。download_only
+                    # 成功时文件在本地 /downloads；复用（reuse）时文件已在
+                    # 115 /转存；两种都触发整理进媒体库。整理未接受时本项记
+                    # 失败（文件不在媒体库，下一轮同步重试；本地缓存复用，
+                    # 不重复下载）。本地文件只能走 MP 整理（CSX 整理台只
+                    # 处理 115 内目录，不处理本地文件；_organize_uploaded_file
+                    # 随 3.8.0 上传分支一并删除）。
+                    if not self._owner.mp_organize._mp_organize_enabled():
                         logger.info(
                             f"MP 整理已关闭，跨盘文件留在本地待手动整理："
                             f"{result_name}"
@@ -1561,47 +1419,7 @@ class TransferOpsMixin(OwnerDelegator):
                             completed_task.get("result_local_path") or ""
                         ).strip()
                         local_parts = PurePosixPath(local_path) if local_path else None
-                        # 1.35.0：开关开且调用方算出了媒体库目标路径时，
-                        # 上传到待整理目录并交给本插件整理；算不出目标路径
-                        # 时回落 MP 整理（不因为一个新开关把整批任务弄死）。
-                        organize_dir, organize_name = self._resolve_organize_target(
-                            file_item, effective_media, result_name or target_name,
-                        )
-                        # 组织名为空时不许用下载结果名顶替（3.2.0 Q2），
-                        # 直接回落 MP 整理。
-                        if organize_dir and organize_name:
-                            ok, mp_info = self._organize_uploaded_file(
-                                local_path,
-                                organize_dir,
-                                organize_name,
-                                episode=int(file_item.get("episode") or 0),
-                                task_key=str(completed_task.get("id") or ""),
-                            )
-                            if ok:
-                                file_item["_mp_organized"] = True
-                                file_item["_self_organized"] = True
-                                logger.info(
-                                    f"已由本插件整理入库："
-                                    f"{mp_info.get('target') or result_name}"
-                                )
-                                return True
-                            if (
-                                isinstance(mp_info, dict)
-                                and mp_info.get("reason") == "name_mismatch"
-                                and local_parts and local_parts.name
-                            ):
-                                # 3.2.0 Q6：组织名与本地文件名不一致，文件
-                                # 未经下载改名——不记失败，直接把本地文件
-                                # 交 MP 整理，由 MP 按自己的模板改名入库。
-                                logger.warning(
-                                    "组织名与本地文件名不一致，回落 MP 整理："
-                                    f"{local_parts.name}（组织名 {organize_name}）"
-                                )
-                                ok, mp_info = self._owner.mp_organize.trigger_mp_organize(
-                                    str(local_parts.parent), local_parts.name,
-                                    media=effective_media,
-                                )
-                        elif local_parts and local_parts.name:
+                        if local_parts and local_parts.name:
                             ok, mp_info = self._owner.mp_organize.trigger_mp_organize(
                                 str(local_parts.parent), local_parts.name,
                                 media=effective_media,
@@ -1749,7 +1567,91 @@ class TransferOpsMixin(OwnerDelegator):
             file_item["_mp_organized"] = True
             if isinstance(mp_info, dict) and mp_info.get("reason") == "organized":
                 file_item["_self_organized"] = True
+        # 3.8.0：CSX 自己整理入库时补写 MP 整理历史（MP 没写，_commit
+        # 的 strm 分支也可能因 STRM 未生成而够不着；这里 dest 取整理后
+        # 的媒体库目标路径，先写者胜，去重靠 (src, src_storage)）。
+        self._backfill_direct_save_history(
+            file_item, save_path, saved_name, media, mp_info if ok else None,
+        )
         return success
+
+    def _backfill_direct_save_history(
+        self,
+        file_item: Dict[str, Any],
+        save_path: str,
+        saved_name: str,
+        media: Optional[Dict[str, Any]],
+        mp_info: Optional[Dict[str, Any]],
+    ) -> bool:
+        """115 分享直存完成时补写 MP 整理历史（3.8.0）。
+
+        只在 CSX 自己整理入库（mp_info reason == "organized"）时写：
+        MP 整理分支 MP 自己已写、already_in_library（已在库）与非视频
+        不写、整理没接手时留给后处理 strm 分支（dest 仍取 .strm，保持
+        方向 A 的既有口径）。任何异常都吞掉，绝不阻断转存。
+        """
+        try:
+            if not isinstance(mp_info, dict):
+                return False
+            if mp_info.get("reason") != "organized":
+                return False
+            target = str(mp_info.get("target") or "").strip()
+            if not target:
+                return False
+            backfill = getattr(self._owner, "history_backfill", None)
+            if backfill is None:
+                return False
+            item = dict(file_item or {})
+            item["cloud_dir"] = str(save_path or "").strip().rstrip("/")
+            item["file_name"] = str(saved_name or "").strip()
+            detail = self._direct_save_history_detail(media, file_item)
+            if detail is None:
+                return False
+            return bool(backfill.backfill_transfer_history(
+                item=item,
+                dest_path=target,
+                media_data=media if isinstance(media, dict) else None,
+                detail=detail,
+            ))
+        except Exception as error:  # noqa: BLE001 - 补写失败不阻断转存
+            logger.debug(f"直存补写 MP 整理历史异常（不影响转存）：{error}")
+            return False
+
+    @staticmethod
+    def _direct_save_history_detail(
+        media: Optional[Dict[str, Any]],
+        file_item: Dict[str, Any],
+    ) -> Optional[Dict[str, Any]]:
+        """从转存 media 字典拼补写用的 detail（标题/类型/年份/季集）。
+
+        media_type 取 MediaType 名（TV/MOVIE）或中文；拼不出标题或
+        类型时返回 None（字幕等非视频文件不补写）。
+        """
+        if not isinstance(media, dict):
+            return None
+        title = str(media.get("media_title") or "").strip()
+        raw_type = str(media.get("media_type") or "").strip().lower()
+        type_text = ""
+        if raw_type in ("tv", "电视剧", "电视剧集"):
+            type_text = "电视剧"
+        elif raw_type in ("movie", "电影"):
+            type_text = "电影"
+        if not title or not type_text:
+            return None
+        episodes = list(media.get("target_episodes") or [])
+        single = (file_item or {}).get("episode") or media.get("episode")
+        if not episodes and single:
+            try:
+                episodes = [int(single)]
+            except (TypeError, ValueError):
+                episodes = []
+        return {
+            "title": title,
+            "type": type_text,
+            "year": media.get("year"),
+            "season": media.get("season") or 1,
+            "episodes": episodes,
+        }
 
     def _ensure_share_transfer_available(self, provider_key: str) -> None:
         key = str(provider_key or "default").lower()

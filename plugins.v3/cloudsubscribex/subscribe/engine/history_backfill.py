@@ -35,6 +35,17 @@ oper/transferhistory.py）：
 看不到这些转存。本服务本体保留到阶段 4 再删，启动修复
 （repair_invalid_registrations）继续修复历史遗留行。
 
+3.8.0 扩展（转存完成也补写）：115 分享直存到转存目录后由 CSX 整理台
+整理入库的项，MP 从没写过历史——``_organize_after_save`` 走 CSX
+organize_one 成功时 mp_organize 是 ``{"reason": "organized"}``（不是
+MP 触发的 ``triggered_at`` 身份），且 ``_ingest_stage_confirm`` 会给
+这类项打 ``skip_history``。两处守卫自 3.8.0 起只认“MP 真触发了整理”
+（``mp_organize`` 带 ``triggered_at``，见 ``_mp_organize_wrote_history``）：
+CSX 整理项不再被跳过。新增 ``backfill_transfer_history`` 供转存完成点
+（transfer_ops 直存尾巴）直接调用，dest 取整理后的媒体库目标路径；
+去重仍靠 ``stage_insert_if_source_absent`` 的 (src, src_storage) 唯一
+索引——转存时写过一次后，后处理 strm 分支的补写不再重复写（先写者胜）。
+
 字段全部取真实值，不编造 MP 整理链才有的字段：
 - src：115 内实际文件路径（cloud_dir + file_name，/Alist/... 风格，
   与 MP 自己写的同类行一致）；src_storage="local"（MP 对这些 /Alist/...
@@ -177,6 +188,20 @@ def _normalize_registration(
     }
 
 
+def _mp_organize_wrote_history(item: Dict[str, Any]) -> bool:
+    """MP 是否真的触发了整理（因而 MP 自己已写历史）。
+
+    只有 MP 整理触发返回的身份才带 ``triggered_at``（见
+    subscribe/engine/mp_organize.py）；CSX 自己整理（organize_one）
+    返回的身份是 ``{"reason": "organized", "target": ...}``，没有
+    triggered_at——MP 没写历史，补写不能跳过它。3.8.0 前这里只判
+    ``item.get("mp_organize")`` 是否存在，CSX 整理项被误拦，
+    #/history 里永远看不到这些转存。
+    """
+    mp_organize = (item or {}).get("mp_organize")
+    return isinstance(mp_organize, dict) and bool(mp_organize.get("triggered_at"))
+
+
 class HistoryBackfillService(OwnerDelegator):
     """直出 strm 时把一条 MP 整理历史记录补写进 transfer_history。"""
 
@@ -212,7 +237,7 @@ class HistoryBackfillService(OwnerDelegator):
         False。任何异常都被吞掉（只记日志），绝不阻断转存本身。
         """
         try:
-            if item.get("mp_organize"):
+            if _mp_organize_wrote_history(item):
                 logger.debug("直出 strm 补写历史跳过：MP 整理分支已由 MP 写记录")
                 return False
             if item.get("skip_history"):
@@ -237,6 +262,64 @@ class HistoryBackfillService(OwnerDelegator):
             if created:
                 logger.info(
                     "已补写 MP 整理历史：%s %s",
+                    values.get("title"),
+                    values.get("episodes") or "",
+                )
+            else:
+                logger.debug(
+                    "MP 整理历史已有同源记录，不重复补写：%s",
+                    values.get("src"),
+                )
+            return bool(created)
+        except Exception as error:
+            logger.warning(f"补写 MP 整理历史失败（不影响转存）：{error}")
+            return False
+
+    def backfill_transfer_history(
+        self,
+        *,
+        item: Dict[str, Any],
+        dest_path: Any,
+        media: Any = None,
+        media_data: Optional[Dict[str, Any]] = None,
+        detail: Optional[Dict[str, Any]] = None,
+    ) -> bool:
+        """转存完成时补写一条 MP 整理历史记录（3.8.0 新增）。
+
+        供 115 分享直存完成点（transfer_ops 直存尾巴）调用：文件已落到
+        115 转存目录、CSX 整理台已把它整理进媒体库时，dest 取整理后的
+        媒体库目标路径。守卫与 ``backfill_strm_history`` 同款：MP 整理
+        分支（MP 自己已写）不写、``skip_history`` 项不写；dest 为空不写；
+        写失败绝不阻断转存（内部全程 try/except）。返回 True 当且仅当
+        新写了一行；与 strm 分支同 (src, src_storage) 去重，先写者胜。
+        """
+        try:
+            if _mp_organize_wrote_history(item):
+                logger.debug("转存补写历史跳过：MP 整理分支已由 MP 写记录")
+                return False
+            if item.get("skip_history"):
+                logger.debug("转存补写历史跳过：skip_history 项不写")
+                return False
+            if not dest_path:
+                logger.debug("转存补写历史跳过：无目标路径")
+                return False
+            values = self.build_history_values(
+                item=item,
+                strm_path=dest_path,
+                media=media,
+                media_data=media_data,
+                detail=detail,
+                dest_path=dest_path,
+            )
+            if not values:
+                return False
+            with self._history_oper_context() as (oper, session):
+                _record, created = oper.stage_insert_if_source_absent(values)
+                if session is not None:
+                    session.commit()
+            if created:
+                logger.info(
+                    "已补写 MP 整理历史（转存完成）：%s %s",
                     values.get("title"),
                     values.get("episodes") or "",
                 )
@@ -349,11 +432,14 @@ class HistoryBackfillService(OwnerDelegator):
         media_data: Optional[Dict[str, Any]] = None,
         detail: Optional[Dict[str, Any]] = None,
         actor_id: Optional[int] = None,
+        dest_path: Any = None,
     ) -> Optional[Dict[str, Any]]:
         """按 MP 外部登记映射拼补写行的列值；拼不出真实记录时返回 None。
 
         只用 transfer_history 模型真实存在的列（MP v3.2.6
         app/db/models/transferhistory.py），其余一律不写。
+        ``dest_path`` 非空时 dest 取它（转存完成分支：整理后的媒体库
+        目标路径）；为空时 dest 取 ``strm_path``（直出 strm 分支）。
         """
         detail = detail or {}
         cloud_dir = str(item.get("cloud_dir") or "").strip()
@@ -362,7 +448,7 @@ class HistoryBackfillService(OwnerDelegator):
             logger.debug("直出 strm 补写历史跳过：缺 cloud_dir/file_name")
             return None
         src = f"{cloud_dir.rstrip('/')}/{file_name}"
-        dest = str(strm_path or "").strip()
+        dest = str(dest_path or strm_path or "").strip()
         if not dest:
             return None
 

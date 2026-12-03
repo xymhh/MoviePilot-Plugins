@@ -1,0 +1,1239 @@
+/* ==========================================================================
+   CSXStrmHelper V3 — Apple HIG Design System & Multi-Theme Material Layer
+   Palette: Sky Blue (#5bcffa) · Pure Alabaster (#ffffff) · Sakura Pink (#f5abb9 / #ffb8c9)
+   NOTE: All selectors intentionally use `.csx-*` namespace (zero `.v-` / `.mdi-`
+   in selectors) so Vite's production federation CSS filter preserves 100% of rules.
+   ========================================================================== */
+
+.csx-scope,
+.csx-dialog-overlay {
+  /* Core Brand Palette (Unchanged Hue Identity) */
+  --csx-blue: #5bcffa;
+  --csx-blue-rgb: 91, 207, 250;
+  --csx-blue-strong: #2eb8f0;
+  --csx-blue-ink: #0369a1;
+  --csx-pink: #f5abb9;
+  --csx-pink-rgb: 245, 171, 185;
+  --csx-pink-accent: #ffb8c9;
+  --csx-pink-ink: #be185d;
+
+  /* Harmonize Vuetify Controls Inside Plugin Scope to Brand Sky Blue & Sakura Pink */
+  --v-theme-primary: 46, 184, 240;
+  --v-theme-on-primary: 255, 255, 255;
+  --v-theme-secondary: 236, 132, 156;
+  --v-theme-on-secondary: 255, 255, 255;
+  --v-theme-info: 46, 184, 240;
+
+  /* Apple Semantic Colors */
+  --csx-green: #34c759;
+  --csx-green-rgb: 52, 199, 89;
+  --csx-green-ink: #15803d;
+  --csx-amber: #ff9f0a;
+  --csx-amber-rgb: 255, 159, 10;
+  --csx-amber-ink: #b45309;
+  --csx-red: #ff3b30;
+  --csx-red-rgb: 255, 59, 48;
+  --csx-red-ink: #dc2626;
+
+  /* Apple Spring & Motion Curves (Critically Damped Default) */
+  --csx-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --csx-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --csx-press: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Concentric Squircle Radii */
+  --csx-r-window: 22px;
+  --csx-r-bezel: 18px;
+  --csx-r-card: 14px;
+  --csx-r-control: 11px;
+  --csx-r-pill: 999px;
+
+  /* Native Apple & CJK Typography Stack */
+  --csx-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --csx-font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Light Mode Surfaces (Default) */
+  --csx-bg-window: rgba(246, 250, 254, 0.96);
+  --csx-bg-sheet: #f8fbfe;
+  --csx-bg-sidebar: rgba(238, 245, 252, 0.78);
+  --csx-bg-tray: rgba(15, 23, 42, 0.028);
+  --csx-bg-card: rgba(255, 255, 255, 0.96);
+  --csx-bg-inset: rgba(241, 246, 252, 0.88);
+  --csx-bg-floating: rgba(255, 255, 255, 0.86);
+  --csx-bg-seg-track: rgba(15, 23, 42, 0.06);
+  --csx-bg-seg-pill: #ffffff;
+  --csx-bg-hover: rgba(91, 207, 250, 0.09);
+
+  --csx-text-primary: rgba(var(--v-theme-on-surface, 15, 23, 42), 0.92);
+  --csx-text-secondary: rgba(var(--v-theme-on-surface, 51, 65, 85), 0.66);
+  --csx-text-tertiary: rgba(var(--v-theme-on-surface, 100, 116, 139), 0.48);
+
+  --csx-border-hairline: rgba(15, 23, 42, 0.075);
+  --csx-border-accent: rgba(91, 207, 250, 0.34);
+  --csx-specular-rim: rgba(255, 255, 255, 0.88);
+
+  --csx-shadow-window:
+    0 20px 56px -12px rgba(15, 23, 42, 0.12),
+    0 6px 20px -4px rgba(91, 207, 250, 0.12),
+    0 0 0 1px rgba(15, 23, 42, 0.06);
+  --csx-shadow-card:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 6px 16px -6px rgba(91, 207, 250, 0.09),
+    inset 0 1px 0 var(--csx-specular-rim);
+  --csx-shadow-pill:
+    0 2px 6px rgba(15, 23, 42, 0.08),
+    0 1px 1px rgba(15, 23, 42, 0.04);
+  --csx-shadow-dock:
+    0 12px 32px -8px rgba(15, 23, 42, 0.14),
+    0 4px 14px rgba(91, 207, 250, 0.12),
+    inset 0 1px 0 var(--csx-specular-rim);
+
+  --csx-blur-chrome: 22px;
+
+  font-family: var(--csx-font-sans);
+  color: var(--csx-text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Override Vuetify per-component theme class resets on inner controls (specificity 0,2,0, zero .v- selector) */
+.csx-scope.csx-scope *,
+.csx-dialog-overlay.csx-dialog-overlay * {
+  --v-theme-primary: 46, 184, 240;
+  --v-theme-on-primary: 255, 255, 255;
+  --v-theme-secondary: 236, 132, 156;
+  --v-theme-on-secondary: 255, 255, 255;
+  --v-theme-info: 46, 184, 240;
+}
+
+/* Dark & Purple Host Themes */
+.csx-scope[data-csx-theme="dark"],
+.csx-dialog-overlay.csx-mode-dark,
+html[data-theme="dark"] .csx-scope,
+html[data-theme="purple"] .csx-scope,
+html[data-theme="dark"] .csx-dialog-overlay,
+html[data-theme="purple"] .csx-dialog-overlay {
+  --csx-blue-ink: #7dd3fc;
+  --csx-pink-ink: #fbcfe8;
+  --csx-green-ink: #4ade80;
+  --csx-amber-ink: #fbbf24;
+  --csx-red-ink: #f87171;
+
+  --v-theme-primary: 91, 207, 250;
+  --v-theme-on-primary: 5, 38, 59;
+  --v-theme-secondary: 245, 171, 185;
+  --v-theme-on-secondary: 45, 10, 22;
+  --v-theme-info: 91, 207, 250;
+
+  --csx-bg-window: rgba(var(--v-theme-surface, 22, 27, 38), 0.96);
+  --csx-bg-sheet: rgb(var(--v-theme-surface, 24, 30, 44));
+  --csx-bg-sidebar: rgba(var(--v-theme-surface, 17, 21, 30), 0.78);
+  --csx-bg-tray: rgba(255, 255, 255, 0.035);
+  --csx-bg-card: rgba(var(--v-theme-surface, 30, 36, 50), 0.92);
+  --csx-bg-inset: rgba(0, 0, 0, 0.22);
+  --csx-bg-floating: rgba(var(--v-theme-surface, 26, 31, 44), 0.86);
+  --csx-bg-seg-track: rgba(255, 255, 255, 0.075);
+  --csx-bg-seg-pill: rgba(255, 255, 255, 0.14);
+  --csx-bg-hover: rgba(91, 207, 250, 0.12);
+
+  --csx-text-primary: rgba(255, 255, 255, 0.94);
+  --csx-text-secondary: rgba(255, 255, 255, 0.68);
+  --csx-text-tertiary: rgba(255, 255, 255, 0.46);
+
+  --csx-border-hairline: rgba(255, 255, 255, 0.09);
+  --csx-border-accent: rgba(91, 207, 250, 0.42);
+  --csx-specular-rim: rgba(255, 255, 255, 0.11);
+
+  --csx-shadow-window:
+    0 24px 64px -12px rgba(0, 0, 0, 0.6),
+    0 8px 24px -6px rgba(91, 207, 250, 0.14),
+    0 0 0 1px rgba(255, 255, 255, 0.1);
+  --csx-shadow-card:
+    0 2px 10px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 var(--csx-specular-rim);
+  --csx-shadow-pill:
+    0 2px 8px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --csx-shadow-dock:
+    0 14px 36px rgba(0, 0, 0, 0.45),
+    0 2px 12px rgba(91, 207, 250, 0.14),
+    inset 0 1px 0 var(--csx-specular-rim);
+}
+
+.csx-scope[data-csx-theme="dark"] *,
+.csx-dialog-overlay.csx-mode-dark *,
+html[data-theme="dark"] .csx-scope *,
+html[data-theme="purple"] .csx-scope *,
+html[data-theme="dark"] .csx-dialog-overlay *,
+html[data-theme="purple"] .csx-dialog-overlay * {
+  --v-theme-primary: 91, 207, 250;
+  --v-theme-on-primary: 5, 38, 59;
+  --v-theme-secondary: 245, 171, 185;
+  --v-theme-on-secondary: 45, 10, 22;
+  --v-theme-info: 91, 207, 250;
+}
+
+/* MoviePilot V3 Transparent Wallpaper Glass Theme */
+.csx-scope[data-csx-transparent="true"],
+.csx-dialog-overlay.csx-mode-transparent,
+html[data-theme="transparent"] .csx-scope,
+html[data-theme="transparent"] .csx-dialog-overlay {
+  --csx-bg-window: rgba(var(--v-theme-surface, 24, 30, 44), var(--transparent-opacity-heavy, 0.48));
+  --csx-bg-sheet: rgba(var(--v-theme-surface, 24, 30, 44), var(--transparent-opacity-heavy, 0.62));
+  --csx-bg-sidebar: rgba(var(--v-theme-surface, 20, 25, 38), var(--transparent-opacity, 0.32));
+  --csx-bg-tray: rgba(var(--v-theme-on-surface, 255, 255, 255), 0.05);
+  --csx-bg-card: rgba(var(--v-theme-surface, 255, 255, 255), var(--transparent-opacity, 0.28));
+  --csx-bg-inset: rgba(var(--v-theme-surface, 15, 23, 42), var(--transparent-opacity-light, 0.2));
+  --csx-bg-floating: rgba(var(--v-theme-surface, 28, 34, 48), var(--transparent-opacity-heavy, 0.56));
+  --csx-bg-seg-track: rgba(var(--v-theme-on-surface, 128, 128, 128), 0.11);
+  --csx-bg-seg-pill: rgba(var(--v-theme-surface, 255, 255, 255), 0.55);
+  --csx-blur-chrome: var(--transparent-blur, 16px);
+}
+
+/* ==========================================================================
+   Typography & Formatting Utilities
+   ========================================================================== */
+.csx-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.csx-mono {
+  font-family: var(--csx-font-mono);
+}
+
+.csx-scope .gap-1,
+.csx-dialog-overlay .gap-1 { gap: 4px; }
+.csx-scope .gap-1\.5,
+.csx-dialog-overlay .gap-1\.5 { gap: 6px; }
+.csx-scope .gap-2,
+.csx-dialog-overlay .gap-2 { gap: 8px; }
+.csx-scope .gap-2\.5,
+.csx-dialog-overlay .gap-2\.5 { gap: 10px; }
+.csx-scope .gap-3,
+.csx-dialog-overlay .gap-3 { gap: 12px; }
+.csx-scope .gap-4,
+.csx-dialog-overlay .gap-4 { gap: 16px; }
+.csx-scope .gap-5,
+.csx-dialog-overlay .gap-5 { gap: 20px; }
+.csx-scope .gap-6,
+.csx-dialog-overlay .gap-6 { gap: 24px; }
+
+.csx-scope .mt-0\.5,
+.csx-dialog-overlay .mt-0\.5 { margin-top: 2px !important; }
+.csx-scope .mb-0\.5,
+.csx-dialog-overlay .mb-0\.5 { margin-bottom: 2px !important; }
+.csx-scope .mb-1\.5,
+.csx-dialog-overlay .mb-1\.5 { margin-bottom: 6px !important; }
+.csx-scope .mb-2\.5,
+.csx-dialog-overlay .mb-2\.5 { margin-bottom: 10px !important; }
+.csx-scope .mt-2\.5,
+.csx-dialog-overlay .mt-2\.5 { margin-top: 10px !important; }
+.csx-scope .mt-3\.5,
+.csx-dialog-overlay .mt-3\.5 { margin-top: 14px !important; }
+.csx-scope .pa-2\.5,
+.csx-dialog-overlay .pa-2\.5 { padding: 10px !important; }
+.csx-scope .pa-3\.5,
+.csx-dialog-overlay .pa-3\.5 { padding: 14px !important; }
+.csx-scope .px-3\.5,
+.csx-dialog-overlay .px-3\.5 { padding-left: 14px !important; padding-right: 14px !important; }
+.csx-scope .py-2\.5,
+.csx-dialog-overlay .py-2\.5 { padding-top: 10px !important; padding-bottom: 10px !important; }
+
+/* ==========================================================================
+   Window Shell (Page.vue & Config.vue Outer Frame — Fixed Viewport Geometry)
+   ========================================================================== */
+.csx-page-host {
+  width: min(1280px, calc(100vw - 24px));
+  min-width: 100%;
+  max-width: 100%;
+  height: 85vh;
+  height: 85dvh;
+  min-height: 100%;
+  max-height: 100%;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.csx-window {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--csx-r-window);
+  background: var(--csx-bg-window);
+  backdrop-filter: blur(var(--csx-blur-chrome)) saturate(170%);
+  -webkit-backdrop-filter: blur(var(--csx-blur-chrome)) saturate(170%);
+  box-shadow: var(--csx-shadow-window);
+  border: 1px solid var(--csx-border-hairline);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* Top Aurora Glow — Whisper-soft Blue-Pink ambient light catching top chrome */
+.csx-aurora {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 120px;
+  background: linear-gradient(
+    108deg,
+    rgba(91, 207, 250, 0.17) 0%,
+    rgba(255, 255, 255, 0.02) 48%,
+    rgba(245, 171, 185, 0.17) 100%
+  );
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.csx-window-header {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--csx-border-hairline);
+  flex-shrink: 0;
+}
+
+.csx-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.csx-squircle-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--csx-blue) 0%, #8be0ff 50%, var(--csx-pink) 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow:
+    0 4px 12px rgba(91, 207, 250, 0.32),
+    inset 0 1px 1px rgba(255, 255, 255, 0.68);
+}
+
+.csx-header-titles {
+  min-width: 0;
+}
+
+.csx-header-title {
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--csx-text-primary);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.csx-header-subtitle {
+  font-size: 0.76rem;
+  color: var(--csx-text-secondary);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.csx-window-body {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
+  padding: 18px 20px 24px;
+}
+
+.csx-window-footer {
+  position: relative;
+  z-index: 5;
+  flex-shrink: 0;
+  padding: 10px 18px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: var(--csx-bg-floating);
+  backdrop-filter: blur(var(--csx-blur-chrome)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--csx-blur-chrome)) saturate(180%);
+  border-top: 1px solid var(--csx-border-hairline);
+  box-shadow: var(--csx-shadow-dock);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   Double-Bezel Machined Card Architecture
+   ========================================================================== */
+.csx-bezel {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 4px;
+  border-radius: var(--csx-r-bezel);
+  background: var(--csx-bg-tray);
+  border: 1px solid var(--csx-border-hairline);
+  transition: border-color 0.24s var(--csx-spring);
+}
+
+.csx-bezel:hover {
+  border-color: var(--csx-border-accent);
+}
+
+.csx-bezel-core {
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
+  border-radius: var(--csx-r-card);
+  background: var(--csx-bg-card);
+  box-shadow: var(--csx-shadow-card);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.csx-scope[data-csx-transparent="true"] .csx-bezel-core,
+html[data-theme="transparent"] .csx-bezel-core {
+  backdrop-filter: blur(var(--transparent-blur-light, 8px));
+  -webkit-backdrop-filter: blur(var(--transparent-blur-light, 8px));
+}
+
+.csx-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 13px 16px 10px;
+  border-bottom: 1px solid var(--csx-border-hairline);
+  background: linear-gradient(
+    135deg,
+    rgba(91, 207, 250, 0.06) 0%,
+    rgba(245, 171, 185, 0.04) 100%
+  );
+}
+
+.csx-card-head-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  color: var(--csx-text-primary);
+  min-width: 0;
+}
+
+.csx-card-body {
+  padding: 14px 16px;
+  flex: 1 1 auto;
+}
+
+.csx-card-body--flush {
+  padding: 0;
+  flex: 1 1 auto;
+}
+
+/* ==========================================================================
+   Buttons — Instant Pointer-Down Tactile Press (scale 0.965)
+   ========================================================================== */
+.csx-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: var(--csx-r-pill);
+  padding: 7px 15px;
+  min-height: 34px;
+  font-family: var(--csx-font-sans);
+  font-size: 0.825rem;
+  font-weight: 560;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  text-decoration: none;
+  transition:
+    transform 0.12s var(--csx-press),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.24s var(--csx-spring),
+    opacity 0.2s ease;
+}
+
+.csx-btn:active:not(:disabled) {
+  transform: scale(0.965);
+  transition-duration: 60ms;
+}
+
+.csx-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.csx-btn--sm {
+  padding: 5px 12px;
+  min-height: 30px;
+  font-size: 0.78rem;
+}
+
+.csx-btn--icon {
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: var(--csx-r-pill);
+}
+
+.csx-btn--primary {
+  background: linear-gradient(180deg, #68d4ff 0%, #38baf4 100%);
+  color: #05263b;
+  font-weight: 620;
+  box-shadow:
+    0 4px 14px rgba(91, 207, 250, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.csx-btn--primary:hover:not(:disabled) {
+  box-shadow:
+    0 6px 18px rgba(91, 207, 250, 0.46),
+    0 2px 8px rgba(245, 171, 185, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.csx-btn--tonal {
+  background: rgba(91, 207, 250, 0.14);
+  color: var(--csx-blue-ink);
+  border-color: rgba(91, 207, 250, 0.24);
+}
+
+.csx-btn--tonal:hover:not(:disabled) {
+  background: rgba(91, 207, 250, 0.22);
+}
+
+.csx-btn--pink {
+  background: rgba(245, 171, 185, 0.18);
+  color: var(--csx-pink-ink);
+  border-color: rgba(245, 171, 185, 0.3);
+}
+
+.csx-btn--pink:hover:not(:disabled) {
+  background: rgba(245, 171, 185, 0.26);
+}
+
+.csx-btn--subtle {
+  background: var(--csx-bg-inset);
+  color: var(--csx-text-primary);
+  border-color: var(--csx-border-hairline);
+}
+
+.csx-btn--subtle:hover:not(:disabled) {
+  border-color: var(--csx-border-accent);
+  background: var(--csx-bg-hover);
+}
+
+.csx-btn--danger {
+  background: rgba(255, 59, 48, 0.12);
+  color: var(--csx-red-ink);
+  border-color: rgba(255, 59, 48, 0.22);
+}
+
+.csx-btn--danger:hover:not(:disabled) {
+  background: rgba(255, 59, 48, 0.2);
+}
+
+.csx-btn--ghost {
+  background: transparent;
+  color: var(--csx-text-secondary);
+}
+
+.csx-btn--ghost:hover:not(:disabled) {
+  background: var(--csx-bg-hover);
+  color: var(--csx-text-primary);
+}
+
+/* ==========================================================================
+   Semantic Pill Badges
+   ========================================================================== */
+.csx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--csx-r-pill);
+  font-size: 0.73rem;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.csx-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.csx-badge--blue {
+  background: rgba(91, 207, 250, 0.16);
+  color: var(--csx-blue-ink);
+}
+.csx-badge--blue .csx-badge-dot { background: var(--csx-blue); }
+
+.csx-badge--pink {
+  background: rgba(245, 171, 185, 0.2);
+  color: var(--csx-pink-ink);
+}
+.csx-badge--pink .csx-badge-dot { background: var(--csx-pink); }
+
+.csx-badge--green {
+  background: rgba(52, 199, 89, 0.14);
+  color: var(--csx-green-ink);
+}
+.csx-badge--green .csx-badge-dot { background: var(--csx-green); }
+
+.csx-badge--amber {
+  background: rgba(255, 159, 10, 0.15);
+  color: var(--csx-amber-ink);
+}
+.csx-badge--amber .csx-badge-dot { background: var(--csx-amber); }
+
+.csx-badge--red {
+  background: rgba(255, 59, 48, 0.14);
+  color: var(--csx-red-ink);
+}
+.csx-badge--red .csx-badge-dot { background: var(--csx-red); }
+
+.csx-badge--neutral {
+  background: var(--csx-bg-seg-track);
+  color: var(--csx-text-secondary);
+}
+.csx-badge--neutral .csx-badge-dot { background: var(--csx-text-tertiary); }
+
+/* ==========================================================================
+   Grouped Inset Rows & Lists (iOS / macOS Sequoia Style)
+   ========================================================================== */
+.csx-inset-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.csx-inset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--csx-border-hairline);
+  transition: background-color 0.16s ease;
+}
+
+.csx-inset-row:last-child {
+  border-bottom: none;
+}
+
+.csx-inset-row--interactive {
+  cursor: pointer;
+}
+
+.csx-inset-row--interactive:hover {
+  background: var(--csx-bg-hover);
+}
+
+.csx-inset-row--interactive:active {
+  transform: scale(0.992);
+}
+
+/* ==========================================================================
+   Visual Path Flow Pipeline
+   ========================================================================== */
+.csx-path-pipeline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--csx-bg-inset);
+  border: 1px solid var(--csx-border-hairline);
+  transition: border-color 0.2s ease;
+}
+
+.csx-path-pipeline:hover {
+  border-color: var(--csx-border-accent);
+}
+
+.csx-path-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--csx-bg-card);
+  border: 1px solid var(--csx-border-hairline);
+}
+
+.csx-path-box-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.csx-path-box-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--csx-text-tertiary);
+  line-height: 1.2;
+}
+
+.csx-path-box-val {
+  font-family: var(--csx-font-mono);
+  font-size: 0.78rem;
+  color: var(--csx-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+}
+
+.csx-path-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--csx-blue-ink);
+  opacity: 0.8;
+}
+
+/* ==========================================================================
+   Apple Callouts & Progressive Guide Drawers
+   ========================================================================== */
+.csx-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  border: 1px solid var(--csx-border-hairline);
+  background: var(--csx-bg-inset);
+  color: var(--csx-text-primary);
+}
+
+.csx-callout--info {
+  background: rgba(91, 207, 250, 0.08);
+  border-color: rgba(91, 207, 250, 0.24);
+}
+
+.csx-callout--pink {
+  background: rgba(245, 171, 185, 0.1);
+  border-color: rgba(245, 171, 185, 0.28);
+}
+
+.csx-callout--warn {
+  background: rgba(255, 159, 10, 0.09);
+  border-color: rgba(255, 159, 10, 0.26);
+}
+
+.csx-callout--error {
+  background: rgba(255, 59, 48, 0.09);
+  border-color: rgba(255, 59, 48, 0.26);
+}
+
+.csx-callout--success {
+  background: rgba(52, 199, 89, 0.09);
+  border-color: rgba(52, 199, 89, 0.26);
+}
+
+.csx-guide-details {
+  border-radius: 12px;
+  border: 1px solid var(--csx-border-hairline);
+  background: var(--csx-bg-inset);
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+
+.csx-guide-details:hover {
+  border-color: var(--csx-border-accent);
+}
+
+.csx-guide-details summary {
+  padding: 11px 15px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--csx-blue-ink);
+  list-style: none;
+  transition: background-color 0.16s ease;
+}
+
+.csx-guide-details summary:hover {
+  background: var(--csx-bg-hover);
+}
+
+.csx-guide-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.csx-guide-details summary::after {
+  content: "";
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-right: 1.75px solid currentColor;
+  border-bottom: 1.75px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.24s var(--csx-spring);
+  flex-shrink: 0;
+  opacity: 0.72;
+}
+
+.csx-guide-details[open] summary {
+  border-bottom: 1px solid var(--csx-border-hairline);
+}
+
+.csx-guide-details[open] summary::after {
+  transform: rotate(45deg);
+}
+
+.csx-guide-body {
+  padding: 12px 15px;
+  font-size: 0.79rem;
+  line-height: 1.6;
+  color: var(--csx-text-secondary);
+}
+
+/* ==========================================================================
+   Apple Progressive Disclosure Settings Card (.csx-disclosure)
+   ========================================================================== */
+.csx-disclosure-bezel {
+  border-radius: var(--csx-r-bezel);
+  background: var(--csx-bg-tray);
+  padding: 4px;
+  border: 1px solid var(--csx-border-hairline);
+}
+
+.csx-disclosure {
+  border-radius: var(--csx-r-card);
+  background: var(--csx-bg-card);
+  border: 1px solid var(--csx-border-hairline);
+  box-shadow: var(--csx-shadow-card);
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+
+.csx-disclosure:hover {
+  border-color: var(--csx-border-accent);
+}
+
+.csx-disclosure > summary {
+  padding: 13px 16px;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--csx-text-primary);
+  transition: background-color 0.16s ease;
+}
+
+.csx-disclosure > summary:hover {
+  background: var(--csx-bg-hover);
+}
+
+.csx-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.csx-disclosure > summary::after {
+  content: "";
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border-right: 1.85px solid var(--csx-text-secondary);
+  border-bottom: 1.85px solid var(--csx-text-secondary);
+  transform: rotate(-45deg);
+  transition: transform 0.26s var(--csx-spring), border-color 0.16s ease;
+  flex-shrink: 0;
+}
+
+.csx-disclosure[open] > summary {
+  border-bottom: 1px solid var(--csx-border-hairline);
+  background: linear-gradient(
+    120deg,
+    rgba(91, 207, 250, 0.08) 0%,
+    rgba(245, 171, 185, 0.05) 100%
+  );
+}
+
+.csx-disclosure[open] > summary::after {
+  transform: rotate(45deg);
+  border-color: var(--csx-blue-ink);
+}
+
+.csx-disclosure-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(91, 207, 250, 0.14);
+  color: var(--csx-blue-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.csx-disclosure-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.csx-disclosure-title {
+  font-size: 0.875rem;
+  font-weight: 620;
+  color: var(--csx-text-primary);
+  line-height: 1.3;
+}
+
+.csx-disclosure-sub {
+  font-size: 0.74rem;
+  color: var(--csx-text-secondary);
+  line-height: 1.35;
+}
+
+.csx-disclosure-body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ==========================================================================
+   Structured Metric Field Cells (Zero Floating-Label Border Clipping)
+   ========================================================================== */
+.csx-timeout-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.csx-field-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--csx-bg-inset);
+  border: 1px solid var(--csx-border-hairline);
+}
+
+.csx-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.csx-field-label {
+  font-size: 0.81rem;
+  font-weight: 600;
+  color: var(--csx-text-primary);
+  white-space: nowrap;
+}
+
+.csx-field-default {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--csx-blue-ink);
+  background: rgba(91, 207, 250, 0.14);
+  padding: 1px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 520px) {
+  .csx-timeout-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ==========================================================================
+   Dialog / Sheet Card Shell
+   ========================================================================== */
+.csx-dialog-overlay {
+  width: 100%;
+}
+
+.csx-sheet {
+  width: 100%;
+  max-height: 85vh;
+  max-height: 85dvh;
+  border-radius: 22px !important;
+  background: var(--csx-bg-sheet, var(--csx-bg-window)) !important;
+  border: 1px solid var(--csx-specular-rim) !important;
+  box-shadow: var(--csx-shadow-window) !important;
+  color: var(--csx-text-primary) !important;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.csx-dialog-overlay.csx-mode-transparent .csx-sheet,
+html[data-theme="transparent"] .csx-sheet {
+  backdrop-filter: blur(var(--transparent-blur, 18px)) saturate(175%);
+  -webkit-backdrop-filter: blur(var(--transparent-blur, 18px)) saturate(175%);
+}
+
+.csx-sheet--workspace {
+  height: 78vh;
+  height: min(78dvh, 680px);
+  max-height: calc(100dvh - 32px);
+}
+
+.csx-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--csx-border-hairline);
+  background: linear-gradient(
+    120deg,
+    rgba(91, 207, 250, 0.12) 0%,
+    rgba(245, 171, 185, 0.09) 100%
+  );
+  flex-shrink: 0;
+}
+
+.csx-sheet-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.96rem;
+  font-weight: 640;
+  letter-spacing: -0.015em;
+  color: var(--csx-text-primary);
+}
+
+.csx-sheet-body {
+  padding: 16px 18px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
+  flex: 1 1 auto;
+}
+
+.csx-sheet-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 18px calc(11px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--csx-border-hairline);
+  background: var(--csx-bg-floating);
+  flex-shrink: 0;
+}
+
+/* Progress Bar Fill (Sky Blue -> Sakura Pink) */
+.csx-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--csx-r-pill);
+  background: rgba(91, 207, 250, 0.14);
+  overflow: hidden;
+}
+
+.csx-progress-fill {
+  height: 100%;
+  border-radius: var(--csx-r-pill);
+  background: linear-gradient(90deg, var(--csx-blue) 0%, #80dcff 55%, var(--csx-pink) 100%);
+  transition: width 0.5s var(--csx-spring);
+}
+
+/* ==========================================================================
+   Mobile & Small-Screen Responsive Adaptation (< 768px & < 600px)
+   ========================================================================== */
+@media (max-width: 768px) {
+  .csx-page-host {
+    width: calc(100vw - 8px);
+    min-width: 100%;
+    max-width: 100%;
+    height: 92vh;
+    height: 92dvh;
+    min-height: 100%;
+    max-height: 100%;
+    padding: 4px;
+  }
+
+  .csx-window {
+    height: 100%;
+    max-height: 100%;
+    border-radius: 16px;
+  }
+
+  .csx-window-header {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .csx-squircle-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  .csx-header-title {
+    font-size: 0.92rem;
+    gap: 6px;
+  }
+
+  .csx-window-body {
+    padding: 10px 10px 18px;
+  }
+
+  .csx-window-footer {
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+  }
+
+  .csx-btn {
+    min-height: 36px;
+    padding: 7px 12px;
+    font-size: 0.8rem;
+  }
+
+  .csx-btn--sm {
+    min-height: 32px;
+    padding: 5px 10px;
+    font-size: 0.76rem;
+  }
+
+  .csx-btn--icon {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+  }
+
+  .csx-path-pipeline {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .csx-path-arrow {
+    transform: rotate(90deg);
+    height: 18px;
+  }
+}
+
+@media (max-width: 599px) {
+  .csx-page-host {
+    padding: 2px;
+  }
+
+  .csx-window {
+    border-radius: 14px;
+  }
+
+  .csx-header-subtitle {
+    display: none;
+  }
+
+  .csx-card-head {
+    padding: 11px 12px 9px;
+  }
+
+  .csx-card-body {
+    padding: 11px 12px;
+  }
+
+  .csx-callout {
+    padding: 10px 12px;
+    flex-wrap: wrap;
+  }
+
+  .csx-dialog-overlay {
+    margin: 6px !important;
+    width: calc(100vw - 12px) !important;
+    max-width: calc(100vw - 12px) !important;
+  }
+
+  .csx-sheet {
+    border-radius: 18px !important;
+    max-height: calc(100dvh - 12px) !important;
+  }
+
+  .csx-sheet--workspace {
+    height: 86vh;
+    height: 86dvh;
+    max-height: calc(100dvh - 12px) !important;
+  }
+
+  .csx-sheet-header,
+  .csx-sheet-body,
+  .csx-sheet-footer {
+    padding-inline: 12px;
+  }
+
+  .csx-sheet-header,
+  .csx-sheet-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+/* ==========================================================================
+   Accessibility: Reduced Motion & Reduced Transparency
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .csx-scope *,
+  .csx-dialog-overlay * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .csx-window,
+  .csx-window-footer,
+  .csx-sheet {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}

@@ -70,7 +70,7 @@ SCOPE_KEYS = (
 )
 SCHEDULE_KEYS = (
     "organize_schedule_enabled",
-    "organize_schedule_cron",
+    "organize_schedule_interval_hours",
     "organize_schedule_auto_execute",
     "organize_schedule_notify",
 )
@@ -113,11 +113,11 @@ def _organize_tab_and_dialog():
         "{ get: (t, k) => (k in t ? t[k] : []) });\n"
         "const tabs = createTabSections(options, {});\n"
         "const org = tabs.find((t) => t.value === \"organize\");\n"
-        "const dlg = createConfigSections(options, {}).find((s) => s.value === \"transfer\");\n"
+        "const dlg = createConfigSections(options, {}).find((s) => s.value === \"drive-mgmt\");\n"
         "const snap = (s) => ({ value: s.value, title: s.title, groups: (s.groups || []).map((g) => ({"
         " title: g.title, hint: g.hint || \"\", defaultCollapsed: Boolean(g.defaultCollapsed),"
         " fields: (g.fields || []).map((f) => ({ key: f.key, hint: f.hint || \"\" })) })) });\n"
-        "console.log(JSON.stringify({ tab: snap(org), dialogTransfer: snap(dlg) }));\n"
+        "console.log(JSON.stringify({ tab: snap(org), dialogDriveMgmt: snap(dlg) }));\n"
         % (TAB_FIELDS_JS, FIELDS_JS)
     )
     return _run_node(script)
@@ -256,10 +256,11 @@ class TestOrganizeTidy(unittest.TestCase):
         tab_section = _read(TAB_SECTION_VUE)
         self.assertIn("ConfigSection", tab_section)
 
-    def test_dialog_transfer_organize_groups_untouched(self):
-        # 设置弹窗的转存组里同两组仍是高级默认折叠（本任务不改弹窗分组）。
+    def test_dialog_drive_mgmt_organize_groups_untouched(self):
+        # 3.8.0：设置弹窗的转存组随 regroup 并入“网盘管理”，同两组仍是
+        # 高级默认折叠（本任务不改弹窗分组）。
         data = _organize_tab_and_dialog()
-        groups = {g["title"]: g for g in data["dialogTransfer"]["groups"]}
+        groups = {g["title"]: g for g in data["dialogDriveMgmt"]["groups"]}
         for title, keys in (
             ("高级 · 整理范围", SCOPE_KEYS),
             ("高级 · 定时整理", SCHEDULE_KEYS),

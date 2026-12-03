@@ -84,7 +84,7 @@ NEW_ENDPOINTS = [
 PHASE_E_ENDPOINTS = [
     ("GET", "/telemetry/status", "api_telemetry_status"),
 ]
-EXPECTED_TOTAL_ENTRIES = 87  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条 − 3.1.5 删 36 条 + 3.1.6 恢复 6 条 /history/* + #46 TG 移植 11 条 /tg/* + #46 strm 6 条分享清理端点 − 3.7.5 删 7 条失败记录接口（6 条 /history/* + /history/summary）。
+EXPECTED_TOTAL_ENTRIES = 88  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条 − 3.1.5 删 36 条 + 3.1.6 恢复 6 条 /history/* + #46 TG 移植 11 条 /tg/* + #46 strm 6 条分享清理端点 − 3.7.5 删 7 条失败记录接口（6 条 /history/* + /history/summary）+ 3.8.0 新增 1 条 POST /transfer/share。
 
 # 阶段 C 新增配置键及 UI 默认值（产品文档 §4.5/§4.6）。
 NEW_CONFIG_DEFAULTS = {
@@ -674,7 +674,7 @@ class RegistrationAstTests(unittest.TestCase):
         entries = _parse_api_entries()
         self.assertEqual(
             len(entries), EXPECTED_TOTAL_ENTRIES,
-            f"注册表应为 {EXPECTED_TOTAL_ENTRIES} 条（99 + 7 + 1 − 36 + 6 + 11 + 6 − 7），实得 {len(entries)}",
+            f"注册表应为 {EXPECTED_TOTAL_ENTRIES} 条（99 + 7 + 1 − 36 + 6 + 11 + 6 − 7 + 1），实得 {len(entries)}",
         )
 
     def test_every_handler_is_defined(self):
@@ -971,19 +971,6 @@ class DynamicApiTests(unittest.TestCase):
 # 6. _maintenance_services（整理定时门禁）
 # ---------------------------------------------------------------------------
 
-class _ValidatingCronTrigger:
-    """只校验 cron 字段数（apscheduler 未装，mock 的 from_crontab 从不报错）。"""
-
-    @classmethod
-    def from_crontab(cls, expr, **kwargs):
-        if len(str(expr or "").split()) != 5:
-            raise ValueError(f"无效 cron：{expr}")
-        return cls()
-
-    def __init__(self, *args, **kwargs):
-        pass
-
-
 class MaintenanceServicesTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -1020,16 +1007,14 @@ class MaintenanceServicesTests(unittest.TestCase):
         self.plugin._organize_schedule_cron = "0 4 * * *"
         self.assertNotIn("CloudSubscribe_Organize", self._ids())
 
-    def test_organize_not_registered_with_invalid_cron(self):
+    def test_organize_registered_with_invalid_cron(self):
+        """3.8.0：整理定时由 cron 改间隔，cron 不再参与调度——非法 cron
+        也不影响注册（间隔取默认值 24 小时，钳制逻辑见
+        test_csx_organize_interval_3_8_0）。"""
         self.plugin._organize_schedule_enabled = True
         self.plugin._organize_schedule_cron = "not-a-cron"
-        plugin_module = _STATE["plugin"]
-        original = plugin_module.CronTrigger
-        try:
-            plugin_module.CronTrigger = _ValidatingCronTrigger
-            self.assertNotIn("CloudSubscribe_Organize", self._ids())
-        finally:
-            plugin_module.CronTrigger = original
+        services = self._ids()
+        self.assertIn("CloudSubscribe_Organize", services)
 
     def test_strm_services_follow_switches(self):
         self.plugin._strm_generate_enabled = True

@@ -135,12 +135,12 @@ class TestTileStatusVisibleAt390px377(unittest.TestCase):
     def test_longest_title_fits_390px(self):
         # 390px 下的宽度账（每格约 167px，内容约 147px；图标 18px +
         # 两处 gap 20px + 状态"已启用"约 36px，留给名称约 73px）：
-        # 七标题统一 4 字显示宽（汉字 2 单位、拉丁 1 单位，共 8 单位，
+        # 八标题统一 4 字显示宽（汉字 2 单位、拉丁 1 单位，共 8 单位，
         # 如"STRM生成" = 4 拉丁 + 2 汉字），14px 下约 56px，
         # 放得下，不会把状态段挤出格子。
         page = _read(DASHBOARD_PAGE)
         titles = re.findall(r'title: "([^"]+)"', page.split("const mainTabs")[1].split("]")[0])
-        self.assertEqual(len(titles), 7, "七模块标题应正好 7 个")
+        self.assertEqual(len(titles), 8, "七模块 + 签到服务标题应正好 8 个")
         for title in titles:
             width = sum(2 if "\u4e00" <= ch <= "\u9fff" else 1 for ch in title)
             self.assertLessEqual(width, 8, f"模块名「{title}」显示宽不得超过 8 单位，否则 390px 下挤占状态段")
@@ -247,15 +247,21 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
         self.assertIn('sources: [{from: "tg"}, {from: "checkin"}]', tab_fields, "渠道管理分组应是 tg + checkin")
 
     def test_enabled_rule_matches_header_chip(self):
-        # tile 的 enabled 与卡头"已启用 n / 7"同一口径：该模块页签分组里
+        # tile 的 enabled 与卡头"已启用 n / 8"同一口径：该模块页签分组里
         # 至少一个开关开；未就绪时 enabled 为 null（占位 "—"）。
+        # 3.8.0：签到服务格用 channels 分组计数（countKey 映射）。
         page = _read(DASHBOARD_PAGE)
-        self.assertIn("enabled: props.moduleCountsReady", page, "未就绪时 enabled 应为 null")
-        self.assertIn("Number(counts[tab.value] || 0) > 0", page, "单模块启用口径与计数 chip 同款")
+        self.assertIn(
+            "enabled: props.moduleCountsReady ? Number(counts[countKey(tab)] || 0) > 0 : null",
+            page,
+            "未就绪时 enabled 应为 null",
+        )
+        self.assertIn("Number(counts[countKey(tab)] || 0) > 0", page, "单模块启用口径与计数 chip 同款")
+        self.assertIn("已启用 n / 8", page, "卡头应是已启用 n / 8（七模块 + 签到服务）")
 
     def test_version_is_3_7_9(self):
         # Howard 验证用的版本号：刷新后插件管理里应是 3.7.9，不是 3.7.8。
-        self.assertIn('VERSION = "3.7.9"', _read(VERSION_PY), "当前版本应是 3.7.9")
+        self.assertIn('VERSION = "3.8.0"', _read(VERSION_PY), "当前版本应是 3.8.0")
 
 
 if __name__ == "__main__":

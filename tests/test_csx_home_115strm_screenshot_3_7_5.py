@@ -49,6 +49,7 @@ VERSION_PY = os.path.join(
 )
 
 WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
+CSX_WINDOW = os.path.join(COMPONENTS, "CsxWindow.vue")
 DASHBOARD_PAGE = os.path.join(DASHBOARD_DIR, "DashboardPage.vue")
 ACCOUNT_CARD = os.path.join(DASHBOARD_DIR, "AccountCard.vue")
 SYSTEM_STATUS_CARD = os.path.join(DASHBOARD_DIR, "SystemStatusCard.vue")
@@ -102,28 +103,33 @@ class TestTopBar(unittest.TestCase):
         self.assertNotIn("同步中", template)
 
     def test_top_bar_has_enabled_badge_refresh_and_config_center(self):
-        # 3.7.6：顶栏只留标题 + 已启用徽标，刷新状态与配置中心按钮已删；
-        # 配置中心改在首页底部快捷行（DashboardPage 发 open-config）。
+        # 3.8.0：顶栏改走 CsxWindow 窗口壳（复刻原型）——标题 + 已启用/
+        # 任务运行中徽标，右侧刷新状态 / 配置中心 / 关闭；配置中心不
+        # 再放在首页底部快捷行。
         template = _template(_read(WORKBENCH))
-        self.assertIn("网盘订阅助手", template, "顶栏标题保留")
-        self.assertIn("已启用", template, "顶栏应有已启用徽标")
-        self.assertIn("enabled-chip", template)
-        self.assertNotIn("刷新状态", template, "3.7.6 顶栏不再有刷新状态按钮")
-        self.assertNotIn("refreshTopBar", _read(WORKBENCH), "3.7.6 顶栏刷新接线已删")
-        self.assertNotIn("配置中心", template, "3.7.6 顶栏不再有配置中心按钮")
-        self.assertNotIn('@click="openConfig"', template, "3.7.6 顶栏不再直开设置弹窗")
+        self.assertIn("<CsxWindow", template, "工作台应挂 CsxWindow 窗口壳")
+        self.assertIn('title="网盘订阅助手"', template, "顶栏标题保留")
+        window = _template(_read(CSX_WINDOW))
+        self.assertIn("已启用", window, "顶栏应有已启用徽标")
+        self.assertIn("任务运行中", window, "顶栏应有任务运行中徽标")
+        actions = template.split("<template #actions>", 1)[1].split("</template>", 1)[0]
+        self.assertIn('title="刷新状态"', actions, "3.8.0 顶栏有刷新状态按钮")
+        self.assertIn('@click="refreshDashboard"', actions)
+        self.assertIn('title="配置中心"', actions, "3.8.0 顶栏有配置中心按钮")
+        self.assertIn('@click="openConfig"', actions, "3.8.0 顶栏直开设置弹窗")
+        self.assertNotIn("refreshTopBar", _read(WORKBENCH), "旧顶栏刷新接线已删")
         page = _read(DASHBOARD_PAGE)
-        self.assertIn("配置中心", _template(page), "配置中心改在底部快捷行")
-        self.assertIn("emit('open-config')", page, "快捷行配置中心发 open-config 给工作台")
+        self.assertNotIn("配置中心", _template(page), "配置中心已移回顶栏，不在底部 Dock")
 
     def test_refresh_button_refreshes_dashboard_or_current_tab(self):
-        # 3.7.6：顶栏刷新按钮已删，工作台不再经 dashboardRef 调仪表盘；
-        # 仪表盘自加载（onMounted 调 loadOverview/loadAccount），账号卡
-        # 自带刷新按钮。
+        # 3.8.0：顶栏刷新状态按钮回来了（CsxWindow actions 槽），工作台
+        # 经 dashboardRef 调仪表盘 refreshAll；仪表盘自加载（onMounted
+        # 调 loadOverview/loadAccount），账号卡自带刷新按钮。
         workbench = _read(WORKBENCH)
-        self.assertNotIn("dashboardRef", workbench, "3.7.6 工作台不再持有仪表盘 ref")
-        self.assertNotIn("refreshTopBar", workbench, "3.7.6 顶栏刷新按钮已删")
-        self.assertNotIn("loadPage", workbench, "3.7.6 不再有按页签刷新当前页的接线")
+        self.assertIn("dashboardRef", workbench, "3.8.0 工作台持有仪表盘 ref")
+        self.assertIn("function refreshDashboard()", workbench, "顶栏刷新状态调 refreshDashboard")
+        self.assertNotIn("refreshTopBar", workbench, "旧顶栏刷新接线已删")
+        self.assertNotIn("loadPage", workbench, "不再有按页签刷新当前页的接线")
         page = _read(DASHBOARD_PAGE)
         self.assertIn("defineExpose({ refreshAll, refreshing })", page)
         self.assertIn("onMounted(() => {", page)
@@ -165,6 +171,7 @@ class TestModuleOverviewCard(unittest.TestCase):
     def test_enabled_count_definition_matches_section_switch_counts(self):
         # 口径：与 Config.vue sectionSwitchCounts 同一公式（switch 且值为真），
         # 只把统计对象换成七模块页签分组；模块已启用 ⟺ 计数 > 0；未就绪返回 null。
+        # 3.8.0：签到服务格复用 channels 分组计数（countKey 映射）。
         workbench = _read(WORKBENCH)
         self.assertIn("moduleSwitchCounts", workbench)
         self.assertIn("moduleCountsReady", workbench)
@@ -173,7 +180,7 @@ class TestModuleOverviewCard(unittest.TestCase):
         self.assertIn("createTabSections(tabOptions, tabConfig)", workbench)
         page = _read(DASHBOARD_PAGE)
         self.assertIn("enabledModuleCount", page)
-        self.assertIn("Number(counts[tab.value] || 0) > 0 ? 1 : 0", page)
+        self.assertIn("Number(counts[countKey(tab)] || 0) > 0 ? 1 : 0", page)
         self.assertIn("if (!props.moduleCountsReady) return null", page)
 
     def test_seven_tiles_uniform_and_navigating(self):
@@ -245,11 +252,16 @@ class TestQuickActionRow(unittest.TestCase):
     接口已不存在；补全整理在首页无现成接线，不发明新入口。"""
 
     def test_quick_row_exists_with_three_common_actions(self):
+        # 3.8.0：底部改成 Dock（复刻原型）——手动网盘整理粉色主按钮 /
+        # 立即搜索 / 全量生成STRM / 智能体检；清理缓存不在此行。
         template = _template(_read(DASHBOARD_PAGE))
         self.assertIn("dashboard-quick-row", template)
+        self.assertIn("dashboard-dock", template)
+        self.assertIn("手动网盘整理", template)
         self.assertIn("立即搜索", template)
+        self.assertIn("全量生成STRM", template)
         self.assertIn("智能体检", template)
-        self.assertIn("清理缓存", template)
+        self.assertNotIn("清理缓存", template)
         self.assertNotIn("重试失败", template, "重试失败已随失败记录表删除")
 
     def test_quick_row_is_static_not_fixed_dock(self):
@@ -264,12 +276,17 @@ class TestQuickActionRow(unittest.TestCase):
 
     def test_quick_actions_reuse_existing_wiring(self):
         page = _read(DASHBOARD_PAGE)
-        # 立即搜索：工作台确认框；清理缓存：工作台清理缓存弹窗；智能体检：进网盘驱动页。
+        # 立即搜索：工作台确认框；全量生成STRM：POST /strm/full_scan；
+        # 智能体检：进网盘驱动页；手动网盘整理：进网盘整理页。
         self.assertIn('emit(\'immediate-search\')', page)
-        self.assertIn('emit(\'open-cache\')', page)
-        self.assertIn('@open-cache="cacheVisible = true"', _read(WORKBENCH))
-        self.assertIn('@immediate-search="openImmediateSearchConfirm"', _read(WORKBENCH))
+        self.assertIn("strm/full_scan", page, "全量生成STRM 调已有 /strm/full_scan")
         self.assertIn("navTo('drive')", page, "智能体检进网盘驱动页（体检卡片在该页）")
+        self.assertIn("navTo('organize')", page, "手动网盘整理进网盘整理页")
+        self.assertIn('@immediate-search="openImmediateSearchConfirm"', _read(WORKBENCH))
+        # 清理缓存：弹窗与接线仍在（工作台 cacheVisible/clearCache），
+        # 但 3.8.0 的 Dock 里没有它的按钮，入口待定（见汇报）。
+        self.assertIn('"open-cache"', page, "open-cache emit 声明保留")
+        self.assertIn('@open-cache="cacheVisible = true"', _read(WORKBENCH))
         # 重试失败已删：批量重试接口与快捷入口一并删除，不得残留。
         self.assertNotIn("history/retry_batch", page)
         self.assertNotIn("RETRY_BATCH_CHUNK_SIZE", page)
@@ -280,9 +297,11 @@ class TestQuickActionRow(unittest.TestCase):
         self.assertIn("min-height: 44px", style)
         self.assertIn("border-radius: 12px", style)
         template = _template(_read(DASHBOARD_PAGE))
-        # 3.7.6：快捷行 3 个变 4 个，补「配置中心」（发 open-config）。
-        self.assertEqual(template.count("dashboard-quick-btn"), 4, "快捷行应正好 4 个按钮：立即搜索/智能体检/清理缓存/配置中心")
-        self.assertIn("配置中心", template)
+        # 3.8.0：Dock 4 个按钮——手动网盘整理（粉色主按钮）/ 立即搜索 /
+        # 全量生成STRM / 智能体检；配置中心已移回工作台顶栏。
+        self.assertEqual(template.count("dashboard-quick-btn"), 4, "Dock 应正好 4 个按钮：手动网盘整理/立即搜索/全量生成STRM/智能体检")
+        self.assertIn("手动网盘整理", template)
+        self.assertIn("dashboard-dock-primary", template, "手动网盘整理是粉色主按钮")
 
 
 class TestStatsAndRuntimeCompactRows(unittest.TestCase):
@@ -372,15 +391,15 @@ class TestKeptBehavior375(unittest.TestCase):
         for banned in ("AppleBentoCard", "apple-theme", "aurora", "position: fixed"):
             self.assertNotIn(banned, workbench_text, f"PluginWorkbench.vue 不得带回 {banned}")
 
-    def test_version_3_7_9_consistent(self):
-        # 3.7.9 升版：version.py / package.v3.json 与断言一起翻到 3.7.9。
+    def test_version_3_8_0_consistent(self):
+        # 3.8.0 升版：version.py / package.v3.json 与断言一起翻到 3.8.0。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.9"', version_py)
+        self.assertIn('VERSION = "3.8.0"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.9")
-        notes = entry["history"]["v3.7.9"]
+        self.assertEqual(entry["version"], "3.8.0")
+        notes = entry["history"]["v3.8.0"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 

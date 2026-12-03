@@ -47,7 +47,7 @@
   台接）；进行中任务卡头加「停止全部」（activeTaskCount > 0 时显示，
   新 emit stop-all，工作台接；顶栏的停止全部由工作台路搬到这里）。 -->
 <template>
-  <v-container class="dashboard-page" fluid>
+  <v-container class="dashboard-page csx-scope" fluid>
     <div v-if="!props.embedded" class="d-flex align-center justify-space-between ga-2">
       <div class="min-w-0">
         <div class="dashboard-page__title">网盘订阅仪表盘</div>
@@ -92,6 +92,54 @@
       状态行之后、统计之前，醒目在前；启用状态口径见 moduleNavItems 注释。
       3.7.5：卡头改“功能配置概览”+“已启用 n / 7”（口径见 enabledModuleCount）。 -->
     <ModuleNavCard :items="moduleNavItems" :enabled-count="enabledModuleCount" @navigate="navTo" />
+
+    <!-- 3.8.0：路径配置拓扑（复刻原型）：本地↔网盘流水线。非 115 源下载
+      到本地 /downloads/，走 MP 下载器监控 + 整理链进媒体库；115 分享
+      直存转存目录，再走网盘整理进媒体库。 -->
+    <v-card variant="outlined" class="csx-card">
+      <v-card-item class="csx-card-head">
+        <template #prepend>
+          <v-icon icon="mdi-map-outline" size="18" color="primary" />
+        </template>
+        <v-card-title class="csx-card-title">路径配置拓扑</v-card-title>
+      </v-card-item>
+      <v-card-text class="csx-card-body dashboard-topology">
+        <div class="csx-path-pipeline">
+          <div class="csx-path-box">
+            <v-icon icon="mdi-harddisk" size="16" color="primary" />
+            <div class="csx-path-box-meta">
+              <div class="csx-path-box-label">本地下载目录</div>
+              <div class="csx-path-box-val">/downloads/</div>
+            </div>
+          </div>
+          <div class="csx-path-arrow"><v-icon icon="mdi-arrow-right" size="18" /></div>
+          <div class="csx-path-box">
+            <v-icon icon="mdi-library-outline" size="16" color="primary" />
+            <div class="csx-path-box-meta">
+              <div class="csx-path-box-label">115 媒体库（MP 下载器监控 + 整理链）</div>
+              <div class="csx-path-box-val">…/媒体库/</div>
+            </div>
+          </div>
+        </div>
+        <div class="csx-path-pipeline">
+          <div class="csx-path-box">
+            <v-icon icon="mdi-cloud-outline" size="16" color="secondary" />
+            <div class="csx-path-box-meta">
+              <div class="csx-path-box-label">115 转存目录</div>
+              <div class="csx-path-box-val">/Alist/影视/moviepilot/转存/</div>
+            </div>
+          </div>
+          <div class="csx-path-arrow"><v-icon icon="mdi-arrow-right" size="18" /></div>
+          <div class="csx-path-box">
+            <v-icon icon="mdi-library-outline" size="16" color="primary" />
+            <div class="csx-path-box-meta">
+              <div class="csx-path-box-label">115 媒体库（网盘整理）</div>
+              <div class="csx-path-box-val">…/媒体库/电影 | 剧集</div>
+            </div>
+          </div>
+        </div>
+      </v-card-text>
+    </v-card>
 
     <!-- 转存统计：复用 StatsGrid，指标口径即 /overview 的 stats
       （总转存 / 今日转存 / 成功 / 失败）。 -->
@@ -138,31 +186,24 @@
     <!-- 3.7.6：渠道摘要卡已删（见文件头），渠道入口在七模块格子
       与页签栏里已有，不再占一张卡。 -->
 
-    <!-- 底部快捷操作：静态行（不是 fixed Dock），115STRM 首页底部
-      按钮的位置。3.7.6：补第 4 个「配置中心」（发 open-config 给工作台，
-      点开设置弹窗；顶栏的配置中心入口仍在，两处都进同一个设置）。
-      只放 4 个常用操作，不全堆：立即搜索（工作台
-      确认框）、智能体检（进网盘驱动页的体检卡片）、清理缓存
-      （工作台清理缓存弹窗）、配置中心（工作台设置弹窗）。
-      「重试失败」已随失败记录表删除，
-      其批量重试后端接口已不存在；补全整理 / 转存队列 /
-      诊断导出 / 数据治理在首页没有现成的可调接线，不发明新入口。 -->
-    <div class="dashboard-quick-row" aria-label="快捷操作">
+    <!-- 3.8.0：底部 Dock（复刻原型）：手动网盘整理粉色主按钮 /
+      立即搜索 / 全量生成STRM / 智能体检。 -->
+    <div class="dashboard-quick-row dashboard-dock" aria-label="快捷操作">
+      <v-btn color="secondary" variant="flat" class="dashboard-quick-btn dashboard-dock-primary" @click="navTo('organize')">
+        <v-icon icon="mdi-folder-move-outline" size="18" class="mr-2" />
+        手动网盘整理
+      </v-btn>
       <v-btn variant="outlined" class="dashboard-quick-btn" @click="emit('immediate-search')">
         <v-icon icon="mdi-magnify" size="18" class="mr-2" />
         立即搜索
       </v-btn>
+      <v-btn variant="outlined" class="dashboard-quick-btn" :loading="fullStrmRunning" @click="fullStrm">
+        <v-icon icon="mdi-file-video-outline" size="18" class="mr-2" />
+        全量生成STRM
+      </v-btn>
       <v-btn variant="outlined" class="dashboard-quick-btn" @click="navTo('drive')">
         <v-icon icon="mdi-heart-pulse" size="18" class="mr-2" />
         智能体检
-      </v-btn>
-      <v-btn variant="outlined" class="dashboard-quick-btn" @click="emit('open-cache')">
-        <v-icon icon="mdi-cached" size="18" class="mr-2" />
-        清理缓存
-      </v-btn>
-      <v-btn variant="outlined" class="dashboard-quick-btn" @click="emit('open-config')">
-        <v-icon icon="mdi-cog-outline" size="18" class="mr-2" />
-        配置中心
       </v-btn>
     </div>
 
@@ -210,7 +251,8 @@ const emit = defineEmits(["navigate", "open-cache", "immediate-search", "open-co
 const api = props.api
 const pluginId = props.pluginId
 
-// 与 PluginWorkbench.vue 的 MAIN_TABS 同一份顺序与文案。
+// 与 PluginWorkbench.vue 的 MAIN_TABS 同一份顺序与文案，另加第 8 格
+// 签到服务（复刻原型 8 格；签到属于渠道管理，点按进渠道管理页）。
 const mainTabs = [
   { value: "search", title: "网盘搜索", icon: "mdi-magnify" },
   { value: "subscribe", title: "订阅管理", icon: "mdi-format-list-checks" },
@@ -219,6 +261,7 @@ const mainTabs = [
   { value: "strm", title: "STRM生成", icon: "mdi-file-video-outline" },
   { value: "drive", title: "网盘驱动", icon: "mdi-cloud-cog-outline" },
   { value: "channels", title: "渠道管理", icon: "mdi-hub-outline" },
+  { value: "checkin", title: "签到服务", icon: "mdi-calendar-check-outline" },
 ]
 
 const overview = ref({ stats: [], runtime: {}, provider: {} })
@@ -250,9 +293,27 @@ function goTab(value) {
 // 3.7.1：统一导航出口。独立仪表盘页保持原行为（写 sessionStorage 后
 // 跟随 href 跳工作台）；嵌入仪表盘区时 tile 没有 href，改发 navigate
 // 让父组件直接切页签，不跳路由、不写 sessionStorage。
+// 3.8.0：签到服务属于渠道管理，点按进渠道管理页。
 function navTo(value) {
-  if (props.embedded) emit("navigate", value)
-  else goTab(value)
+  const target = value === "checkin" ? "channels" : value
+  if (props.embedded) emit("navigate", target)
+  else goTab(target)
+}
+
+// 3.8.0：底部 Dock「全量生成STRM」：POST /strm/full_scan（后台线程执行）。
+const fullStrmRunning = ref(false)
+async function fullStrm() {
+  if (fullStrmRunning.value || !api?.post) return
+  fullStrmRunning.value = true
+  try {
+    const result = await api.post(`plugin/${pluginId}/strm/full_scan`, {})
+    if (result?.success === false) throw new Error(result?.message || "全量生成STRM失败")
+    notify(result?.message || "全量生成STRM已开始")
+  } catch (e) {
+    notify(e?.message || String(e), "error")
+  } finally {
+    fullStrmRunning.value = false
+  }
 }
 
 async function loadOverview() {
@@ -330,15 +391,19 @@ const activeTaskCount = computed(
     ).length,
 )
 
-// 3.7.5：「已启用 n / 7」——模块算已启用当且仅当它的页签分组里
+// 3.7.5：「已启用 n / 8」——模块算已启用当且仅当它的页签分组里
 // 至少有一个开关是开的（moduleSwitchCounts 由工作台按 Config.vue
 // sectionSwitchCounts 同一口径数出：type === "switch" 且当前配置值
-// 为真）。未就绪时返回 null，ModuleNavCard 不渲染该 chip，不先给
-// 一个偏小的数（Config.vue sectionCountsReady 同款门控）。
+// 为真）。签到服务共用渠道管理页签的计数（签到属于渠道管理）。
+// 未就绪时返回 null，ModuleNavCard 不渲染该 chip，不先给一个偏小的数
+//（Config.vue sectionCountsReady 同款门控）。
+function countKey(tab) {
+  return tab.value === "checkin" ? "channels" : tab.value
+}
 const enabledModuleCount = computed(() => {
   if (!props.moduleCountsReady) return null
   const counts = props.moduleSwitchCounts || {}
-  return mainTabs.reduce((total, tab) => total + (Number(counts[tab.value] || 0) > 0 ? 1 : 0), 0)
+  return mainTabs.reduce((total, tab) => total + (Number(counts[countKey(tab)] || 0) > 0 ? 1 : 0), 0)
 })
 // 3.7.6：七模块导航 tile 只展示启用状态（学 115STRM：图标 + 名称 +
 // 已启用/未启用），数字徽标全删——搜索的 1/15、订阅/下载/整理的
@@ -353,10 +418,10 @@ const moduleNavItems = computed(() => {
     ...tab,
     href: props.embedded
       ? undefined
-      : tab.value === "channels"
+      : tab.value === "channels" || tab.value === "checkin"
         ? "#/plugin-app/CloudSubscribeX/channels"
         : "#/plugin-app/CloudSubscribeX/main",
-    enabled: props.moduleCountsReady ? Number(counts[tab.value] || 0) > 0 : null,
+    enabled: props.moduleCountsReady ? Number(counts[countKey(tab)] || 0) > 0 : null,
   }))
 })
 
@@ -504,6 +569,13 @@ defineExpose({ refreshAll, refreshing })
 .dashboard-quick-row {
   display: flex;
   gap: 9px;
+}
+
+/* 3.8.0：路径配置拓扑——两条流水线上下排布。 */
+.dashboard-topology {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .dashboard-quick-btn {

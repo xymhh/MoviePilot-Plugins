@@ -32,8 +32,8 @@ COMMON_KEYS = (
     "cron",
     "platform_download_policy",
     "cross_transfer_enabled",
-    "funnel_enabled",
-    "funnel_scan_dry_run",
+    "organize_schedule_enabled",
+    "organize_schedule_interval_hours",
     "enable_cloud_upgrade",
     "tg_monitor_enabled",
     "strm_generate_enabled",
@@ -158,7 +158,7 @@ class CommonSectionTest(unittest.TestCase):
             config,
         )
         self.assertIn(
-            'pick([\n    "funnel_enabled",\n    "funnel_scan_dry_run",\n    "cross_transfer_enabled",\n    "enable_cloud_upgrade",\n    "upgrade_episode_limit",\n    "transfer_risk_cooldown",\n    "batch_size",\n  ])',
+            'pick([\n    "organize_schedule_enabled",\n    "organize_schedule_interval_hours",\n    "cross_transfer_enabled",\n    "enable_cloud_upgrade",\n    "upgrade_episode_limit",\n    "transfer_risk_cooldown",\n    "batch_size",\n  ])',
             config,
         )
         self.assertIn(

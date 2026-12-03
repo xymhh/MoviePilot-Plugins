@@ -223,16 +223,19 @@ class TestSettingsStructureUnchanged(unittest.TestCase):
     """结构不动：6 任务组、常用、搜索、⌘S/⌘K、脏态徽标全保留。"""
 
     def test_desktop_sidebar_plus_content_layout(self):
-        # 桌面端左侧边栏 + 右侧内容：flex 行布局，侧栏 162px 固定宽。
+        # 桌面端左侧边栏 + 右侧内容：flex 行布局，侧栏 236px 固定宽
+        # （3.8.0 复刻原型：左栏 236px）。
         layout = _style_block(CONFIG, ".config-layout")
         self.assertIn("flex-direction: row", layout)
         sidebar = _style_block(SIDEBAR, ".config-sidebar")
-        self.assertIn("width: 162px", sidebar)
-        self.assertIn("flex: 0 0 162px", sidebar)
+        self.assertIn("width: 236px", sidebar)
+        self.assertIn("flex: 0 0 236px", sidebar)
         self.assertIn('<main class="config-main">', CONFIG)
 
     def test_nav_groups_and_common_kept(self):
-        for name in ("常用设置", "追更", "转存", "播放", "通知与签到", "渠道", "网盘与基础"):
+        # 3.8.0：6 个任务组改名重组（基础设置/订阅同步/网盘管理/
+        # STRM生成/其他功能/系统配置），常用设置仍排第一。
+        for name in ("常用设置", "基础设置", "订阅同步", "网盘管理", "STRM生成", "其他功能", "系统配置"):
             self.assertIn(f'name: "{name}"', CONFIG)
         self.assertIn('value: "common"', CONFIG)
 

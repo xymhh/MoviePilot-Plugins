@@ -225,12 +225,12 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
 </script>
 
 <style scoped>
-/* 侧边栏：经典干练的 162px 宽度、清晰层次感左对齐排版 */
+/* 侧边栏：3.8.0 复刻原型左栏 236px 宽度、清晰层次感左对齐排版 */
 .config-sidebar {
-  width: 162px !important;
-  min-width: 162px !important;
-  max-width: 162px !important;
-  flex: 0 0 162px !important;
+  width: 236px !important;
+  min-width: 236px !important;
+  max-width: 236px !important;
+  flex: 0 0 236px !important;
   flex-shrink: 0 !important;
   height: 100%;
   min-height: 0;

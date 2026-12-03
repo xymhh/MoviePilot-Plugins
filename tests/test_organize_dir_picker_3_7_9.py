@@ -470,17 +470,20 @@ class OrganizeFieldDefinitionTests(unittest.TestCase):
         self.assertIn('default: ""', block)
 
     def test_funnel_target_dir_is_cloud_directory(self):
-        block = _field_block(self.transfer, "funnel_target_dir")
+        # 3.8.0：漏斗已删，funnel_target_dir 不再存在；待整理目录
+        # （organize_staging_path）仍是 cloud-directory 选择器。
+        self.assertNotIn('key: "funnel_target_dir"', self.transfer)
+        block = _field_block(self.transfer, "organize_staging_path")
         self.assertIn('type: "cloud-directory"', block)
         self.assertIn('driveProvider: "115"', block)
         self.assertIn(
             f'directoryDefaultPath: "{ORGANIZE_DEFAULT_PATH}"', block,
         )
-        # 该字段没有字段级 default：后端默认值（config.py）仍是唯一事实来源。
-        self.assertNotIn("default:", block)
+        # 该字段 default 为 ""（留空则用后端默认值，见 hint）。
+        self.assertIn('default: ""', block)
 
     def test_no_other_text_directory_field_in_organize_group(self):
-        group = self.transfer[self.transfer.index('title: "整理队列"'):]
+        group = self.transfer[self.transfer.index('title: "待整理目录"'):]
         text_fields = re.findall(
             r'key: "([^"]+)",\s*\n\s*label: "([^"]*目录[^"]*)",\s*\n\s*type: "text"',
             group,

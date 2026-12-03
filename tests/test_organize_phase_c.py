@@ -92,6 +92,12 @@ def _load_organize_modules():
         "cloudsubscribex.core.services.media_resolve",
         "plugins.v3/cloudsubscribex/core/services/media_resolve.py",
     )
+    # load_module 的 _ensure_parents 会把 cloudsubscribex.core 的
+    # __path__ 绑回 plugins.v2；organize/service.py 自 3.8.0 起 import
+    # ..core.config_normalize（v2 没有），加载前把 v3 路径重新钉死。
+    register_package(
+        "cloudsubscribex.core", paths=["plugins.v3/cloudsubscribex/core"]
+    )
     mods["plan"] = load_module(
         f"{ORGANIZE_PKG}.plan", f"{ORGANIZE_BASE}/plan.py"
     )

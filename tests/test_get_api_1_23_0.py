@@ -98,7 +98,7 @@ _ENDPOINT_FIELD = re.compile(r"endpoint\s*:\s*[\"'](plugin/[^\"']+)[\"']")
 _ENDPOINT_FALLBACK = re.compile(r"\|\|\s*[\"'](plugin/[^\"']+)[\"']")
 # 字符串拼接 "a" + expr + "b" 接成 "a/b"（变量段随后补成 {param}）。
 _CONCAT_SEAM = re.compile(r"\"\s*\+\s*[^\"\n]+\s*\+\s*\"")
-_ENDPOINT_ASSIGN = re.compile(r"const\s+endpoint\s*=\s*([^;]+);")
+_ENDPOINT_ASSIGN = re.compile(r"const\s+endpoint\s*=\s*([^;\n]+);?")
 _STRING_LITERAL = re.compile(r"[\"']([^\"']+)[\"']")
 _ANY_PLUGIN_URL = re.compile(
     r"(plugin/" + _PLUGIN_ID + r"/[A-Za-z0-9_/$.{}-]+"
@@ -186,6 +186,14 @@ ALLOWLIST = {
     ("/duplicates/load-state", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
     ("/recyclebin/list", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
     ("/recyclebin/revert", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
+}
+
+# V3-only 路由：V3 前端调用、注册在 V3 注册表
+# （plugins.v3/cloudsubscribex/core/api/registration.py），但 V2 注册表
+# 已冻结、没有这条。本测试读的是 V2 注册表，所以 unknown 差集里排除
+# 它们；作为补偿，下面断言逐条核对它们真实存在于 V3 注册表里（不是放行）。
+V3_ONLY_CALLED = {
+    ("/transfer/share", "POST"): "3.8.0 新增链接直达转存端点，前端 DownloadTransferPage 调用",
 }
 
 # 注册总数：有意写死，路由增减必须同步改这里（与 ALLOWLIST 一起审）。
@@ -662,9 +670,24 @@ class GetApiTests(unittest.TestCase):
             f"要么进 ALLOWLIST 写明原因）：{sorted(unexplained)}",
         )
         self.assertEqual(
-            unknown, set(),
+            unknown - set(V3_ONLY_CALLED),
+            set(),
             f"前端调了未注册的路由（可能调了已删的路由）：{sorted(unknown)}",
         )
+        # V3-only 路由必须真实存在于 V3 注册表（静态核对 path + 方法）。
+        v3_registration = os.path.join(
+            REPO_ROOT, "plugins.v3", "cloudsubscribex", "core", "api", "registration.py"
+        )
+        with open(v3_registration, encoding="utf-8") as handle:
+            v3_source = handle.read()
+        for (path, method) in V3_ONLY_CALLED:
+            self.assertRegex(
+                v3_source,
+                re.escape(f'"path": "{path}"')
+                + r"[^}]*?"
+                + re.escape(f'"methods": ["{method}"]'),
+                f"V3-only 路由 {path} {method} 不在 V3 注册表里",
+            )
         # allowlist 是“允许例外”不是“必须成员”：已被前端调用的条目不强制
         # 出现在 uncovered 里；这里只要求它没有被拼错（key 必须真实存在）。
         for key in ALLOWLIST:
