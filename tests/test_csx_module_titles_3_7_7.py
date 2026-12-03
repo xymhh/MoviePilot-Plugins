@@ -5,7 +5,7 @@
     search    搜索     → 网盘搜索
     subscribe 订阅     → 订阅管理
     download  下载     → 下载管理
-    organize  整理     → 整理管理
+    organize  整理     → 网盘整理（3.7.9：与 115STRM 的 manual_transfer 同名）
     strm      STRM     → STRM生成（STRM 按 4 个字符计）
     drive     网盘驱动 → 网盘驱动（已是 4 字，不动）
     channels  渠道管理 → 渠道管理（已是 4 字，不动）
@@ -46,7 +46,7 @@ EXPECTED = [
     ("search", "网盘搜索"),
     ("subscribe", "订阅管理"),
     ("download", "下载管理"),
-    ("organize", "整理管理"),
+    ("organize", "网盘整理"),
     ("strm", "STRM生成"),
     ("drive", "网盘驱动"),
     ("channels", "渠道管理"),

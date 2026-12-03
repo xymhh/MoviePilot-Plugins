@@ -49,7 +49,7 @@ TAB_SECTIONS = (
     (SEARCH_TAB, "网盘搜索配置"),
     (SUBSCRIBE_TAB, "订阅管理配置"),
     (DOWNLOAD_TAB, "下载管理配置"),
-    (ORGANIZE_TAB, "整理管理配置"),
+    (ORGANIZE_TAB, "网盘整理配置"),
     (STRM_TAB, "STRM生成配置"),
     (DRIVE_TAB, "网盘驱动配置"),
 )
@@ -186,7 +186,7 @@ class TestAggregateBannerRemoved(unittest.TestCase):
 
     def test_organize_config_section_kept(self):
         template = _template(_read(ORGANIZE_TAB))
-        self.assertIn('<section aria-label="整理管理配置"', template)
+        self.assertIn('<section aria-label="网盘整理配置"', template)
         self.assertIn("<TabConfigSection", template)
         self.assertIn('@save="emit(\'save\')"', template)
 
