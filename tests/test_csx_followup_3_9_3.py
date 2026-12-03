@@ -297,11 +297,14 @@ class TestOrganizeIntervalAlwaysRendered(unittest.TestCase):
 
     def test_sibling_fields_visibility_unchanged(self):
         data = _organize_field_data()
-        # 只动间隔字段：auto_execute / notify 的 show 条件原样保留。
+        # 3.9.6 P0-8：auto_execute / notify 与间隔字段同款——show 改 disabled，
+        # 开关关时仍在工作台可见（置灰），否则 Howard 现存值（定时未勾选）
+        # 下它们直接消失，P0-8 等于没修。
         for key in ("organize_schedule_auto_execute", "organize_schedule_notify"):
-            self.assertTrue(data[key]["hasShow"], f"{key} 的 show 条件不应动")
-            self.assertFalse(data[key]["showOff"], f"{key} 开关关时仍隐藏")
-            self.assertTrue(data[key]["showOn"], f"{key} 开关开时仍显示")
+            self.assertFalse(data[key]["hasShow"], f"{key} 不应再有 show 条件（否则开关关时直接消失）")
+            self.assertTrue(data[key]["hasDisabled"], f"{key} 应有 disabled 函数")
+            self.assertTrue(data[key]["disabledOff"], f"{key} 开关关时应禁用")
+            self.assertFalse(data[key]["disabledOn"], f"{key} 开关开时应可用")
 
     def test_number_branch_wires_disabled_in_renderer(self):
         # 只改字段定义不够：ConfigSection 的 number 分支此前是唯一没接

@@ -289,8 +289,8 @@ class TestSettingsZeroLoss(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 251)
-        self.assertEqual(data["uniqueKeys"], 251)
+        self.assertEqual(data["totalKeys"], 253)
+        self.assertEqual(data["uniqueKeys"], 253)
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
 
 

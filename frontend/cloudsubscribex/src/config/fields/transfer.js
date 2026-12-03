@@ -11,10 +11,15 @@ export function createTransferSection(options) {
         icon: "mdi-filter-outline",
         fields: [
           {
+            // 3.9.6 P0-5：补原型第三档“全部订阅”（后端默认同步改 all）。
+            // 注意：后端 _is_subscribe_excluded 对非 include 一律按排除表
+            // 判定，all 档下存量 exclude_subscribes 仍会排除，需后端侧
+            // 确认（切到 all 前清空排除表可绕过，不在本文件）。
             key: "subscribe_filter_mode",
             label: "订阅筛选模式",
             type: "select",
             items: [
+              { title: "全部订阅", value: "all" },
               { title: "排除所选订阅", value: "exclude" },
               { title: "仅处理所选订阅", value: "include" },
             ],

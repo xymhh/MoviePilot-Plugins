@@ -218,8 +218,8 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
             {
                 # 3.8.0：6 组重组，232 − 11 漏斗键 + 驱动静态 30 = 251。
                 "basic": 7,
-                "subscribe-sync": 148,
-                "drive-mgmt": 46,
+                "subscribe-sync": 149,
+                "drive-mgmt": 47,
                 "strm-gen": 26,
                 "other": 15,
                 "system": 9,
@@ -230,11 +230,11 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
             ["common", "douban", "maoyan", "tmdb", "mikan", "bangumi", "anilist", "netflix"],
         )
         self.assertEqual(data["otherSubtabs"], [])
-        self.assertEqual(data["totalKeys"], 251)
-        self.assertEqual(data["uniqueKeys"], 251)
+        self.assertEqual(data["totalKeys"], 253)
+        self.assertEqual(data["uniqueKeys"], 253)
         # 静态高级字段：organize 8（v1.30.0 阶段 4 删 organize_source_path）
         # + upgrade 11 + strm 9 + emby 4 + checkin 4 + 3.8.0 驱动静态 30。
-        self.assertEqual(data["advancedKeys"], 66)
+        self.assertEqual(data["advancedKeys"], 67)
 
 
 class TestGroupFolding(unittest.TestCase):

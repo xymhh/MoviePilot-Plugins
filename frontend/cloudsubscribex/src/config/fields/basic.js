@@ -116,6 +116,27 @@ export function createBasicSection(cloudDriveItems, options = {}) {
             cols: 8,
           },
           {
+            // 3.9.6 P0-4：原型平台下载策略四档。与上面三档不是同一语义：
+            // 三档管“接管期内 PT/RSS 下载行为”，本字段管“订阅资源走 115
+            // 还是本地下载”。本轮只做存储 + 下发 + 展示：后端尚无消费方，
+            // 下载路由仍按 Howard 2026-12-03 11:14 定死的架构（非 115 源
+            // 下载到本地 /downloads/ 走 MP 整理链，115 分享直存转存目录），
+            // 执行接线待后续；不要把本字段与 platform_download_policy 混用。
+            // 注意：订阅管理页签的“接管设置”组按 key 挑字段（tabFields.js），
+            // 需在该表补本键才会在订阅管理页显示，定义本身已在此落地。
+            key: "platform_download_strategy",
+            label: "下载来源策略",
+            type: "select",
+            items: [
+              {title: "优先 115", value: "prefer_115"},
+              {title: "优先本地下载", value: "prefer_local"},
+              {title: "仅 115", value: "only_115"},
+              {title: "仅本地下载", value: "only_local"},
+            ],
+            hint: "订阅资源走 115 还是本地下载的优先级",
+            cols: 8,
+          },
+          {
             key: "block_start_time",
             label: "接管开始",
             type: "time",

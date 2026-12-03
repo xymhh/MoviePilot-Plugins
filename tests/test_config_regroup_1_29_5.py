@@ -49,8 +49,8 @@ TASK_COUNTS = {
     # 3.8.0：漏斗 11 键删、驱动静态兜底 30 项入、定时 cron 改间隔键净 0，
     # 总数 232→251。订阅同步含搜索（12）+ 榜单源 + 转存控制等。
     "basic": 7,
-    "subscribe-sync": 148,
-    "drive-mgmt": 46,
+    "subscribe-sync": 149,
+    "drive-mgmt": 47,
     "strm-gen": 26,
     "other": 15,
     "system": 9,
@@ -146,7 +146,7 @@ class TestTaskGroupLayout(unittest.TestCase):
                 notify_keys.extend(keys)
         self.assertEqual(len(basic_keys), len(set(basic_keys)))
         self.assertEqual(len(notify_keys), len(set(notify_keys)))
-        self.assertEqual(len(basic_keys), 20)
+        self.assertEqual(len(basic_keys), 21)
         # 阶段 E：notify 组 21→18（3 个无后端消费的模板字段已删）。
         self.assertEqual(len(notify_keys), 18)
 
@@ -331,11 +331,11 @@ class TestAssemblyRuntime(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 251)
-        self.assertEqual(data["uniqueKeys"], 251)
+        self.assertEqual(data["totalKeys"], 253)
+        self.assertEqual(data["uniqueKeys"], 253)
         # 3.8.0：advanced 36→66——驱动静态兜底 30 项（drive 来源）与
         # 整理/签到/STRM/洗版组随重排进新分组，advanced 口径不变。
-        self.assertEqual(data["advancedCount"], 66)
+        self.assertEqual(data["advancedCount"], 67)
         # 同一任务组内子分组标题不重复（ConfigSection 用标题做 v-for key 与折叠键）。
         for value, titles in data["groupTitles"].items():
             self.assertEqual(len(titles), len(set(titles)), f"{value} 有重复子分组标题")

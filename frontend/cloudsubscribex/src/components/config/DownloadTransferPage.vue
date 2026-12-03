@@ -249,7 +249,12 @@ const DRIVES = [
     value: "guangya",
     title: "光鸭",
     note: "光鸭网盘",
-    fields: [{ key: "guangya_access_token", label: "Access Token", type: "password" }],
+    fields: [
+      { key: "guangya_access_token", label: "Access Token", type: "password" },
+      { key: "guangya_refresh_token", label: "Refresh Token", type: "password" },
+      { key: "guangya_client_id", label: "Client ID", placeholder: "留空使用默认客户端" },
+      { key: "guangya_device_id", label: "Device ID", placeholder: "扫码登录后自动写入" },
+    ],
   },
   {
     value: "tianyi",
@@ -258,6 +263,7 @@ const DRIVES = [
     fields: [
       { key: "tianyi_cookie", label: "天翼 Cookie", type: "password" },
       { key: "tianyi_access_token", label: "Access Token", type: "password" },
+      { key: "tianyi_refresh_token", label: "Refresh Token", type: "password" },
     ],
   },
   {
@@ -279,30 +285,23 @@ const drives = computed(() => {
 
 const targetDrive = computed(() => String(props.config.cloud_drive || "115"))
 
+// 3.9.6 P0-3：后端 accounts 条目只用 connected 布尔（core/api/page.py
+// drive scope 按 provider.key 键入，account.py _cached_account_info
+// 缺省即 {connected: false}）；不认 logged_in / configured / status。
+// 无条目或无 connected 信息时只显示“未登录”，不编造“已填凭证”/“未知”。
 function accountState(value) {
   const accounts = props.options.accounts || props.options.searchAccounts || {}
   const entry = accounts?.[value]
-  if (!entry || typeof entry !== "object") return null
-  if (entry.logged_in === true || entry.configured === true || entry.status === "ok") return true
-  if (entry.logged_in === false || entry.configured === false) return false
-  return null
+  if (!entry || typeof entry !== "object") return false
+  return entry.connected === true
 }
 
 function loginStatusText(value) {
-  const state = accountState(value)
-  if (state === true) return "已登录"
-  if (state === false) return "未登录"
-  const hasCredential = (DRIVES.find((d) => d.value === value)?.fields || []).some(
-    (f) => String(props.config[f.key] || "").trim() !== "",
-  )
-  return hasCredential ? "已填凭证" : "未知"
+  return accountState(value) ? "已登录" : "未登录"
 }
 
 function loginBadgeClass(value) {
-  const text = loginStatusText(value)
-  if (text === "已登录" || text === "已填凭证") return "csx-badge--green"
-  if (text === "未登录") return "csx-badge--red"
-  return "csx-badge--neutral"
+  return accountState(value) ? "csx-badge--green" : "csx-badge--red"
 }
 
 // 扫码登录文案（原型 openDriveSheet 的 qrBtn / qrTip 口径）。

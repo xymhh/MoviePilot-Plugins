@@ -211,7 +211,7 @@ class TestWorkbenchSubscribeSegbar(unittest.TestCase):
         data = _run_node(script)
         self.assertEqual(data["manage"], MANAGE_GROUP_TITLES)
         self.assertEqual(data["rankGroups"], 27)
-        self.assertEqual(data["manageKeys"], 21)
+        self.assertEqual(data["manageKeys"], 22)
         self.assertEqual(data["rankKeys"], 91)
 
 

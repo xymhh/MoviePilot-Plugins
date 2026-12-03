@@ -190,6 +190,7 @@ BASELINE_KEYS = [
   "offline_timeout",
   "organize_after_upload",
   "organize_conflict_policy",
+  "organize_enabled",
   "organize_include_subtitles",
   "organize_max_depth",
   "organize_max_files",
@@ -206,6 +207,7 @@ BASELINE_KEYS = [
   "platform_deep_delete_enabled",
   "platform_deep_delete_title_keywords",
   "platform_download_policy",
+  "platform_download_strategy",
   "platform_media_sync_enabled",
   "platform_transfer_history_enabled",
   "prefer_template_named_version",
@@ -291,8 +293,8 @@ BASELINE_KEYS = [
 TASK_COUNTS = {
     # 3.8.0：232 − 11 漏斗键 + 驱动静态 30 = 251。
     "basic": 7,
-    "subscribe-sync": 148,
-    "drive-mgmt": 46,
+    "subscribe-sync": 149,
+    "drive-mgmt": 47,
     "strm-gen": 26,
     "other": 15,
     "system": 9,
@@ -513,11 +515,11 @@ class TestSettingsZeroLoss(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 251)
-        self.assertEqual(data["uniqueKeys"], 251)
+        self.assertEqual(data["totalKeys"], 253)
+        self.assertEqual(data["uniqueKeys"], 253)
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
         # 3.8.0：36 + 驱动静态 30 = 66（见 settings_tidy 测试同口径）。
-        self.assertEqual(data["advancedCount"], 66)
+        self.assertEqual(data["advancedCount"], 67)
 
 
 if __name__ == "__main__":

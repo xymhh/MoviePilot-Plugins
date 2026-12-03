@@ -1,5 +1,3 @@
-import {enabled} from "./helpers.js";
-
 /** 115 网盘整理台：扫描预览 + 批量重命名/移动，不删除文件。 */
 export function createOrganizeSection() {
   return {
@@ -7,6 +5,23 @@ export function createOrganizeSection() {
     title: "网盘整理",
     icon: "mdi-folder-move-outline",
     groups: [
+      {
+        // 3.9.6 P0-9：整理总开关（原型第一组）。后端键 organize_enabled
+        // 默认 True（config.get 兜底；core/config.py 默认值由另一组统一加）。
+        title: "网盘整理",
+        icon: "mdi-folder-move-outline",
+        hint: "整理总开关：关时定时整理不跑，手动整理也会被拒绝",
+        fields: [
+          {
+            key: "organize_enabled",
+            label: "启用网盘整理",
+            type: "switch",
+            default: true,
+            hint: "把待整理目录里的文件按识别结果归入媒体库",
+            cols: 12,
+          },
+        ],
+      },
       {
         title: "整理范围",
         icon: "mdi-folder-search-outline",
@@ -98,7 +113,10 @@ export function createOrganizeSection() {
             hint: "开：扫完立即执行；关：只扫描预览",
             detail: "定时扫描后是否立即执行已就绪的分组；关时只出扫描预览，需手动执行。",
             cols: 4,
-            show: enabled("organize_schedule_enabled"),
+            // 3.9.6 P0-8：常渲染、开关关时禁用（与间隔字段 3.9.3 同款做法）。
+            // 原 show: enabled(...) 会让定时开关关时（Howard 现存值就是
+            // 未勾选）两开关直接消失，工作台就仍看不到它们。
+            disabled: (config) => !config.organize_schedule_enabled,
           },
           {
             key: "organize_schedule_notify",
@@ -107,7 +125,8 @@ export function createOrganizeSection() {
             default: true,
             hint: "定时任务结束后发送成功/跳过/失败汇总",
             cols: 12,
-            show: enabled("organize_schedule_enabled"),
+            // 3.9.6 P0-8：同上，常渲染、开关关时禁用，不要改回 show。
+            disabled: (config) => !config.organize_schedule_enabled,
           },
         ],
       },

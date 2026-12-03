@@ -259,8 +259,8 @@ class CloudSubscribeX(_PluginBase):
     _cloud_drive_resource_types: Tuple[str, ...] = ()
     _magnet_metadata_url_template: str = "https://itorrents.org/torrent/{info_hash}.torrent"
 
-    # 订阅过滤模式："exclude" 排除模式（处理除勾选外的全部订阅）/ "include" 指定模式（仅处理勾选的订阅）
-    _subscribe_filter_mode: str = "exclude"
+    # 订阅过滤模式："all" 全部模式（全部订阅都处理）/ "exclude" 排除模式（处理除勾选外的全部订阅）/ "include" 指定模式（仅处理勾选的订阅）
+    _subscribe_filter_mode: str = "all"
     _exclude_subscribes: List[int] = []
     _include_subscribes: List[int] = []
     # 搜索源优先级（按列表顺序），为空时使用已启用来源的默认顺序
@@ -380,6 +380,9 @@ class CloudSubscribeX(_PluginBase):
     _organize_max_depth: int = 8
     _organize_include_subtitles: bool = True
     _organize_conflict_policy: str = "skip"
+    # 3.9.6 P0-9：整理总开关（配置键 organize_enabled，默认 True；
+    # core/config.py 默认值由另一组统一加，这里用 config.get 兜底 True）。
+    _organize_enabled: bool = True
     _organize_schedule_enabled: bool = False
     _organize_schedule_cron: str = "0 4 * * *"
     #: 3.8.0：整理定时改间隔（小时，默认 24）；cron 键保留定义但不再参与调度。
@@ -1084,7 +1087,7 @@ class CloudSubscribeX(_PluginBase):
             "share_strm_sync_enabled", "share_strm_sync_cron",
             "share_strm_cleanup_enabled", "share_strm_cleanup_cron",
             "organize_schedule_enabled", "organize_schedule_interval_hours",
-            "organize_source_path", "organize_schedule_auto_execute",
+            "organize_enabled", "organize_source_path", "organize_schedule_auto_execute",
         }
         try:
             from .checkin.registry import get_checkin_definitions
@@ -1576,6 +1579,16 @@ class CloudSubscribeX(_PluginBase):
         Thread(target=_run, daemon=True).start()
         return {"success": True, "message": "已开始后台增量补齐"}
 
+    def _organize_disabled_result(self) -> Optional[Dict[str, Any]]:
+        """3.9.6 P0-9：整理总开关门控。
+
+        关时返回明确失败（不静默无事发生）；开（或键未保存，兜底 True）
+        时返回 None 表示放行。定时与手动入口共用。
+        """
+        if bool(getattr(self, "_organize_enabled", True)):
+            return None
+        return {"success": False, "message": "网盘整理已关闭：请先开启「启用网盘整理」开关"}
+
     def _run_scheduled_organize_scan(self) -> Any:
         """定时整理（阶段 C 恢复；3.8.0 起按 organize_schedule_interval_hours
         间隔触发，不再固定 04:00）。
@@ -1588,6 +1601,11 @@ class CloudSubscribeX(_PluginBase):
         扫描预览（状态 ready），等手动执行；前端旧文案“dry-run，不执行；
         本开关不影响它”写反了，以本段为准。
         """
+        # 3.9.6 P0-9：总开关关时定时整理不跑（注册层 registration.py
+        # 也已门控，这里是纵深防御：开关在运行期被关掉仍能拦住）。
+        disabled = self._organize_disabled_result()
+        if disabled is not None:
+            return disabled
         service = getattr(self, "_organize_service", None)
         if service is None:
             return {"success": False, "message": "整理服务未就绪"}
@@ -1682,6 +1700,10 @@ class CloudSubscribeX(_PluginBase):
         生成 STRM。``execute=False`` 只预览（列计划不搬文件），``True`` 扫完
         立即执行。用于消化「已上传但没整理」的存量（1.35.3 之前落盘的文件）。
         """
+        # 3.9.6 P0-9：总开关关时拒绝执行，返回明确错误（不静默无事发生）。
+        disabled = self._organize_disabled_result()
+        if disabled is not None:
+            return disabled
         root = str(
             self._organize_staging_path or self._p115_transfer_path or ""
         ).strip().rstrip("/")
@@ -1723,6 +1745,10 @@ class CloudSubscribeX(_PluginBase):
         ``source_path`` 为空时取待整理目录（空则回退 115 转存目录）；
         ``auto_execute`` 为真时扫完立即执行；触发标记为“手动”（跑全量）。
         """
+        # 3.9.6 P0-9：总开关关时拒绝（P0-1 分发后的目录对入口也走这里）。
+        disabled = self._organize_disabled_result()
+        if disabled is not None:
+            return disabled
         service, unavailable = self._organize_service_or_unavailable()
         if unavailable:
             return unavailable
@@ -1750,6 +1776,10 @@ class CloudSubscribeX(_PluginBase):
 
     def organize_execute(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """整理台 API：执行已就绪的分组（阶段 C）。"""
+        # 3.9.6 P0-9：总开关关时拒绝执行已扫描的分组（与扫描入口同口径）。
+        disabled = self._organize_disabled_result()
+        if disabled is not None:
+            return disabled
         service, unavailable = self._organize_service_or_unavailable()
         if unavailable:
             return unavailable
@@ -2327,7 +2357,7 @@ class CloudSubscribeX(_PluginBase):
         self._auto_subscribe_onlyonce = bool(config.get("auto_subscribe_onlyonce", False))
         self._auto_subscribe_cron = str(config.get("auto_subscribe_cron", "0 8 * * *") or "0 8 * * *").strip()
 
-        self._subscribe_filter_mode = config.get("subscribe_filter_mode", "exclude") or "exclude"
+        self._subscribe_filter_mode = config.get("subscribe_filter_mode", "all") or "all"
         self._exclude_subscribes = config.get("exclude_subscribes", []) or []
         self._include_subscribes = config.get("include_subscribes", []) or []
         if self._subscribe_filter_mode == "include":
@@ -2699,6 +2729,9 @@ class CloudSubscribeX(_PluginBase):
             str(config.get("organize_quarantine_dir", "_未识别") or "_未识别")
             .strip().strip("/") or "_未识别"
         )
+        # 3.9.6 P0-9：整理总开关加载（默认 True；core/config.py 默认值
+        # 由另一组统一加，这里兜底 True，未保存过该键的老配置不受影响）。
+        self._organize_enabled = bool(config.get("organize_enabled", True))
         self._organize_schedule_enabled = bool(config.get("organize_schedule_enabled", False))
         self._organize_schedule_cron = str(config.get("organize_schedule_cron", "0 4 * * *") or "0 4 * * *")
         # 3.8.0：整理定时改间隔；cron 键仍读入（存量值保留），但不再参与调度。

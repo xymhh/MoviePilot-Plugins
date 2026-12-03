@@ -71,8 +71,8 @@ PACKAGE_V3 = os.path.join(REPO_ROOT, "package.v3.json")
 
 TASK_COUNTS = {
     "basic": 7,
-    "subscribe-sync": 148,
-    "drive-mgmt": 46,
+    "subscribe-sync": 149,
+    "drive-mgmt": 47,
     "strm-gen": 26,
     "other": 15,
     "system": 9,
@@ -205,8 +205,8 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             counts[section["value"]] = len(keys)
             all_keys.extend(keys)
         self.assertEqual(counts, TASK_COUNTS)
-        self.assertEqual(len(all_keys), 251)
-        self.assertEqual(len(set(all_keys)), 251)
+        self.assertEqual(len(all_keys), 253)
+        self.assertEqual(len(set(all_keys)), 253)
 
     def test_dynamic_upload_keys_still_in_v3_p115_definition(self):
         path = os.path.join(
@@ -239,8 +239,8 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             for f in g["fields"]
             if f["key"]
         }
-        self.assertEqual(len(tab_keys | dialog_keys), 251)
-        self.assertEqual(len(tab_keys), 251 - 9)
+        self.assertEqual(len(tab_keys | dialog_keys), 253)
+        self.assertEqual(len(tab_keys), 253 - 9)
 
 
 class TestHintOneSentence(unittest.TestCase):
@@ -388,7 +388,7 @@ class TestAdvancedGroupsRestored(unittest.TestCase):
             for f in g["fields"]
             if f["advanced"]
         }
-        self.assertEqual(len(advanced), 66)
+        self.assertEqual(len(advanced), 67)
 
     def test_core_keys_stay_visible_outside(self):
         data = _assembly_data()

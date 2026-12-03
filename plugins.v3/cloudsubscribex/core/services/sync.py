@@ -1108,7 +1108,13 @@ class SyncExecutionService(OwnerDelegator):
                 )
 
         if skipped_count:
-            mode_label = "指定模式" if self._subscribe_filter_mode == "include" else "排除模式"
+            mode_label = (
+                "全部模式"
+                if self._subscribe_filter_mode == "all"
+                else "指定模式"
+                if self._subscribe_filter_mode == "include"
+                else "排除模式"
+            )
             logger.debug(f"订阅过滤（{mode_label}）：跳过 {skipped_count} 个订阅")
 
         action_name = "整理" if direct_cloud_path_only else "转存"

@@ -177,7 +177,7 @@ export const TAB_LAYOUT = [
       {from: "basic", keys: ["takeover_new_subscribes"], groupTitle: "订阅接管"},
       {
         from: "basic",
-        keys: ["block_system_subscribe", "platform_download_policy", "block_start_time", "block_end_time"],
+        keys: ["block_system_subscribe", "platform_download_policy", "platform_download_strategy", "block_start_time", "block_end_time"],
         groupTitle: "接管设置",
       },
       {

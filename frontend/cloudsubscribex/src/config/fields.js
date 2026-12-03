@@ -44,6 +44,7 @@ const TRACKING_BASIC_KEYS = [
   "block_start_time",
   "block_end_time",
   "platform_download_policy",
+  "platform_download_strategy",
   "platform_transfer_history_enabled",
   "title_subscribe_enabled",
   "subscribe_all_missing_seasons",

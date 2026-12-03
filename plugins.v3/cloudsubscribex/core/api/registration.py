@@ -995,7 +995,12 @@ class MoviePilotRegistration(OwnerDelegator):
                 "func_kwargs": {"task": "strm_increment"},
                 "kwargs": {},
             })
-        if bool(getattr(self, "_organize_schedule_enabled", False)):
+        # 3.9.6 P0-9：总开关 organize_enabled 关时定时整理不注册（与
+        # _run_scheduled_organize_scan 的运行期门控纵深防御；开关改动
+        # 时经 service_config_keys 刷新维护任务）。
+        if bool(getattr(self, "_organize_schedule_enabled", False)) and bool(
+            getattr(self, "_organize_enabled", True)
+        ):
             # 3.8.0：整理定时由 cron 改间隔（organize_schedule_interval_hours，
             # 默认 24 小时）。同一 job id 重新注册，不丢不重；存量 cron 已由
             # normalize_plugin_config 一次性迁移为间隔，不再参与调度。
