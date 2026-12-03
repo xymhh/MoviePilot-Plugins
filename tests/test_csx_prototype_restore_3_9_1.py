@@ -335,17 +335,35 @@ class TestPrototypeDefaults(unittest.TestCase):
             "_apply_search_config", "resource_type_order"
         )
         self.assertIsNotNone(default)
-        # 默认值写成 list(DEFAULT_ENABLED_RESOURCE_TYPES)，与 types 常量同源。
-        self.assertIsInstance(default, ast.Call)
-        self.assertIsInstance(default.func, ast.Name)
-        self.assertEqual(default.func.id, "list")
-        self.assertEqual(len(default.args), 1)
-        self.assertIsInstance(default.args[0], ast.Name)
-        self.assertEqual(default.args[0].id, "DEFAULT_ENABLED_RESOURCE_TYPES")
+        # 默认值写字面量（不用 import 常量，见 __init__.py 注释：测试脚手架
+        # 会把占位包绑到 v2）；值必须与原型默认开 6 个一致。
+        self.assertIsInstance(default, ast.List)
+        self.assertEqual(
+            [item.value for item in default.elts], list(PROTOTYPE_ENABLED)
+        )
         self.assertEqual(
             list(types_module.DEFAULT_ENABLED_RESOURCE_TYPES),
             list(PROTOTYPE_ENABLED),
         )
+
+    def test_apply_search_config_filter_set_is_prototype_12(self):
+        # _apply_search_config 里过滤用的 12 项字面量集必须与原型顺序一致。
+        tree = ast.parse(SHELL_PATH.read_text(encoding="utf-8"))
+        found = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            if node.name != "_apply_search_config":
+                continue
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Set):
+                    values = {
+                        item.value for item in sub.elts
+                        if isinstance(item, ast.Constant)
+                    }
+                    if len(values) == 12:
+                        found = values
+        self.assertEqual(found, set(PROTOTYPE_ORDER))
 
     def test_apply_sync_config_defaults(self):
         quarantine = _apply_config_get_default(

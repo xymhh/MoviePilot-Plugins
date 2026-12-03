@@ -105,11 +105,7 @@ from .core.downloader_view import (
 from .core.subscribe import AutoSubscribeService
 from .handlers import SearchHandler, SyncHandler, SubscribeHandler, WebhookHandler
 from .search.scanner import SearchSourceRegistry
-from .search.types import (
-    DEFAULT_ENABLED_RESOURCE_TYPES,
-    SUPPORTED_RESOURCE_TYPES,
-    ensure_magnet_for_cloud_policy,
-)
+from .search.types import ensure_magnet_for_cloud_policy
 from . import subscribe  # noqa: F401 - 导入即注册自动订阅渠道
 from .utils import FileMatcher, configure_magnet_metadata_url
 from .utils.file_parser import MediaFileParser
@@ -254,9 +250,11 @@ class CloudSubscribeX(_PluginBase):
     _webhook_method: str = "POST"
     _webhook_timeout: int = 10
     _cloud_drive_key: str = "115"
-    # 3.9.1：默认开启原型搜索顺序里的 6 个（见 search/types.py 的
-    # DEFAULT_ENABLED_RESOURCE_TYPES）；完整顺序 12 行见 RESOURCE_TYPE_ORDER。
-    _resource_type_order: List[str] = list(DEFAULT_ENABLED_RESOURCE_TYPES)
+    # 3.9.1：默认开启原型搜索顺序里的 6 个（字面量，与 search/types.py 的
+    # DEFAULT_ENABLED_RESOURCE_TYPES 同值；这里不用 import——测试脚手架
+    # plugin_env 会把 cloudsubscribex 占位包绑到 plugins.v2，跨包 import
+    # v3 新常量会在壳加载时 ImportError，见 test_driver_p115_phase_a）。
+    _resource_type_order: List[str] = ["115", "123", "quark", "alipan", "baidu", "magnet"]
     # 订阅搜索可落地的资源类型（内部键），由 CloudDriveManager 按驱动能力回写
     _cloud_drive_resource_types: Tuple[str, ...] = ()
     _magnet_metadata_url_template: str = "https://itorrents.org/torrent/{info_hash}.torrent"
@@ -2412,19 +2410,26 @@ class CloudSubscribeX(_PluginBase):
 
         # 3.9.1：顺序是“搜索顺序”（复刻原型 12 行），不是驱动清单——
         # 百度/UC/迅雷没有对应驱动，但搜索源（如片库）能返回这类结果；
-        # 因此只按 SUPPORTED_RESOURCE_TYPES（原型 12 项）过滤，不再按
-        # 驱动 id 过滤（旧逻辑会把百度/UC/迅雷连同用户已保存的顺序一起丢掉）。
+        # 因此只按原型 12 项过滤，不再按驱动 id 过滤（旧逻辑会把百度/UC/
+        # 迅雷连同用户已保存的顺序一起丢掉）。12 项字面量与 search/types.py
+        # 的 RESOURCE_TYPE_ORDER 同值；这里不用 import 常量——测试脚手架
+        # plugin_env 会把 cloudsubscribex 占位包绑到 plugins.v2，跨包
+        # import v3 新常量会在壳加载时 ImportError。
         # 驱动能力收窄另有 _cloud_drive_resource_types（drive_manager 回写），
         # 订阅搜索的 PanSou 等渠道仍按它判断结果能不能落盘。
         configured_resource_order = config.get(
-            "resource_type_order", list(DEFAULT_ENABLED_RESOURCE_TYPES)
+            "resource_type_order",
+            ["115", "123", "quark", "alipan", "baidu", "magnet"],
         )
         if not isinstance(configured_resource_order, list):
             configured_resource_order = [configured_resource_order]
         self._resource_type_order = list(dict.fromkeys(
             str(item).strip().lower()
             for item in configured_resource_order
-            if str(item).strip().lower() in SUPPORTED_RESOURCE_TYPES
+            if str(item).strip().lower() in {
+                "115", "123", "quark", "alipan", "baidu", "uc", "tianyi",
+                "yun139", "guangya", "xunlei", "magnet", "ed2k",
+            }
         ))
         # 注意：_platform_download_policy 在 _apply_sync_config 里才落到
         # self 上（后于本函数），这里必须从 config 字典里读，不能读 self。
