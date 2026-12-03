@@ -73,8 +73,15 @@ const isHostDialogPage = computed(() => typeof props.onClose === "function");
   padding: 0;
 }
 
+/* 3.8.3：宿主弹窗模式的根高度——宿主弹窗（Vuetify v-dialog）上下各
+   有 24px 边距，内容盒只有 100dvh - 48px；此前写 100dvh 会比内容盒
+   高出 48px，多出的部分被弹窗裁掉，而窗口底部 Dock（高约 55px）正好
+   落在被裁区里——DOM 里有“快捷任务栏”，线上却看不见（3.8.2 真机：
+   1919x998 视口下窗口可见部分 y 25→974，Dock 在 y 966→1021，按钮
+   从约 y 976 起、全部在裁剪线之下）。按弹窗内容盒高度给，
+   与本文件路由模式扣 64px 顶栏、测试弹窗扣 48px 是同一算法。 */
 .app-page-root.is-host-dialog-page {
-  height: 100dvh;
-  max-height: 100dvh;
+  height: calc(100dvh - 48px);
+  max-height: calc(100dvh - 48px);
 }
 </style>
