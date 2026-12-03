@@ -352,18 +352,18 @@ class TestBuiltThemeCss(unittest.TestCase):
 
 class TestVersion383Consistent(unittest.TestCase):
     def test_version_3_8_3_consistent(self):
-        # 3.8.5：沿 3.8.4 的先例（旧文件版本断言跟当前版本走，名不变），
-        # 值与发版说明键改为 3.8.5；断言词改为 3.8.5 说明里实际有的词。
+        # 3.8.6：沿 3.8.5 的先例（旧文件版本断言跟当前版本走，名不变），
+        # 值与发版说明键改为 3.8.6；断言词改为 3.8.6 说明里实际有的词。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.8.5"', version_py)
+        self.assertIn('VERSION = "3.8.6"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.5")
-        notes = entry["history"]["v3.8.5"]
+        self.assertEqual(entry["version"], "3.8.6")
+        notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
-        self.assertIn("environment", notes)
-        self.assertIn("getSnapshot", notes)
+        self.assertIn("复刻原型", notes)
+        self.assertIn("测试全部渠道", notes)
 
 
 if __name__ == "__main__":

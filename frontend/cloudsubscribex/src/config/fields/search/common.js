@@ -2,6 +2,22 @@ import {enabled} from "../helpers.js";
 
 export function createCommonSearchGroups(resourceTypeItems) {
   return [
+    // 3.8.6：搜索缓存独立成组（原型搜索页第一组）；缓存时间仍在搜索性能组
+    // （原型搜索性能组含缓存时间），键名与后端一致，不动默认值。
+    {
+      tab: "common",
+      title: "搜索缓存",
+      icon: "mdi-cached",
+      fields: [
+        {
+          key: "search_cache_enabled",
+          label: "启用搜索缓存",
+          hint: "相同关键词在缓存期内直接复用结果，避免短时间内重复检索",
+          type: "switch",
+          cols: 12,
+        },
+      ],
+    },
     {
       tab: "common",
       title: "搜索顺序",
@@ -71,13 +87,6 @@ export function createCommonSearchGroups(resourceTypeItems) {
           min: 5,
           max: 120,
           suffix: "秒",
-          cols: 6,
-        },
-        {
-          key: "search_cache_enabled",
-          label: "启用搜索缓存",
-          hint: "避免短时间内重复检索",
-          type: "switch",
           cols: 6,
         },
         {

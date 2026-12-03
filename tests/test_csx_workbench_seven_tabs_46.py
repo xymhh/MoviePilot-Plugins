@@ -51,12 +51,15 @@ VERSION_PY = os.path.join(
 # 3.8.0：subscribe 116→105（删 11 个漏斗键）；drive 8→38（驱动静态
 # 30 项手填）；并集 223→242。
 TAB_COUNTS = {
+    # 3.8.6：键在页签之间搬家（总数 242 不变）——选源与跳过 4 键下载→订阅、
+    # 提供方 3 键驱动→订阅、mp_base_url 驱动→订阅（接管设置）、
+    # 写入整理历史 1 键订阅→下载。
     "search": 12,
-    "subscribe": 105,
-    "download": 32,
+    "subscribe": 112,
+    "download": 29,
     "organize": 14,
     "strm": 26,
-    "drive": 38,
+    "drive": 34,
     "channels": 15,
 }
 
@@ -261,9 +264,10 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("goTab", dashboard)
 
     def test_version_stays_3_8_2(self):
-        # 3.8.5 升版：version.py 唯一事实来源翻到 3.8.5，旧版本不得残留。
+        # 3.8.6 升版：version.py 唯一事实来源翻到 3.8.6，旧版本不得残留。
         version = _read(VERSION_PY)
-        self.assertIn('"3.8.5"', version)
+        self.assertIn('"3.8.6"', version)
+        self.assertNotIn('"3.8.5"', version)
         self.assertNotIn('"3.8.4"', version)
         self.assertNotIn('"3.8.3"', version)
         self.assertNotIn('"3.8.2"', version)
@@ -376,7 +380,7 @@ class TestTabFieldUnion(unittest.TestCase):
         self.assertEqual(home["media_server_refresh_enabled"], "strm")
         self.assertEqual(home["platform_media_sync_enabled"], "strm")
         self.assertEqual(home["local_resource_path"], "strm")
-        self.assertEqual(home["cloud_drive"], "drive")
+        self.assertEqual(home["cloud_drive"], "subscribe")
         self.assertEqual(home["enabled"], "drive")
         self.assertEqual(home["search_concurrency"], "search")
         self.assertEqual(home["search_proxy"], "search")
@@ -388,7 +392,8 @@ class TestTabFieldUnion(unittest.TestCase):
         self.assertNotIn("funnel_enabled", home)
         self.assertEqual(home["subscribe_filter_mode"], "subscribe")
         self.assertEqual(home["cross_transfer_aria2_enabled"], "download")
-        self.assertEqual(home["media_exists_guard_enabled"], "download")
+        # 3.8.6：选源与跳过 4 键搬到订阅管理页（原型订阅管理页“选源与跳过”组）。
+        self.assertEqual(home["media_exists_guard_enabled"], "subscribe")
         self.assertEqual(home["cross_transfer_download_path"], "download")
         self.assertEqual(home["tg_monitor_enabled"], "channels")
         self.assertEqual(home["checkin_auto_retry"], "channels")
@@ -416,11 +421,16 @@ class TestTabFieldUnion(unittest.TestCase):
             "}));\n" % TAB_FIELDS_JS
         )
         self.assertIn("p115_cookie", data["driveKeys"])
-        self.assertIn("p115", data["driveSubtabs"])
+        # 3.8.6：驱动页去掉 subtabsFrom 的横向 tab 条，动态 schema 只挂
+        # 字段进分组，不再以 subtabs 挂在 section 上。
+        self.assertEqual(data["driveSubtabs"], [])
         self.assertIn("pansou_key", data["searchKeys"])
+        # 3.8.6：搜索页 subtabs 数据保留（SearchChannelsPage 用它建源列表）。
         self.assertIn("pansou", data["searchSubtabs"])
         # 动态 schema 只换挂载点：静态计数不受影响。
-        self.assertEqual(len(data["driveKeys"]), 9)
+        # 3.8.6：驱动页 basic 键 8→4（提供方 3 键与 mp_base_url 搬到订阅页），
+        # 故 driveKeys 9→5（4 basic + 1 动态）。
+        self.assertEqual(len(data["driveKeys"]), 5)
         self.assertEqual(len(data["searchKeys"]), 13)
 
 

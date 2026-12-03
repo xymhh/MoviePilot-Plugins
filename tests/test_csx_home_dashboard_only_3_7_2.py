@@ -482,18 +482,18 @@ class TestBackoffUntouched(unittest.TestCase):
 
 class TestVersion373Consistent(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
-        # 3.8.5 升版：version.py / package.v3.json 与断言一起翻到 3.8.5。
+        # 3.8.6 升版：version.py / package.v3.json 与断言一起翻到 3.8.6。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.8.5"', version_py)
+        self.assertIn('VERSION = "3.8.6"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.5")
-        notes = entry["history"]["v3.8.5"]
+        self.assertEqual(entry["version"], "3.8.6")
+        notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
-        # 3.8.5：发版说明是官方 SDK environment 主题同步，提 115STRM 玻璃对照。
-        self.assertIn("115STRM", notes)
-        self.assertNotIn("429", notes, "429 不在 3.8.5 范围内")
+        # 3.8.6：发版说明是网盘搜索按复刻原型重做。
+        self.assertIn("复刻原型", notes)
+        self.assertNotIn("429", notes, "429 不在 3.8.6 范围内")
 
 
 if __name__ == "__main__":

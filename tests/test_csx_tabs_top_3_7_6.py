@@ -100,8 +100,9 @@ class TestSearchEntryCardRemoved(unittest.TestCase):
             self.assertNotIn(gone, template, f"SearchTab 不得再有搜索入口卡：{gone}")
 
     def test_search_emits_only_save(self):
-        # manual-add / immediate-search 两个 emit 已删，只留 save。
-        self.assertEqual(_emits(_read(SEARCH_TAB)), ["save"])
+        # manual-add / immediate-search 两个 emit 已删，只留 save；
+        # 3.8.6：去频道监控（TG 行）新增 goto-tg-monitor。
+        self.assertEqual(_emits(_read(SEARCH_TAB)), ["save", "goto-tg-monitor"])
         script = _script(_read(SEARCH_TAB))
         for gone in ("manual-add", "immediate-search"):
             self.assertNotIn(gone, script, f"SearchTab 不得再有 emit：{gone}")
@@ -109,7 +110,11 @@ class TestSearchEntryCardRemoved(unittest.TestCase):
     def test_search_config_section_kept(self):
         template = _template(_read(SEARCH_TAB))
         self.assertIn('<section aria-label="网盘搜索配置"', template)
-        self.assertIn("<TabConfigSection", template)
+        # 3.8.6：SearchTab 改挂 SearchChannelsPage（原型扁平 6 组 + 源 SHEET），
+        # 不再走 TabConfigSection 的横向 subtab 条；保存条保留。
+        self.assertIn("<SearchChannelsPage", template)
+        self.assertIn("<TabSaveBar", template)
+        self.assertNotIn("<TabConfigSection", template)
         self.assertIn('@save="emit(\'save\')"', template)
 
 
@@ -226,7 +231,14 @@ class TestAllSixConfigSections(unittest.TestCase):
                 f'<section aria-label="{label}"', template,
                 f"{os.path.basename(path)} 的{label} section 应保留",
             )
-            self.assertIn("<TabConfigSection", template, f"{os.path.basename(path)} 应仍挂 TabConfigSection")
+            # 3.8.6：搜索页改挂 SearchChannelsPage（原型扁平 6 组 + 源 SHEET），
+            # 不再走 TabConfigSection；其余五页仍挂 TabConfigSection。
+            if os.path.basename(path) == "SearchTab.vue":
+                self.assertIn("<SearchChannelsPage", template)
+                self.assertIn("<TabSaveBar", template)
+                self.assertNotIn("<TabConfigSection", template)
+            else:
+                self.assertIn("<TabConfigSection", template, f"{os.path.basename(path)} 应仍挂 TabConfigSection")
             self.assertIn('@save="emit(\'save\')"', template, f"{os.path.basename(path)} 的 save 接线应保留")
 
     def test_no_tab_lost_its_save_emit(self):
