@@ -897,6 +897,45 @@ const GROUP_FOLD_STORAGE_PREFIX = "csx-config-expanded-groups:"
 const expandedGroups = ref(new Set())
 const visitedSubtabs = ref(new Set())
 
+// 3.9.2：驱动上传 4 组改名迁移——3.9.1 去掉“高级 · ”前缀并取消
+// defaultCollapsed（node 实测真实分组数据：3.9.0 的 4 组全是
+// “高级 · X”+ defaultCollapsed，3.9.1 是原名且无 defaultCollapsed），
+// 但折叠记忆按分组标题存在 localStorage，改名后旧标题对不上新标题，
+// 存过的展开状态就丢了；21:13 真机上传引擎/上传调参展开、熔断与
+// 退避/上传代理收起，正是这份旧记忆在作怪，不是默认折叠（4 组代码
+// 默认本就是展开）。只针对这 4 组做一次性迁移：首次 seed 时按新
+// 默认值全部展开、把旧标题换成新标题并存回、打迁移标记；之后用户
+// 手动折叠照常记忆，不再覆盖。驱动页签（drive）与设置弹窗网盘管理
+// （drive-mgmt）渲染的是同一 4 组，两处各迁一次。
+const DRIVE_UPLOAD_GROUP_TITLES = ["上传引擎", "上传调参", "熔断与退避", "上传代理"]
+const DRIVE_UPLOAD_GROUP_SECTIONS = ["drive", "drive-mgmt"]
+const DRIVE_UPLOAD_MIGRATION_FLAG_PREFIX = "csx-drive-upload-groups-migrated-3.9.2:"
+
+// 一次性迁移：把旧“高级 · X”标题换成新原名，并按新默认值展开这 4 组
+// （只动当前页签实际可见的组）。返回 true 表示本次执行了迁移，
+// 调用方需把结果存回；已打过标记时直接返回 false，不再碰记忆。
+function migrateDriveUploadGroups(next) {
+  if (!DRIVE_UPLOAD_GROUP_SECTIONS.includes(props.section?.value)) return false
+  const flagKey = `${DRIVE_UPLOAD_MIGRATION_FLAG_PREFIX}${props.section.value}`
+  try {
+    if (window.localStorage.getItem(flagKey)) return false
+  } catch {
+    return false
+  }
+  const visibleTitles = new Set(visibleGroups.value.map((g) => g.title))
+  for (const title of DRIVE_UPLOAD_GROUP_TITLES) {
+    if (!visibleTitles.has(title)) continue
+    next.delete(`高级 · ${title}`)
+    next.add(title)
+  }
+  try {
+    window.localStorage.setItem(flagKey, "1")
+  } catch {
+    // 隐私模式等写不进标记时下次 seed 再迁一次，只影响这 4 组。
+  }
+  return true
+}
+
 function groupFoldStorageKey() {
   return `${GROUP_FOLD_STORAGE_PREFIX}${props.section?.value || "main"}`
 }
@@ -931,7 +970,9 @@ function seedExpandedGroups() {
       if (!group.defaultCollapsed) next.add(group.title)
     }
   }
+  const migrated = migrateDriveUploadGroups(next)
   expandedGroups.value = next
+  if (migrated) saveFoldState()
   visitedSubtabs.value = new Set([activeSubtab.value || "main"])
 }
 
