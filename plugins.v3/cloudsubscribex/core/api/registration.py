@@ -267,6 +267,13 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "按指定订阅手动添加资源链接",
             },
             {
+                "path": "/transfer/share",
+                "endpoint": self.api_vue_transfer_share,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "链接直达转存：115 分享链接跳过搜索直接转存到转存目录",
+            },
+            {
                 "path": "/sync/manual/resolve",
                 "endpoint": self.api_vue_resolve_manual_links,
                 "methods": ["POST"],

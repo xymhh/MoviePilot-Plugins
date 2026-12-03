@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import PurePosixPath
+import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
@@ -842,6 +843,239 @@ class SyncApi(OwnerDelegator):
             ),
             "data": {
                 **({"media": dict(media_target)} if media_target else {}),
+            },
+        }
+
+    def api_vue_transfer_share(
+            self,
+            payload: Optional[Dict[str, Any]] = None,
+            wait: bool = False,
+    ) -> dict:
+        """链接直达转存（3.8.0）：跳过搜索，把 115 分享链接直接转存到转存目录。
+
+        入参：``{"share_url": 115 分享链接, "target_name": 可选单文件名,
+        "save_path": 可选目标目录（默认 115 转存目录）,
+        "wait": 是否等终态, "wait_seconds": 有界等待秒数（默认 120，
+        钳制 5–600）}``。``share_url`` 也接受 ``url`` 别名。
+        出参：``data`` 含 ``task_ids`` / ``status`` / ``target_path`` /
+        ``transferred``（已转存名列表）；等终态超时或 ``wait`` 为假时
+        ``status`` 为 ``"pending"``，前端轮询 ``GET /tasks``。
+        多顶层条目时每条各建一个任务，走已有确认路径（分享转存 +
+        find_file 校验），避免裸链接无目标名的确认缺口。转存成功后
+        TransferService 的整理钩子自动触发 CSX 整理台。
+        """
+        payload = payload or {}
+        share_url = str(
+            payload.get("share_url") or payload.get("url") or ""
+        ).strip()
+        if not share_url:
+            return {"success": False, "message": "缺少分享链接"}
+        if not (
+                share_url.startswith("http://")
+                or share_url.startswith("https://")
+        ):
+            return {"success": False, "message": "分享链接格式错误"}
+        try:
+            wait = bool(wait or payload.get("wait"))
+        except Exception:  # noqa: BLE001 - wait 解析失败按不等处理
+            wait = False
+        try:
+            wait_seconds = int(payload.get("wait_seconds") or 120)
+        except (TypeError, ValueError):
+            wait_seconds = 120
+        wait_seconds = max(5, min(wait_seconds, 600))
+        save_path = str(payload.get("save_path") or "").strip().rstrip("/")
+        target_name = str(payload.get("target_name") or "").strip()
+        try:
+            return self._do_api_vue_transfer_share(
+                share_url, save_path, target_name, wait, wait_seconds,
+            )
+        except Exception as error:  # noqa: BLE001 - 端点异常只返回错误
+            logger.error(f"链接直达转存异常：{error}", exc_info=True)
+            return {"success": False, "message": f"转存失败：{error}"}
+
+    def _transfer_share_plugin(self):
+        """取插件壳（与 _submit_sync_operation 同款取法）。"""
+        owner = getattr(self, "_owner", None)
+        return getattr(owner, "_plugin", None) or owner
+
+    def _do_api_vue_transfer_share(
+            self,
+            share_url: str,
+            save_path: str,
+            target_name: str,
+            wait: bool,
+            wait_seconds: int,
+    ) -> dict:
+        plugin = self._transfer_share_plugin()
+        service = getattr(plugin, "_transfer_service", None)
+        if service is None:
+            return {"success": False, "message": "转存服务未就绪"}
+        if not save_path:
+            save_path = str(
+                getattr(service, "_transfer_dir", "") or ""
+            ).strip().rstrip("/") or "/Alist/影视/moviepilot/转存"
+        # 短时间防重复点击保护（与手动转存同款 TTL 缓存）。
+        fingerprint = f"share:{share_url}:{save_path}"
+        if fingerprint in _RECENT_MANUAL_SUBMITS:
+            return {
+                "success": True,
+                "message": "转存任务已在处理中，请勿重复点击",
+            }
+        _RECENT_MANUAL_SUBMITS[fingerprint] = True
+        share_getter = getattr(plugin, "_get_115_share_transfer", None)
+        share_service = share_getter() if callable(share_getter) else None
+        if share_service is None:
+            return {"success": False, "message": "115 分享转存服务未就绪"}
+        try:
+            entries = share_service.list_share_files(share_url, max_depth=1)
+        except Exception as error:  # noqa: BLE001 - 解析失败按空分享处理
+            logger.warning(f"读取分享内容失败：{error}")
+            entries = []
+        entries = [
+            entry for entry in (entries or [])
+            if isinstance(entry, dict) and str(entry.get("name") or "").strip()
+        ]
+        if not entries:
+            return {
+                "success": False,
+                "message": "无法读取分享内容：链接可能已失效，或是磁力/离线链接（请走订阅搜索转存）",
+            }
+        task_ids: List[str] = []
+        wanted: List[Dict[str, Any]] = []
+        for entry in entries:
+            name = str(entry.get("name") or "").strip()
+            if target_name and len(entries) == 1:
+                name = target_name
+            file_info = {
+                "id": str(entry.get("id") or ""),
+                "name": str(entry.get("name") or "").strip(),
+                "size": int(entry.get("size") or 0),
+                "sha1": str(entry.get("sha1") or ""),
+                "md5": str(entry.get("md5") or ""),
+            }
+            if not file_info["id"]:
+                continue
+            try:
+                task_id = service.create(
+                    "115", file_info, share_url=share_url,
+                    target_key="115", save_path=save_path,
+                    target_name=name,
+                )
+            except Exception as error:  # noqa: BLE001 - 单条建任务失败记入结果
+                wanted.append({
+                    "name": name, "status": "failed",
+                    "error": f"建任务失败：{error}",
+                })
+                continue
+            if not task_id:
+                wanted.append({
+                    "name": name, "status": "failed",
+                    "error": "建任务未返回任务 ID",
+                })
+                continue
+            task_ids.append(str(task_id))
+            wanted.append({"name": name, "task_id": str(task_id)})
+        if not task_ids and not wanted:
+            return {"success": False, "message": "分享内没有可转存的条目"}
+        if not wait:
+            return {
+                "success": True,
+                "message": f"转存任务已提交 {len(task_ids)} 条",
+                "data": {
+                    "task_ids": task_ids,
+                    "status": "pending",
+                    "target_path": save_path,
+                    "transferred": [],
+                },
+            }
+        deadline = time.time() + wait_seconds
+        results: List[Dict[str, Any]] = []
+        pending: List[str] = []
+        for item in wanted:
+            task_id = item.get("task_id") or ""
+            if not task_id:
+                results.append({
+                    "name": item.get("name") or "",
+                    "status": "failed",
+                    "error": item.get("error") or "",
+                })
+                continue
+            done = None
+            while time.time() < deadline:
+                try:
+                    done = service.get(task_id)
+                except Exception:  # noqa: BLE001 - 读任务失败按未完成处理
+                    done = None
+                if done is None or str(done.get("status") or "") not in service.ACTIVE:
+                    break
+                time.sleep(0.5)
+            if done is None:
+                pending.append(task_id)
+                results.append({
+                    "name": item.get("name") or "",
+                    "status": "pending",
+                    "task_id": task_id,
+                })
+                continue
+            status = str(done.get("status") or "")
+            if status == "success":
+                results.append({
+                    "name": str(
+                        done.get("result_file_name") or item.get("name") or ""
+                    ),
+                    "status": "success",
+                    "method": str(done.get("method") or ""),
+                    "target_path": save_path,
+                    "size": int(done.get("result_file_size") or 0),
+                    "task_id": task_id,
+                })
+            elif status in service.ACTIVE:
+                pending.append(task_id)
+                results.append({
+                    "name": item.get("name") or "",
+                    "status": "pending",
+                    "task_id": task_id,
+                })
+            else:
+                results.append({
+                    "name": item.get("name") or "",
+                    "status": status or "failed",
+                    "error": str(
+                        done.get("error") or done.get("message") or "转存失败"
+                    ),
+                    "task_id": task_id,
+                })
+        transferred = [
+            row["name"] for row in results if row.get("status") == "success"
+        ]
+        if pending:
+            return {
+                "success": True,
+                "message": "转存进行中，可在任务中心查看进度",
+                "data": {
+                    "task_ids": task_ids,
+                    "status": "pending",
+                    "target_path": save_path,
+                    "transferred": transferred,
+                    "results": results,
+                },
+            }
+        ok = bool(transferred) and all(
+            row.get("status") == "success" for row in results
+        )
+        return {
+            "success": ok,
+            "message": (
+                f"已转存 {len(transferred)} 个到 {save_path}"
+                if ok else "转存未全部成功"
+            ),
+            "data": {
+                "task_ids": task_ids,
+                "status": "success" if ok else "failed",
+                "target_path": save_path,
+                "transferred": transferred,
+                "results": results,
             },
         }
 
