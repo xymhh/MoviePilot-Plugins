@@ -152,20 +152,27 @@ class TestHeaderCsxWindow(unittest.TestCase):
             workbench,
         )
         self.assertIn("function closeHostDialog()", workbench)
+        # 3.9.5：mdi-arrow-left 只出现在七页签导航栏的返回仪表盘按钮
+        # 里，顶栏（workspace-body 之前）仍不得有返回箭头。
+        header = _template(workbench).split('class="workspace-body"')[0]
         self.assertNotIn(
             'icon="mdi-arrow-left"',
-            _template(workbench),
+            header,
             "顶栏返回箭头已随 CsxWindow 壳移除",
         )
 
     def test_title_no_longer_truncated(self):
         workbench = _read(WORKBENCH)
         self.assertNotIn("text-truncate", workbench, "标题截断类已去掉")
-        self.assertNotIn("text-overflow: ellipsis", workbench, "窄屏省略号规则已去掉")
         style = _style(workbench)
         h1_rule = re.search(r"\.app-identity h1\s*\{([^}]*)\}", style)
         self.assertIsNotNone(h1_rule, "标题样式规则仍在")
         self.assertNotIn("white-space: nowrap", h1_rule.group(1), "标题不再强制不换行")
+        self.assertNotIn(
+            "text-overflow: ellipsis", h1_rule.group(1), "标题不再省略"
+        )
+        # 3.9.5：七页签导航栏标题（.pane-nav-title）按设计省略，与顶栏
+        # 标题不截断是两回事，不再全文件禁 ellipsis。
 
     def test_header_button_dead_styles_cleaned(self):
         workbench = _read(WORKBENCH)
@@ -227,7 +234,14 @@ class TestTabsBarDeleted(unittest.TestCase):
         ):
             self.assertNotIn(marker, workbench, f"页签切换条已删：{marker}")
         style = _style(workbench)
-        self.assertNotIn("position: sticky", style, "页签栏 sticky 规则随之删除")
+        # 3.9.0 左侧导航栏（.workspace-sidebar）本身是 sticky 定位，
+        # 不是页签栏；先去掉它再断言页签栏 sticky 已删。
+        style_no_sidebar = re.sub(
+            r"\.workspace-sidebar\s*\{[^}]*\}", "", style
+        )
+        self.assertNotIn(
+            "position: sticky", style_no_sidebar, "页签栏 sticky 规则随之删除"
+        )
         self.assertNotIn("height: 44px", style, "页签 44px 触控规则随之删除")
 
     def test_active_task_count_deleted_with_tab_badge(self):
@@ -269,88 +283,101 @@ class TestTabsBarDeleted(unittest.TestCase):
         self.assertIn("workspaceBodyRef.value.scrollTop = 0", watch_body)
 
 
-class TestPaneTitleRows(unittest.TestCase):
-    def test_every_tab_pane_has_title_row_with_back_button(self):
+class TestPaneNavBars(unittest.TestCase):
+    def test_every_tab_pane_has_nav_bar_with_back_button(self):
+        # 3.9.5：七页签顶栏统一换成原型单行导航栏（Brand 栏：圆角图标 +
+        # 标题 … 本页操作 + 返回仪表盘 primary sm），旧的左侧返回 +
+        # 居中标题 grid（.pane-title-row）清掉。
         workbench = _read(WORKBENCH)
         template = _template(workbench)
         self.assertEqual(
-            template.count('class="pane-title-row"'),
+            template.count('class="pane-nav-bar"'),
             7,
-            "七个页签视图各有一个标题行",
+            "七个页签视图各有一个单行导航栏",
         )
         self.assertEqual(
-            template.count("返回仪表盘"), 7, "每页签标题行都有返回仪表盘入口"
+            template.count('title="返回仪表盘"'),
+            7,
+            "每页签导航栏都有返回仪表盘入口（按钮带 title + 文字两处，数 title 才准）",
         )
         for value, title in TAB_TITLES.items():
             pane = _pane_body(template, value)
-            row = re.search(
-                r'<div class="pane-title-row">(.*?)</div>',
+            bar = re.search(
+                r'<div class="pane-nav-bar">(.*?)</div>',
                 pane,
                 flags=re.DOTALL,
             )
-            self.assertIsNotNone(row, f"{value} 页应有标题行")
-            row_html = row.group(1)
+            self.assertIsNotNone(bar, f"{value} 页应有导航栏")
+            bar_html = bar.group(1)
             self.assertIn(
-                f'<h2 class="pane-title">{title}</h2>',
-                row_html,
+                f'<h2 class="pane-nav-title">{title}</h2>',
+                bar_html,
                 f"{value} 页标题应是{title}",
             )
             self.assertIn(
                 "@click=\"mainTab = 'dashboard'\"",
-                row_html,
+                bar_html,
                 f"{value} 页返回按钮应点回 mainTab='dashboard'",
             )
-            self.assertIn("pane-back-btn", row_html)
-            self.assertIn("mdi-chevron-left", row_html)
+            self.assertIn("csx-squircle-icon", bar_html, f"{value} 页应有圆角图标")
+            self.assertIn(
+                "csx-btn--primary csx-btn--sm",
+                bar_html,
+                f"{value} 页返回仪表盘应为 primary sm",
+            )
+            self.assertIn("mdi-arrow-left", bar_html)
 
-    def test_search_title_row_has_manual_add(self):
+    def test_search_nav_bar_has_manual_add(self):
         workbench = _read(WORKBENCH)
         pane = _pane_body(_template(workbench), "search")
-        row = re.search(
-            r'<div class="pane-title-row">(.*?)</div>', pane, flags=re.DOTALL
+        bar = re.search(
+            r'<div class="pane-nav-bar">(.*?)</div>', pane, flags=re.DOTALL
         ).group(1)
-        self.assertIn("手动添加", row, "手动添加搬到搜索页标题行")
-        self.assertIn('@click="openManualDialog()"', row)
+        self.assertIn("手动添加", bar, "手动添加搬到搜索页导航栏")
+        self.assertIn('@click="openManualDialog()"', bar)
         self.assertEqual(
             _template(workbench).count("手动添加"),
             1,
-            "手动添加只剩搜索页标题行一处",
+            "手动添加只剩搜索页导航栏一处",
         )
 
-    def test_download_title_row_has_pause_toggle(self):
+    def test_download_nav_bar_has_pause_toggle(self):
         workbench = _read(WORKBENCH)
         pane = _pane_body(_template(workbench), "download")
-        row = re.search(
-            r'<div class="pane-title-row">(.*?)</div>', pane, flags=re.DOTALL
+        bar = re.search(
+            r'<div class="pane-nav-bar">(.*?)</div>', pane, flags=re.DOTALL
         ).group(1)
-        self.assertIn("暂停转存", row, "下载页标题行有暂停转存")
-        self.assertIn("恢复转存", row, "文案随 transferPaused 状态切换")
-        self.assertIn('@click="toggleTransferPause"', row)
-        self.assertIn("transferPaused", row)
-        self.assertIn(":disabled=\"transferPauseLoading\"", row)
+        self.assertIn("暂停转存", bar, "下载页导航栏有暂停转存")
+        self.assertIn("恢复转存", bar, "文案随 transferPaused 状态切换")
+        self.assertIn('@click="toggleTransferPause"', bar)
+        self.assertIn("transferPaused", bar)
+        self.assertIn(":disabled=\"transferPauseLoading\"", bar)
 
-    def test_other_title_rows_have_no_action_button(self):
+    def test_other_nav_bars_have_no_action_button(self):
         workbench = _read(WORKBENCH)
         template = _template(workbench)
         for value in ("subscribe", "organize", "strm", "drive", "channels"):
             pane = _pane_body(template, value)
-            row = re.search(
-                r'<div class="pane-title-row">(.*?)</div>', pane, flags=re.DOTALL
+            bar = re.search(
+                r'<div class="pane-nav-bar">(.*?)</div>', pane, flags=re.DOTALL
             ).group(1)
             self.assertNotIn(
-                "pane-action-btn", row, f"{value} 页标题行只有返回按钮 + 标题"
+                "pane-nav-action-btn", bar, f"{value} 页导航栏只有标题 + 返回仪表盘"
             )
-            self.assertIn("pane-title-spacer", row, f"{value} 页右侧放空位占位")
+            self.assertNotIn(
+                "pane-title-spacer", bar, f"{value} 页旧顶栏的空位占位应清掉"
+            )
 
-    def test_title_row_styles_hardcoded_scoped(self):
+    def test_nav_bar_styles_hardcoded_scoped(self):
         workbench = _read(WORKBENCH)
         style = _style(workbench)
-        row_rule = re.search(r"\.pane-title-row\s*\{([^}]*)\}", style)
-        self.assertIsNotNone(row_rule, "标题行样式写死在 scoped 里")
-        self.assertIn("display: grid", row_rule.group(1))
-        title_rule = re.search(r"\.pane-title\s*\{([^}]*)\}", style)
+        bar_rule = re.search(r"\.pane-nav-bar\s*\{([^}]*)\}", style)
+        self.assertIsNotNone(bar_rule, "导航栏样式写死在 scoped 里")
+        self.assertIn("display: flex", bar_rule.group(1))
+        self.assertIn("flex-wrap: nowrap", bar_rule.group(1), "导航栏单行不换行")
+        title_rule = re.search(r"\.pane-nav-title\s*\{([^}]*)\}", style)
         self.assertIsNotNone(title_rule)
-        self.assertIn("text-align: center", title_rule.group(1))
+        self.assertIn("text-overflow: ellipsis", title_rule.group(1))
         for _attrs in re.findall(r"<style([^>]*)>", workbench):
             self.assertIn("scoped", _attrs, "样式必须 scoped")
 
@@ -448,10 +475,12 @@ class TestNavigationPath(unittest.TestCase):
             workbench,
         )
         template = _template(workbench)
+        # 3.9.0 左侧导航栏另有 1 个同样的 @click（ws-nav-home），故原文
+        # 出现 8 次；此处只数 7 个页签导航栏的 title 属性。
         self.assertEqual(
-            template.count("@click=\"mainTab = 'dashboard'\""),
+            template.count('title="返回仪表盘"'),
             7,
-            "七个页签标题行都能点回仪表盘",
+            "七个页签导航栏都能点回仪表盘",
         )
         self.assertIn(
             'ref(props.navKey === "channels" ? "channels" : "dashboard")',

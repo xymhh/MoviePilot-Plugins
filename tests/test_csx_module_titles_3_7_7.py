@@ -13,7 +13,7 @@
 三处定义源必须同一份顺序与文案：
 1. 仪表盘格子：DashboardPage.vue 的 mainTabs（经 ModuleNavCard 渲染）；
 2. 页签字段：config/tabFields.js 的 TAB_LAYOUT；
-3. 页签视图标题行：PluginWorkbench.vue 的七个 <h2 class="pane-title">。
+3. 页签视图导航栏：PluginWorkbench.vue 的七个 <h2 class="pane-nav-title">。
 另：各 Tab 内的配置小节标题是“模块标题 + 配置”（6 字，如网盘搜索配置），
 与新模块名一致；STRM生成在格子与标题行里不换行不断裂（white-space:
 nowrap）。版本已由整合升到 3.7.7（本路当时不动 version.py 与
@@ -101,7 +101,7 @@ def _titles_from_tab_fields(source: str) -> list[tuple[str, str]]:
 
 def _titles_from_workbench(source: str) -> list[str]:
     template = re.sub(r"<!--.*?-->", "", source.split("<script")[0], flags=re.DOTALL)
-    return re.findall(r'<h2 class="pane-title">([^<]+)</h2>', template)
+    return re.findall(r'<h2 class="pane-nav-title">([^<]+)</h2>', template)
 
 
 class TestSevenTitlesUnified(unittest.TestCase):
@@ -131,13 +131,16 @@ class TestSevenTitlesUnified(unittest.TestCase):
             for source, name in (
                 (dashboard, "DashboardPage mainTabs"),
                 (tab_fields, "tabFields TAB_LAYOUT"),
-                (workbench, "PluginWorkbench 标题行"),
+                # 3.9.0：WORKSPACE_NAV 的 2 字短标题（搜索/订阅/下载…）是
+                # 左侧窄栏导航的数据，与 3.7.7 的 4 字模块标题定义无关；
+                # 工作台只扫模板部分的标题行。
+                (workbench.split("<script")[0], "PluginWorkbench 标题行"),
             ):
                 self.assertNotIn(
                     f'title: "{old}"', source, f"{name} 不得再有旧标题 {old}"
                 )
                 self.assertNotIn(
-                    f'<h2 class="pane-title">{old}</h2>',
+                    f'<h2 class="pane-nav-title">{old}</h2>',
                     source,
                     f"{name} 不得再有旧标题 {old}",
                 )
@@ -147,9 +150,32 @@ class TestSevenTitlesUnified(unittest.TestCase):
                 if value != "channels" else None
             if tab is None:
                 continue
-            self.assertIn(
-                f">{title}配置</div>", tab, f"{value} 页配置小节标题应是 {title}配置"
-            )
+            if value == "subscribe":
+                # 3.9.2：订阅管理子页标题是动态的（{{ subSection.title }}配置，
+                # subSection 取自 tabFields.subscribeSyncSubSections 的
+                # manage 项，其 title 字面量就是“订阅管理”）。
+                self.assertIn(
+                    "{{ subSection.title }}配置",
+                    tab,
+                    "订阅页配置小节标题应是动态 subSection.title + 配置",
+                )
+                self.assertIn(
+                    'title: "订阅管理"',
+                    _read(TAB_FIELDS),
+                    "manage 子页的 subSection.title 应是订阅管理",
+                )
+            elif value == "download":
+                # 3.9.4：下载页改挂 DownloadTransferPage（扁平 6 组），
+                # 不再有“下载管理配置”字面小节，aria-label 是“下载转存”。
+                self.assertIn("<DownloadTransferPage", tab, "下载页应挂下载转存页")
+                self.assertIn(
+                    'aria-label="下载转存"', tab, "下载页小节应是下载转存"
+                )
+                continue
+            else:
+                self.assertIn(
+                    f">{title}配置</div>", tab, f"{value} 页配置小节标题应是 {title}配置"
+                )
             self.assertIn(
                 f'aria-label="{title}配置"', tab, f"{value} 页 aria-label 应同步"
             )
@@ -181,7 +207,7 @@ class TestSevenTitlesUnified(unittest.TestCase):
         self.assertIn(
             "white-space: nowrap", tile_rule.group(1), "格子标题不换行"
         )
-        # 页签标题行：.pane-title 加 nowrap，“STRM生成”窄屏不断裂。
+        # 页签导航栏标题：.pane-nav-title 加 nowrap，“STRM生成”窄屏不断裂。
         workbench_style = "".join(
             body
             for _attrs, body in re.findall(
@@ -190,7 +216,7 @@ class TestSevenTitlesUnified(unittest.TestCase):
                 flags=re.DOTALL,
             )
         )
-        title_rule = re.search(r"\.pane-title\s*\{([^}]*)\}", workbench_style)
+        title_rule = re.search(r"\.pane-nav-title\s*\{([^}]*)\}", workbench_style)
         self.assertIsNotNone(title_rule, "页签标题样式规则仍在")
         self.assertIn(
             "white-space: nowrap", title_rule.group(1), "页签标题不换行"
@@ -201,9 +227,9 @@ class TestSevenTitlesUnified(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'^VERSION\s*=\s*"([^"]+)"', version_py, flags=re.M)
         self.assertIsNotNone(match, "version.py 应声明 VERSION")
-        self.assertEqual(match.group(1), "3.9.4", "当前版本应为 3.9.4")
+        self.assertEqual(match.group(1), "3.9.5", "当前版本应为 3.9.5")
         package_v3 = _read(PACKAGE_V3)
-        self.assertIn('"version": "3.9.4"', package_v3)
+        self.assertIn('"version": "3.9.5"', package_v3)
 
 
 if __name__ == "__main__":

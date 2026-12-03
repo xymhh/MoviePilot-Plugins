@@ -280,13 +280,13 @@ class TestQuickActionRow(unittest.TestCase):
 
     def test_quick_row_is_static_not_fixed_dock(self):
         # 3.8.1：Dock 是主题 .csx-window-footer（in-flow 页脚，
-        # flex-shrink: 0 + border-top + 换行），不是 fixed/sticky 悬浮层。
+        # flex-shrink: 0 + border-top + 单行横向滚动），不是 fixed/sticky 悬浮层。
         theme = _read(THEME_CSS)
         footer_rule = re.search(r"\.csx-window-footer\s*\{([^}]*)\}", theme)
         self.assertIsNotNone(footer_rule, "主题应有 .csx-window-footer 规则")
         footer_body = footer_rule.group(1)
         self.assertIn("flex-shrink: 0", footer_body)
-        self.assertIn("flex-wrap: wrap", footer_body, "移动端 Dock 换行，不裁剪")
+        self.assertIn("flex-wrap: nowrap", footer_body, "3.9.5：Dock 单行横向滚动、不换行")
         self.assertNotIn("position: fixed", footer_body, "Dock 不得是 fixed")
         self.assertNotIn("position: sticky", footer_body, "Dock 不得是 sticky")
         self.assertIn('<template v-if="mainTab === \'dashboard\'" #footer>', _template(_read(WORKBENCH)))
@@ -382,8 +382,8 @@ class TestKeptBehavior375(unittest.TestCase):
             "仪表盘 pane 应在首位，七页签 pane 按 MAIN_TABS 顺序排列",
         )
         # 每页签顶部标题行：返回仪表盘入口 + 页签标题。
-        self.assertIn("pane-title-row", template)
-        self.assertEqual(template.count("返回仪表盘"), 7, "七页签每页顶部都应有返回仪表盘入口")
+        self.assertIn("pane-nav-bar", template, "每页签顶部应是原型单行导航栏")
+        self.assertEqual(template.count('title="返回仪表盘"'), 7, "七页签每页顶部都应有返回仪表盘入口（按钮带 title + 文字两处，数 title 才准）")
 
     def test_config_area_root_cause_fix_untouched(self):
         style = _style_text(_read(WORKBENCH))
@@ -424,11 +424,11 @@ class TestKeptBehavior375(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.8.6 升版：version.py / package.v3.json 与断言一起翻到 3.8.6。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.4"', version_py)
+        self.assertIn('VERSION = "3.9.5"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.4")
+        self.assertEqual(entry["version"], "3.9.5")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 

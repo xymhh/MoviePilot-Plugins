@@ -2210,5 +2210,27 @@ watch(
   .config-title-text { font-size: 16px; }
   .config-header-actions .csx-btn--subtle { display: none; }
   .config-header-actions .csx-btn--sm { padding: 0 8px; font-size: 12px; }
+  /* 3.9.5：移动端配置弹窗恢复内部滚动——ConfigSection 自带的 ≤959px
+     规则（.config-tab-content height: auto / .config-section-scroll
+     overflow: visible）是为工作台挂载点写的（父级高度 auto、由外层
+     .csx-window-body 统一滚动；工作台另有 PluginWorkbench 的 :deep
+     覆盖，不受这条影响）；但设置弹窗挂载链是定高（min(800px,
+     100dvh - 56px)，移动端全屏 100dvh）且层层 overflow: hidden，
+     取消内部滚动后内容超出即被裁、没有任何滚动区可滚（Howard 3.9.4
+     手机反馈：配置中心里的页面无法滚动）。只在弹窗内
+     （.config-main-body，含搜索结果与订阅同步 4 子页）把内层滚动接
+     回来：.config-section-scroll 恢复 overflow-y: auto，
+     .config-tab-content 恢复 height: 100%；subtab 条仍在滚动区之外、
+     不跟内容走。桌面端（>959px）本来就是这套规则，不动。 */
+  .config-main-body :deep(.config-tab-content) {
+    height: 100%;
+    overflow: hidden;
+  }
+  .config-main-body :deep(.config-section-scroll) {
+    flex: 1 1 0;
+    height: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
 }
 </style>

@@ -6,7 +6,7 @@
   ``{"key": "manual_transfer", "name": "网盘整理"}``）。
 - 三处定义源必须一致：仪表盘格子（DashboardPage.vue mainTabs）、
   页签字段（tabFields.js TAB_LAYOUT）、页签视图标题行
-  （PluginWorkbench.vue 的 <h2 class="pane-title">）；另 OrganizeTab.vue
+  （PluginWorkbench.vue 的 <h2 class="pane-nav-title">）；另 OrganizeTab.vue
   内的小节标题同步为“网盘整理配置”。
 - 源码（frontend/cloudsubscribex/src）不得再有“整理管理”残留；
   dist 构建产物不查，随构建重建；package.v3.json 里 v3.7.7 的历史
@@ -158,7 +158,7 @@ class TestOrganizeRename(unittest.TestCase):
             r"<!--.*?-->", "", workbench.split("<script")[0], flags=re.DOTALL
         )
         pane = re.search(
-            r"v-show=\"mainTab === 'organize'\".*?<h2 class=\"pane-title\">([^<]+)</h2>",
+            r"v-show=\"mainTab === 'organize'\".*?<h2 class=\"pane-nav-title\">([^<]+)</h2>",
             template,
             flags=re.DOTALL,
         )
