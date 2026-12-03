@@ -73,7 +73,7 @@ export function createOrganizeSection() {
           {
             // 3.8.0：定时从固定时间点改成间隔模式（默认 24 小时，
             // 与旧每天一次对等）；新键 organize_schedule_interval_hours
-            // 由后端接线，旧 organize_schedule_cron 已删。
+            // 由后端接线，旧 organize_schedule_cron 保留定义、不再参与调度。
             key: "organize_schedule_interval_hours",
             label: "执行间隔",
             type: "number",
@@ -90,8 +90,9 @@ export function createOrganizeSection() {
             label: "扫描后自动执行",
             type: "switch",
             default: true,
-            // 待核实（#13）：本开关语义待后端核实后定稿，核实前不编文案。
-            hint: "待核实（#13）：语义待后端核实",
+            // #13 已核实（3.8.0 后端）：控制定时扫描后是否立即执行。
+            hint: "开：扫完立即执行；关：只扫描预览",
+            detail: "定时扫描后是否立即执行已就绪的分组；关时只出扫描预览，需手动执行。",
             cols: 4,
             show: enabled("organize_schedule_enabled"),
           },

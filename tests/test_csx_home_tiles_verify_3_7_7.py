@@ -261,7 +261,7 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
 
     def test_version_is_3_7_9(self):
         # Howard 验证用的版本号：刷新后插件管理里应是 3.7.9，不是 3.7.8。
-        self.assertIn('VERSION = "3.7.9"', _read(VERSION_PY), "当前版本应是 3.7.9")
+        self.assertIn('VERSION = "3.8.0"', _read(VERSION_PY), "当前版本应是 3.8.0")
 
 
 if __name__ == "__main__":

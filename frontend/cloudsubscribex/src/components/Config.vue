@@ -225,6 +225,13 @@
               @click="restoreConfig">
               还原更改
             </v-btn>
+            <v-btn
+              variant="outlined"
+              prepend-icon="mdi-cached"
+              title="清理搜索缓存等插件缓存"
+              @click="$emit('open-cache')">
+              清理缓存
+            </v-btn>
             <div class="actions-spacer"></div>
             <v-btn
               color="primary"
@@ -345,7 +352,7 @@ const props = defineProps({
   sourcePluginId: {type: String, default: ""},
   showSwitch: { type: Boolean, default: true },
 })
-const emit = defineEmits(["save", "close", "switch", "layout"])
+const emit = defineEmits(["save", "close", "switch", "layout", "open-cache"])
 const api = props.api
 
 const pluginDetail = ref(null);

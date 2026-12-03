@@ -4,9 +4,8 @@
     驱动页共用同一份 cookies 键；115 凭证页不放上传代理——代理只在
     网盘驱动页）。凭证键以后端 core/config.py 的白名单为准。
   - 链接直达转存：分享链接输入框 + 立即转存按钮，直存到转存目录
-    /Alist/影视/moviepilot/转存/；复用现有手动提交入口
-    POST plugin/{id}/sync/manual（resource_links），后端暂无
-    专用的链接直达转存端点。
+    /Alist/影视/moviepilot/转存/；走 3.8.0 新增端点
+    POST plugin/{id}/transfer/share（share_url，wait 等终态）。
   - 下载到本地 /downloads/：非 115 源先下载到本地，再走 MP 下载器
     监控 + 整理链搬到 115 媒体库。
   - 转存控制（动漫优先下载合集、跳过其他季目录、跨季路径守卫、
@@ -222,13 +221,13 @@ async function directTransfer() {
   transferring.value = true
   transferMessage.value = ""
   try {
-    // 复用现有手动提交入口 /sync/manual（ManualResourceDialog 同款）：
-    // 分享链接跳过搜索直接转存；后端暂无专用的链接直达转存端点。
+    // 链接直达转存（3.8.0 新增端点 POST /transfer/share）：
+    // 分享链接跳过搜索直接转存到转存目录；wait 等终态。
     const result = unwrapResponse(
-      await props.api.post(`plugin/${props.pluginId}/sync/manual`, {
-        subscribe_id: null,
-        media: null,
-        resource_links: [link],
+      await props.api.post(`plugin/${props.pluginId}/transfer/share`, {
+        share_url: link,
+        wait: true,
+        wait_seconds: 120,
       }),
     )
     if (result.success === false) throw new Error(result.message || "转存失败")

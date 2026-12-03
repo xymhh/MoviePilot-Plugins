@@ -232,7 +232,8 @@
         :api="api"
         :initial-config="configData"
         :show-switch="false"
-        @close="configVisible = false" />
+        @close="configVisible = false"
+        @open-cache="cacheVisible = true" />
     </v-dialog>
 
     <ConfirmDialog

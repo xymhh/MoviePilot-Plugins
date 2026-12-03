@@ -309,11 +309,11 @@ class TestHistoryOnHome(unittest.TestCase):
 
 
 class TestVersionUntouched(unittest.TestCase):
-    def test_version_3_7_9_consistent(self):
-        # 3.7.9 升版：整理改名网盘整理、页签收拢、目录字段改目录选择器。
+    def test_version_3_8_0_consistent(self):
+        # 3.8.0 升版：整理改名网盘整理、页签收拢、目录字段改目录选择器。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.7.9"', version)
-        self.assertNotIn('"3.7.7"', version)
+        self.assertIn('"3.8.0"', version)
+        self.assertNotIn('"3.7.9"', version)
 
     def test_no_package_or_version_file_change_markers(self):
         # 本测试只读版本文件；实际改动面由 git diff 复核。

@@ -206,9 +206,9 @@ class TestSevenTitlesUnified(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'^VERSION\s*=\s*"([^"]+)"', version_py, flags=re.M)
         self.assertIsNotNone(match, "version.py 应声明 VERSION")
-        self.assertEqual(match.group(1), "3.7.9", "整合后版本应为 3.7.9")
+        self.assertEqual(match.group(1), "3.8.0", "整合后版本应为 3.8.0")
         package_v3 = _read(PACKAGE_V3)
-        self.assertIn('"version": "3.7.9"', package_v3)
+        self.assertIn('"version": "3.8.0"', package_v3)
 
 
 if __name__ == "__main__":
