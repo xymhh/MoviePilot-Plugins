@@ -321,6 +321,14 @@ const sheetQrSvg = computed(() => {
   return qrPlaceholderSvg(11 + Math.max(index, 0) * 37)
 })
 
+// 3.9.3：凭证 SHEET 的状态（3.8.6 ee8d23c 引入，3.9.1 fb566f0 补
+// sheetQrSvg 时误删这两行声明——此后 openDriveSheet 一点就报
+// ReferenceError: sheetDrive is not defined，行点击无反应、弹层打
+// 不开、占位图不见；模板的 v-model="sheetVisible" / v-if="sheetDrive"
+// 同样取不到它们）。删谁都别删这两行。
+const sheetVisible = ref(false)
+const sheetDrive = ref(null)
+
 function openDriveSheet(value) {
   sheetDrive.value = drives.value.find((d) => d.value === value) || null
   if (sheetDrive.value) sheetVisible.value = true

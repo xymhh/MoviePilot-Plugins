@@ -309,6 +309,7 @@
                       :suffix="field.suffix"
                       :placeholder="field.placeholder"
                       :clearable="field.clearable"
+                      :disabled="Boolean(field.disabled?.(config))"
                       density="compact"
                       variant="outlined"
                       hide-details="auto" />

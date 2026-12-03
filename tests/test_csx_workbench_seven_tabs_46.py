@@ -143,7 +143,9 @@ class TestSevenTabsStructure(unittest.TestCase):
             "仪表盘 pane 应在首位，七页签 pane 按 MAIN_TABS 顺序排列",
         )
         self.assertIn("pane-title-row", template, "每页签顶部应有标题行")
-        self.assertEqual(template.count("返回仪表盘"), 7, "七页签每页顶部都应有返回仪表盘入口")
+        self.assertEqual(template.count("pane-back-btn"), 7, "七页签每页顶部都应有返回仪表盘入口")
+        # 3.9.0：左侧导航栏另有 1 个“返回仪表盘”入口（ws-nav-home），
+        # 故原文出现 8 次；此处只数 7 个页签顶部的 pane-back-btn。
         # 没有独立的失败记录页签。
         self.assertNotIn("失败记录", template)
         # 3.7.2：首屏默认仪表盘；只有直达渠道管理才默认渠道页。
@@ -269,7 +271,7 @@ class TestSevenTabsStructure(unittest.TestCase):
     def test_version_stays_3_8_2(self):
         # 3.9.2 升版：version.py 唯一事实来源翻到 3.9.2，旧版本不得残留。
         version = _read(VERSION_PY)
-        self.assertIn('"3.9.2"', version)
+        self.assertIn('"3.9.3"', version)
         self.assertNotIn('"3.9.1"', version)
         self.assertNotIn('"3.9.0"', version)
         self.assertNotIn('"3.8.9"', version)

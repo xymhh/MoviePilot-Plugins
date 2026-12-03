@@ -448,10 +448,10 @@ class TestVersion392(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'VERSION = "([^"]+)"', version_py)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "3.9.2")
+        self.assertEqual(match.group(1), "3.9.3")
         package = json.loads(_read(PACKAGE_V3))
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.2")
+        self.assertEqual(entry["version"], "3.9.3")
         note = entry["history"]["v3.9.2"]
         self.assertNotIn("'", note, "history notes 不得含英文单引号")
         self.assertNotIn("`", note, "history notes 不得含反引号")
