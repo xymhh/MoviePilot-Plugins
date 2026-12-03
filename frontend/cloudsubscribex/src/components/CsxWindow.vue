@@ -5,12 +5,12 @@
   .csx-window-header / .csx-header-brand / .csx-window-body /
   .csx-window-footer），本文件只补少量布局，不新增全局选择器。 -->
 <template>
-  <div class="csx-scope csx-window">
+  <div ref="windowRef" class="csx-scope csx-window">
     <div class="csx-aurora" aria-hidden="true" />
     <header class="csx-window-header">
       <div class="csx-header-brand">
         <span class="csx-squircle-icon">
-          <v-icon :icon="icon" size="20" color="primary" />
+          <v-icon :icon="icon" size="21" />
         </span>
         <div class="csx-header-titles">
           <div class="csx-header-title">
@@ -50,6 +50,7 @@
 
 <script setup>
 import { ref } from "vue"
+import { useCsxHostTheme } from "../composables/useCsxHostTheme.js"
 
 defineProps({
   title: { type: String, default: "网盘订阅助手" },
@@ -59,6 +60,12 @@ defineProps({
   taskRunning: { type: Boolean, default: false },
   onClose: { type: Function, default: null },
 })
+
+// 3.8.1：宿主主题同步——宿主 html[data-theme] 变化时把 data-csx-theme /
+// data-csx-transparent 写到窗口根元素上，主题的暗色/透明覆盖才能生效
+//（联邦 CSS 过滤会删掉 `html[...]` 开头的选择器，不能直接依赖它）。
+const windowRef = ref(null)
+useCsxHostTheme(windowRef)
 
 // 3.8.0：.csx-window-body 是窗口唯一的实际滚动区（.workspace-body
 // 在它里面按内容高度撑开、不内滚）；页签切换滚回顶部走这里。

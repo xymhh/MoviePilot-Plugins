@@ -30,6 +30,8 @@
 
 <script setup>
 import {computed} from "vue";
+// 3.8.1：复刻主题进联邦图（见 src/theme.js；main.js 只覆盖本地预览）。
+import "../theme.js";
 import AppPageTgMonitor from "./AppPageTgMonitor.vue";
 import ChannelManager from "./dashboard/ChannelManager.vue";
 import PluginWorkbench from "./PluginWorkbench.vue";

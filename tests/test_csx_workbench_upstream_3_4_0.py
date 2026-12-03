@@ -145,11 +145,18 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         self.assertNotIn("@stop-task", subscribe, "3.7.6 订阅页不再有 stop-task 接线")
         self.assertNotIn("<StatsGrid", template)
         self.assertNotIn("最近转存", template)
-        # 上游移植文件存在、标明来源、无自研类名。
+        # 上游移植文件存在、标明来源、无自研类名——3.8.1 起 StatsGrid
+        # 允许引用主题 token（var(--csx-*) + .csx-scope 注释），RuntimeCard
+        # 仍不得有任何 csx-。
         for source, marker in ((RUNTIME_CARD, "runtime-panel"), (STATS_GRID, "stats-grid")):
             self.assertIn(marker, source)
             self.assertIn("odomu 1.7.x", source, "移植文件应标明上游来源")
-            self.assertNotIn("csx-", source)
+        self.assertNotIn("csx-", RUNTIME_CARD, "RuntimeCard 不得有自研类名")
+        self.assertEqual(
+            set(re.findall(r"csx-[a-z0-9_*.\-]+", STATS_GRID)),
+            {"csx-bg-inset", "csx-scope", "csx-text-primary"},
+            "StatsGrid 的 csx- 只许是主题 token 引用",
+        )
         # RuntimeCard 只在仪表盘用：DashboardPage 仍挂它。
         dashboard = _read(SRC / "components" / "dashboard" / "DashboardPage.vue")
         self.assertIn("<RuntimeCard", dashboard, "运行中任务只在仪表盘看")
@@ -193,14 +200,16 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         self.assertIn("<ChannelManager", APP_PAGE)
 
     def test_workspace_body_is_only_scroll_region(self):
-        self.assertIn("overflow-y: auto", STYLE)
+        # 3.8.1：工作台样式里不再有任何 overflow-y: auto——唯一滚动区
+        # 搬进主题 .csx-window-body（见 test_home_scroll_3_1_9）；
+        # .workspace-body 只按内容撑开，不内滚。
+        self.assertEqual(STYLE.count("overflow-y: auto"), 0, "工作台样式里不得再有内滚区")
         self.assertNotIn("overflow: hidden !important", STYLE)
         self.assertNotIn("html:has", STYLE)
         self.assertNotIn("body:has", STYLE)
         # 3.7.6：页签切换条已删，不再断言页签栏位置与 sticky；顶栏固定
         # 在外层 flex 列里（滚动区之外）。3.8.0：顶栏与滚动区搬进 CsxWindow
-        # 壳——<header> 在 .csx-window-body 之前，body 是唯一实际滚动区；
-        # 工作台样式里仍只此一处 overflow-y: auto（.workspace-body 内容容器）。
+        # 壳——<header> 在 .csx-window-body 之前，body 是唯一实际滚动区。
         window = _read(SRC / "components" / "CsxWindow.vue")
         template = window.split("<template>", 1)[1]
         self.assertLess(template.index("<header"), template.index('class="csx-window-body"'))
@@ -208,7 +217,6 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         self.assertNotIn("workspace-tabs-wrap", TEMPLATE, "3.7.6 页签切换条已删")
         self.assertNotIn("workspace-tabs-wrap", STYLE, "3.7.6 页签切换条样式已删")
         self.assertNotIn("position: sticky", STYLE, "3.7.6 不再有页签栏 sticky")
-        self.assertEqual(STYLE.count("overflow-y: auto"), 1, "工作台样式里唯一滚动区仍是 .workspace-body")
         self.assertNotIn("overflow-y: scroll", STYLE, "其余容器不得另设滚动区")
 
     def test_version_chip_removed_and_doctor_moved_to_drive_tab(self):

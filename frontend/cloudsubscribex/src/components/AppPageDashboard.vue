@@ -1,10 +1,73 @@
+<!-- 网盘订阅仪表盘：侧栏唯一入口。
+  3.8.1：包一层 CsxWindow 毛玻璃壳（与工作台首页同款顶栏 + 副标题），
+  内层 DashboardPage 不再裸挂；启用计数改走 useModuleSwitchCounts
+ （与工作台同一口径），此前这里从不下发 counts，功能格永久显示
+  “—”占位——加载完成后必为真实状态。
+  配置中心走与工作台同款 Config 弹窗；“返回总览”回到插件主页。 -->
 <template>
-  <!-- 网盘订阅仪表盘：侧栏唯一入口。内层是 DashboardPage（转存概览 + 频道监控状态 + 渠道摘要 + 快捷入口）。 -->
-  <DashboardPage :api="api" :plugin-id="pluginId" />
+  <div :class="['app-page-dashboard-root', { 'is-host-dialog-page': isHostDialogPage }]">
+    <CsxWindow
+      ref="csxWindowRef"
+      title="网盘订阅助手"
+      subtitle="点击任意状态或功能模块即可直达对应配置分组"
+      :on-close="isHostDialogPage ? closeHostDialog : null">
+      <template #actions>
+        <button type="button" class="csx-btn csx-btn--subtle csx-btn--sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
+          <v-icon size="16" icon="mdi-refresh" />
+          <span>刷新状态</span>
+        </button>
+        <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="配置中心" @click="openConfig">
+          <v-icon size="16" icon="mdi-cog-outline" />
+          <span>配置中心</span>
+        </button>
+      </template>
+      <DashboardPage
+        ref="dashboardRef"
+        :api="api"
+        :plugin-id="pluginId"
+        :module-switch-counts="counts"
+        :module-counts-ready="ready"
+        @immediate-search="openImmediateSearchConfirm"
+        @open-config="openConfig"
+        @stop-all="notifyStopAll" />
+    </CsxWindow>
+
+    <ConfirmDialog
+      v-model="searchConfirmVisible"
+      title="立即搜索全部订阅"
+      :loading="searchStarting"
+      confirm-text="搜索全部"
+      persistent
+      @confirm="confirmImmediateSearch">
+      确认立即搜索全部订阅？
+    </ConfirmDialog>
+    <v-dialog v-model="configVisible" attach="body" max-width="62rem" :fullscreen="isMobile" class="config-dialog">
+      <Config
+        v-if="configVisible"
+        :api="api"
+        :initial-config="configData"
+        :show-switch="false"
+        @close="configVisible = false"
+        @back-to-overview="backToOverview" />
+    </v-dialog>
+    <v-snackbar v-model="fallbackVisible" :color="fallbackType" location="top" timeout="3000">
+      {{ fallbackMessage }}
+    </v-snackbar>
+  </div>
 </template>
 
 <script setup>
+import { computed, defineAsyncComponent, onMounted, ref } from "vue";
+import { useDisplay } from "vuetify";
+// 3.8.1：复刻主题进联邦图（见 src/theme.js；main.js 只覆盖本地预览）。
+import "../theme.js";
+import CsxWindow from "./CsxWindow.vue";
 import DashboardPage from "./dashboard/DashboardPage.vue";
+import { useModuleSwitchCounts } from "../composables/useModuleSwitchCounts.js";
+import { useRuntimeData } from "../composables/useRuntimeData.js";
+
+const Config = defineAsyncComponent(() => import("./Config.vue"));
+const ConfirmDialog = defineAsyncComponent(() => import("./dialogs/ConfirmDialog.vue"));
 
 const props = defineProps({
   api: { type: [Object, Function], default: () => ({}) },
@@ -15,4 +78,106 @@ const props = defineProps({
 
 const api = props.api;
 const pluginId = props.pluginId;
+const isHostDialogPage = computed(() => typeof props.onClose === "function");
+
+function closeHostDialog() {
+  try {
+    props.onClose?.();
+  } catch (e) {
+    console.warn("关闭插件页失败", e);
+  }
+}
+
+const display = useDisplay();
+const isMobile = computed(() => display.xs.value);
+const dashboardRef = ref(null);
+const csxWindowRef = ref(null);
+const fallbackVisible = ref(false);
+const fallbackMessage = ref("");
+const fallbackType = ref("success");
+
+function notify(text, type = "success") {
+  fallbackMessage.value = text;
+  fallbackType.value = ["success", "info", "warning", "error"].includes(type) ? type : "success";
+  fallbackVisible.value = true;
+}
+
+// 3.8.1：启用计数（工作台同一口径），否则功能格永久“—”。
+const { counts, ready, load } = useModuleSwitchCounts(api, pluginId);
+onMounted(() => {
+  void load();
+});
+
+const dashboardRefreshing = computed(() => Boolean(dashboardRef.value?.refreshing));
+function refreshDashboard() {
+  dashboardRef.value?.refreshAll?.();
+}
+
+// 立即搜索：与工作台同款确认框 + startSync；停止全部不在独立入口提供
+//（无任务管理视图），点按只给提示，不静默失效。
+const searchConfirmVisible = ref(false);
+const searchStarting = ref(false);
+const { startSync } = useRuntimeData(api, notify, pluginId);
+function openImmediateSearchConfirm() {
+  searchConfirmVisible.value = true;
+}
+async function confirmImmediateSearch() {
+  if (searchStarting.value) return;
+  searchStarting.value = true;
+  try {
+    const success = await startSync();
+    if (success) searchConfirmVisible.value = false;
+  } finally {
+    searchStarting.value = false;
+  }
+}
+function notifyStopAll() {
+  notify("停止任务请到插件主页的进行中任务卡操作", "info");
+}
+
+// 配置中心：与工作台同款弹窗；返回总览回到插件主页。
+const configVisible = ref(false);
+const configLoading = ref(false);
+const configData = ref({});
+async function openConfig() {
+  if (configLoading.value) return;
+  configLoading.value = true;
+  try {
+    const response = await api.get(`plugin/form/${props.pluginId}`);
+    const data = response?.data?.model ? response.data : response;
+    if (!data?.model || typeof data.model !== "object") {
+      throw new Error("未能读取当前插件配置");
+    }
+    configData.value = JSON.parse(JSON.stringify(data.model));
+    configVisible.value = true;
+  } catch (error) {
+    notify(error.message || "加载配置失败", "error");
+  } finally {
+    configLoading.value = false;
+  }
+}
+function backToOverview() {
+  configVisible.value = false;
+  try {
+    window.location.hash = "/plugin-app/CloudSubscribeX/main";
+  } catch (_) {
+    // hash 跳转不可用时忽略，只关弹窗。
+  }
+}
 </script>
+
+<style scoped>
+/* 3.8.1：与 AppPage 同款高度约束（宿主顶栏 64px；弹窗模式整屏），
+   让 .csx-window 的 height:100% 有据可依。 */
+.app-page-dashboard-root {
+  height: calc(100dvh - 64px);
+  max-height: calc(100dvh - 64px);
+  min-height: 0;
+  padding: 0;
+}
+
+.app-page-dashboard-root.is-host-dialog-page {
+  height: 100dvh;
+  max-height: 100dvh;
+}
+</style>

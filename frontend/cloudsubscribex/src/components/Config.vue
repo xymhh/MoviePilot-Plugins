@@ -2,7 +2,7 @@
   <!-- 3.5.0 阶段 3：设置页换回上游视觉——自研 csx-* 类名已清干净，
     只用 Vuetify 原生组件与 MP 主题变量；设置页以 v-dialog attach="body"
     传送到 body 之外。 -->
-  <div class="cloud-subscribe-config csx-scope">
+  <div ref="configRootRef" class="cloud-subscribe-config csx-scope">
     <v-card flat class="border rounded-lg config-shell">
       <div class="config-layout">
         <!-- 左侧通顶侧边栏：融合品牌标题，结构化层级与精致底座 -->
@@ -15,11 +15,6 @@
       :section-counts-ready="sectionCountsReady"
       :search-query="searchQuery"
       @update:search-query="searchQuery = $event"
-      :plugin-version="pluginVersion"
-      :plugin-author="pluginAuthor"
-      :repo-url="repoUrl"
-      :issues-url="issuesUrl"
-      :author-url="authorUrl"
       :show-switch="showSwitch"
       @nav-click="onNavClick"
       @switch="emit('switch')"
@@ -27,67 +22,61 @@
 
         <!-- 右侧主界面 -->
         <main class="config-main">
-          <!-- 电脑端极简顶栏：展示当前模块名称，右侧放置返回/关闭操作；手机端已置顶整合 -->
+          <!-- 3.8.1：复刻原型设置页顶栏——固定标题“网盘订阅助手配置”+
+            同步状态徽章（蓝 已同步 / 琥珀 有未保存修改）+ 副标题；右侧：
+            还原更改（subtle sm，仅 dirty）/ 返回详情（subtle sm，仅
+            showSwitch）/ 返回总览（primary sm）/ 关闭（ghost 圆形）。
+            旧顶栏显示当前分组名 + v-chip 徽标 + 文本按钮，已按原型替换。 -->
           <header class="config-main-header d-none d-md-flex">
             <div class="config-main-title">
-              <v-icon
-                v-if="currentSection?.icon"
-                :icon="currentSection.icon"
-                size="20"
-                color="primary"
-                class="mr-2 flex-shrink-0" />
-              <span>{{ currentSectionTitle }}</span>
+              <div class="config-title-row">
+                <span class="config-title-text">网盘订阅助手配置</span>
+                <span :class="['csx-badge', isDirty ? 'csx-badge--amber' : 'csx-badge--blue']">
+                  <span class="csx-badge-dot" />
+                  {{ isDirty ? "有未保存修改" : "已同步" }}
+                </span>
+              </div>
+              <div class="config-main-subtitle">支持 ⌘K 快速检索全部配置项 · ⌘S 一键保存 · 自动保护未保存变更</div>
             </div>
             <div class="config-header-actions">
-              <!-- 脏态徽标（3.5.0 改回上游：Vuetify v-chip；有未保存修改 warning /
-                已同步 success；dirty 才显示还原更改） -->
-              <v-chip
+              <button
                 v-if="isDirty"
-                size="small"
-                variant="tonal"
-                color="warning"
-                prepend-icon="mdi-alert-circle-outline">
-                有未保存修改
-              </v-chip>
-              <v-chip
-                v-else
-                size="small"
-                variant="tonal"
-                color="success"
-                prepend-icon="mdi-check-circle-outline">
-                已同步
-              </v-chip>
-              <v-btn
-                v-if="isDirty"
-                class="config-header-btn"
-                variant="text"
-                size="small"
-                prepend-icon="mdi-restore"
+                type="button"
+                class="csx-btn csx-btn--subtle csx-btn--sm"
                 title="放弃未保存的修改，回到上次保存的状态"
                 @click="restoreConfig">
-                还原更改
-              </v-btn>
-              <v-btn
+                <v-icon size="16" icon="mdi-restore" />
+                <span>还原更改</span>
+              </button>
+              <button
                 v-if="showSwitch"
-                class="config-header-btn"
-                variant="text"
-                size="small"
-                prepend-icon="mdi-arrow-left"
+                type="button"
+                class="csx-btn csx-btn--subtle csx-btn--sm"
                 title="返回详情"
                 @click="emit('switch')">
-                返回详情
-              </v-btn>
-              <v-btn
-                class="config-header-btn"
-                variant="text"
-                size="small"
-                prepend-icon="mdi-close"
-                title="关闭"
-                @click="emit('close')">
-                关闭
-              </v-btn>
+                <v-icon size="16" icon="mdi-arrow-left" />
+                <span>返回详情</span>
+              </button>
+              <button
+                type="button"
+                class="csx-btn csx-btn--primary csx-btn--sm"
+                title="返回总览"
+                @click="emit('back-to-overview')">
+                <v-icon size="16" icon="mdi-arrow-left" />
+                <span>返回总览</span>
+              </button>
+              <button type="button" class="csx-btn csx-btn--ghost csx-btn--icon" title="关闭" @click="emit('close')">
+                <v-icon size="18" icon="mdi-close" />
+              </button>
             </div>
           </header>
+
+          <!-- 3.8.1：订阅同步子页切换条（AppleSegmentedControl）——复刻原型
+            .segbar：顶栏之下、内容区之上的独立分段器行（padding 0 22px），
+            不再塞进滚动内容区里。 -->
+          <div v-if="currentSection?.value === 'subscribe-sync'" class="config-segbar">
+            <AppleSegmentedControl v-model="configSubView" :items="CONFIG_SUBVIEWS" />
+          </div>
 
           <!-- v1.29.5：设置搜索（仅搜静态项，按 label / key / hint 匹配；有查询时替代下方分组视图）。
             3.7.5：搜索框按 115STRM 截图移到左侧边栏顶部（ConfigSidebar 的
@@ -134,11 +123,6 @@
             </div>
             <transition v-else name="fade-slide" mode="out-in">
               <div :key="activeTab" class="config-window-section">
-                <!-- 3.8.0：订阅同步下的子页切换（复刻原型）：配置列表 /
-                  搜索渠道 / 下载转存；搜索时不显示。 -->
-                <div v-if="currentSection?.value === 'subscribe-sync'" class="config-subview-nav">
-                  <AppleSegmentedControl v-model="configSubView" :items="CONFIG_SUBVIEWS" />
-                </div>
                 <SearchChannelsPage
                   v-if="currentSection?.value === 'subscribe-sync' && configSubView === 'channels'"
                   :api="api"
@@ -205,8 +189,13 @@
             </transition>
           </div>
 
-          <!-- 底部 Dock（3.8.0 复刻原型：左侧粉色按钮；右侧全量同步 +
-            保存配置——全页唯一保存入口）。 -->
+          <!-- 3.8.1：设置页底部 Dock（复刻原型，与首页同一样式）：
+            左侧粉色“智能体检” / 中间 spacer / 右侧 tonal“全量生成STRM”
+            + primary#btn-save“保存配置”（全页唯一保存入口）。
+            旧 Dock 的“还原更改”已移到顶栏（dirty 才显示）；“清理缓存”
+            随之失去唯一 UI 入口（见最终报告，待 Howard 定夺）；
+            “全量同步”不保留——与首页 Dock“立即搜索”同为
+            POST sync/start，入口在首页。 -->
           <footer class="config-actions">
             <v-progress-linear v-if="saving" class="save-progress" color="primary" indeterminate />
             <v-slide-y-transition>
@@ -215,47 +204,37 @@
                 正在保存配置
               </div>
             </v-slide-y-transition>
-            <v-btn
-              class="save-config-button"
-              variant="flat"
-              color="secondary"
-              prepend-icon="mdi-restore"
-              :disabled="!isDirty"
-              title="放弃未保存的修改，回到上次保存的状态"
-              @click="restoreConfig">
-              还原更改
-            </v-btn>
-            <v-btn
-              variant="outlined"
-              prepend-icon="mdi-cached"
-              title="清理搜索缓存等插件缓存"
-              @click="$emit('open-cache')">
-              清理缓存
-            </v-btn>
-            <div class="actions-spacer"></div>
-            <v-btn
-              color="primary"
-              variant="outlined"
-              prepend-icon="mdi-sync"
-              :loading="fullSyncing"
-              title="启动全部订阅搜索"
-              @click="fullSync">
-              全量同步
-            </v-btn>
-            <v-btn
-              color="primary"
-              class="save-config-button"
-              variant="flat"
-              elevation="1"
-              prepend-icon="mdi-content-save-check-outline"
-              :loading="saving"
+            <button type="button" class="csx-btn csx-btn--pink" title="智能体检" @click="doctorVisible = true">
+              <v-icon size="16" icon="mdi-heart-pulse" />
+              <span>智能体检</span>
+            </button>
+            <span class="csx-spacer" />
+            <button
+              type="button"
+              class="csx-btn csx-btn--tonal"
+              :disabled="fullStrmRunning"
+              title="全量生成STRM"
+              @click="fullStrm">
+              <v-icon size="16" icon="mdi-file-video-outline" />
+              <span>全量生成STRM</span>
+            </button>
+            <button
+              id="btn-save"
+              type="button"
+              class="csx-btn csx-btn--primary"
+              :disabled="saving"
+              title="保存配置"
               @click="save">
-              保存配置
-            </v-btn>
+              <v-icon size="16" icon="mdi-content-save-check-outline" />
+              <span>保存配置</span>
+            </button>
           </footer>
         </main>
       </div>
     </v-card>
+    <!-- 3.8.1：智能体检弹窗（DoctorDialog，复用 DriveTab 的 DoctorPanel，
+      打开即自动体检；此前未在设置页挂载）。 -->
+    <DoctorDialog v-model="doctorVisible" :api="api" :plugin-id="pluginId || 'CloudSubscribeX'" />
     <QrCodeDialog v-show="qrVisible" v-model="qrVisible" :api="api" :provider="qrProvider" :plugin-id="pluginId || sourcePluginId || 'CloudSubscribeX'" @success="handleQrSuccess" />
     <DirectoryDialog
       v-show="directoryVisible"
@@ -325,6 +304,8 @@
 <script setup>
 import {computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {useDisplay} from "vuetify";
+// 3.8.1：复刻主题进联邦图（见 src/theme.js；main.js 只覆盖本地预览）。
+import "../theme.js";
 // 3.3.0 阶段 0：自研设计系统已删（styles/csx-theme.css 不存在），
 // 设置页只用 Vuetify 原生样式；视觉换回上游是阶段 3 的事。
 // 3.8.0：115STRM 式 Apple 主题回归（main.js 导入 styles/csx-theme.css，
@@ -341,7 +322,12 @@ import ConfigUnlockDialog from "./config/ConfigUnlockDialog.vue";
 import { canPreviewResource, previewResourceKey } from "../utils/sourceTestHelpers.js";
 import {createConfigSections} from "../config/fields.js";
 import {buildSearchResultSection} from "../config/search.js";
+// 3.8.1：宿主主题同步——暗色/透明覆盖写在 .csx-scope[data-csx-theme]
+// 选择器上，由本 composable 把宿主 html[data-theme] 同步到根元素
+//（与 CsxWindow 各挂一个，见 useCsxHostTheme.js）。
+import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 
+const DoctorDialog = defineAsyncComponent(() => import("./dialogs/DoctorDialog.vue"));
 const QrCodeDialog = defineAsyncComponent(() => import("./dialogs/QrCodeDialog.vue"))
 const DirectoryDialog = defineAsyncComponent(() => import("./dialogs/DirectoryDialog.vue"));
 
@@ -352,7 +338,11 @@ const props = defineProps({
   sourcePluginId: {type: String, default: ""},
   showSwitch: { type: Boolean, default: true },
 })
-const emit = defineEmits(["save", "close", "switch", "layout", "open-cache"])
+const emit = defineEmits(["save", "close", "switch", "layout", "back-to-overview"])
+
+// 3.8.1：宿主主题同步挂在设置页根元素上（.cloud-subscribe-config）。
+const configRootRef = ref(null);
+useCsxHostTheme(configRootRef);
 const api = props.api
 
 const pluginDetail = ref(null);
@@ -495,18 +485,22 @@ function gotoTgMonitor() {
   configSubView.value = "list"
 }
 
-const fullSyncing = ref(false)
-async function fullSync() {
-  if (fullSyncing.value) return
-  fullSyncing.value = true
+// 3.8.1：Dock「智能体检」弹窗开关；「全量生成STRM」与首页 Dock 同款：
+// POST /strm/full_scan（后台线程执行）。旧「全量同步」（sync/start）已
+// 从 Dock 撤下——与首页 Dock「立即搜索」同一接口，入口在首页。
+const doctorVisible = ref(false)
+const fullStrmRunning = ref(false)
+async function fullStrm() {
+  if (fullStrmRunning.value) return
+  fullStrmRunning.value = true
   try {
-    const response = unwrapResponse(await api.post("plugin/CloudSubscribeX/sync/start", {}))
-    if (response.success === false) throw new Error(response.message || "全量同步失败")
-    notify(response.message || "全量同步已开始")
+    const response = unwrapResponse(await api.post("plugin/CloudSubscribeX/strm/full_scan", {}))
+    if (response.success === false) throw new Error(response.message || "全量生成STRM失败")
+    notify(response.message || "全量生成STRM已开始")
   } catch (error) {
     notify(error?.message || String(error), "error")
   } finally {
-    fullSyncing.value = false
+    fullStrmRunning.value = false
   }
 }
 
@@ -827,10 +821,6 @@ const navGroups = computed(() => {
 // 一项，侧栏直接把 navGroups 平铺成单行横滑页签（ConfigSidebar）。
 const currentSection = computed(() => {
   return sections.value.find((s) => s.value === activeTab.value) || sections.value[0];
-});
-const currentSectionTitle = computed(() => {
-  const current = sections.value.find((s) => s.value === activeTab.value);
-  return current?.title || "配置详情";
 });
 const testResourceTypes = computed(() => {
   const declared = Array.isArray(testResult.value?.resource_types)
@@ -1811,9 +1801,10 @@ watch(
 </script>
 
 <style scoped>
-/* 3.5.0：样式块去重（此前 .cloud-subscribe-config / .config-shell /
-   .v-overlay__content 各有两份定义，以后一份为准）并删毛玻璃规则：
-   底色只跟 Vuetify 主题变量走，不再做透光模糊。 */
+/* 3.8.1：复刻原型毛玻璃窗口壳——.config-shell 不再是实色 surface：
+   玻璃底 + blur(22px) saturate(170%) + 22px 圆角 + hair 描边 + 窗口阴影
+   （token 来自 csx-theme.css 的 .csx-scope，根节点已挂 .csx-scope；
+   暗色/透明由 useCsxHostTheme 同步的 data-csx-theme 切换）。 */
 .cloud-subscribe-config {
   display: flex;
   width: min(62rem, calc(100vw - 32px));
@@ -1828,7 +1819,7 @@ watch(
 
 :global(.v-overlay__content:has(.cloud-subscribe-config)) {
   overflow: hidden !important;
-  border-radius: 8px !important;
+  border-radius: 22px !important;
 }
 
 :global(.v-overlay__content:has(.cloud-subscribe-config) > *) {
@@ -1848,9 +1839,12 @@ watch(
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 12px !important;
-  border: 1px solid rgba(var(--v-border-color), 0.12) !important;
-  background-color: rgb(var(--v-theme-surface)) !important;
+  border-radius: 22px !important;
+  border: 1px solid var(--csx-border-hair, rgba(15, 23, 42, 0.09)) !important;
+  background: var(--csx-glass, rgb(var(--v-theme-surface))) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  box-shadow: 0 24px 60px -24px rgba(3, 105, 161, 0.35), 0 2px 8px rgba(15, 23, 42, 0.08);
 }
 
 .config-header {
@@ -1891,29 +1885,52 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 24px 6px;
+  gap: 12px;
+  padding: 14px 22px 10px;
 }
 
 .config-main-title {
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: rgb(var(--v-theme-on-surface));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.config-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.config-title-text {
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--csx-text-primary, rgb(var(--v-theme-on-surface)));
+  white-space: nowrap;
+}
+
+.config-main-subtitle {
+  font-size: 0.76rem;
+  color: var(--csx-text-secondary, rgba(var(--v-theme-on-surface), 0.62));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .config-header-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
-.config-header-btn {
-  font-size: 0.8125rem;
-  border-radius: 8px !important;
-  transition: all 0.2s ease !important;
-}
-
-.config-header-btn:hover {
-  background-color: rgba(var(--v-theme-on-surface), 0.06) !important;
+/* 3.8.1：订阅同步子页切换条（.segbar，顶栏之下、内容区之上独立行）。 */
+.config-segbar {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-start;
+  padding: 0 22px;
 }
 
 .config-main-body {
@@ -1935,7 +1952,7 @@ watch(
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 6px 24px 14px;
+  padding: 16px 22px 28px;
 }
 
 .config-search-meta {
@@ -1973,7 +1990,7 @@ watch(
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 6px 24px 14px;
+  padding: 16px 22px 28px;
 }
 
 /* 主内容区切换平滑滑动淡入动画 */
@@ -1992,28 +2009,27 @@ watch(
   transform: translateY(-6px);
 }
 
+/* 3.8.1：底部 Dock（复刻原型，与首页 Dock 同一样式）——玻璃底
+   blur(18px) saturate(160%)、hair2 顶边、10px 18px、gap 8px、横向
+   溢出可滚（滚动条隐藏）。旧 .config-actions 是实色底 + 右对齐 +
+   gap 12px，已替换。 */
 .config-actions {
   position: relative;
-  min-height: 64px;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 10px 24px;
-  border-top: 1px solid rgba(var(--v-border-color), 0.06);
-  background-color: rgb(var(--v-theme-surface));
+  gap: 8px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--csx-border-hair-2, rgba(15, 23, 42, 0.06));
+  background: var(--csx-glass, rgb(var(--v-theme-surface)));
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  overflow-x: auto;
+  scrollbar-width: none;
   flex-shrink: 0;
 }
 
-/* 3.8.0：订阅同步子页切换条（AppleSegmentedControl）。 */
-.config-subview-nav {
-  margin: 0 0 12px;
-  display: flex;
-  justify-content: flex-start;
-}
-
-.actions-spacer {
-  flex: 1 1 auto;
+.config-actions::-webkit-scrollbar {
+  display: none;
 }
 
 .save-progress {

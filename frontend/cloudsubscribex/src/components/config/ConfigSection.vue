@@ -120,7 +120,7 @@
                 @keydown.enter.prevent="toggleGroup(group)"
                 @keydown.space.prevent="toggleGroup(group)">
                 <div class="d-flex align-center min-w-0 flex-grow-1">
-                  <v-icon :icon="group.icon" color="primary" size="small" class="group-heading-icon" />
+                  <v-icon :icon="group.icon" size="small" class="group-heading-icon" />
                   <div class="group-heading-content">
                 <span class="group-title text-subtitle-2 font-weight-medium">
                   {{ group.title }}
@@ -151,7 +151,10 @@
                 </div>
           </div>
 
-              <v-row v-show="isGroupExpanded(group)" dense class="config-fields-row">
+              <!-- 3.8.1：展开的分组内容包在复刻原型双层卡里（外层
+                .csx-bezel 托盘 + 内层卡片面由 .config-field-col 的
+                卡片底提供，见下方样式注释）；折叠机制不变（v-show）。 -->
+              <v-row v-show="isGroupExpanded(group)" dense class="config-fields-row csx-bezel">
             <template v-for="field in group.fields" :key="field.key">
               <v-col
                 v-if="evalShowCondition(field.show, config) && !isFieldEmbedded(group, field)"
@@ -523,8 +526,6 @@
             </template>
           </v-row>
         </section>
-        <!-- 3.7.5：扁平列表——组与组之间画分隔线（3.7.3 的卡片边框分隔作废）。 -->
-        <v-divider v-if="index < visibleGroups.length - 1" class="config-group-divider" />
       </template>
         </div>
       </transition>
@@ -1051,8 +1052,7 @@ function mediaLibraryWebhookUrl(field, serverName) {
   --csx-config-row-pad-y: 12px;
   --csx-config-row-gap: 16px;
   --csx-config-row-label-gap: 2px;
-  --csx-config-group-gap: 8px;
-  --csx-config-divider-margin: 8px 0 16px;
+  --csx-config-group-gap: 22px;
   --csx-config-row-pad-y-mobile: 10px;
   --csx-config-row-gap-mobile: 8px;
   width: 100%;
@@ -1085,9 +1085,9 @@ function mediaLibraryWebhookUrl(field, serverName) {
   height: 0;
 }
 
-/* 3.7.5：扁平分组列表（115STRM 设置页截图为准）——3.7.3 的卡片作废：
-   无底色、无边框、无圆角、无内边距；组与组之间用下方的 v-divider 分隔，
-   只改呈现，不改字段与结构；box-sizing 写死 border-box。 */
+/* 3.8.1：扁平列表改回双层卡片（复刻原型）——组头在卡片之上，
+   组与组之间 22px 间距，不再画 v-divider 分隔；组头 + 卡片
+   共用 .config-group 的 margin-bottom。 */
 .config-group {
   width: 100%;
   max-width: 100%;
@@ -1104,23 +1104,18 @@ function mediaLibraryWebhookUrl(field, serverName) {
   margin-bottom: 0;
 }
 
-/* 3.7.5：组间分隔线（扁平列表的组分隔，不再靠卡片边框）。 */
-.config-group-divider {
-  margin: var(--csx-config-divider-margin);
-  border-color: rgba(var(--v-border-color), 0.12);
-  opacity: 1;
-}
-
-/* 3.7.5：字段行（115STRM 截图为准）——标题 + 说明在左，控件在右；
-   行与行之间 hairline 分隔；单列满宽，不再两列排布。 */
+/* 3.8.1：字段行（复刻原型 .srow）——标题 + 说明在左，控件在右；
+   min-height 52px、padding 12px 16px；行与行之间 hair2 顶边分隔
+   （首行无顶边，替代旧 border-bottom + 末行去边）。 */
 .config-field-row {
   display: flex;
   align-items: center;
   gap: var(--csx-config-row-gap);
   width: 100%;
   min-width: 0;
-  padding: var(--csx-config-row-pad-y) 0;
-  border-bottom: 1px solid rgba(var(--v-border-color), 0.08);
+  min-height: 52px;
+  padding: var(--csx-config-row-pad-y) 16px;
+  border-top: 1px solid var(--csx-border-hair-2, rgba(15, 23, 42, 0.06));
   box-sizing: border-box;
 }
 
@@ -1128,10 +1123,11 @@ function mediaLibraryWebhookUrl(field, serverName) {
   margin-bottom: 0;
   padding-top: 0;
   padding-bottom: 0;
+  padding-inline: 0;
 }
 
-.config-field-col:last-child > .config-field-row {
-  border-bottom: none;
+.config-field-col:first-child > .config-field-row {
+  border-top: none;
 }
 
 .config-field-label {
@@ -1144,14 +1140,14 @@ function mediaLibraryWebhookUrl(field, serverName) {
 
 .config-field-title {
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 560;
   line-height: 1.4;
   color: rgb(var(--v-theme-on-surface));
 }
 
 .config-field-hint {
-  font-size: 0.78rem;
-  line-height: 1.45;
+  font-size: 0.76rem;
+  line-height: 1.5;
   color: rgba(var(--v-theme-on-surface), 0.58);
   overflow-wrap: anywhere;
 }
@@ -1572,6 +1568,8 @@ function mediaLibraryWebhookUrl(field, serverName) {
 
 .group-heading-icon {
   flex-shrink: 0;
+  /* 3.8.1：组头图标 16px（模板 size="small"）+ text2 色，与标题同色。 */
+  color: var(--csx-text-secondary, rgba(var(--v-theme-on-surface), 0.62));
 }
 
 .group-heading-content {
@@ -1584,9 +1582,10 @@ function mediaLibraryWebhookUrl(field, serverName) {
 
 .group-title {
   flex-shrink: 0;
-  color: rgb(var(--v-theme-on-surface));
-  font-size: 0.875rem;
-  font-weight: 600;
+  /* 3.8.1：组头标题 .81rem / 630 / text2（复刻原型 .sgroup-head）。 */
+  color: var(--csx-text-secondary, rgba(var(--v-theme-on-surface), 0.62));
+  font-size: 0.81rem;
+  font-weight: 630;
 }
 
 .group-hint {
@@ -1603,15 +1602,37 @@ function mediaLibraryWebhookUrl(field, serverName) {
 
 .config-fields-row {
   width: 100%;
-  margin-inline: -4px;
+  /* 3.8.1：外层即主题 .csx-bezel（托盘底 + 4px 内边 + 18px 圆角 +
+     hair2 描边，见模板 class）；这里只收掉 v-row dense 的 -4px
+     横向负边距（否则卡片比容器宽 8px），并裁掉子项方角。 */
+  margin-inline: 0;
+  overflow: hidden;
 }
 
 .config-field-col {
   min-width: 0;
-  margin-bottom: 8px;
+  margin-bottom: 0;
+  /* 3.8.1：内层卡片面——每列（满宽行）都是卡片底，纵向连成整面；
+     首/末列的圆角收成 14px（.csx-r-card），与外层托盘 18px 配对。 */
+  background: var(--csx-bg-card, rgb(var(--v-theme-surface)));
 }
 
-/* 统一所有输入框规范：严格保证宽高、圆角、内边距绝对一致 */
+.config-field-col:first-child {
+  border-radius: 14px 14px 0 0;
+}
+
+.config-field-col:last-child {
+  border-radius: 0 0 14px 14px;
+}
+
+.config-field-col:first-child:last-child {
+  border-radius: 14px;
+}
+
+/* 3.8.1：统一输入框规范（复刻原型 .field）——字号 .84rem、field 底、
+   hair 描边、圆角 11px、横向内边 11px、min-height 34px（旧 40px/8px）。
+   描边走 --v-field-border-opacity（outline 用 currentColor + 该透明度）：
+   默认 0.12 ≈ hair，hover 0.2，聚焦保持 Vuetify 原生 2px 主色边。 */
 .config-field-col :deep(.v-input) {
   width: 100%;
   min-width: 0;
@@ -1620,18 +1641,34 @@ function mediaLibraryWebhookUrl(field, serverName) {
 .config-field-col :deep(.v-field) {
   width: 100%;
   min-width: 0;
-  height: 40px !important;
-  min-height: 40px !important;
-  border-radius: 8px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  border-radius: 11px !important;
+  font-size: 0.84rem;
+  background: var(--csx-field-bg, rgba(15, 23, 42, 0.045));
+  --v-field-border-opacity: 0.12;
+  --v-field-padding-start: 11px;
+  --v-field-padding-end: 11px;
+}
+
+.config-field-col :deep(.v-field:hover .v-field__outline) {
+  --v-field-border-opacity: 0.2;
 }
 
 .config-field-col :deep(.v-field__input) {
-  height: 40px !important;
-  min-height: 40px !important;
+  height: 34px !important;
+  min-height: 34px !important;
   padding-top: 0 !important;
   padding-bottom: 0 !important;
   display: flex;
   align-items: center;
+}
+
+/* 多行 textarea 不锁 34px 高（auto-grow 才能展开），只保底 34px。 */
+.config-field-col :deep(.v-textarea .v-field),
+.config-field-col :deep(.v-textarea .v-field__input) {
+  height: auto !important;
+  min-height: 34px !important;
 }
 
 .config-field-col :deep(.v-field__append-inner),
@@ -1656,63 +1693,74 @@ function mediaLibraryWebhookUrl(field, serverName) {
   background-color: rgba(var(--v-theme-primary), 0.12) !important;
 }
 
-/* 拟物立体弹出开关（Pop-out Tactile Switch）全新设计 */
+/* 3.8.1：开关（复刻原型 .switch）——轨道 46×28px、圆角 999px、
+   未选中中性底、选中 linear-gradient(135deg,#38baf4,#2eb8f0)；
+   滑块 22px 白底 + 柔和阴影；滑块行程 18px（input translate ±9px，
+   wrapper 46px 时左右各留 3px，见 VSwitch.css 核对）。
+   旧“拟物立体弹出开关”（40×22 轨道、16px 滑块、内凹阴影、hover
+   放大、按压压扁）已替换为扁平原型款。 */
 .config-switch {
   min-width: 0;
-  min-height: 38px;
+  width: 46px;
+  min-height: 28px;
   margin: 0;
-  padding-inline: 4px;
+  padding: 0;
   cursor: pointer;
   user-select: none;
 }
 
 .config-switch :deep(.v-selection-control) {
-  min-height: 38px;
+  min-height: 28px;
 }
 
-/* 开关轨道：内凹立体微阴影 + 柔和胶囊轮廓 */
+.config-switch :deep(.v-selection-control__wrapper) {
+  width: 46px;
+  height: 28px;
+}
+
+/* 滑块载体：未选中 -9px / 选中 +9px（Vuetify 默认 ±10px 适配
+   36px 轨道；46px 轨道 + 22px 滑块对应 ±9px，!important 盖掉
+   .v-locale--is-ltr.v-switch 的同级规则）。 */
+.config-switch :deep(.v-selection-control__input) {
+  transform: translateX(-9px) !important;
+}
+
+.config-switch :deep(.v-selection-control--dirty .v-selection-control__input) {
+  transform: translateX(9px) !important;
+}
+
+/* 开关轨道：28px 高、46px 宽、999px 圆角、3px 内容内边。 */
 .config-switch :deep(.v-switch__track) {
-  height: 22px !important;
-  width: 40px !important;
-  border-radius: 11px !important;
+  height: 28px !important;
+  width: 46px !important;
+  min-width: 46px !important;
+  padding: 0 3px !important;
+  border-radius: 999px !important;
   opacity: 1 !important;
   background-color: rgba(var(--v-theme-on-surface), 0.18) !important;
-  box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(var(--v-border-color), 0.12) !important;
-  transition: all 0.28s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease !important;
 }
 
-/* 开启状态轨道：漫溢品牌色柔和光晕 */
+/* 选中轨道：135deg 蓝渐变（原型款，无光晕阴影）。 */
 .config-switch :deep(.v-selection-control--dirty .v-switch__track) {
-  background-color: rgb(var(--v-theme-primary)) !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15), 0 2px 8px rgba(var(--v-theme-primary), 0.35) !important;
+  background: linear-gradient(135deg, #38baf4, #2eb8f0) !important;
+  box-shadow: none !important;
 }
 
-/* 滑块：微立体凸起（Pop-out 质感） + 物理回弹弹簧曲线 */
+/* 滑块：22px 白底圆点 + 柔和投影。 */
 .config-switch :deep(.v-switch__thumb) {
-  width: 16px !important;
-  height: 16px !important;
+  width: 22px !important;
+  height: 22px !important;
   border-radius: 50% !important;
   background: #ffffff !important;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(255, 255, 255, 0.9) !important;
-  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1),
-  box-shadow 0.24s ease !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25) !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease !important;
 }
 
-/* 悬停微弹出感：滑块轻微向外凸出放大 */
-.config-switch:hover :deep(.v-switch__thumb) {
-  transform: scale(1.08);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.95) !important;
-}
-
-/* 开启态滑块质感 */
 .config-switch :deep(.v-selection-control--dirty .v-switch__thumb) {
   background: #ffffff !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), 0 0 2px 1px rgba(255, 255, 255, 0.8) !important;
-}
-
-/* 点击按压蓄力反馈：滑块微扁微缩 */
-.config-switch:active :deep(.v-switch__thumb) {
-  transform: scale(0.92) scaleX(1.12);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
 }
 
 .config-switch :deep(.v-label) {
@@ -1782,8 +1830,8 @@ function mediaLibraryWebhookUrl(field, serverName) {
 }
 
 @media (max-width: 720px) {
-  /* 3.7.5：扁平列表无卡片内边距——组边 0 + 内容区边 12px，字段离视口边
-     12px，不贴边；窄屏下字段行上下堆叠（标题在上、控件在下满宽）。 */
+  /* 3.8.1：卡片内边距——组边 0 + 内容区边 12px；窄屏下字段行上下堆叠
+     （标题在上、控件在下满宽），行内保留 12px 横向内边（卡片内不贴边）。 */
   .config-group {
     padding: 0;
     margin-bottom: var(--csx-config-group-gap);
@@ -1794,7 +1842,7 @@ function mediaLibraryWebhookUrl(field, serverName) {
     flex-direction: column;
     align-items: stretch;
     gap: var(--csx-config-row-gap-mobile);
-    padding: var(--csx-config-row-pad-y-mobile) 0;
+    padding: var(--csx-config-row-pad-y-mobile) 12px;
   }
 
   .config-field-control {

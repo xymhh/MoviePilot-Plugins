@@ -273,9 +273,9 @@ class TestGroupFolding(unittest.TestCase):
         self.assertIn('@click="toggleGroup(group)"', source)
         self.assertIn('@click.stop="promptResetSubtab"', source)
         self.assertIn(
-            '<v-row v-show="isGroupExpanded(group)" dense class="config-fields-row">',
+            '<v-row v-show="isGroupExpanded(group)" dense class="config-fields-row csx-bezel">',
             source,
-        )
+        )  # 3.8.1：字段行外层改主题 .csx-bezel（托盘底 + 18px 圆角）
         self.assertIn("group-modified-dot", source)
         self.assertIn("group-field-count", source)
         self.assertIn("group-fold-toolbar", source)

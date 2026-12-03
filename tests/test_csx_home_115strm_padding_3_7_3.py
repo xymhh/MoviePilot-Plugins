@@ -70,7 +70,10 @@ VERSION_PY = os.path.join(
 WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
 DASHBOARD_PAGE = os.path.join(DASHBOARD_DIR, "DashboardPage.vue")
 MODULE_NAV_CARD = os.path.join(DASHBOARD_DIR, "ModuleNavCard.vue")
+ACCOUNT_CARD = os.path.join(DASHBOARD_DIR, "AccountCard.vue")
+SYSTEM_STATUS_CARD = os.path.join(DASHBOARD_DIR, "SystemStatusCard.vue")
 STATS_GRID = os.path.join(DASHBOARD_DIR, "StatsGrid.vue")
+THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 
 NARROW_QUERY = "(max-width: 959px)"
 
@@ -174,87 +177,96 @@ def _template(source: str) -> str:
 
 class TestDashboardOwnsItsGutter(unittest.TestCase):
     def test_dashboard_page_horizontal_padding_is_explicit(self):
-        # 3.7.3 根因：此前 .dashboard-page 只写 padding-top/bottom，横向
-        # 全靠宿主 .v-container（生产构建不带 vuetify/styles），窄屏上就是 0。
-        # 此后横向留白必须写死在自身 scoped 样式里，两个挂载点都靠它。
-        page = _read(DASHBOARD_PAGE)
-        style = _style_text(page)
-        body = _rule_body(style, ".dashboard-page")
-        self.assertIsNotNone(body, ".dashboard-page 应有样式规则")
+        # 3.8.1：横向留白不再写在 DashboardPage 自身 scoped 样式里，
+        # 改由主题 .csx-window-body 统一给（padding: 6px 16px 16px，
+        # 左右 16px），两个挂载点都靠它，不依赖宿主 .v-container。
+        theme = _read(THEME_CSS)
+        body = _rule_body(theme, ".csx-window-body")
+        self.assertIsNotNone(body, ".csx-window-body 应有样式规则")
         sides = _padding_sides(body)
-        self.assertIn("left", sides, ".dashboard-page 必须显式声明横向 padding（不得只靠宿主 .v-container）")
+        self.assertIn("left", sides, ".csx-window-body 必须显式声明横向 padding")
         self.assertIn("right", sides)
         self.assertEqual(sides["left"], 16)
         self.assertEqual(sides["right"], 16)
-        self.assertIn("padding:", body, "应写 padding 简写（上/左右/下一次写死），不是只补 padding-top/bottom")
+        self.assertIn("padding:", body, "应写 padding 简写（上/左右/下一次写死）")
+        page = _read(DASHBOARD_PAGE)
+        self.assertIn('class="csx-bento csx-scope"', _template(page), "仪表盘根应是主题 Bento 网格")
 
     def test_dashboard_page_narrow_gutter_12px(self):
-        page = _read(DASHBOARD_PAGE)
-        style = _style_text(page)
-        bodies = _media_bodies(style, NARROW_QUERY)
-        self.assertTrue(bodies, "应有 ≤959px 媒体查询")
+        # 3.8.1：窄屏横向留白改由主题 .csx-window-body 给：≤768px
+        # padding 10px 10px 18px，左右留 10px，不贴边。
+        theme = _read(THEME_CSS)
+        bodies = _media_bodies(theme, "(max-width: 768px)")
+        self.assertTrue(bodies, "应有 ≤768px 媒体查询")
         sides: dict[str, float] = {}
         for media_body in bodies:
-            rule = _rule_body(media_body, ".dashboard-page")
+            rule = _rule_body(media_body, ".csx-window-body")
             if rule is not None:
                 sides.update(_padding_sides(rule))
-        self.assertIn("left", sides, "≤959px 下 .dashboard-page 仍须显式横向 padding")
-        self.assertEqual(sides["left"], 12, "390px 下左右留 12px，不贴边")
-        self.assertEqual(sides["right"], 12)
+        self.assertIn("left", sides, "≤768px 下 .csx-window-body 仍须显式横向 padding")
+        self.assertEqual(sides["left"], 10, "窄屏下左右留 10px，不贴边")
+        self.assertEqual(sides["right"], 10)
 
 
 class TestWorkbenchGutters(unittest.TestCase):
     def test_header_tabs_panes_share_gutter(self):
         workbench = _read(WORKBENCH)
         style = _style_text(workbench)
-        # 3.7.6：页签切换条已删，.workspace-tabs-wrap 不再有样式规则；
-        # 顶栏与七页签 pane 的横向 gutter 仍写死 16px，页面顶部留白改由
-        # .cloud-app-page 的 padding-top: 16px 保证。
+        # 3.7.6：页签切换条已删，.workspace-tabs-wrap 不再有样式规则。
+        # 3.8.1：顶栏横向 gutter 仍写死 16px（.app-header padding-inline）；
+        # 七页签 pane 不再写横向 padding（横向留白由 .csx-window-body 的
+        # 16px 给，只补纵向 10px 0 8px）；.cloud-app-page 不再叠加
+        # gap/padding-top。
         self.assertNotIn(".workspace-tabs-wrap", workbench, "3.7.6 页签切换条已删")
-        for selector, label in (
-            (".app-header", "顶栏"),
-            (".workspace-pane", "七页签 pane"),
-        ):
-            body = _rule_body(style, selector)
-            self.assertIsNotNone(body, f"{label}（{selector}）应有样式规则")
-            sides = _padding_sides(body)
-            self.assertIn("left", sides, f"{label}必须显式声明横向 padding")
-            self.assertEqual(sides["left"], 16, f"{label}桌面横向 gutter 应为 16px")
-            self.assertEqual(sides["right"], 16)
+        header = _rule_body(style, ".app-header")
+        self.assertIsNotNone(header, "顶栏（.app-header）应有样式规则")
+        sides = _padding_sides(header)
+        self.assertIn("left", sides, "顶栏必须显式声明横向 padding")
+        self.assertEqual(sides["left"], 16, "顶栏桌面横向 gutter 应为 16px")
+        self.assertEqual(sides["right"], 16)
+        pane = _rule_body(style, ".workspace-pane")
+        self.assertIsNotNone(pane, "七页签 pane（.workspace-pane）应有样式规则")
+        self.assertIn("padding: 10px 0 8px", pane, "pane 只补纵向，横向由窗体给")
         page_body = _rule_body(style, ".cloud-app-page")
         self.assertIsNotNone(page_body, ".cloud-app-page 应有样式规则")
-        self.assertIn("padding-top: 16px", page_body, "桌面页面顶部留白应写死 16px")
+        self.assertNotIn("padding-top", page_body, "3.8.1 .cloud-app-page 不再叠加顶部留白")
+        self.assertNotIn("padding", page_body, "3.8.1 .cloud-app-page 不再写 padding")
 
     def test_workbench_narrow_gutters_12px(self):
         workbench = _read(WORKBENCH)
         style = _style_text(workbench)
         bodies = _media_bodies(style, NARROW_QUERY)
         self.assertTrue(bodies, "应有 ≤959px 媒体查询")
-        # 3.7.6：页签栏已删，不再断言其窄屏 padding；顶栏与七页签 pane
-        # 的窄屏横向 gutter 仍是 12px，页面顶部留白改由 .cloud-app-page
-        # 的 padding-top: 12px 保证。
+        # 3.7.6：页签栏已删，不再断言其窄屏 padding。3.8.1：顶栏窄屏
+        # 横向 gutter 仍是 12px（.app-header padding-inline）；pane
+        # 只补纵向（8px 0 4px）；.cloud-app-page 不再叠加顶部留白。
         self.assertNotIn(".workspace-tabs-wrap", workbench, "3.7.6 页签切换条已删")
-        for selector, label in (
-            (".app-header", "顶栏"),
-            (".workspace-pane", "七页签 pane"),
-        ):
-            sides: dict[str, float] = {}
-            for media_body in bodies:
-                rule = _rule_body(media_body, selector)
-                if rule is not None:
-                    sides.update(_padding_sides(rule))
-            self.assertIn("left", sides, f"≤959px 下{label}仍须显式横向 padding")
-            self.assertEqual(sides["left"], 12, f"390px 下{label}左右留 12px，不贴边")
-            self.assertEqual(sides["right"], 12)
+        sides: dict[str, float] = {}
+        for media_body in bodies:
+            rule = _rule_body(media_body, ".app-header")
+            if rule is not None:
+                sides.update(_padding_sides(rule))
+        self.assertIn("left", sides, "≤959px 下顶栏仍须显式横向 padding")
+        self.assertEqual(sides["left"], 12, "390px 下顶栏左右留 12px，不贴边")
+        self.assertEqual(sides["right"], 12)
+        panes = [
+            _rule_body(media_body, ".workspace-pane")
+            for media_body in bodies
+        ]
+        panes = [rule for rule in panes if rule is not None]
+        self.assertTrue(panes, "≤959px 下 .workspace-pane 应有规则")
+        self.assertTrue(
+            any("padding: 8px 0 4px" in rule for rule in panes),
+            "390px 下 pane 纵向留白应写死 8px 0 4px",
+        )
         page_tops = []
         for media_body in bodies:
             rule = _rule_body(media_body, ".cloud-app-page")
             if rule is not None:
                 page_tops.append(rule)
-        self.assertTrue(page_tops, "≤959px 下 .cloud-app-page 应有规则")
         self.assertTrue(
-            any("padding-top: 12px" in rule for rule in page_tops),
-            "390px 下页面顶部留白应写死 12px",
+            all("padding-top" not in rule for rule in page_tops),
+            "3.8.1 ≤959px 下 .cloud-app-page 不再叠加顶部留白",
         )
 
     def test_gutters_do_not_double_count(self):
@@ -275,12 +287,19 @@ class TestWorkbenchGutters(unittest.TestCase):
 
 class TestNoHorizontalOverflowAt390(unittest.TestCase):
     def test_scroll_area_clips_horizontal_overflow(self):
-        workbench = _read(WORKBENCH)
-        style = _style_text(workbench)
-        body_rule = _rule_body(style, ".workspace-body")
+        # 3.8.1：唯一滚动区是主题 .csx-window-body（overflow-y: auto +
+        # overflow-x: hidden）；.workspace-body 只按内容撑开（overflow:
+        # visible），不再内滚——此前 overflow-y:auto 造成嵌套双滚动区。
+        theme = _read(THEME_CSS)
+        body_rule = _rule_body(theme, ".csx-window-body")
         self.assertIsNotNone(body_rule)
         self.assertIn("overflow-x: hidden", body_rule, "唯一滚动区仍不得横向溢出")
         self.assertIn("overflow-y: auto", body_rule)
+        workbench = _read(WORKBENCH)
+        style = _style_text(workbench)
+        ws_body = _rule_body(style, ".workspace-body")
+        self.assertIsNotNone(ws_body)
+        self.assertIn("overflow: visible", ws_body, "工作区主体只撑开，不内滚")
 
     def test_no_viewport_wide_fixed_width(self):
         for path in (WORKBENCH, DASHBOARD_PAGE, MODULE_NAV_CARD):
@@ -292,10 +311,20 @@ class TestNoHorizontalOverflowAt390(unittest.TestCase):
                 )
 
     def test_narrow_grid_breakpoints_kept(self):
-        # 390px 下格子与统计仍是 2 列（≤370px 1 列），minmax(0,1fr) 不撑出横向溢出。
-        card = _read(MODULE_NAV_CARD)
-        self.assertIn("repeat(2, minmax(0, 1fr))", card, "≤599px 格子 2 列")
-        self.assertIn("grid-template-columns: minmax(0, 1fr)", card, "≤370px 格子 1 列")
+        # 3.8.1：390px 下格子与统计仍是 2 列（≤370px 1 列），minmax(0,1fr)
+        # 不撑出横向溢出；格子断点在主题里，统计断点仍在 StatsGrid。
+        theme = _read(THEME_CSS)
+        narrow = _media_bodies(theme, "(max-width: 599px)")
+        self.assertTrue(narrow, "主题应有 ≤599px 媒体查询")
+        self.assertTrue(
+            any("repeat(2, minmax(0, 1fr))" in body for body in narrow),
+            "≤599px 格子 2 列",
+        )
+        tiny = _media_bodies(theme, "(max-width: 370px)")
+        self.assertTrue(
+            any("grid-template-columns: minmax(0, 1fr)" in body for body in tiny),
+            "≤370px 格子 1 列",
+        )
         grid = _read(STATS_GRID)
         self.assertIn("repeat(2, minmax(0, 1fr))", grid, "≤600px 统计 2 列")
 
@@ -303,19 +332,18 @@ class TestNoHorizontalOverflowAt390(unittest.TestCase):
 class TestHomeSectionOrder115Strm(unittest.TestCase):
     def test_sections_follow_upstream_order(self):
         # 上游 Page.vue 自上而下：账户 7/5 + 系统状态 → 功能 tile →
-        # FUSE + 同步删除历史 → 路径拓扑；CSX 对应：账户/系统 → 七模块
-        # 格子 → 统计 → 进行中 → 底部快捷行。3.7.5：最近转存（失败记录表）
-        # 已删，不在顺序里。3.7.6：频道与渠道摘要卡已删，底部快捷行
-        # 补第 4 个「配置中心」，是首页最后一节。
+        # FUSE + 同步删除历史 → 路径拓扑；CSX 对应：账户/系统 → 八模块
+        # 格子 → 统计 → 进行中。3.8.1：底部 Dock 不在 DashboardPage 里，
+        # 改由工作台 #footer 槽在仪表盘页提供（手动网盘整理/立即搜索/
+        # 全量生成STRM/智能体检 + 快捷任务栏）。
         page = _read(DASHBOARD_PAGE)
         template = _template(page)
         order = [
             ("<AccountCard", "账户卡"),
             ("<SystemStatusCard", "系统状态卡"),
-            ("<ModuleNavCard", "七模块导航格子"),
+            ("<ModuleNavCard", "八模块导航格子"),
             ("<StatsGrid", "转存统计"),
             ("<RuntimeCard", "进行中任务"),
-            ("dashboard-quick-row", "底部快捷行"),
         ]
         positions = []
         for marker, label in order:
@@ -325,49 +353,50 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
         self.assertEqual(
             positions,
             sorted(positions),
-            "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中 → 快捷行",
+            "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中",
         )
+        self.assertNotIn("dashboard-quick-row", template, "3.8.1 快捷行已移出仪表盘，改工作台 Dock")
         self.assertNotIn("<HistoryTable", template, "3.7.5 最近转存已删")
         self.assertNotIn("频道与渠道", template, "3.7.6 频道与渠道摘要卡已删")
+        workbench = _template(_read(WORKBENCH))
+        for label in ("手动网盘整理", "立即搜索", "全量生成STRM", "智能体检", "快捷任务栏"):
+            self.assertIn(label, workbench, f"工作台 Dock 应含「{label}」")
 
     def test_account_system_row_still_7_5_side_by_side(self):
-        # 上游 ROW 1：7/5 分栏（≤900px 堆叠）；CSX 用 Vuetify md 断点
-        # （960px，最接近的标准断点），不是上下堆大卡片。
-        # 3.7.6：首行不再用 v-row/v-col，改普通 flex div（.dashboard-top-row），
-        # 7/5 分栏比写死为 flex: 7 1 0 / 5 1 0，≤959px 改上下堆叠。
+        # 3.8.1：上游 ROW 1：7/5 分栏改 Bento 网格跨度——账户卡
+        # .csx-span7、系统状态卡 .csx-span5（各卡 AppleBentoCard 上
+        # 的 class），≤900px 都折成 span 12 上下堆叠。
         page = _read(DASHBOARD_PAGE)
         template = _template(page)
         self.assertNotIn("<v-row", template, "3.7.6 首行不再用 v-row")
         self.assertNotIn("<v-col", template, "3.7.6 首行不再用 v-col")
-        row = re.search(
-            r'<div class="dashboard-top-row">\s*'
-            r'<div class="dashboard-top-col dashboard-top-col--main">\s*<AccountCard'
-            r".*?"
-            r'<div class="dashboard-top-col dashboard-top-col--side">\s*<SystemStatusCard',
-            template,
-            flags=re.DOTALL,
+        self.assertIn("<AccountCard", template)
+        self.assertIn("<SystemStatusCard", template)
+        self.assertLess(
+            template.index("<AccountCard"), template.index("<SystemStatusCard"),
+            "账号在前（宽左）、状态在后（窄右），顺序不能反",
         )
-        self.assertIsNotNone(row, "账户 7 / 系统状态 5 应并排（flex 7/5），≤959px 才堆叠")
-        style = _style_text(page)
-        self.assertIn("flex: 7 1 0", style, "账户列仍是 7 份")
-        self.assertIn("flex: 5 1 0", style, "系统状态列仍是 5 份")
-        bodies = _media_bodies(style, NARROW_QUERY)
+        self.assertIn('class="csx-span7"', _read(ACCOUNT_CARD), "账户卡仍是 7 份")
+        self.assertIn('class="csx-span5"', _read(SYSTEM_STATUS_CARD), "系统状态卡仍是 5 份")
+        theme = _read(THEME_CSS)
+        self.assertIn("grid-column: span 7", _rule_body(theme, ".csx-span7") or "")
+        self.assertIn("grid-column: span 5", _rule_body(theme, ".csx-span5") or "")
+        bodies = _media_bodies(theme, "(max-width: 900px)")
+        self.assertTrue(bodies, "应有 ≤900px 媒体查询")
         self.assertTrue(
-            any(
-                "flex-direction: column" in (_rule_body(body, ".dashboard-top-row") or "")
-                for body in bodies
-            ),
-            "≤959px 下首行应上下堆叠",
+            any("grid-column: span 12" in body for body in bodies),
+            "≤900px 下 span7/span5 应上下堆叠",
         )
 
-    def test_module_nav_still_seven_tiles(self):
+    def test_module_nav_still_eight_tiles(self):
+        # 3.8.1：功能概览是 8 格（七模块 + 签到服务），格子样式全进主题。
         page = _read(DASHBOARD_PAGE)
-        for value in ("search", "subscribe", "download", "organize", "strm", "drive", "channels"):
-            self.assertIn(f'value: "{value}"', page, f"七模块格子应含 {value}")
+        for value in ("search", "subscribe", "download", "organize", "strm", "drive", "channels", "checkin"):
+            self.assertIn(f'value: "{value}"', page, f"八模块格子应含 {value}")
         self.assertIn('<ModuleNavCard :items="moduleNavItems"', page)
         self.assertIn('@navigate="navTo"', page, "格子点按仍经 navTo 切页签")
-        card = _read(MODULE_NAV_CARD)
-        self.assertIn("grid-template-columns: repeat(auto-fill, minmax(195px, 1fr))", card)
+        theme = _read(THEME_CSS)
+        self.assertIn("grid-template-columns: repeat(auto-fill, minmax(195px, 1fr))", theme)
 
 
 class TestKeptBehavior373(unittest.TestCase):
@@ -427,13 +456,15 @@ class TestKeptBehavior373(unittest.TestCase):
             self.assertNotIn(":global(", source, f"{os.path.basename(path)} 不得新增 :global 规则")
             self.assertNotIn("position: fixed", source, "不得带回 fixed Dock/悬浮条")
 
-    def test_version_3_8_0_consistent(self):
-        # 3.8.0 升版：version.py / package.v3.json 与本文件断言一起翻到 3.8.0。
+    def test_version_3_8_1_consistent(self):
+        # 3.8.1 升版：version.py / package.v3.json 与本文件断言一起翻到 3.8.1。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.8.0"', version_py)
+        self.assertIn('VERSION = "3.8.1"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.8.0")
+        self.assertEqual(package["CloudSubscribeX"]["version"], "3.8.1")
+        notes = package["CloudSubscribeX"]["history"]["v3.8.1"]
+        self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 
 if __name__ == "__main__":

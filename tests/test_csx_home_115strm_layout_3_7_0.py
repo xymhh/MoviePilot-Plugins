@@ -2,18 +2,26 @@
 
 只做静态断言（读源码文本）：
 - 新组件存在：AccountCard / SystemStatusCard / ModuleNavCard；
-- 布局用 v-row/v-col/v-card 等 plain Vuetify 组件；账户卡 7 列、系统
-  状态卡 5 列（cols=12 md=7/5，≤960px 上下堆叠）；
-- 没有新增全局 CSS 文件，新文件 <style> 全部 scoped，且无未加 scoped
-  的 .v-/.mdi- 选择器；
+- 布局用 Bento 网格 + AppleBentoCard 双层卡（主题 .csx-bento /
+  .csx-span7/.csx-span5，≤900px 折成单列）；
+- 没有新增全局 CSS 文件（styles/csx-theme.css 是唯一允许的全局
+  CSS）；新文件 <style> 全部 scoped，且无未加 scoped 的 .v-/.mdi-
+  选择器；
 - StatsGrid 指标对应 /overview 的键（总转存/今日转存/成功/失败）；
 - HistoryTable 在首页只取前 5 条 + “查看全部”进工作台；
 - 七模块导航 tile 齐全、计数口径只用已有状态；
 - 不新增后端接口（CSX 没有 get_status，系统状态三行取已有数据）；
-- 不搬窗口壳 / 100dvh / fixed Dock；版本号不动。
+- 窗口壳由 CsxWindow 提供（毛玻璃 + in-flow Dock，不用 fixed）；
+  版本号 3.8.1。
+
+3.8.1：本文件的 plain-Vuetify 方向被复刻原型方向取代（Howard 否定
+3.8.0 线上效果后返工）：布局改 Bento 网格 + 双层卡，卡头图标与徽章
+改 .csx-* 主题类，tile 徽章接真实启用状态（加载中/已启用/未启用，
+绝不渲染 "—" 占位），断点数值进主题文件。
 
 注意：Vuetify 的 md 断点是 960px（任务说的 ≤900px 堆叠无对应
-Vuetify 断点，取最接近的 md）。
+Vuetify 断点，取最接近的 md）——3.8.1 起 Bento 折列断点就是主题
+里的 900px，不再迁就 Vuetify 断点。
 """
 
 from __future__ import annotations
@@ -36,6 +44,8 @@ V3_OVERVIEW = os.path.join(
 VERSION_PY = os.path.join(
     REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"
 )
+# 3.8.1：布局与断点数值只在主题文件里（组件只挂类名）。
+THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 
 NEW_COMPONENTS = ("AccountCard.vue", "SystemStatusCard.vue", "ModuleNavCard.vue")
 
@@ -78,36 +88,35 @@ class TestNewComponentsExist(unittest.TestCase):
 
 class TestHomeLayoutGrid(unittest.TestCase):
     def test_account_system_row_is_7_5(self):
-        source = _read_dashboard("DashboardPage.vue")
-        # 3.7.6：首行不再用 v-row/v-col（宿主间距链失效，窄屏顶边只剩约
-        # 8px），改普通 flex div；7/5 分栏比写死在 scoped 样式里。
-        self.assertNotIn("<v-row", source, "3.7.6 首行不再用 v-row")
-        self.assertNotIn("<v-col", source, "3.7.6 首行不再用 v-col")
-        self.assertIn('class="dashboard-top-row"', source, "首行应是普通 flex div")
-        account = re.search(
-            r'<div class="dashboard-top-col dashboard-top-col--main">\s*<AccountCard',
-            source,
-        )
-        self.assertIsNotNone(account, "账户卡应在 7 份主列")
-        status = re.search(
-            r'<div class="dashboard-top-col dashboard-top-col--side">\s*<SystemStatusCard',
-            source,
-        )
-        self.assertIsNotNone(status, "系统状态卡应在 5 份侧列")
-        style = "".join(body for _attrs, body in _style_blocks(source))
-        self.assertIn("flex: 7 1 0", style, "主列仍是 7 份")
-        self.assertIn("flex: 5 1 0", style, "侧列仍是 5 份")
+        # 3.8.1：首行是 Bento 网格（.csx-bento，主题 gap 14px）；账户卡
+        # span7、系统状态卡 span5（类名挂在各自 AppleBentoCard 上）；
+        # ≤900px 时 span7/span5/span6 均改为 span 12（上下堆叠）。
+        page = _read_dashboard("DashboardPage.vue")
+        self.assertIn("csx-bento", page, "首页根节点应是 Bento 网格")
+        self.assertNotIn("<v-row", page, "3.8.1 首行不再用 v-row")
+        self.assertNotIn("<v-col", page, "3.8.1 首行不再用 v-col")
+        account = _read_dashboard("AccountCard.vue")
+        self.assertIn("csx-span7", account, "账户卡应占 7 列")
+        status = _read_dashboard("SystemStatusCard.vue")
+        self.assertIn("csx-span5", status, "系统状态卡应占 5 列")
+        theme = _read_repo("frontend/cloudsubscribex/src/styles/csx-theme.css")
+        self.assertIn(".csx-span7 { grid-column: span 7; }", theme)
+        self.assertIn(".csx-span5 { grid-column: span 5; }", theme)
+        self.assertIn("@media (max-width: 900px)", theme, "≤900px 应折列")
+        folded = theme.split("@media (max-width: 900px)")[1].split("}")[0]
+        self.assertIn("grid-column: span 12", folded, "≤900px 时 span7/span5 应改为 span 12")
 
     def test_home_uses_plain_vuetify(self):
+        # 3.8.1 翻转：首页不再是 plain Vuetify——Bento 网格 + 双层卡 +
+        # 主题类（csx-theme.css）；v-container/v-row/v-col 不再出现。
         source = _read_dashboard("DashboardPage.vue")
-        # 3.7.6：首行改普通 flex div，不再用 v-row/v-col；其余仍是 plain
-        # Vuetify（v-container/v-card/v-btn），无自研栅格与自定义主题类。
-        for tag in ("<v-container", "<v-card", "<v-btn"):
-            self.assertIn(tag, source, f"首页缺 plain Vuetify 组件 {tag}")
-        self.assertNotIn("<v-row", source, "3.7.6 首行不再用 v-row")
-        self.assertNotIn("<v-col", source, "3.7.6 首行不再用 v-col")
-        self.assertNotIn("csx-theme", source, "首页不得带回自研主题")
-        self.assertNotIn("tokens.css", source, "首页不得带回自研主题")
+        for tag in ("<v-container", "<v-row", "<v-col"):
+            self.assertNotIn(tag, source, f"3.8.1 首页不再用 plain Vuetify 容器 {tag}")
+        self.assertIn("csx-bento", source, "首页应用 Bento 网格")
+        self.assertIn("AppleBentoCard", source, "首页应用双层卡")
+        self.assertTrue(
+            os.path.exists(THEME_CSS), "3.8.1 应有复刻主题 styles/csx-theme.css"
+        )
 
     def test_no_window_shell_or_fixed_dock(self):
         for name in ("DashboardPage.vue", *NEW_COMPONENTS):
@@ -191,9 +200,14 @@ class TestAccountCard(unittest.TestCase):
         page = _read_dashboard("DashboardPage.vue")
         self.assertIn("ui_options?scope=drive", page)
         self.assertIn("data.account", page)
-        self.assertIn("<v-avatar", card)
-        self.assertIn("<v-chip", card)
-        self.assertIn("<v-progress-linear", card, "存储占用用 v-progress-linear")
+        # 3.8.1：头像改 44px 渐变环（.csx-avatar）、VIP 徽章改 .csx-badge
+        #（粉）、存储条改 .csx-bar；不再用 v-avatar/v-chip/v-progress-linear。
+        self.assertIn("csx-avatar", card, "账户卡头像应是 44px 渐变环")
+        self.assertIn("csx-badge", card, "VIP 徽章应是 .csx-badge")
+        self.assertIn("csx-bar", card, "存储占用应用 .csx-bar")
+        self.assertNotIn("<v-avatar", card, "账户卡不得再用 v-avatar")
+        self.assertNotIn("<v-chip", card, "账户卡不得再用 v-chip")
+        self.assertNotIn("<v-progress-linear", card, "存储占用不得再用 v-progress-linear")
         self.assertIn("is_vip", card, "VIP 状态来自 user.is_vip")
         self.assertIn("vip_expire_date", card)
         self.assertIn("storage", card)
@@ -212,10 +226,14 @@ class TestAccountCard(unittest.TestCase):
 class TestSystemStatusCard(unittest.TestCase):
     def test_system_status_has_three_rows(self):
         card = _read_dashboard("SystemStatusCard.vue")
-        for label in ("插件状态", "网盘连接", "任务状态"):
+        for label in ("插件状态", "115 客户端状态", "任务状态"):
             self.assertIn(label, card, f"系统状态缺 {label} 行")
-        self.assertIn("<v-list", card, "系统状态用 v-list")
-        self.assertIn("<v-chip", card, "系统状态行用 v-chip")
+        # 3.8.1：三行是可点 .csx-irow（44px 行 + 徽章 + 右箭头），
+        # 徽章是 .csx-badge，不再用 v-list/v-chip。
+        self.assertIn("csx-irow", card, "系统状态应用可点 .csx-irow")
+        self.assertIn("csx-badge", card, "系统状态行徽章应是 .csx-badge")
+        self.assertNotIn("<v-list", card, "系统状态不得再用 v-list")
+        self.assertNotIn("<v-chip", card, "系统状态不得再用 v-chip")
 
     def test_system_status_uses_existing_data_only(self):
         # CSX 没有 115STRM 的 get_status 端点：不得编造，只能用已有数据。
@@ -230,14 +248,17 @@ class TestSystemStatusCard(unittest.TestCase):
 class TestModuleNavCard(unittest.TestCase):
     def test_seven_module_tiles(self):
         page = _read_dashboard("DashboardPage.vue")
-        for value in ("search", "subscribe", "download", "organize", "strm", "drive", "channels"):
-            self.assertIn(f'value: "{value}"', page, f"七模块缺 {value}")
+        # 3.8.1：8 格（七模块 + 签到服务，签到属于渠道管理，点按进渠道页）。
+        for value in ("search", "subscribe", "download", "organize", "strm", "drive", "channels", "checkin"):
+            self.assertIn(f'value: "{value}"', page, f"八格缺 {value}")
         self.assertIn("csxMainTab", page)
         self.assertIn("goTab", page)
         card = _read_dashboard("ModuleNavCard.vue")
         self.assertIn("v-for=\"item in items\"", card)
-        self.assertIn("<v-chip", card, "tile 应带 v-chip 计数")
-        self.assertIn(":href=\"item.href\"", card, "tile 应可点击跳转")
+        self.assertIn("csx-tile", card, "tile 应挂 .csx-tile")
+        self.assertIn("csx-badge", card, "tile 徽章应是 .csx-badge")
+        self.assertNotIn("<v-chip", card, "tile 不得再用 v-chip")
+        self.assertIn(":href=\"item.href", card, "tile 应可点击跳转")
 
     def test_module_nav_counts_from_existing_state(self):
         page = _read_dashboard("DashboardPage.vue")
@@ -252,22 +273,29 @@ class TestModuleNavCard(unittest.TestCase):
         self.assertNotIn("recentHistory", page)
         self.assertIn("accountConnected", page)
         card = _read_dashboard("ModuleNavCard.vue")
-        self.assertIn("module-nav-tile-status", card, "格子状态段只展示启用状态")
+        self.assertIn("csx-badge", card, "格子状态徽章应是 .csx-badge")
         self.assertIn('"已启用"', card)
         self.assertIn('"未启用"', card)
-        self.assertIn('"—"', card, "未就绪时渲染中性占位，不先给错误的未启用")
+        self.assertIn('"加载中"', card, "未就绪时应显示“加载中”")
+        self.assertNotIn('"—"', card, "3.8.1 格子徽章绝不能再渲染“—”占位")
 
     def test_module_nav_grid_breakpoints(self):
+        # 3.8.1：tile 网格与断点进主题（组件只挂 .csx-tiles）。
+        theme = _read_repo("frontend/cloudsubscribex/src/styles/csx-theme.css")
+        self.assertIn("repeat(auto-fill, minmax(195px, 1fr))", theme, "桌面 tile 网格")
+        self.assertIn("@media (max-width: 599px)", theme, "≤599px 应变 2 列")
+        narrow = theme.split("@media (max-width: 599px)")[1].split("@media")[0]
+        self.assertIn("repeat(2, minmax(0, 1fr))", narrow)
+        self.assertIn("@media (max-width: 370px)", theme, "≤370px 应变 1 列")
+        narrowest = theme.split("@media (max-width: 370px)")[1].split("@media")[0]
+        self.assertIn("minmax(0, 1fr)", narrowest)
         card = _read_dashboard("ModuleNavCard.vue")
-        self.assertIn("repeat(auto-fill, minmax(195px, 1fr))", card, "桌面 tile 网格")
-        self.assertIn("max-width: 599px", card, "≤599px 应变 2 列")
-        self.assertIn("repeat(2, minmax(0, 1fr))", card)
-        self.assertIn("max-width: 370px", card, "≤370px 应变 1 列")
-        self.assertIn("minmax(0, 1fr)", card)
+        self.assertIn("csx-tiles", card, "功能格应挂 .csx-tiles")
 
     def test_module_nav_tile_touch_target(self):
-        card = _read_dashboard("ModuleNavCard.vue")
-        match = re.search(r"\.module-nav-tile\s*\{[^}]*min-height:\s*(\d+)px", card)
+        # 3.8.1：tile 触摸目标在主题 .csx-tile（min-height 44px）。
+        theme = _read_repo("frontend/cloudsubscribex/src/styles/csx-theme.css")
+        match = re.search(r"\.csx-tile\s*\{[^}]*min-height:\s*(\d+)px", theme)
         self.assertIsNotNone(match, "tile 应有最小高度")
         self.assertGreaterEqual(int(match.group(1)), 44, "触摸目标至少 44px")
 
@@ -310,10 +338,10 @@ class TestHistoryOnHome(unittest.TestCase):
 
 class TestVersionUntouched(unittest.TestCase):
     def test_version_3_8_0_consistent(self):
-        # 3.8.0 升版：整理改名网盘整理、页签收拢、目录字段改目录选择器。
+        # 3.8.1 升版：视觉还原返工（毛玻璃进联邦图、Dock、路径拓扑）。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.8.0"', version)
-        self.assertNotIn('"3.7.9"', version)
+        self.assertIn('"3.8.1"', version)
+        self.assertNotIn('"3.8.0"', version)
 
     def test_no_package_or_version_file_change_markers(self):
         # 本测试只读版本文件；实际改动面由 git diff 复核。

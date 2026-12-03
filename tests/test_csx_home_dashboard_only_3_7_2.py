@@ -47,6 +47,7 @@ DEFINITION_PY = os.path.join(
     "definition.py",
 )
 VITE_CONFIG = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "vite.config.js")
+THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 
 # 与 vite.config.js 的 GLOBAL_SELECTOR_RE 同义（锚定选择器开头）。
 GLOBAL_SELECTOR_RE = re.compile(
@@ -223,7 +224,7 @@ class TestDashboardOnlyHome(unittest.TestCase):
         # 顶栏之外的外层容器。3.8.0：顶栏与滚动区都搬进 CsxWindow 壳——
         # <header> 在 .csx-window-body 之前，body 是唯一实际滚动区
         # （overflow-y: auto，见 csx-theme.css）；.workspace-body 在
-        # 它里面按内容撑开，保留 overflow 规则但不内滚。
+        # 它里面按内容撑开（overflow: visible），不内滚。
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
         style = "".join(body for _attrs, body in _style_blocks(workbench))
         self.assertNotIn(".workspace-tabs-wrap", workbench, "3.7.6 页签切换条已删")
@@ -243,7 +244,7 @@ class TestDashboardOnlyHome(unittest.TestCase):
         self.assertIn("<CsxWindow", workbench, "工作台应挂 CsxWindow 窗口壳")
         body_rule = re.search(r"\.workspace-body\s*\{([^}]*)\}", style)
         self.assertIsNotNone(body_rule)
-        self.assertIn("overflow-y: auto", body_rule.group(1), "内容容器仍保留 overflow-y: auto")
+        self.assertIn("overflow: visible", body_rule.group(1), "内容容器只撑开，不内滚（3.8.1 单滚动区）")
 
     def test_dashboard_tab_switch_scrolls_to_top(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
@@ -260,8 +261,10 @@ class TestDashboardOnlyHome(unittest.TestCase):
     def test_mobile_tab_reachability_kept(self):
         # 3.7.6：页签切换条已删，不再有 show-arrows 与 44px 页签箭头；
         # 窄屏下导航只走仪表盘格子（2 列）与每页签顶部的返回仪表盘入口。
-        # 3.6.3–3.6.6 的移动端修复不回退：保存条静态 + safe-area；
+        # 3.6.3–3.6.6 的移动端修复不回退：Dock 静态 + safe-area；
         # 390px 下工作区不挤出横向溢出。
+        # 3.8.1：safe-area 改由主题 .csx-window-footer 给；唯一滚动区
+        # 是 .csx-window-body，.workspace-body 只撑开不内滚。
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
         template = workbench.split("<script")[0]
         self.assertNotIn("show-arrows", template, "3.7.6 页签切换条已删，不再有箭头")
@@ -269,13 +272,15 @@ class TestDashboardOnlyHome(unittest.TestCase):
         style = "".join(body for _attrs, body in _style_blocks(workbench))
         self.assertNotIn("height: 44px", style, "3.7.6 页签 44px 触控规则已随切换条删除")
         self.assertNotIn("min-width: 40px", style, "3.7.6 页签箭头触控宽度已随切换条删除")
-        self.assertIn("env(safe-area-inset-bottom", style, "保存条 safe-area 保留")
+        theme = _read(THEME_CSS)
+        self.assertIn("env(safe-area-inset-bottom", theme, "Dock safe-area 保留（主题 .csx-window-footer）")
         body_rule = re.search(r"\.workspace-body\s*\{([^}]*)\}", style)
-        self.assertIn("overflow-x: hidden", body_rule.group(1), "工作区不得横向溢出")
+        self.assertIn("overflow: visible", body_rule.group(1), "工作区主体只撑开，不内滚")
+        body_rule = re.search(r"\.csx-window-body\s*\{([^}]*)\}", theme)
+        self.assertIn("overflow-x: hidden", body_rule.group(1), "唯一滚动区不得横向溢出")
         # 窄屏下格子仍是 2 列（≤370px 1 列），点格子进页签；每页签顶部
         # 有返回仪表盘入口，不把用户困在页签里。
-        card = _read(os.path.join(DASHBOARD_DIR, "ModuleNavCard.vue"))
-        self.assertIn("repeat(2, minmax(0, 1fr))", card, "≤599px 格子 2 列")
+        self.assertIn("repeat(2, minmax(0, 1fr))", theme, "≤599px 格子 2 列")
         self.assertIn("pane-title-row", template, "每页签顶部应有标题行")
         self.assertIn("返回仪表盘", template, "窄屏下每页签都有返回仪表盘入口")
 
@@ -306,14 +311,15 @@ class TestDashboardNavigation(unittest.TestCase):
         self.assertIn("else goTab(target)", page, "独立仪表盘保持写 sessionStorage")
 
     def test_embedded_hides_header_and_quick_actions(self):
-        # 3.7.4：底部「快捷操作」卡已直接删除（入口都在格子/页签里），
-        # 不再分嵌入/独立两种形态；标题行仍只在独立仪表盘显示。
-        # 3.7.5：底部按 115STRM 截图改回一排静态快捷按钮（dashboard-quick-row，
-        # 嵌入/独立都是首页的一部分，不再分两种形态）；旧卡的标记仍不得回来。
+        # 3.8.1：嵌入形态只剩一个区别——embedded 时格子点按发 navigate
+        # 给宿主（不切页签）；Dock 不在仪表盘里（工作台 #footer 槽），
+        # 嵌入/独立都是首页的一部分，不再分两种形态；旧快捷操作卡的
+        # 标记仍不得回来。
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
         template = re.sub(r"<!--.*?-->", "", page.split("<script")[0], flags=re.DOTALL)
-        self.assertIn('v-if="!props.embedded"', page)
-        self.assertIn("dashboard-quick-row", template, "底部静态快捷行是首页的一部分")
+        self.assertIn('embedded: { type: Boolean, default: false }', page)
+        self.assertIn('if (props.embedded) emit("navigate", target)', page)
+        self.assertNotIn("dashboard-quick-row", template, "3.8.1 快捷行已移出仪表盘，改工作台 Dock")
         self.assertNotIn("dashboard-page__links", template, "3.7.4 删掉的旧快捷操作卡不得回来")
         self.assertNotIn("打开网盘订阅", template)
 
@@ -475,20 +481,19 @@ class TestBackoffUntouched(unittest.TestCase):
 
 
 class TestVersion373Consistent(unittest.TestCase):
-    def test_version_3_8_0_consistent(self):
+    def test_version_3_8_1_consistent(self):
+        # 3.8.1 升版：version.py / package.v3.json 与断言一起翻到 3.8.1。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.8.0"', version_py)
+        self.assertIn('VERSION = "3.8.1"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.0")
-        notes = entry["history"]["v3.8.0"]
+        self.assertEqual(entry["version"], "3.8.1")
+        notes = entry["history"]["v3.8.1"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
-        # 3.8.0：发版说明改写为全站 115STRM 风格重做、漏斗删除，
-        # 断言新说明里的对应内容。
+        # 3.8.1：发版说明是 115STRM 复刻原型的视觉还原返工。
         self.assertIn("115STRM", notes)
-        self.assertIn("漏斗", notes)
-        self.assertNotIn("429", notes, "429 不在 3.8.0 范围内")
+        self.assertNotIn("429", notes, "429 不在 3.8.1 范围内")
 
 
 if __name__ == "__main__":

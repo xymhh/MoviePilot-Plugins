@@ -98,9 +98,12 @@ class TestSettingsGroupCards(unittest.TestCase):
         self.assertNotIn("padding: 14px 16px 16px", group)
 
     def test_divider_between_groups(self):
-        # 扁平列表组间画分隔线（3.7.3 卡片边框分隔已作废）。
-        self.assertIn("<v-divider", SECTION)
-        self.assertIn("config-group-divider", SECTION)
+        # 3.8.1：组间不再画 v-divider 分隔——组与组之间 22px 间距
+        #（--csx-config-group-gap），分隔线与 .config-group-divider 一并删除。
+        self.assertNotIn("<v-divider", SECTION)
+        self.assertNotIn("config-group-divider", SECTION)
+        group = _style_block(SECTION, ".config-group")
+        self.assertIn("margin-bottom: var(--csx-config-group-gap)", group)
 
     def test_no_global_css_added(self):
         # §8.3 合规：只允许 scoped/局部覆盖，不新增全局 CSS。
@@ -140,9 +143,9 @@ class TestGroupFoldDefaultExpanded(unittest.TestCase):
         self.assertIn(':aria-expanded="isGroupExpanded(group)"', SECTION)
         self.assertIn('@click="toggleGroup(group)"', SECTION)
         self.assertIn(
-            '<v-row v-show="isGroupExpanded(group)" dense class="config-fields-row">',
+            '<v-row v-show="isGroupExpanded(group)" dense class="config-fields-row csx-bezel">',
             SECTION,
-        )
+        )  # 3.8.1：字段行外层改主题 .csx-bezel（托盘底 + 18px 圆角）
         self.assertIn(
             ':icon="isGroupExpanded(group) ? \'mdi-chevron-down\' : \'mdi-chevron-right\'"',
             SECTION,
@@ -170,10 +173,11 @@ class TestNarrowScreenNoOverflow(unittest.TestCase):
         window_section = _style_block(mobile, ".config-window-section")
         # 左右各 12px：390px 屏上内容离视口边 12px，不贴边。
         self.assertIn("padding: 8px 12px 16px", window_section)
-        # 3.7.5：搜索框已移到侧栏顶部，移动端侧栏搜索框满宽置顶。
+        # 3.8.1：搜索框改原生 .csx-search-box（主题样式），移动端
+        # 侧栏搜索框满宽置顶，边距 2px 10px 4px。
         sidebar_mobile = _media_block(SIDEBAR, "@media (max-width: 768px)")
-        sidebar_search = _style_block(sidebar_mobile, ".sidebar-search")
-        self.assertIn("padding: 2px 10px 4px", sidebar_search)
+        sidebar_search = _style_block(sidebar_mobile, ".csx-search-box")
+        self.assertIn("margin: 2px 10px 4px", sidebar_search)
         actions = _style_block(mobile, ".config-actions")
         self.assertIn("padding-inline: 12px", actions)
 
@@ -193,10 +197,10 @@ class TestNarrowScreenNoOverflow(unittest.TestCase):
         self.assertIn("overflow: hidden", tab_content)
         section_scroll = _style_block(SECTION, ".config-section-scroll")
         self.assertIn("overflow-x: hidden", section_scroll)
-        # 字段行负 margin 不得顶出卡片内边距（卡片左右 padding ≥12px，
-        # 行 margin-inline 只有 -4px）。
+        # 3.8.1：字段行外层即主题 .csx-bezel，v-row dense 的 -4px 横向
+        # 负边距已收掉（margin-inline: 0），卡片不再比容器宽 8px。
         fields_row = _style_block(SECTION, ".config-fields-row")
-        self.assertIn("margin-inline: -4px", fields_row)
+        self.assertIn("margin-inline: 0", fields_row)
         self.assertIn("width: 100%", fields_row)
         # 字段列占满行宽、自身不设最小宽；xs 下单列。
         self.assertIn(':cols="12"', SECTION)
@@ -240,9 +244,9 @@ class TestSettingsStructureUnchanged(unittest.TestCase):
         self.assertIn('value: "common"', CONFIG)
 
     def test_search_and_shortcuts_kept(self):
-        # 3.7.5：搜索框已移到侧栏顶部（ConfigSidebar 的 sidebar-search），
+        # 3.8.1：搜索框改原生 .csx-search-box（侧栏顶部，ConfigSidebar），
         # 与 Config.vue 共用同一个 searchQuery；⌘K 聚焦侧栏搜索框。
-        self.assertIn("sidebar-search", SIDEBAR)
+        self.assertIn("csx-search-box", SIDEBAR)
         self.assertIn('placeholder="搜索设置 (⌘K)"', SIDEBAR)
         self.assertNotIn("config-search-bar", CONFIG)
         self.assertIn("searchQuery", CONFIG)

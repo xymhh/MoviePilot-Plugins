@@ -51,6 +51,7 @@ VERSION_PY = os.path.join(
 WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
 CSX_WINDOW = os.path.join(COMPONENTS, "CsxWindow.vue")
 DASHBOARD_PAGE = os.path.join(DASHBOARD_DIR, "DashboardPage.vue")
+THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 ACCOUNT_CARD = os.path.join(DASHBOARD_DIR, "AccountCard.vue")
 SYSTEM_STATUS_CARD = os.path.join(DASHBOARD_DIR, "SystemStatusCard.vue")
 MODULE_NAV_CARD = os.path.join(DASHBOARD_DIR, "ModuleNavCard.vue")
@@ -122,8 +123,8 @@ class TestTopBar(unittest.TestCase):
         self.assertNotIn("配置中心", _template(page), "配置中心已移回顶栏，不在底部 Dock")
 
     def test_refresh_button_refreshes_dashboard_or_current_tab(self):
-        # 3.8.0：顶栏刷新状态按钮回来了（CsxWindow actions 槽），工作台
-        # 经 dashboardRef 调仪表盘 refreshAll；仪表盘自加载（onMounted
+        # 3.8.1：顶栏刷新状态按钮在工作台（CsxWindow actions 槽），经
+        # dashboardRef 调仪表盘 refreshAll；仪表盘自加载（onMounted
         # 调 loadOverview/loadAccount），账号卡自带刷新按钮。
         workbench = _read(WORKBENCH)
         self.assertIn("dashboardRef", workbench, "3.8.0 工作台持有仪表盘 ref")
@@ -131,7 +132,10 @@ class TestTopBar(unittest.TestCase):
         self.assertNotIn("refreshTopBar", workbench, "旧顶栏刷新接线已删")
         self.assertNotIn("loadPage", workbench, "不再有按页签刷新当前页的接线")
         page = _read(DASHBOARD_PAGE)
-        self.assertIn("defineExpose({ refreshAll, refreshing })", page)
+        self.assertIn(
+            "defineExpose({ refreshAll, refreshing, navTo, fullStrm, fullStrmRunning, requestImmediateSearch })",
+            page,
+        )
         self.assertIn("onMounted(() => {", page)
         self.assertIn("loadOverview()", page, "仪表盘首屏自加载 /overview")
         self.assertIn("loadAccount()", page, "仪表盘首屏自加载账户")
@@ -141,21 +145,19 @@ class TestAccountAndStatusSideBySide(unittest.TestCase):
     """截图项 2：账号卡宽左 + 系统状态卡窄右并排（md 7/5）。"""
 
     def test_account_7_and_status_5_side_by_side(self):
-        # 3.7.6：首行不再用 v-row/v-col，改普通 flex div（.dashboard-top-row），
-        # 7/5 分栏比写死为 flex: 7 1 0 / 5 1 0。
+        # 3.8.1：首行改 Bento 网格跨度——账户卡 .csx-span7、系统状态卡
+        # .csx-span5（各卡 AppleBentoCard 上的 class），≤900px 折成 span 12。
         template = _template(_read(DASHBOARD_PAGE))
         self.assertNotIn("<v-row", template, "3.7.6 首行不再用 v-row")
         self.assertNotIn("<v-col", template, "3.7.6 首行不再用 v-col")
-        self.assertIn('class="dashboard-top-row"', template, "首行应是普通 flex div")
         self.assertIn("<AccountCard", template)
         self.assertIn("<SystemStatusCard", template)
         # 账号在前（宽左）、状态在后（窄右），顺序不能反。
         self.assertLess(
             template.index("<AccountCard"), template.index("<SystemStatusCard")
         )
-        style = _style_text(_read(DASHBOARD_PAGE))
-        self.assertIn("flex: 7 1 0", style, "账户列仍是 7 份")
-        self.assertIn("flex: 5 1 0", style, "系统状态列仍是 5 份")
+        self.assertIn('class="csx-span7"', _read(ACCOUNT_CARD), "账户卡仍是 7 份")
+        self.assertIn('class="csx-span5"', _read(SYSTEM_STATUS_CARD), "系统状态卡仍是 5 份")
 
 
 class TestModuleOverviewCard(unittest.TestCase):
@@ -183,38 +185,44 @@ class TestModuleOverviewCard(unittest.TestCase):
         self.assertIn("Number(counts[countKey(tab)] || 0) > 0 ? 1 : 0", page)
         self.assertIn("if (!props.moduleCountsReady) return null", page)
 
-    def test_seven_tiles_uniform_and_navigating(self):
+    def test_eight_tiles_uniform_and_navigating(self):
+        # 3.8.1：功能概览是 8 格（七模块 + 签到服务），每格是主题
+        # .csx-tile（图标 + 名称 .csx-tn + 状态徽章 .csx-badge），徽章
+        # 接真实启用状态，未就绪显示中性“加载中”，绝不渲染“—”。
         page = _read(DASHBOARD_PAGE)
-        self.assertEqual(len(re.findall(r'\{ value: "(search|subscribe|download|organize|strm|drive|channels)"', page)), 7)
+        self.assertEqual(len(re.findall(r'\{ value: "(search|subscribe|download|organize|strm|drive|channels|checkin)"', page)), 8)
         self.assertIn(":enabled-count=\"enabledModuleCount\"", page)
         tile = _template(_read(MODULE_NAV_CARD))
         self.assertIn(":icon=\"item.icon\"", tile, "格子有图标")
-        self.assertIn("module-nav-tile-title", tile, "格子有名称")
-        # 3.7.6：格子去全部数字徽标，改三段式（图标 + 名称 + 已启用/未启用），
-        # 未就绪时中性占位 "—"。
+        self.assertIn("csx-tn", tile, "格子有名称")
         self.assertNotIn("countText", tile, "3.7.6 格子不再有数字徽标")
         self.assertNotIn("countColor", tile, "3.7.6 格子不再有数字徽标")
-        self.assertIn("module-nav-tile-status", tile, "格子有启用状态段")
+        self.assertIn("csx-badge", tile, "格子有启用状态徽章")
+        self.assertIn("statusText(item.enabled)", tile, "状态文案由 statusText 产出")
+        self.assertIn("statusBadgeClass(item.enabled)", tile, "状态样式由 statusBadgeClass 产出")
         card = _read(MODULE_NAV_CARD)
         self.assertIn('"已启用"', card)
         self.assertIn('"未启用"', card)
-        self.assertIn('"—"', card, "未就绪时渲染中性占位")
+        self.assertIn('"加载中"', card, "未就绪时渲染中性“加载中”")
+        self.assertNotIn('"—"', card, "3.8.1 格子绝不渲染“—”占位")
         self.assertIn("@click=\"emit('navigate', item.value)\"", tile, "格子点进对应页签独立视图")
         self.assertIn("@navigate=\"navTo\"", _template(page), "复用现有导航接线")
 
     def test_tile_chips_stay_neutral(self):
-        # 3.7.6：数字徽标全删，格子状态只展示启用状态（已启用/未启用，
-        # 未就绪中性占位 "—"），不再有计数 chip 与 countColor。
+        # 3.8.1：数字徽标全删，格子状态只展示启用状态（已启用/未启用，
+        # 未就绪中性“加载中”），徽章是主题 .csx-badge，不再有计数 chip
+        # 与 countColor，绝不渲染“—”占位。
         page = _read(DASHBOARD_PAGE)
         self.assertNotIn("countColor", page, "3.7.6 格子不再有计数 chip 颜色")
         self.assertNotIn("countText", page, "3.7.6 格子不再有数字徽标")
         card = _read(MODULE_NAV_CARD)
         self.assertNotIn("countColor", card)
         self.assertNotIn("countText", card)
-        self.assertIn("module-nav-tile-status", card, "格子状态段只展示启用状态")
+        self.assertIn("csx-badge", card, "格子状态是主题徽章")
         self.assertIn('"已启用"', card, "状态只展示启用状态")
         self.assertIn('"未启用"', card)
-        self.assertIn('"—"', card, "未就绪是中性占位")
+        self.assertIn('"加载中"', card, "未就绪是中性“加载中”")
+        self.assertNotIn('"—"', card, "3.8.1 格子绝不渲染“—”占位")
 
 
 class TestHistoryCleanList(unittest.TestCase):
@@ -252,56 +260,73 @@ class TestQuickActionRow(unittest.TestCase):
     接口已不存在；补全整理在首页无现成接线，不发明新入口。"""
 
     def test_quick_row_exists_with_three_common_actions(self):
-        # 3.8.0：底部改成 Dock（复刻原型）——手动网盘整理粉色主按钮 /
-        # 立即搜索 / 全量生成STRM / 智能体检；清理缓存不在此行。
-        template = _template(_read(DASHBOARD_PAGE))
-        self.assertIn("dashboard-quick-row", template)
-        self.assertIn("dashboard-dock", template)
-        self.assertIn("手动网盘整理", template)
-        self.assertIn("立即搜索", template)
-        self.assertIn("全量生成STRM", template)
-        self.assertIn("智能体检", template)
-        self.assertNotIn("清理缓存", template)
-        self.assertNotIn("重试失败", template, "重试失败已随失败记录表删除")
+        # 3.8.1：底部 Dock 在工作台 #footer 槽——手动网盘整理粉色浅底 /
+        # 立即搜索 / 全量生成STRM / 智能体检 + 右侧“快捷任务栏”；
+        # 清理缓存不在此行；仪表盘里不再有 dashboard-quick-row。
+        workbench = _template(_read(WORKBENCH))
+        self.assertIn('<template v-if="mainTab === \'dashboard\'" #footer>', workbench)
+        self.assertIn("手动网盘整理", workbench)
+        self.assertIn("立即搜索", workbench)
+        self.assertIn("全量生成STRM", workbench)
+        self.assertIn("智能体检", workbench)
+        self.assertIn("快捷任务栏", workbench)
+        # 清理缓存弹窗与接线仍在工作台（cacheVisible/clearCache），但
+        # Dock 里没有它的按钮，入口待定（见汇报）。
+        footer = workbench.split('<template v-if="mainTab === \'dashboard\'" #footer>', 1)[1]
+        footer = footer.split("</template>", 1)[0]
+        self.assertNotIn("清理缓存", footer)
+        self.assertNotIn("重试失败", footer, "重试失败已随失败记录表删除")
+        self.assertNotIn("dashboard-quick-row", _template(_read(DASHBOARD_PAGE)))
 
     def test_quick_row_is_static_not_fixed_dock(self):
-        page = _read(DASHBOARD_PAGE)
-        style = _style_text(page)
-        self.assertIn(".dashboard-quick-row", style)
-        self.assertIn("display: flex", style)
-        # 快捷行自己的样式块里不得有任何 position（静态行，随页面滚动）。
-        quick_block = style.split(".dashboard-quick-row", 1)[1].split("}", 1)[0]
-        self.assertNotIn("position:", quick_block, "快捷行不得是 fixed Dock 或 sticky")
-        self.assertNotIn("position: fixed", page, "首页不得带回 fixed 元素")
+        # 3.8.1：Dock 是主题 .csx-window-footer（in-flow 页脚，
+        # flex-shrink: 0 + border-top + 换行），不是 fixed/sticky 悬浮层。
+        theme = _read(THEME_CSS)
+        footer_rule = re.search(r"\.csx-window-footer\s*\{([^}]*)\}", theme)
+        self.assertIsNotNone(footer_rule, "主题应有 .csx-window-footer 规则")
+        footer_body = footer_rule.group(1)
+        self.assertIn("flex-shrink: 0", footer_body)
+        self.assertIn("flex-wrap: wrap", footer_body, "移动端 Dock 换行，不裁剪")
+        self.assertNotIn("position: fixed", footer_body, "Dock 不得是 fixed")
+        self.assertNotIn("position: sticky", footer_body, "Dock 不得是 sticky")
+        self.assertIn('<template v-if="mainTab === \'dashboard\'" #footer>', _template(_read(WORKBENCH)))
+        self.assertNotIn("position: fixed", _read(DASHBOARD_PAGE), "首页不得带回 fixed 元素")
 
     def test_quick_actions_reuse_existing_wiring(self):
         page = _read(DASHBOARD_PAGE)
-        # 立即搜索：工作台确认框；全量生成STRM：POST /strm/full_scan；
-        # 智能体检：进网盘驱动页；手动网盘整理：进网盘整理页。
-        self.assertIn('emit(\'immediate-search\')', page)
+        # 3.8.1：Dock 搬到工作台 #footer 槽，仪表盘只保留接线——立即搜索
+        # 发 emit("immediate-search") 给工作台弹确认框；全量生成STRM：
+        # POST /strm/full_scan；手动网盘整理：navTo('organize')；智能体检：
+        # 工作台 Dock 经 dashboardRef.navTo('drive') 进网盘驱动页。
+        self.assertIn('emit("immediate-search")', page)
         self.assertIn("strm/full_scan", page, "全量生成STRM 调已有 /strm/full_scan")
-        self.assertIn("navTo('drive')", page, "智能体检进网盘驱动页（体检卡片在该页）")
         self.assertIn("navTo('organize')", page, "手动网盘整理进网盘整理页")
-        self.assertIn('@immediate-search="openImmediateSearchConfirm"', _read(WORKBENCH))
+        workbench = _read(WORKBENCH)
+        self.assertIn("dashboardRef?.navTo?.('drive')", workbench, "智能体检进网盘驱动页")
+        self.assertIn('@immediate-search="openImmediateSearchConfirm"', workbench)
         # 清理缓存：弹窗与接线仍在（工作台 cacheVisible/clearCache），
-        # 但 3.8.0 的 Dock 里没有它的按钮，入口待定（见汇报）。
+        # 但 Dock 里没有它的按钮，入口待定（见汇报）。
         self.assertIn('"open-cache"', page, "open-cache emit 声明保留")
-        self.assertIn('@open-cache="cacheVisible = true"', _read(WORKBENCH))
+        self.assertIn('@open-cache="cacheVisible = true"', workbench)
         # 重试失败已删：批量重试接口与快捷入口一并删除，不得残留。
         self.assertNotIn("history/retry_batch", page)
         self.assertNotIn("RETRY_BATCH_CHUNK_SIZE", page)
         self.assertNotIn("confirmRetryFailedRecent", page)
 
     def test_quick_row_buttons_are_uniform_outlined_44px(self):
-        style = _style_text(_read(DASHBOARD_PAGE))
-        self.assertIn("min-height: 44px", style)
-        self.assertIn("border-radius: 12px", style)
-        template = _template(_read(DASHBOARD_PAGE))
-        # 3.8.0：Dock 4 个按钮——手动网盘整理（粉色主按钮）/ 立即搜索 /
-        # 全量生成STRM / 智能体检；配置中心已移回工作台顶栏。
-        self.assertEqual(template.count("dashboard-quick-btn"), 4, "Dock 应正好 4 个按钮：手动网盘整理/立即搜索/全量生成STRM/智能体检")
-        self.assertIn("手动网盘整理", template)
-        self.assertIn("dashboard-dock-primary", template, "手动网盘整理是粉色主按钮")
+        # 3.8.1：Dock 在工作台 #footer 槽（in-flow 页脚），4 个按钮——
+        # 粉色浅底手动网盘整理首位 / 立即搜索 / 全量生成STRM / 智能体检；
+        # 按钮是主题 .csx-btn（min-height 34px、圆角 999px），tile 仍是 44px。
+        workbench = _template(_read(WORKBENCH))
+        footer = workbench.split('<template v-if="mainTab === \'dashboard\'" #footer>', 1)[1]
+        footer = footer.split("</template>", 1)[0]
+        self.assertEqual(footer.count("<button"), 4, "Dock 应正好 4 个按钮：手动网盘整理/立即搜索/全量生成STRM/智能体检")
+        for label in ("手动网盘整理", "立即搜索", "全量生成STRM", "智能体检"):
+            self.assertIn(label, footer, f"Dock 应含「{label}」")
+        self.assertIn("csx-btn--pink", footer, "手动网盘整理是粉色浅底按钮")
+        theme = _read(THEME_CSS)
+        self.assertIn("min-height: 34px", theme, "主题按钮高 34px")
+        self.assertIn("min-height: 44px", theme, "tile 仍是 44px")
 
 
 class TestStatsAndRuntimeCompactRows(unittest.TestCase):
@@ -369,10 +394,13 @@ class TestKeptBehavior375(unittest.TestCase):
         self.assertIn("flex: 0 0 auto", style)
 
     def test_narrow_gutters_kept(self):
-        style = _style_text(_read(DASHBOARD_PAGE))
-        self.assertIn("max-width: 1280px", style)
-        self.assertIn("padding: 16px 16px 24px", style)
-        self.assertIn("padding: 12px 12px 20px", style)
+        # 3.8.1：窗口宽与留白全在主题——.csx-page-host 宽
+        # min(1280px, 100vw - 24px)；.csx-window-body 桌面 6px 16px 16px、
+        # ≤768px 10px 10px 18px。
+        theme = _read(THEME_CSS)
+        self.assertIn("width: min(1280px, calc(100vw - 24px))", theme)
+        self.assertIn("padding: 6px 16px 16px", theme)
+        self.assertIn("padding: 10px 10px 18px", theme)
 
     def test_no_new_global_css_and_no_apple_style(self):
         for path in HOME_FILES:
@@ -382,24 +410,26 @@ class TestKeptBehavior375(unittest.TestCase):
             ):
                 self.assertIn("scoped", attrs, f"{os.path.basename(path)} 的 <style> 必须 scoped")
             self.assertNotIn(":global(", source, f"{os.path.basename(path)} 不得新增 :global 规则")
+        # 3.8.1：AppleBentoCard 是复刻原型的双层卡组件（外层 tray + 内层
+        # card），首页/工作台合法使用，不再禁；仍禁旧主题名与 fixed 元素。
         for path in (DASHBOARD_PAGE, MODULE_NAV_CARD):
-            for banned in ("AppleBentoCard", "apple-theme", "aurora", "position: fixed"):
+            for banned in ("apple-theme", "aurora", "position: fixed"):
                 self.assertNotIn(banned, _read(path), f"{os.path.basename(path)} 不得带回 {banned}")
         # 工作台另有复制到剪贴板的临时 textarea（input.style.position = "fixed"，
         # 不在模板/样式里），只查它的模板与样式。
         workbench_text = _template(_read(WORKBENCH)) + _style_text(_read(WORKBENCH))
-        for banned in ("AppleBentoCard", "apple-theme", "aurora", "position: fixed"):
+        for banned in ("apple-theme", "aurora", "position: fixed"):
             self.assertNotIn(banned, workbench_text, f"PluginWorkbench.vue 不得带回 {banned}")
 
-    def test_version_3_8_0_consistent(self):
-        # 3.8.0 升版：version.py / package.v3.json 与断言一起翻到 3.8.0。
+    def test_version_3_8_1_consistent(self):
+        # 3.8.1 升版：version.py / package.v3.json 与断言一起翻到 3.8.1。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.8.0"', version_py)
+        self.assertIn('VERSION = "3.8.1"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.0")
-        notes = entry["history"]["v3.8.0"]
+        self.assertEqual(entry["version"], "3.8.1")
+        notes = entry["history"]["v3.8.1"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 
 

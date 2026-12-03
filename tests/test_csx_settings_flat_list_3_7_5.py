@@ -82,16 +82,18 @@ class TestSidebarSearch(unittest.TestCase):
     """左栏顶部 ⌘K 搜索框（115STRM 截图为准）：与主区搜索同一查询。"""
 
     def test_sidebar_has_cmdk_search_box(self):
+        # 3.8.1：搜索框改原生 .csx-search-box（input + 放大镜图标，
+        # 不再是 Vuetify v-text-field），仍在品牌栏之下、导航之上。
         template = _template_of(SIDEBAR)
-        self.assertIn('class="sidebar-search"', template)
+        self.assertIn('class="csx-search-box"', template)
         self.assertIn('placeholder="搜索设置 (⌘K)"', SIDEBAR)
-        self.assertIn('prepend-inner-icon="mdi-magnify"', SIDEBAR)
-        # 搜索框在品牌栏之下、导航之上。
+        self.assertIn("<input", SIDEBAR)
+        self.assertNotIn('prepend-inner-icon="mdi-magnify"', SIDEBAR)
         self.assertLess(
-            SIDEBAR.index("sidebar-search"), SIDEBAR.index('class="sidebar-nav"')
+            template.index("csx-search-box"), template.index("csx-nav")
         )
         self.assertLess(
-            SIDEBAR.index("sidebar-brand"), SIDEBAR.index("sidebar-search")
+            template.index("sidebar-brand"), template.index("csx-search-box")
         )
 
     def test_sidebar_search_shares_query_with_config(self):
@@ -124,16 +126,20 @@ class TestSidebarGroupsIconsCounts(unittest.TestCase):
     """左栏分组带图标与计数（CSX 自己的分组与计数，不照搬截图的分组名）。"""
 
     def test_nav_groups_items_icons_and_count_chips(self):
+        # 3.8.1：桌面端导航改主题 .csx-nav（分组标题 .csx-nav-group-title
+        # + 40px 项 .csx-nav-item + 26px 渐变图标盒 .csx-ni + pill 计数
+        # .csx-nav-count）；sidebar-active-pill 已删（选中态改
+        # .csx-nav-item--active 卡片底 + hair2 边框）。
         template = _template_of(SIDEBAR)
-        self.assertIn("sidebar-group-title", template)
-        self.assertIn("sidebar-nav-item", template)
+        self.assertIn("csx-nav-group-title", template)
+        self.assertIn("csx-nav-item", template)
+        self.assertIn("csx-nav-count", template)
         self.assertIn(':icon="section.icon"', template)
         # 计数徽标：该分类下已开启的开关数，0 不显示。
         self.assertIn("sectionCounts[section.value]", SIDEBAR)
         self.assertIn("sectionCountsReady[section.value]", SIDEBAR)
-        self.assertIn("<v-chip", SIDEBAR)
-        self.assertIn("sidebar-nav-item--active", template)
-        self.assertIn("sidebar-active-pill", template)
+        self.assertIn("csx-nav-item--active", template)
+        self.assertNotIn("sidebar-active-pill", template)
 
     def test_sidebar_width_kept_236px(self):
         # 3.8.0：左栏 236px（复刻原型），不再是 162px。
@@ -160,10 +166,12 @@ class TestFlatGroupList(unittest.TestCase):
         self.assertNotIn("border-radius: 12px", "\n".join(styles))
 
     def test_divider_between_groups(self):
-        # 组与组之间画分隔线（3.7.3 的卡片边框分隔作废）。
-        self.assertIn('<v-divider v-if="index < visibleGroups.length - 1" class="config-group-divider" />', SECTION)
-        divider = _style_block(SECTION, ".config-group-divider")
-        self.assertIn("border-color: rgba(var(--v-border-color), 0.12)", divider)
+        # 3.8.1：组间不再画 v-divider 分隔——组与组之间 22px 间距
+        #（--csx-config-group-gap），分隔线与 .config-group-divider 一并删除。
+        self.assertNotIn("<v-divider", SECTION)
+        self.assertNotIn("config-group-divider", SECTION)
+        group = _style_block(SECTION, ".config-group")
+        self.assertIn("margin-bottom: var(--csx-config-group-gap)", group)
 
     def test_group_heading_has_icon_and_title(self):
         self.assertIn("group-heading-icon", SECTION)
@@ -199,13 +207,15 @@ class TestFieldRows(unittest.TestCase):
         row = _style_block(SECTION, ".config-field-row")
         self.assertIn("display: flex", row)
         self.assertIn("align-items: center", row)
-        self.assertIn("border-bottom: 1px solid rgba(var(--v-border-color), 0.08)", row)
+        # 3.8.1：行间分隔改 border-top（首行无顶边），替代旧 border-bottom。
+        self.assertIn("border-top: 1px solid var(--csx-border-hair-2", row)
+        self.assertNotIn("border-bottom: 1px solid rgba(var(--v-border-color), 0.08)", row)
         label = _style_block(SECTION, ".config-field-label")
         self.assertIn("flex: 1 1 auto", label)
         title = _style_block(SECTION, ".config-field-title")
         self.assertIn("font-size: 0.875rem", title)
         hint = _style_block(SECTION, ".config-field-hint")
-        self.assertIn("font-size: 0.78rem", hint)
+        self.assertIn("font-size: 0.76rem", hint)
         control = _style_block(SECTION, ".config-field-control")
         self.assertIn("flex: 0 0 320px", control)
         self.assertIn("justify-content: flex-end", control)
@@ -258,15 +268,21 @@ class TestBottomBarSave(unittest.TestCase):
         template = _template_of(CONFIG)
         footer = template[template.index('<footer class="config-actions">'):]
         footer = footer[: footer.index("</footer>")]
+        # 3.8.1：底栏是 Dock——左侧粉色智能体检 / 中间 spacer / 右侧
+        # tonal 全量生成STRM + primary #btn-save 保存配置（全页唯一保存入口）。
+        self.assertIn("智能体检", footer)
+        self.assertIn('@click="doctorVisible = true"', footer)
+        self.assertIn("全量生成STRM", footer)
+        self.assertIn('@click="fullStrm"', footer)
+        self.assertIn(':disabled="fullStrmRunning"', footer)
         self.assertIn("保存配置", footer)
-        self.assertIn('class="save-config-button"', footer)
+        self.assertIn('id="btn-save"', footer)
         self.assertIn('@click="save"', footer)
-        self.assertIn(':loading="saving"', footer)
-        # 3.8.0：底栏是 Dock——右侧新增全量同步（调 fullSync，仍是
-        # 全页唯一保存入口旁的同步入口）；捐赠不进 CSX。
-        self.assertIn("全量同步", footer)
-        self.assertIn('@click="fullSync"', footer)
-        self.assertIn(":loading=\"fullSyncing\"", footer)
+        self.assertIn(':disabled="saving"', footer)
+        # 旧 Dock 的全量同步与清理缓存不保留；捐赠不进 CSX。
+        self.assertNotIn("全量同步", footer)
+        self.assertNotIn("fullSync", footer)
+        self.assertNotIn("清理缓存", footer)
         self.assertNotIn("捐赠", footer)
 
     def test_footer_is_static_full_width_bar(self):
@@ -301,8 +317,9 @@ class TestNarrowScreenFlatList(unittest.TestCase):
         self.assertIn("padding: 8px 12px 16px", window_section)
         actions = _style_block(mobile, ".config-actions")
         self.assertIn("padding-inline: 12px", actions)
+        # 3.8.1：搜索框改原生 .csx-search-box（主题样式）。
         sidebar = _media_block(SIDEBAR, "@media (max-width: 768px)")
-        self.assertIn("sidebar-search", sidebar)
+        self.assertIn("csx-search-box", sidebar)
 
     def test_mobile_nav_not_lost(self):
         # 移动端不用抽屉：单行横滑页签（3.7.7 原型定版）保留。
@@ -322,8 +339,10 @@ class TestNarrowScreenFlatList(unittest.TestCase):
         self.assertIn("overflow: hidden", tab_content)
         section_scroll = _style_block(SECTION, ".config-section-scroll")
         self.assertIn("overflow-x: hidden", section_scroll)
+        # 3.8.1：字段行外层即主题 .csx-bezel，v-row dense 的 -4px 横向
+        # 负边距已收掉（margin-inline: 0），卡片不再比容器宽 8px。
         fields_row = _style_block(SECTION, ".config-fields-row")
-        self.assertIn("margin-inline: -4px", fields_row)
+        self.assertIn("margin-inline: 0", fields_row)
         self.assertIn("width: 100%", fields_row)
         self.assertIn(':cols="12"', SECTION)
         field_col = _style_block(SECTION, ".config-field-col")

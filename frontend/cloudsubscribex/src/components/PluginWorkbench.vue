@@ -1,23 +1,56 @@
 <template>
   <!-- 3.8.0：115STRM 式毛玻璃窗口壳（复刻原型）：顶部 aurora 光晕 →
     顶栏（圆角图标 + 标题 + 已启用/任务运行中徽标 + 副标题；右侧：
-    刷新状态 / 配置中心 / 关闭）→ 内容区。 -->
+    刷新状态 / 配置中心 / 关闭）→ 内容区 → 底部 Dock（#footer，
+    仅仪表盘页提供，in-flow 页脚）。
+    3.8.1：副标题与按钮按原型规格——副标题“点击任意状态或功能模块
+    即可直达对应配置分组”；刷新状态 subtle sm、配置中心 primary sm。 -->
   <CsxWindow
     ref="csxWindowRef"
     title="网盘订阅助手"
-    subtitle="搜索、订阅、下载、整理、STRM 一站式"
+    subtitle="点击任意状态或功能模块即可直达对应配置分组"
     :task-running="taskRunning"
     :on-close="isHostDialogPage ? closeHostDialog : null"
     :class="['cloud-app-page', { 'is-host-dialog-page': isHostDialogPage }]">
     <template #actions>
-      <button type="button" class="csx-btn csx-btn--ghost csx-btn--sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
+      <button type="button" class="csx-btn csx-btn--subtle csx-btn--sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
         <v-icon size="16" icon="mdi-refresh" />
         <span>刷新状态</span>
       </button>
-      <button type="button" class="csx-btn csx-btn--ghost csx-btn--sm" title="配置中心" @click="openConfig">
+      <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="配置中心" @click="openConfig">
         <v-icon size="16" icon="mdi-cog-outline" />
         <span>配置中心</span>
       </button>
+    </template>
+
+    <!-- 3.8.1：首页底部 Dock（复刻原型，in-flow 页脚，不 fixed/sticky）：
+      粉色浅底“手动网盘整理”首位 / 立即搜索 / 全量生成STRM / 智能体检，
+      右侧“快捷任务栏”。仅仪表盘页提供，切到七页签时 Dock 收起。
+      移动端 390px 下 footer 允许换行（主题 .csx-window-footer），
+      不复现原型“智能体检被裁”的横向溢出缺陷。 -->
+    <template v-if="mainTab === 'dashboard'" #footer>
+      <button type="button" class="csx-btn csx-btn--pink" @click="dashboardRef?.navTo?.('organize')">
+        <v-icon size="16" icon="mdi-folder-move-outline" />
+        <span>手动网盘整理</span>
+      </button>
+      <button type="button" class="csx-btn csx-btn--tonal" @click="dashboardRef?.requestImmediateSearch?.()">
+        <v-icon size="16" icon="mdi-magnify" />
+        <span>立即搜索</span>
+      </button>
+      <button
+        type="button"
+        class="csx-btn csx-btn--subtle"
+        :disabled="Boolean(dashboardRef?.fullStrmRunning)"
+        @click="dashboardRef?.fullStrm?.()">
+        <v-icon size="16" icon="mdi-file-video-outline" />
+        <span>全量生成STRM</span>
+      </button>
+      <button type="button" class="csx-btn csx-btn--subtle" @click="dashboardRef?.navTo?.('drive')">
+        <v-icon size="16" icon="mdi-heart-pulse" />
+        <span>智能体检</span>
+      </button>
+      <span class="csx-spacer" />
+      <span class="csx-dock-note">快捷任务栏</span>
     </template>
 
     <!-- 3.7.2：首页只留仪表盘（DashboardPage 嵌入，115STRM 首页版式：
@@ -53,6 +86,7 @@
           :plugin-id="pluginId"
           :module-switch-counts="moduleSwitchCounts"
           :module-counts-ready="moduleCountsReady"
+          :staging-path="tabConfig.organize_staging_path"
           @navigate="onDashboardNavigate"
           @open-cache="cacheVisible = true"
           @immediate-search="openImmediateSearchConfirm"
@@ -233,7 +267,7 @@
         :initial-config="configData"
         :show-switch="false"
         @close="configVisible = false"
-        @open-cache="cacheVisible = true" />
+        @back-to-overview="backToOverview" />
     </v-dialog>
 
     <ConfirmDialog
@@ -938,6 +972,13 @@ async function openConfig() {
   }
 }
 
+// 3.8.1：设置页“返回总览”——关设置弹窗并切回仪表盘（与单纯“关闭”
+// 只关弹窗不同，后者留在当前页签）。
+function backToOverview() {
+  configVisible.value = false
+  mainTab.value = "dashboard"
+}
+
 async function clearCache(categories) {
   clearingCache.value = true
   try {
@@ -958,7 +999,10 @@ async function clearCache(categories) {
 /* #46 §6：上游结构样式——plain Vuetify，不自研类名。滚动骨架：3.8.0 起
    全站唯一实际滚动区是 CsxWindow 的 .csx-window-body（顶栏固定在它之外
    的外层 flex 列里，不跟内容走）；.workspace-body 在它里面按内容撑开，
-   不内滚；不锁 html/body 滚动，表格与卡片内部不另设滚动区。 */
+   不内滚；不锁 html/body 滚动，表格与卡片内部不另设滚动区。
+   3.8.1：.cloud-app-page 不再叠加 gap/padding-top——它直接落在
+   .csx-window 根元素上，16px 顶衬 + 12px 三段间距会把窗壳顶出内边距，
+   窗口自己的 flex 列（header/body/footer）已够用。 */
 .cloud-app-page {
   display: flex;
   box-sizing: border-box;
@@ -967,10 +1011,6 @@ async function clearCache(categories) {
   max-height: 100%;
   min-height: 0;
   flex-direction: column;
-  gap: 12px;
-  /* 3.7.6：页面顶部真实留白——此前 .cloud-app-page 无 padding、≤959px
-     gap: 0、.app-header 无 padding-top，顶栏直接贴着页面顶边。 */
-  padding-top: 16px;
   color: rgb(var(--v-theme-on-background));
 }
 
@@ -1046,10 +1086,9 @@ async function clearCache(categories) {
 .workspace-body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
+  /* 3.8.1：不内滚——唯一滚动区是 CsxWindow 的 .csx-window-body，
+     这里只按内容撑开（此前 overflow-y:auto 造成嵌套双滚动区）。 */
+  overflow: visible;
 }
 
 /* 3.7.1 根因修复：工作台内嵌的 ConfigSection 不得用内部滚动。
@@ -1079,11 +1118,10 @@ async function clearCache(categories) {
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  /* 3.7.3：页签视图左右留白——此前只有 2px，全宽贴边；与顶栏 /
-     仪表盘同一 gutter（16px，≤959px 12px），不靠宿主 .v-container。
-     3.7.6：顶部 4px → 16px，与 .dashboard-page 的顶部留白同档——
-     4px 顶部就是页签视图“顶部顶着”的成因之一。 */
-  padding: 16px 16px 24px;
+  /* 3.8.1：横向留白由 .csx-window-body 的 16px 给，这里只补纵向
+     （顶 10px + 窗体 6px = 16px，与仪表盘同档；底 8px + 窗体 16px
+     = 24px）。此前 16px 横向 padding 会与窗体 padding 叠成 32px。 */
+  padding: 10px 0 8px;
 }
 
 .workspace-pane :deep(.tab-pane) {
@@ -1138,12 +1176,8 @@ async function clearCache(categories) {
 }
 
 @media (max-width: 959px) {
-  .cloud-app-page {
-    gap: 0;
-    /* 3.7.6：窄屏顶部留白 12px，与 DashboardPage 窄屏顶部同档。 */
-    padding-top: 12px;
-  }
-
+  /* 3.8.1：.cloud-app-page 不再叠加 gap/padding-top（见主样式注释）；
+     顶栏留白由 .csx-window-header 的 padding 给，不再这里补。 */
   .app-header {
     align-items: flex-start;
     padding-inline: 12px;
@@ -1176,11 +1210,9 @@ async function clearCache(categories) {
    清掉）；保存条 safe-area 与窄屏 gutter 保留。 */
 @media (max-width: 959px) {
   .workspace-pane {
-    /* 3.7.6：顶部 12px，与 DashboardPage 窄屏顶部同档。 */
-    padding: 12px 12px 20px;
-  }
-  .workspace-body {
-    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    /* 3.8.1：横向留白由窗体给，这里只补纵向；底部 72px 预留随
+       in-flow Dock 不再需要（Dock 在窗体页脚，不会盖住内容）。 */
+    padding: 8px 0 4px;
   }
   .app-header {
     gap: 8px;

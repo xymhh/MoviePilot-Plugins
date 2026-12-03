@@ -260,11 +260,13 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("csxMainTab", dashboard)
         self.assertIn("goTab", dashboard)
 
-    def test_version_stays_3_7_9(self):
+    def test_version_stays_3_8_1(self):
+        # 3.8.1 升版：version.py 唯一事实来源翻到 3.8.1，旧版本不得残留。
         version = _read(VERSION_PY)
-        self.assertIn('"3.8.0"', version)
-        self.assertNotIn('"3.7.8"', version)
+        self.assertIn('"3.8.1"', version)
+        self.assertNotIn('"3.8.0"', version)
         self.assertNotIn('"3.7.9"', version)
+        self.assertNotIn('"3.7.8"', version)
         self.assertNotIn('"3.7.6"', version)
         self.assertNotIn('"3.7.5"', version)
         self.assertNotIn('"3.7.4"', version)

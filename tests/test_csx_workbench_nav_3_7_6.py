@@ -111,7 +111,7 @@ class TestHeaderCsxWindow(unittest.TestCase):
         self.assertIn("<CsxWindow", template, "工作台应挂 CsxWindow 窗口壳")
         self.assertIn('title="网盘订阅助手"', template, "标题完整显示")
         self.assertIn(
-            'subtitle="搜索、订阅、下载、整理、STRM 一站式"', template
+            'subtitle="点击任意状态或功能模块即可直达对应配置分组"', template
         )
         self.assertIn(':task-running="taskRunning"', template)
         # 已启用 / 任务运行中徽标由 CsxWindow 渲染（enabled 默认开）。
@@ -183,29 +183,35 @@ class TestHeaderCsxWindow(unittest.TestCase):
 
 class TestPageTopPadding(unittest.TestCase):
     def test_cloud_app_page_has_real_top_padding(self):
+        # 3.8.1：.cloud-app-page 不再叠加 gap/padding-top——它直接落在
+        # .csx-window 根元素上，顶部留白改由主题 .csx-window-header
+        #（14px 18px 10px）+ .csx-window-body（6px 16px 16px）给。
         workbench = _read(WORKBENCH)
         style = _style(workbench)
         page_rule = re.search(r"\.cloud-app-page\s*\{([^}]*)\}", style)
         self.assertIsNotNone(page_rule)
-        self.assertIn("padding-top: 16px", page_rule.group(1), "桌面顶部留白 16px")
-        # ≤959px 窄屏顶部留白 12px（与 DashboardPage 窄屏顶部同档）。
+        self.assertNotIn("padding-top", page_rule.group(1), "3.8.1 .cloud-app-page 不再叠加顶部留白")
+        self.assertNotIn("padding", page_rule.group(1), "3.8.1 .cloud-app-page 不再写 padding")
+        # ≤959px 窄屏同样不再叠加。
         narrow = re.search(
             r"@media \(max-width: 959px\) \{\s*\.cloud-app-page\s*\{([^}]*)\}",
             style,
         )
-        self.assertIsNotNone(narrow, "≤959px 应有 .cloud-app-page 规则")
-        self.assertIn("padding-top: 12px", narrow.group(1), "窄屏顶部留白 12px")
+        self.assertIsNone(narrow, "≤959px 不应再有 .cloud-app-page 规则")
 
     def test_workspace_pane_top_padding_matches_dashboard(self):
         workbench = _read(WORKBENCH)
         style = _style(workbench)
         pane_rule = re.search(r"\.workspace-pane\s*\{([^}]*)\}", style)
         self.assertIsNotNone(pane_rule)
+        # 3.8.1：横向留白由 .csx-window-body 的 16px 给，pane 只补纵向
+        #（顶 10px + 窗体 6px = 16px，与仪表盘同档；底 8px + 窗体 16px = 24px）。
         self.assertIn(
-            "padding: 16px 16px 24px",
+            "padding: 10px 0 8px",
             pane_rule.group(1),
-            "页签视图顶部 4px → 16px，与 .dashboard-page 同档",
+            "页签视图只补纵向留白",
         )
+        self.assertNotIn("padding: 16px 16px 24px", style, "旧横向 padding 不得回来")
         self.assertNotIn("padding: 4px", style, "4px 顶部不得回来")
 
 
@@ -233,15 +239,18 @@ class TestTabsBarDeleted(unittest.TestCase):
         self.assertIn("activeTaskCount", page)
 
     def test_dashboard_ref_kept_with_refresh_button(self):
-        # 3.8.0：顶栏刷新状态按钮回来了（CsxWindow actions 槽），
-        # dashboardRef + refreshDashboard 随之恢复；DashboardPage 自身
-        # 的 defineExpose 不动（归首页路管）。
+        # 3.8.1：顶栏刷新状态按钮在工作台（CsxWindow actions 槽），
+        # dashboardRef + refreshDashboard 随之恢复；DashboardPage 的
+        # defineExpose 含 refreshAll/refreshing 与 Dock 接线。
         workbench = _read(WORKBENCH)
         self.assertIn("dashboardRef", workbench)
         self.assertIn("function refreshDashboard()", workbench)
         self.assertIn("dashboardRef.value?.refreshAll?.()", workbench)
         page = _read(os.path.join(COMPONENTS, "dashboard", "DashboardPage.vue"))
-        self.assertIn("defineExpose({ refreshAll, refreshing })", page)
+        self.assertIn(
+            "defineExpose({ refreshAll, refreshing, navTo, fullStrm, fullStrmRunning, requestImmediateSearch })",
+            page,
+        )
 
     def test_main_tabs_order_and_navigation_kept(self):
         workbench = _read(WORKBENCH)

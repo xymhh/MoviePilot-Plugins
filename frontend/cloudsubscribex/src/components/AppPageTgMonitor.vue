@@ -6,6 +6,8 @@
 </template>
 
 <script setup>
+// 3.8.1：复刻主题进联邦图（见 src/theme.js；main.js 只覆盖本地预览）。
+import "../theme.js";
 import TgMonitor from "./TgMonitor.vue";
 
 const props = defineProps({
