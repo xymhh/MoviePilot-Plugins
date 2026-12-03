@@ -376,16 +376,16 @@ class TestTabSectionsPrototypeGroups(unittest.TestCase):
         self.assertEqual(group_of["tg_monitor_enabled"], "频道监控")
 
 
-class TestVersion386(unittest.TestCase):
+class TestVersion391(unittest.TestCase):
     def test_version_consistent(self):
         version_py = _read(VERSION_PY)
         match = re.search(r'VERSION = "([^"]+)"', version_py)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "3.8.6")
+        self.assertEqual(match.group(1), "3.9.1")
         package = json.loads(_read(PACKAGE_V3))
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.6")
-        note = entry["history"]["v3.8.6"]
+        self.assertEqual(entry["version"], "3.9.1")
+        note = entry["history"]["v3.9.1"]
         self.assertNotIn("'", note, "history notes 不得含英文单引号")
         self.assertNotIn("`", note, "history notes 不得含反引号")
         self.assertNotIn("$(", note, "history notes 不得含 $(")
