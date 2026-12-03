@@ -299,6 +299,12 @@ class CloudSubscribeX(_PluginBase):
 
     _transfer_task_batch_size: int = 50
     _cross_transfer_enabled: bool = False
+    # 3.9.1：下载转存页“下载与直存”组两开关（复刻原型形态补回）。
+    # 只存值、不分支、不改行为：路由由 Howard 2026-12-03 11:14 架构定死——
+    # 非 115 源一律下载到本地 /downloads/ 走 MP 整理链，115 分享一律直存
+    # 转存目录；开关关掉后的行为待 Howard 定，本轮键只存值。
+    _download_non115_to_local: bool = True
+    _share_direct_to_staging: bool = True
     _cross_transfer_media_types: list = ["movie", "tv"]
     _cross_transfer_download_path: str = ""
     _cross_transfer_download_threads: int = 16
@@ -2453,6 +2459,12 @@ class CloudSubscribeX(_PluginBase):
     def _apply_sync_config(self, config: Dict[str, Any]) -> None:
         self._transfer_task_batch_size = int(config.get("transfer_task_batch_size", CONCURRENCY_AND_COOLDOWN_PARAMS["transfer_task_batch_size"]["default"]) or 50)
         self._cross_transfer_enabled = bool(config.get("cross_transfer_enabled", False))
+        # 3.9.1：下载转存页“下载与直存”组两开关（复刻原型形态补回）。
+        # 只存值、不分支、不改行为：路由由 Howard 2026-12-03 11:14 架构定死——
+        # 非 115 源一律下载到本地 /downloads/ 走 MP 整理链，115 分享一律直存
+        # 转存目录；开关关掉后的行为待 Howard 定，本轮键只存值、管线不读它们。
+        self._download_non115_to_local = bool(config.get("download_non115_to_local", True))
+        self._share_direct_to_staging = bool(config.get("share_direct_to_staging", True))
         raw_cross_types = config.get("cross_transfer_media_types", ["movie", "tv"])
         if isinstance(raw_cross_types, str):
             raw_cross_types = [value.strip().lower() for value in raw_cross_types.split(",")]

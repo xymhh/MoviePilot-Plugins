@@ -442,6 +442,12 @@ class UIConfig:
             "block_end_time": "23:59",
             "transfer_task_batch_size": CONCURRENCY_AND_COOLDOWN_PARAMS["transfer_task_batch_size"]["default"],
             "cross_transfer_enabled": False,
+            # 3.9.1：下载转存页“下载与直存”组两开关（复刻原型形态补回）。
+            # 只存值、不分支、不改行为：路由由 Howard 2026-12-03 11:14
+            # 架构定死——非 115 源一律下载到本地 /downloads/ 走 MP 整理链，
+            # 115 分享一律直存转存目录；开关关掉后的行为待 Howard 定。
+            "download_non115_to_local": True,
+            "share_direct_to_staging": True,
             "cross_transfer_media_types": ["movie", "tv"],
             "cross_transfer_download_path": "/tmp",
             "cross_transfer_download_threads": 16,
