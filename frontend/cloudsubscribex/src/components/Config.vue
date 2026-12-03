@@ -189,6 +189,34 @@
                     @refresh-options="refreshDynamicOptions"
                     @notify="notify" />
                 </template>
+                <template v-else-if="currentSection?.value === 'strm-gen'">
+                  <ShareCleanupSection :api="api" :plugin-id="pluginId" :config="config" />
+                  <ConfigSection
+                    :section="currentSection"
+                    :config="config"
+                    :options="options"
+                    :api="api"
+                    :refreshing-accounts="refreshingAccounts"
+                    :testing-source="testingSource"
+                    :testing-auto-subscribe="testingAutoSubscribe"
+                    :testing-proxy="testingProxy"
+                    :testing-auto-subscribe-proxy="testingAutoSubscribeProxy"
+                    :hdhive-oauth-action="hdhiveOauthAction"
+                    @scan="openQrCode"
+                    @browse-directory="openDirectoryPicker"
+                    @test-source="openSourceTest"
+                    @test-auto-subscribe="testAutoSubscribe"
+                    @test-proxy="testSearchProxy"
+                    @test-auto-subscribe-proxy="testAutoSubscribeProxy"
+                    @refresh-account="refreshAccount"
+                    @hdhive-oauth-start="startHdhiveOAuth"
+                    @hdhive-oauth-exchange="exchangeHdhiveOAuth"
+                    @checkin-result="handleCheckinResult"
+                    @copy-text="copyText"
+                    @load-options="loadDynamicOptions"
+                    @refresh-options="refreshDynamicOptions"
+                    @notify="notify" />
+                </template>
                 <ConfigSection
                   v-else-if="currentSection?.value === 'subscribe-sync' && (configSubView === 'manage' || configSubView === 'rank')"
                   :section="subscribeSubSection"
@@ -371,6 +399,7 @@ import ConfigSection from "./config/ConfigSection.vue";
 import ConfigSidebar from "./config/ConfigSidebar.vue";
 import DownloadTransferPage from "./config/DownloadTransferPage.vue";
 import SearchChannelsPage from "./config/SearchChannelsPage.vue";
+import ShareCleanupSection from "./config/ShareCleanupSection.vue";
 import ConfigSourceTestDialog from "./config/ConfigSourceTestDialog.vue";
 import ConfigAutoSubscribeTestDialog from "./config/ConfigAutoSubscribeTestDialog.vue";
 import ConfigResourcePreviewDialog from "./config/ConfigResourcePreviewDialog.vue";

@@ -116,6 +116,15 @@ async function run() {
   }
 }
 
+// 3.9.1：供驱动页“测试驱动”按钮调用——先展开再跑，让用户看到
+// 结果；平时 run() 不改折叠态（驱动页默认收起，只留一行摘要）。
+async function runAndExpand() {
+  collapsed.value = false;
+  return run();
+}
+
+defineExpose({run, runAndExpand})
+
 watch(() => props.autoRun, (open) => {
   if (open && !items.value.length && !loading.value) run();
 });

@@ -3,10 +3,11 @@
     <!-- 3.7.6：顶部的“暂无聚合接口”横幅已删；本页只留分享 STRM 失效
       清理 + STRM生成配置。 -->
 
-    <!-- #46 集成：分享 STRM 失效清理（STRM 方组件，后端 6 条 share_cleanup 端点
-      已注册；props 与 DashboardPage/CheckinDashboard 同形）。 -->
+    <!-- 3.9.1：分享清理恢复为独立组（ShareCleanupSection：分享 STRM
+      失效清理 / 清理设置两组 + 同一个 ShareStrmCleaner 扫描/执行），
+      不再是光秃秃一个清理卡片。 -->
     <section aria-label="分享 STRM 失效清理" class="mt-4">
-      <ShareStrmCleaner :api="api" :plugin-id="pluginId" />
+      <ShareCleanupSection :api="api" :plugin-id="pluginId" :config="config" />
     </section>
 
     <section aria-label="STRM生成配置" class="mt-4">
@@ -24,7 +25,7 @@
 </template>
 
 <script setup>
-import ShareStrmCleaner from "../dashboard/ShareStrmCleaner.vue";
+import ShareCleanupSection from "../config/ShareCleanupSection.vue";
 import TabConfigSection from "./TabConfigSection.vue";
 
 const props = defineProps({
