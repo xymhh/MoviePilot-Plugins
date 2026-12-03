@@ -62,10 +62,15 @@ PACKAGE_V3 = os.path.join(REPO_ROOT, "package.v3.json")
 
 # 3.8.6：键在页签之间搬家（总数 242 不变）——选源与跳过 4 键下载→订阅、
 # 提供方 3 键驱动→订阅、写入整理历史 1 键订阅→下载。
+# 3.9.2：下载页签 29 → 34 键——本地路径与 STRM 组新进 STRM 3 键
+# （local_resource_path / nfo / image_scrape，同时在 STRM 页）、
+# 转存目录组新进 organize_staging_path / organize_staging_cleanup
+# （同时在整理页）；去重后总数仍 242，见
+# tests/test_csx_download_flat_3_9_2.py。
 TAB_COUNTS_386 = {
     "search": 12,
     "subscribe": 112,
-    "download": 29,
+    "download": 34,
     "organize": 14,
     "strm": 26,
     "drive": 34,
@@ -84,7 +89,9 @@ EXPECTED_TAB_GROUPS = {
         "运行设置",
         "代理服务器",
     ],
-    "download": ["转存控制", "媒体与字幕识别", "媒体库目录结构", "本地缓存"],
+    # 3.9.2：下载转存页改原型扁平 6 组，页签侧后 3 组为转存控制 /
+    # 本地路径与 STRM / 转存目录（前 3 组在 DownloadTransferPage）。
+    "download": ["转存控制", "本地路径与 STRM", "转存目录"],
     # 3.9.1：“高级 · ”改名与默认折叠已撤，组名恢复原名。
     "organize": ["整理范围", "定时整理", "整理开关"],
     "strm": [
@@ -336,7 +343,12 @@ class TestDownloadTransferSheet(unittest.TestCase):
         template = _template(_read(DOWNLOAD_TAB))
         self.assertIn("<DownloadTransferPage", template)
         self.assertIn('<section aria-label="下载转存"', template)
-        self.assertIn('<section aria-label="下载管理配置"', template)
+        # 3.9.2：“下载管理配置”子区外壳已删，后 3 组由 TabConfigSection
+        # 直接扁平渲染，不再包在带标题的 section 里（注释里提及不算，
+        # 以去注释后的模板为准）。
+        self.assertNotIn("下载管理配置", template)
+        self.assertNotIn('aria-label="下载管理配置"', template)
+        self.assertIn("<TabConfigSection", template)
 
 
 class TestTabSectionsPrototypeGroups(unittest.TestCase):
@@ -356,7 +368,9 @@ class TestTabSectionsPrototypeGroups(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TAB_COUNTS_386)
-        self.assertEqual(data["tabTotal"], 242)
+        # 3.9.2：下载页签复用 5 键（STRM 3 + 整理 2），总数 242 → 247，
+        # 去重后仍 242。
+        self.assertEqual(data["tabTotal"], 247)
         self.assertEqual(data["tabUnique"], 242)
 
     def test_group_titles_match_prototype(self):

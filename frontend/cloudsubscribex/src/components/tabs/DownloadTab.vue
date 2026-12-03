@@ -12,14 +12,15 @@
     </v-alert>
 
     <!-- 3.7.6：只读状态卡已删；阈值仍是驱动页的配置字段，不受
-      影响。本页只留离线任务 + 下载管理配置。 -->
+      影响。本页只留离线任务 + 下载转存（原型扁平 6 组）。 -->
 
     <!-- 3.7.5：下载失败记录表已删（表组件与数据层一并删除，后端失败记录
       接口亦删，洗版入口除外）。 -->
-    <!-- 3.8.6：复刻原型下载转存页——挂 DownloadTransferPage（下载支持
-      的网盘 7 行点开是凭证 SHEET + 链接直达转存 + 下载到本地），
-      与设置页订阅同步 → 下载转存子页同一组件；扫码登录仍需在设置页
-      完成，这里经 tabConfigHandlers.settingsNotice 给提示，不静默失效。 -->
+    <!-- 3.9.2：原型下载转存页扁平 6 组——前 3 组（下载与直存 / 链接直达
+      转存 / 下载支持的网盘）在 DownloadTransferPage 里，后 3 组（转存
+      控制 / 本地路径与 STRM / 转存目录）由下面 TabConfigSection 按
+      tabFields.js 下载页签分组扁平渲染；“下载管理配置”子区外壳已删，
+      不再有二级分组容器。 -->
     <section aria-label="下载转存" class="mt-4">
       <DownloadTransferPage
         :api="api"
@@ -30,17 +31,14 @@
         @notify="tabHandlers.notify"
         @save="emit('save')" />
     </section>
-    <section aria-label="下载管理配置" class="mt-4">
-      <div class="text-subtitle-1 mb-2">下载管理配置</div>
-      <TabConfigSection
-        :api="api"
-        :section="section"
-        :config="config"
-        :options="options"
-        :dirty="dirty"
-        :saving="saving"
-        @save="emit('save')" />
-    </section>
+    <TabConfigSection
+      :api="api"
+      :section="section"
+      :config="config"
+      :options="options"
+      :dirty="dirty"
+      :saving="saving"
+      @save="emit('save')" />
   </div>
 </template>
 
