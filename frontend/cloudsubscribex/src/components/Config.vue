@@ -154,14 +154,66 @@
                   @notify="notify"
                   @save="save"
                   @goto-tg-monitor="gotoTgMonitor" />
-                <DownloadTransferPage
-                  v-else-if="currentSection?.value === 'subscribe-sync' && configSubView === 'transfer'"
-                  :api="api"
-                  :plugin-id="pluginId"
+                <template v-else-if="currentSection?.value === 'subscribe-sync' && configSubView === 'transfer'">
+                  <DownloadTransferPage
+                    :api="api"
+                    :plugin-id="pluginId"
+                    :config="config"
+                    :options="options"
+                    @scan="openQrCode"
+                    @save="save"
+                    @notify="notify" />
+                  <ConfigSection
+                    :section="tabDownloadSection"
+                    :config="config"
+                    :options="options"
+                    :api="api"
+                    :refreshing-accounts="refreshingAccounts"
+                    :testing-source="testingSource"
+                    :testing-auto-subscribe="testingAutoSubscribe"
+                    :testing-proxy="testingProxy"
+                    :testing-auto-subscribe-proxy="testingAutoSubscribeProxy"
+                    :hdhive-oauth-action="hdhiveOauthAction"
+                    @scan="openQrCode"
+                    @browse-directory="openDirectoryPicker"
+                    @test-source="openSourceTest"
+                    @test-auto-subscribe="testAutoSubscribe"
+                    @test-proxy="testSearchProxy"
+                    @test-auto-subscribe-proxy="testAutoSubscribeProxy"
+                    @refresh-account="refreshAccount"
+                    @hdhive-oauth-start="startHdhiveOAuth"
+                    @hdhive-oauth-exchange="exchangeHdhiveOAuth"
+                    @checkin-result="handleCheckinResult"
+                    @copy-text="copyText"
+                    @load-options="loadDynamicOptions"
+                    @refresh-options="refreshDynamicOptions"
+                    @notify="notify" />
+                </template>
+                <ConfigSection
+                  v-else-if="currentSection?.value === 'subscribe-sync' && (configSubView === 'manage' || configSubView === 'rank')"
+                  :section="subscribeSubSection"
                   :config="config"
                   :options="options"
+                  :api="api"
+                  :refreshing-accounts="refreshingAccounts"
+                  :testing-source="testingSource"
+                  :testing-auto-subscribe="testingAutoSubscribe"
+                  :testing-proxy="testingProxy"
+                  :testing-auto-subscribe-proxy="testingAutoSubscribeProxy"
+                  :hdhive-oauth-action="hdhiveOauthAction"
                   @scan="openQrCode"
-                  @save="save"
+                  @browse-directory="openDirectoryPicker"
+                  @test-source="openSourceTest"
+                  @test-auto-subscribe="testAutoSubscribe"
+                  @test-proxy="testSearchProxy"
+                  @test-auto-subscribe-proxy="testAutoSubscribeProxy"
+                  @refresh-account="refreshAccount"
+                  @hdhive-oauth-start="startHdhiveOAuth"
+                  @hdhive-oauth-exchange="exchangeHdhiveOAuth"
+                  @checkin-result="handleCheckinResult"
+                  @copy-text="copyText"
+                  @load-options="loadDynamicOptions"
+                  @refresh-options="refreshDynamicOptions"
                   @notify="notify" />
                 <ConfigSection
                   v-else-if="currentSection"
@@ -325,6 +377,7 @@ import ConfigResourcePreviewDialog from "./config/ConfigResourcePreviewDialog.vu
 import ConfigUnlockDialog from "./config/ConfigUnlockDialog.vue";
 import { canPreviewResource, previewResourceKey } from "../utils/sourceTestHelpers.js";
 import {createConfigSections} from "../config/fields.js";
+import {createTabSections} from "../config/tabFields.js";
 import {buildSearchResultSection} from "../config/search.js";
 // 3.8.3：宿主主题同步——暗色/透明覆盖写在 .csx-scope[data-csx-theme]
 // 选择器上，由本 composable 把宿主主题（3.8.5 起走官方 SDK v1
@@ -480,18 +533,53 @@ const isMobile = computed(() => (display?.smAndDown?.value ?? false) || (typeof 
 const config = reactive(JSON.parse(JSON.stringify(props.initialConfig || {})))
 const activeTab = ref("common")
 
-// 3.8.0：订阅同步下的子页切换（复刻原型）：配置列表 / 搜索渠道 /
-// 下载转存；切分组时回到搜索渠道。
-// 3.8.6：默认子视图从配置列表改成搜索渠道——原型订阅同步 section
-// 的页面分段器没有“配置列表”这一页，搜索渠道才是默认页；
-// 配置列表仍保留在分段器里（订阅接管 / 榜单 / 洗版等字段在设置弹窗
-// 里只有这里能看到），保存/脏状态行为不变。
-const configSubView = ref("channels")
+// 3.9.1：订阅同步下的子页切换（复刻原型）：订阅管理 / 榜单自动订阅 /
+// 搜索渠道 / 下载转存；默认订阅管理（原型 section 的第一页）。
+// 管理页与榜单页取订阅页签（tabFields.js）的分组切片——页签的订阅
+// 分组已按原型拆好（订阅接管/接管设置/订阅行为/订阅范围/选源与跳过/
+// 提供方 + 榜单自动订阅 + 洗版）；不再用设置弹窗自己的
+// subscribe-sync section（它把搜索/转存/媒体组也混排进来，
+// 那就是 20:13 核对里“订阅列表混入搜索/转存/媒体组”的来源）。
+const configSubView = ref("manage")
 const CONFIG_SUBVIEWS = [
-  {value: "list", label: "配置列表", icon: "mdi-format-list-bulleted"},
+  {value: "manage", label: "订阅管理", icon: "mdi-format-list-bulleted"},
+  {value: "rank", label: "榜单自动订阅", icon: "mdi-trophy-outline"},
   {value: "channels", label: "搜索渠道", icon: "mdi-magnify"},
   {value: "transfer", label: "下载转存", icon: "mdi-cloud-download-outline"},
 ]
+const tabSubscribeSection = computed(() =>
+  createTabSections(options, config).find((s) => s.value === "subscribe"),
+)
+const SUBSCRIBE_MANAGE_GROUP_TITLES = Object.freeze([
+  "订阅接管",
+  "接管设置",
+  "订阅行为",
+  "订阅范围",
+  "选源与跳过",
+  "提供方",
+])
+const subscribeManageSection = computed(() => ({
+  value: "subscribe-manage",
+  title: "订阅管理",
+  groups: (tabSubscribeSection.value?.groups || []).filter((g) =>
+    SUBSCRIBE_MANAGE_GROUP_TITLES.includes(g?.title),
+  ),
+}))
+const subscribeRankSection = computed(() => ({
+  value: "subscribe-rank",
+  title: "榜单自动订阅",
+  groups: (tabSubscribeSection.value?.groups || []).filter(
+    (g) => !SUBSCRIBE_MANAGE_GROUP_TITLES.includes(g?.title),
+  ),
+}))
+const subscribeSubSection = computed(() =>
+  configSubView.value === "rank" ? subscribeRankSection.value : subscribeManageSection.value,
+)
+// 3.9.1：下载转存页下半部分——下载页签的转存控制 / 媒体与字幕识别 /
+// 媒体库目录结构 / 本地缓存组（与工作台下载页同一份分组，不另起定义）。
+const tabDownloadSection = computed(() =>
+  createTabSections(options, config).find((s) => s.value === "download"),
+)
 function gotoTgMonitor() {
   // TG 频道列表由其他功能 → 频道监控分组维护。
   activeTab.value = "other"
@@ -539,14 +627,13 @@ function restoreConfig() {
   } catch {}
 }
 
-// 3.7.7：全局“显示高级设置”开关已删——高级字段不再经字段级隐藏，
-// 而是随所在组收进“高级 · 原标题”默认折叠组（fields.js 的
-// markAdvancedGroups），折叠状态由 ConfigSection 按组记忆
-//（localStorage，分组标题为键）；常用设置取字段与搜索不受影响。
+// 3.9.1：全局“显示高级设置”开关已删；高级收拢也已撤（fields.js
+// 不再把组改名“高级 · 原标题”/默认折叠），字段按原名展开渲染；
+// 常用设置取字段与搜索不受影响。
 
 function onNavClick(val, event) {
   activeTab.value = val;
-  configSubView.value = "channels";
+  configSubView.value = "manage";
   if (event?.currentTarget) {
     event.currentTarget.scrollIntoView({behavior: "smooth", inline: "center", block: "nearest"});
   }

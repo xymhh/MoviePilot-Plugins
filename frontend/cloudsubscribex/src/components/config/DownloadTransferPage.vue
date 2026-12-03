@@ -1,37 +1,51 @@
 <!-- 3.8.0：下载转存页（订阅同步分类下，复刻原型）。
+  - 下载与直存（3.9.1 补回）：非 115 资源下载到本地 /
+    115 分享直存转存目录两开关，分别绑后端键
+    download_non115_to_local / share_direct_to_staging
+    （默认 True；只补开关形态，后端路由定死不变）。
   - 下载支持的网盘 7 个：各行带登录状态，点开是各自凭证页
-    （Cookie/Token 密码框 + 扫码登录按钮；115 标目标盘，凭证与网盘
+    （Cookie/Token 密码框 + 扫码登录按钮；115 标直存目标，凭证与网盘
     驱动页共用同一份 cookies 键；115 凭证页不放上传代理——代理只在
     网盘驱动页）。凭证键以后端 core/config.py 的白名单为准。
   - 链接直达转存：分享链接输入框 + 立即转存按钮，直存到转存目录
     /Alist/影视/moviepilot/转存/；走 3.8.0 新增端点
     POST plugin/{id}/transfer/share（share_url，wait 等终态）。
-  - 下载到本地 /downloads/：非 115 源先下载到本地，再走 MP 下载器
-    监控 + 整理链搬到 115 媒体库。
+  - 扫码区按原型是 SVG 二维码占位图（qrPlaceholderSvg，21×21
+    种子伪随机格 + 3 个定位方块），原型本身就是占位图，不是真码。
   - 转存控制（动漫优先下载合集、跳过其他季目录、跨季路径守卫、
     媒体库已存在时跳过转存）与订阅范围整组在订阅管理页，不在本页。
   - 3.8.6：凭证行从行内展开改成 v-dialog 弹层（原型 openDriveSheet，
-    与搜索源 SHEET 同形）：sheet 头是“盘名 · 凭证配置”+ 目标盘/
+    与搜索源 SHEET 同形）：sheet 头是“盘名 · 凭证配置”+ 直存目标/
     登录徽标，内含凭证配置组 + 扫码登录组（扫码登录按钮 + 二维码
     占位）+ 底部 关闭 / 保存（保存走现有保存链，不另起保存逻辑）。 -->
 <template>
   <div ref="downloadTransferScopeRef" class="csx-scope download-transfer-page">
+    <!-- 3.9.1：原型下载转存页第一组。两开关只绑后端键（默认 True），
+      不新增字段定义；后端路由定死不变（非 115 下本地、115 直存）。 -->
     <AppleSettingsGroup
-      title="下载支持的网盘"
+      title="下载与直存"
       icon="mdi-cloud-download-outline"
-      footer-note="点开每一行填该盘凭证；115 是目标盘。">
+      footer-note="CSX 只负责下载与分享直存，不自己上传到 115">
       <AppleSettingsRow
-        v-for="drive in drives"
-        :key="drive.value"
-        :title="drive.title"
-        :description="drive.note"
-        :no-border="drive.value === drives[drives.length - 1]?.value"
-        @click="openDriveSheet(drive.value)">
-        <template #badge>
-          <span v-if="drive.value === targetDrive" class="csx-badge csx-badge--pink">目标盘</span>
-        </template>
-        <span :class="['csx-badge', loginBadgeClass(drive.value)]">{{ loginStatusText(drive.value) }}</span>
-        <v-icon icon="mdi-chevron-right" size="18" />
+        title="非 115 资源下载到本地"
+        description="夸克等来源下载到本地 /downloads/，由 MP 下载器监控 + 整理链搬到 115 媒体库">
+        <v-switch
+          :model-value="config.download_non115_to_local !== false"
+          color="primary"
+          density="compact"
+          hide-details
+          @update:model-value="config.download_non115_to_local = $event" />
+      </AppleSettingsRow>
+      <AppleSettingsRow
+        title="115 分享直存转存目录"
+        description="115 分享直接转存到转存目录，不落本地，之后由网盘整理归入媒体库"
+        :no-border="true">
+        <v-switch
+          :model-value="config.share_direct_to_staging !== false"
+          color="primary"
+          density="compact"
+          hide-details
+          @update:model-value="config.share_direct_to_staging = $event" />
       </AppleSettingsRow>
     </AppleSettingsGroup>
 
@@ -62,14 +76,23 @@
       </div>
     </AppleSettingsGroup>
 
-    <AppleSettingsGroup title="下载到本地" icon="mdi-harddisk">
-      <div class="csx-callout csx-callout--info">
-        <v-icon size="18" color="info" icon="mdi-information-outline" />
-        <span>
-          非 115 源（夸克等）下载到本地 /downloads/，再走 MP 下载器监控 + 整理链搬到 115 媒体库；115
-          分享直接转存到转存目录，不经本地。
-        </span>
-      </div>
+    <AppleSettingsGroup
+      title="下载支持的网盘"
+      icon="mdi-cloud-download-outline"
+      footer-note="点开每一行填该盘凭证；115 是直存目标。">
+      <AppleSettingsRow
+        v-for="drive in drives"
+        :key="drive.value"
+        :title="drive.title"
+        :description="drive.note"
+        :no-border="drive.value === drives[drives.length - 1]?.value"
+        @click="openDriveSheet(drive.value)">
+        <template #badge>
+          <span v-if="drive.value === targetDrive" class="csx-badge csx-badge--pink">直存目标</span>
+        </template>
+        <span :class="['csx-badge', loginBadgeClass(drive.value)]">{{ loginStatusText(drive.value) }}</span>
+        <v-icon icon="mdi-chevron-right" size="18" />
+      </AppleSettingsRow>
     </AppleSettingsGroup>
 
     <!-- 网盘凭证 SHEET（原型 openDriveSheet）。 -->
@@ -78,7 +101,7 @@
         <v-card-title class="drive-sheet-header d-flex align-center ga-2">
           <v-icon icon="mdi-cloud-download-outline" color="primary" />
           {{ sheetDrive.title }} · 凭证配置
-          <span v-if="sheetDrive.value === targetDrive" class="csx-badge csx-badge--pink">目标盘</span>
+          <span v-if="sheetDrive.value === targetDrive" class="csx-badge csx-badge--pink">直存目标</span>
           <span :class="['csx-badge', loginBadgeClass(sheetDrive.value)]">{{ loginStatusText(sheetDrive.value) }}</span>
           <v-spacer />
           <v-btn icon="mdi-close" size="small" variant="text" title="关闭" @click="sheetVisible = false" />
@@ -118,8 +141,11 @@
               </v-btn>
             </AppleSettingsRow>
             <div class="drive-qr-placeholder">
-              <v-icon icon="mdi-qrcode" size="40" />
-              <span>扫码登录占位：点「扫码登录」打开登录二维码，扫码成功后凭证自动回填</span>
+              <!-- 3.9.1：原型 qrPlaceholderSvg 的移植（21×21 种子伪随机格 +
+                3 个定位方块，aria-label="二维码占位图"）：原型本身就是
+                占位图，不是真码；白底框保证深色主题下也能看清。 -->
+              <div class="drive-qr" v-html="sheetQrSvg" />
+              <span>二维码为原型占位图（扫码登录占位）。扫码确认后，登录凭证会自动回填到上一页的凭证字段，无需手动粘贴。</span>
             </div>
           </AppleSettingsGroup>
         </v-card-text>
@@ -157,7 +183,7 @@ const DRIVES = [
   {
     value: "115",
     title: "115",
-    note: "目标盘：分享直存与媒体库都在 115",
+    note: "直存目标：分享直存与媒体库都在 115",
     fields: [{ key: "cookies", label: "115 Cookie", type: "password", hint: "可直接填写或点击右侧二维码按钮扫码登录" }],
   },
   {
@@ -260,8 +286,34 @@ function qrTip(value) {
   return QR_TEXT[value]?.tip || "扫码成功后凭证自动回填"
 }
 
-const sheetVisible = ref(false)
-const sheetDrive = ref(null)
+// 3.9.1：原型 qrPlaceholderSvg 的逐行移植（种子 LCG + 21×21 格，
+// 跳过 3 个 8×8 定位区；定位方块 7×7 描边 + 3×3 实心）。
+// 种子取 11 + 盘序号 × 37（原型 openDriveQrSheet 同款公式），
+// 同一盘每次渲染同一张占位图。不是真码，别当真码扫。
+function qrPlaceholderSvg(seed) {
+  let cells = ""
+  let s = seed || 7
+  const rnd = () => {
+    s = (s * 1103515245 + 12345) % 2147483648
+    return s / 2147483648
+  }
+  for (let y = 0; y < 21; y++) {
+    for (let x = 0; x < 21; x++) {
+      const inFinder = (x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12)
+      if (inFinder) continue
+      if (rnd() > 0.52) cells += `<rect x="${x}" y="${y}" width="1" height="1"/>`
+    }
+  }
+  const finder = (fx, fy) =>
+    `<rect x="${fx}" y="${fy}" width="7" height="7" fill="none" stroke="#0f172a" stroke-width="1"/><rect x="${fx + 2}" y="${fy + 2}" width="3" height="3"/>`
+  return `<svg viewBox="0 0 21 21" fill="#0f172a" aria-label="二维码占位图" role="img">${cells}${finder(0, 0)}${finder(14, 0)}${finder(0, 14)}</svg>`
+}
+
+const sheetQrSvg = computed(() => {
+  if (!sheetDrive.value) return ""
+  const index = DRIVES.findIndex((d) => d.value === sheetDrive.value.value)
+  return qrPlaceholderSvg(11 + Math.max(index, 0) * 37)
+})
 
 function openDriveSheet(value) {
   sheetDrive.value = drives.value.find((d) => d.value === value) || null
@@ -346,6 +398,21 @@ async function directTransfer() {
   font-size: 0.78rem;
   color: var(--csx-text-secondary);
   line-height: 1.5;
+}
+
+/* 3.9.1：占位二维码白底框（真码本就是深色块印白底，深色主题下也得是白底才看得清）。 */
+.drive-qr {
+  flex: 0 0 auto;
+  width: 120px;
+  padding: 8px;
+  background: #fff;
+  border-radius: 12px;
+}
+
+.drive-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .drive-sheet-body {
