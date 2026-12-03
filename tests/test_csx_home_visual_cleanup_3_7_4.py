@@ -612,16 +612,16 @@ class TestKeptBehavior374(unittest.TestCase):
             self.assertNotIn(":global(", source, f"{os.path.basename(path)} 不得新增 :global 规则")
 
     def test_version_3_8_2_consistent(self):
-        # 3.8.4：版本号同步升 3.8.4；发版说明禁英文单引号、反引号、$。
+        # 3.8.5：版本号同步升 3.8.5；发版说明禁英文单引号、反引号、$。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.8.4"', version_py)
+        self.assertIn('VERSION = "3.8.5"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.8.4")
-        notes = entry["history"]["v3.8.4"]
+        self.assertEqual(entry["version"], "3.8.5")
+        notes = entry["history"]["v3.8.5"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
-        # 3.8.4：发版说明是深色卡片修复。
+        # 3.8.5：发版说明是官方 SDK environment 主题同步。
         self.assertIn("115STRM", notes)
         self.assertIn("csx-dialog-overlay", notes)
         self.assertIn("v3.8.0", entry["history"], "3.8.0 发版说明应保留")

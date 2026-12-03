@@ -323,8 +323,8 @@ import { canPreviewResource, previewResourceKey } from "../utils/sourceTestHelpe
 import {createConfigSections} from "../config/fields.js";
 import {buildSearchResultSection} from "../config/search.js";
 // 3.8.3：宿主主题同步——暗色/透明覆盖写在 .csx-scope[data-csx-theme]
-// 选择器上，由本 composable 把宿主主题（三重信号：Vuetify useTheme() /
-// html[data-theme] / v-theme--dark 类）同步到根元素
+// 选择器上，由本 composable 把宿主主题（3.8.5 起走官方 SDK v1
+// environment，三重信号只在 SDK 不可用时作 fallback）同步到根元素
 //（与 CsxWindow 各挂一个，见 useCsxHostTheme.js）。
 import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 
@@ -338,12 +338,16 @@ const props = defineProps({
   pluginId: {type: String, default: ""},
   sourcePluginId: {type: String, default: ""},
   showSwitch: { type: Boolean, default: true },
+  // 3.8.5：宿主把官方 SDK v1 经 :host-sdk 传给联邦入口组件（见
+  // PluginHostProps.hostSdk）；主题同步改走 SDK 的 environment 能力。
+  hostSdk: { type: Object, default: null },
 })
 const emit = defineEmits(["save", "close", "switch", "layout", "back-to-overview"])
 
 // 3.8.1：宿主主题同步挂在设置页根元素上（.cloud-subscribe-config）。
 const configRootRef = ref(null);
-useCsxHostTheme(configRootRef);
+// 3.8.5：显式 hostSdk 优先于 inject('moviepilot:sdk')。
+useCsxHostTheme(configRootRef, props.hostSdk);
 const api = props.api
 
 const pluginDetail = ref(null);

@@ -173,7 +173,9 @@ class TestObserverAndReapply(unittest.TestCase):
 
     def test_public_api_unchanged(self):
         composable = _read(HOST_THEME)
-        self.assertIn("export function useCsxHostTheme(rootRef)", composable)
+        # 3.8.5：签名多了一个可选第二参 hostSdk（显式传入的官方 SDK），
+        # 其余返回值不变；旧断言认的字面量随之更新，理由见任务说明。
+        self.assertIn("export function useCsxHostTheme(rootRef, hostSdk = null)", composable)
         for name in ("syncCsxHostTheme", "isDark", "isTransparent", "dialogContentClass"):
             self.assertIn(name, composable, f"对外 API 应保留 {name}")
         self.assertIn("themeMode", composable, "应新增与 115STRM 同名的 themeMode")
@@ -209,27 +211,42 @@ class TestFederationEntriesThemeSync(unittest.TestCase):
     覆盖是实的，不是“调了 composable 就算”。"""
 
     def test_entries_have_theme_sync(self):
+        # 3.8.5：入口调用多了可选第二参 props.hostSdk（显式传入官方 SDK），
+        # 标记改用正则，允许有或无第二参；AppPageDashboard 无 scope 根，
+        # 改调 useCsxHostTheme(null, props.hostSdk)。
         entries = {
-            "components/AppPage.vue": ("useCsxHostTheme(channelsScopeRef)", None),
-            "components/AppPageChannels.vue": ("useCsxHostTheme(channelsScopeRef)", None),
-            "components/Config.vue": ("useCsxHostTheme(configRootRef)", None),
+            "components/AppPage.vue": (
+                r"useCsxHostTheme\(\s*channelsScopeRef(\s*,\s*props\.hostSdk)?\s*\)",
+                None,
+            ),
+            "components/AppPageChannels.vue": (
+                r"useCsxHostTheme\(\s*channelsScopeRef(\s*,\s*props\.hostSdk)?\s*\)",
+                None,
+            ),
+            "components/Config.vue": (
+                r"useCsxHostTheme\(\s*configRootRef(\s*,\s*props\.hostSdk)?\s*\)",
+                None,
+            ),
             "components/AppPageDashboard.vue": (
-                "useCsxHostTheme()",
-                ("components/CsxWindow.vue", "useCsxHostTheme(windowRef)"),
+                r"useCsxHostTheme\(\s*null\s*,\s*props\.hostSdk\s*\)",
+                ("components/CsxWindow.vue", r"useCsxHostTheme\(\s*windowRef(\s*,\s*props\.hostSdk)?\s*\)"),
             ),
             "components/AppPageTgMonitor.vue": (
                 "<TgMonitor",
-                ("components/TgMonitor.vue", "useCsxHostTheme(scopeRef)"),
+                ("components/TgMonitor.vue", r"useCsxHostTheme\(\s*scopeRef(\s*,\s*props\.hostSdk)?\s*\)"),
             ),
         }
         for relpath, (marker, via_child) in entries.items():
             source = _src(relpath)
-            self.assertIn(marker, source, f"{relpath} 应挂主题同步（{marker}）")
+            if marker.startswith("useCsxHostTheme"):
+                self.assertRegex(source, marker, f"{relpath} 应挂主题同步（{marker}）")
+            else:
+                self.assertIn(marker, source, f"{relpath} 应挂主题同步（{marker}）")
             if via_child:
                 child_path, child_marker = via_child
-                self.assertIn(
-                    child_marker,
+                self.assertRegex(
                     _src(child_path),
+                    child_marker,
                     f"{relpath} 经 {child_path} 挂主题同步（{child_marker}）",
                 )
 

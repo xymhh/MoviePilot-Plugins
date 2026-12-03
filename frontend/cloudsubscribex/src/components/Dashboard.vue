@@ -70,14 +70,19 @@ import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 // 根节点自己挂 .csx-scope 并同步宿主主题；widgetRef 此前只在模板里
 // 引用、未在 script 里声明，这里一并声明。
 const widgetRef = ref(null);
-useCsxHostTheme(widgetRef);
 
 const props = defineProps({
   api: {type: Object, default: () => ({})},
   config: {type: Object, default: () => ({attrs: {}})},
   allowRefresh: {type: Boolean, default: true},
   refreshInterval: {type: Number, default: 0},
+  // 3.8.5：宿主把官方 SDK v1 经 :host-sdk 传给联邦入口组件（见
+  // PluginHostProps.hostSdk）；主题同步改走 SDK 的 environment 能力。
+  hostSdk: {type: Object, default: null},
 })
+
+// 3.8.5：显式 hostSdk 优先于 inject('moviepilot:sdk')。
+useCsxHostTheme(widgetRef, props.hostSdk);
 
 const loading = ref(false);
 const loaded = ref(false);
