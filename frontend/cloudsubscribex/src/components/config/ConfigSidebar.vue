@@ -3,27 +3,26 @@
           <!-- 3.8.1：桌面端无品牌头（115STRM 参照：侧栏只有搜索框 + 导航）；
             移动端主顶栏隐藏，保留这一行放 返回/关闭（d-md-none）。 -->
           <div class="sidebar-brand d-md-none">
-            <div class="sidebar-mobile-actions">
-              <v-btn
-                v-if="showSwitch"
-                class="mobile-header-btn"
-                variant="text"
-                size="small"
-                density="compact"
-                prepend-icon="mdi-arrow-left"
-                title="返回详情"
-                @click="emit('switch')">
-                返回
-              </v-btn>
-              <v-btn
-                class="mobile-header-btn"
-                variant="text"
-                size="small"
-                density="compact"
-                icon="mdi-close"
-                title="关闭"
-                @click="emit('close')" />
-            </div>
+            <span class="sidebar-brand-title">网盘订阅助手配置</span>
+            <span :class="['csx-badge', dirty ? 'csx-badge--amber' : 'csx-badge--blue']">
+              <span class="csx-badge-dot" />{{ dirty ? "有未保存修改" : "已同步" }}
+            </span>
+            <v-spacer />
+            <button
+              type="button"
+              class="csx-btn csx-btn--primary csx-btn--sm"
+              @click="emit('back-to-overview')">
+              <v-icon size="16" icon="mdi-arrow-left" />
+              <span>返回总览</span>
+            </button>
+            <v-btn
+              class="mobile-header-btn"
+              variant="text"
+              size="small"
+              density="compact"
+              icon="mdi-close"
+              title="关闭"
+              @click="emit('close')" />
           </div>
           <!-- 3.8.1：原生搜索框（复刻原型 .csx-search-box，主题样式）——
             35px、field 底、hair 描边、圆角 10px，聚焦蓝边 + 光环；
@@ -123,11 +122,12 @@ const props = defineProps({
   //（3.5.1 曾出现 4→9）。由 Config.vue 的 sectionCountsReady 传入。
   sectionCountsReady: { type: Object, default: () => ({}) },
   showSwitch: { type: Boolean, default: false },
+  dirty: { type: Boolean, default: false },
   // 3.7.5：侧栏顶部 ⌘K 搜索框绑定的查询（与 Config.vue 的 searchQuery
   // 同一个值；主区搜索框已移到这里，不再另设输入框）。
   searchQuery: { type: String, default: "" },
 })
-const emit = defineEmits(["nav-click", "switch", "close", "update:searchQuery"])
+const emit = defineEmits(["nav-click", "switch", "close", "back-to-overview", "update:searchQuery"])
 
 // 3.8.1：导航图标盒色调（复刻原型分组配色）——基础设置蓝 / 订阅同步蓝 /
 // 网盘管理粉 / STRM生成蓝 / 其他功能琥珀 / 系统配置绿 / 常用设置蓝。
@@ -198,10 +198,21 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
 .sidebar-brand {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
+  gap: 6px;
   padding: 2px 4px 0;
   flex-shrink: 0;
   box-sizing: border-box;
+}
+
+.sidebar-brand-title {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sidebar-brand :deep(.csx-btn--sm) {
+  padding: 0 8px;
+  font-size: 12px;
 }
 
 /* 移动端单行横滑页签的容器（桌面端导航走主题 .csx-nav）。 */
@@ -298,7 +309,7 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   .sidebar-brand {
     display: flex !important;
     align-items: center !important;
-    justify-content: flex-end !important;
+    justify-content: flex-start !important;
     padding: 8px 10px 2px !important;
     margin-bottom: 0 !important;
   }

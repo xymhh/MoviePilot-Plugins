@@ -16,6 +16,8 @@
       :search-query="searchQuery"
       @update:search-query="searchQuery = $event"
       :show-switch="showSwitch"
+      :dirty="isDirty"
+      @back-to-overview="emit('back-to-overview')"
       @nav-click="onNavClick"
       @switch="emit('switch')"
       @close="emit('close')" />
@@ -2092,7 +2094,7 @@ watch(
   }
   /* 3.8.8：原型移动端也要显示标题+同步徽章+返回总览；
      侧栏里重复的移动端 Brand 栏（只有返回/关闭）隐藏，避免两个 X。 */
-  :deep(.sidebar-brand) {
+  .config-main-header {
     display: none !important;
   }
   .config-window-section {
