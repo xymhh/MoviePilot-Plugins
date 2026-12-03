@@ -37,7 +37,7 @@ from .mikan.service import filter_fansubs
 from .pansou import PanSouSearchService
 from .registry import create_search_registry
 from .scanner import SearchSourceRegistry
-from .types import DEFAULT_ENABLED_RESOURCE_TYPES, normalize_resource_type
+from .types import normalize_resource_type
 from ..utils.cache import create_platform_ttl_cache
 
 _COMPONENT_TYPES = (
@@ -131,8 +131,13 @@ class SearchService:
         anime_pack_preferred = get_val("anime_pack_preferred", True)
         self._anime_pack_preferred = bool(anime_pack_preferred)
         resource_type_order = get_val("resource_type_order")
+        # 未传顺序时沿用旧默认 ["115", "ed2k"]：独立构造的处理器（无插件
+        # 配置）保持原有收窄口径；插件运行态的默认顺序是原型默认开 6 个，
+        # 由 _apply_search_config / UIConfig.get_default_config 给出，
+        # 不要在这里改（3.9.1 回退：改成 6 个会把 ed2k 踢出未配置处理器的
+        # 候选，test_search_phase_d 的 prefilter 用例随之失败）。
         self._resource_type_order_config = list(
-            list(DEFAULT_ENABLED_RESOURCE_TYPES)
+            ["115", "ed2k"]
             if resource_type_order is None else resource_type_order
         )
         self._resource_type_order_map = {}
