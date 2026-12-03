@@ -321,7 +321,9 @@ class ScheduleAutoExecuteWiringTests(unittest.TestCase):
             "auto_execute=bool(self._organize_schedule_auto_execute)", body,
             "定时整理必须把 organize_schedule_auto_execute 传给 start_scan",
         )
-        self.assertIn("funnel_scan_dry_run", body + source, "对账仍是独立开关")
+        # 3.8.0 漏斗已删：定时入口不再跑 dry-run 对账，也不再提该开关。
+        self.assertNotIn("funnel_scan_dry_run", body)
+        self.assertNotIn("funnel_run_scan_dry_run", body)
 
     def test_organize_service_auto_execute_really_executes(self):
         # OrganizeService.start_scan(auto_execute=True) 在扫描完成后执行

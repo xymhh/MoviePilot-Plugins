@@ -483,15 +483,6 @@ class UIConfig:
             "cross_season_path_guard": True,
             "enable_cloud_upgrade": False,
             "enable_pt_upgrade": False,
-            # v1.30.0 阶段 4：整理漏斗总闸（kill-switch，默认开）。
-            # 关 = 全部生产者停止入队、worker 不起轮，旧流水线接手在途
-            # 记录；队列行保留在 DB，开关再开时继续处理，不丢。
-            # 开 = 行为与此前一致（阶段 1 为总闸，阶段 2/3 各自生效）。
-            "funnel_enabled": True,
-            # 1.33.0：同集去重时间窗（小时）。终态 done 会释放入队去重键，
-            # 同一集换个来源就能再入队并真实转存（实测一小时内传了三次）；
-            # 这里把「最近 N 小时已入库」也算成去重条件，0 = 关闭。
-            "funnel_recent_done_window_hours": 12,
             # 1.35.0：上传到「待整理目录」后由 CS 自己整理到媒体库（默认关，灰度）。
             # 开 = 跨盘上传落在 organize_staging_path（空则回退 p115_transfer_path），
             # 整理由 OrganizeService 完成，不再依赖 MP 整理链与 115 存储适配器。
@@ -499,31 +490,6 @@ class UIConfig:
             "organize_staging_path": "",
             # 整理成功后清掉待整理目录里的空子目录。
             "organize_staging_cleanup": True,
-            # v1.29.7 阶段 1：网盘整理漏斗（手动提交入队 + worker 逐行整理）。
-            # 关 = 手动提交回旧流水线，队列里未处理行保留、开关再开时继续处理。
-            "funnel_phase1_enabled": False,
-            # v1.29.8 阶段 2：TG 进漏斗（TG 自动转存 + 频道手动转存入队）。
-            # 关 = TG 回旧流水线与直出 strm 路；开 = TG 走漏斗。只在阶段 1
-            # 开启时生效（阶段 1 是漏斗总闸，worker 驱动条件不变）。
-            "funnel_phase2_enabled": False,
-            # v1.29.9 阶段 3：订阅与洗版进漏斗（订阅轮次 + 洗版替换入队）。
-            # 关 = 订阅与洗版回旧流水线；开 = 订阅与洗版走漏斗。只在阶段 1
-            # 开启时生效（阶段 1 是漏斗总闸，worker 驱动条件不变）。
-            "funnel_phase3_enabled": False,
-            # 漏斗目标目录：默认即现有资源目录，零迁移（设计 §14 推荐值）。
-            "funnel_target_dir": "/Alist/影视/moviepilot/转存/",
-            # 触发方式：immediate=入队后 10 秒内起轮（阶段 1 只支持 immediate）。
-            "funnel_trigger": "immediate",
-            # 在途登记租约（秒）：worker 认领后 lease_until=now+该值，过期回收重跑。
-            "funnel_inflight_lease_seconds": 7200,
-            # 单行最多尝试次数，耗尽后挂起待人工复核。
-            "funnel_max_attempts": 5,
-            # True=落盘前实查双名（带/不带 {tmdb-} 都算）；False=只查规范名，仅排障用。
-            "funnel_dedup_strict": True,
-            # v1.30.0 阶段 4：04:00 扫描对账默认 dry-run——只分类记日志，
-            # 不入队、不删文件。接管（真正入队）留给以后一版，本版关掉
-            # 也不接管（只记一条警告），绝不静默接管。
-            "funnel_scan_dry_run": True,
             "upgrade_mode": "largest",
             "episode_dedup_enabled": True,
             # media_exists 守卫：转存入口查媒体服务器（Emby/Jellyfin/Plex），
@@ -765,15 +731,6 @@ class UIConfig:
         target["organize_staging_path"] = str(
             target.get("organize_staging_path") or ""
         ).strip().rstrip("/")
-
-        # 1.33.0：同集去重时间窗，非法值回落 12 小时，clamp 0~168（0=关）。
-        try:
-            recent_done_hours = int(
-                target.get("funnel_recent_done_window_hours", 12)
-            )
-        except (TypeError, ValueError):
-            recent_done_hours = 12
-        target["funnel_recent_done_window_hours"] = max(0, min(recent_done_hours, 168))
 
         # 1.32.0：真名媒体残留保留期，非法值回落默认 24 小时，clamp 0~168（0=关）。
         try:

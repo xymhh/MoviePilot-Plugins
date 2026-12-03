@@ -38,7 +38,6 @@ except Exception:
 from .baseline import UpgradeBaselineService
 from .cleanup import HistoryCleanupService
 from .episode_dedup import EpisodeDedupService
-from .funnel import FunnelService
 from .history_backfill import HistoryBackfillService
 from .landed import LandedVerifyService
 from .matching import FileMatchingService
@@ -131,7 +130,6 @@ COMPONENT_FIELDS = (
     ("mp_organize", MpOrganizeMixin),
     ("transfer_ops", TransferOpsMixin),
     ("history_backfill", HistoryBackfillService),
-    ("funnel", FunnelService),
     ("strm_duplicates", StrmDuplicatesService),
     ("recyclebin_restore", RecyclebinRestoreService),
 )
@@ -239,7 +237,6 @@ class SyncHandler:
         self._init_batch_limits(_get_val)
         self._init_plugin_callbacks(_get_val)
         self._init_upgrade_rules(_get_val)
-        self._init_funnel_flags(_get_val)
         self._init_cloud_paths(cloud_transfer_path, cloud_media_root, cloud_transfer_paths, cloud_media_paths)
         self._init_strm_media_server(_get_val)
         self._init_locks_caches()
@@ -463,93 +460,6 @@ class SyncHandler:
         self._type_folder_tv = (
                 str(get_val("type_folder_tv", "剧集") or "").strip().strip("/") or "剧集"
         )
-
-    def _init_funnel_flags(self, get_val):
-        """v1.29.7 阶段 1：网盘整理漏斗配置（只读阶段 1 实际用的键）。
-        v1.29.8 阶段 2 加 funnel_phase2_enabled（TG 进漏斗 kill-switch）。
-        v1.29.9 阶段 3 加 funnel_phase3_enabled（订阅与洗版进漏斗
-        kill-switch）。
-        v1.30.0 阶段 4 加 funnel_enabled 总闸：插件 _apply_plugin_config
-        已算出有效值（总闸 AND 原始值）写进插件属性，这里读到的阶段
-        键已是有效值；为防直接构造（测试/旧调用）绕过插件层，这里再
-        与 funnel_enabled 原始值取一次 AND，双保险。"""
-        self._funnel_enabled = bool(get_val("funnel_enabled", True))
-        self._funnel_phase1_enabled = bool(
-            self._funnel_enabled and get_val("funnel_phase1_enabled", False)
-        )
-        self._funnel_phase2_enabled = bool(
-            self._funnel_enabled and get_val("funnel_phase2_enabled", False)
-        )
-        self._funnel_phase3_enabled = bool(
-            self._funnel_enabled and get_val("funnel_phase3_enabled", False)
-        )
-        self._funnel_scan_dry_run = bool(get_val("funnel_scan_dry_run", True))
-        self._funnel_target_dir = str(
-            get_val("funnel_target_dir", "") or "/Alist/影视/moviepilot/转存/"
-        )
-        self._funnel_trigger = str(
-            get_val("funnel_trigger", "") or "immediate"
-        ).strip().lower()
-        try:
-            self._funnel_inflight_lease_seconds = max(
-                60, min(int(get_val("funnel_inflight_lease_seconds", 7200) or 7200), 86400)
-            )
-        except (TypeError, ValueError):
-            self._funnel_inflight_lease_seconds = 7200
-        try:
-            self._funnel_max_attempts = max(
-                1, min(int(get_val("funnel_max_attempts", 5) or 5), 20)
-            )
-        except (TypeError, ValueError):
-            self._funnel_max_attempts = 5
-        self._funnel_dedup_strict = bool(get_val("funnel_dedup_strict", True))
-
-    @staticmethod
-    def _funnel_route_for_subscribe_sync(
-            phase1_enabled: bool, phase3_enabled: bool
-    ) -> bool:
-        """v1.29.9 阶段 3：订阅驱动同步的漏斗路由判定。
-
-        阶段 1 是漏斗总闸，阶段 3 是订阅与洗版的 kill-switch：两者都开
-        时订阅同步内转存走漏斗（_do_sync 里随订阅对象下沉 _funnel_route），
-        任一关都走旧流水线。覆盖整轮订阅（cron 全量）与 MP 接管的订阅
-        卡片搜索（subscribe_id/ids/state 指定）——后者是 MP 驱动订阅搜
-        索的主路径，只判整轮会让它在阶段 3 开时仍跑旧流水线。
-        """
-        return bool(phase1_enabled and phase3_enabled)
-
-    @staticmethod
-    def _should_route_subscribe_sync_to_funnel(
-            *,
-            funnel_route: bool,
-            discovered_via: str = "",
-            manual_resources=None,
-            manual_target=None,
-            upgrade_request=None,
-            manual_upgrade: bool = False,
-            phase1_enabled: bool = False,
-            phase3_enabled: bool = False,
-    ) -> bool:
-        """v1.29.9 阶段 3（复核修补）：sync_subscribes 是否把本次同步
-        路由进漏斗。纯判定，可直接单测。
-
-        - 已显式置位的 funnel_route（手动提交/媒体服务器洗版入口）保持；
-        - TG（discovered_via 非空）走阶段 2 自己的路由，不由阶段 3 判定；
-        - 手动资源/手动目标/洗版请求/手动洗版各有自己的入口路由，不由
-          阶段 3 判定；
-        - 其余订阅驱动的同步（整轮 cron、单订阅、subscribe_ids 批量、
-          subscribe_states 过滤）按阶段 1 总闸 + 阶段 3 开关判定。
-        """
-        if funnel_route:
-            return True
-        if str(discovered_via or "").strip():
-            return False
-        if manual_resources or manual_target:
-            return False
-        if upgrade_request or manual_upgrade:
-            return False
-        return bool(phase1_enabled and phase3_enabled)
-
 
     def _init_cloud_paths(self, cloud_transfer_path, cloud_media_root, cloud_transfer_paths, cloud_media_paths):
         """Phase 5 第 3 项（v1.20.0）：网盘路径：各盘转存/媒体库路径映射、当前盘路径与默认值回填。原 __init__ 第 396-434 行原样搬移，行为不变。"""
@@ -1003,18 +913,9 @@ class SyncHandler:
             result_key = str(item["result_key"])
             staging_dir = str(item.get("staging_dir") or "").rstrip("/")
             cloud_dir = str(item.get("cloud_dir") or "").rstrip("/")
-            # v1.30.0 阶段 4：漏斗路由项（funnel_route 为真）入队后不再
-            # 当场生成 STRM——文件随后由漏斗 worker 经 MP 整理进媒体库，
-            # 当场生成的 STRM 会指向被移走的目标目录文件而失效。阶段 2
-            # 只排除了 TG 项、阶段 3 只排除了订阅/洗版项，手动同目录仍
-            # 当场生成；本版统一：只要 funnel_route 为真就入队（含手动
-            # 同目录），funnel_route 由生产者按阶段开关在 _do_sync 里
-            # 下沉（总闸关时为假，仍走旧直出路）。
-            is_funnel_routed = bool(item.get("funnel_route"))
             if (
                     not organize_enabled
                     or (staging_dir and staging_dir != cloud_dir)
-                    or is_funnel_routed
             ):
                 queued_items.append(item)
                 continue
@@ -1066,62 +967,6 @@ class SyncHandler:
     def repair_backfill_registrations(self) -> int:
         return self.history_backfill.repair_invalid_registrations()
 
-    def repair_orphan_pending_records(self) -> int:
-        """v1.31.3 启动修复：清掉漏斗孤儿待终态记录（行已挂起/已完成/不存在）。"""
-        return self.funnel.repair_orphan_pending_records()
-
-    def enqueue_funnel_from_pending(self, item, pending_key, mediainfo, subscribe_id=None, season=None):
-        return self.funnel.enqueue_from_pending(item, pending_key, mediainfo, subscribe_id=subscribe_id, season=season)
-
-    def funnel_has_active_rows(self, subscribe_id) -> bool:
-        """v1.29.9 阶段 3：订阅是否还有漏斗在途行（queued/processing/
-        failed）。轮次结束结算前调用：在途行未终态时绝不结算，终态成功
-        时由 _finish_pending_subscription 回写。
-
-        v1.29.10 热修复（评审 B4）：存储/组件不可用或查询异常时
-        fail-closed（返回 True，暂缓结算）。"""
-        try:
-            funnel = self.__dict__.get("funnel")
-            has_active = getattr(funnel, "has_active_rows", None)
-            if not callable(has_active):
-                logger.warning(
-                    "漏斗组件缺 has_active_rows，订阅结算暂缓："
-                    f"subscribe_id={subscribe_id}"
-                )
-                return True
-            return bool(has_active(subscribe_id))
-        except Exception as error:  # noqa: BLE001 - 查询异常暂缓结算
-            logger.warning(
-                "查询订阅漏斗在途行失败，订阅结算暂缓："
-                f"subscribe_id={subscribe_id}，{error}"
-            )
-            return True
-
-    def funnel_has_unsettled_rows(self, subscribe_id) -> bool:
-        """v1.29.10 热修复（评审 B4）：订阅是否还有漏斗未终态行
-        （queued/processing/failed/**held**）。结算守卫用：held 行的集
-        没入库，订阅绝不能因此结算。查不到/异常时 fail-closed。"""
-        try:
-            funnel = self.__dict__.get("funnel")
-            has_unsettled = getattr(funnel, "has_unsettled_rows", None)
-            if not callable(has_unsettled):
-                logger.warning(
-                    "漏斗组件缺 has_unsettled_rows，订阅结算暂缓："
-                    f"subscribe_id={subscribe_id}"
-                )
-                return True
-            return bool(has_unsettled(subscribe_id))
-        except Exception as error:  # noqa: BLE001 - 查询异常暂缓结算
-            logger.warning(
-                "查询订阅漏斗未终态行失败，订阅结算暂缓："
-                f"subscribe_id={subscribe_id}，{error}"
-            )
-            return True
-
-    def funnel_delete_old_version(self, row_ids) -> Dict[str, Any]:
-        """v1.29.10 热修复：队列页人工删旧版（held/failed 行）。"""
-        return self.funnel.delete_old_version(row_ids)
-
     def duplicates_scan(self) -> Dict[str, Any]:
         """v1.31.0 重复扫描：递归走 .strm 根目录，只读本地文件。"""
         return self.strm_duplicates.duplicates_scan()
@@ -1153,68 +998,6 @@ class SyncHandler:
     def restore_revert(self, items, window_start=None, window_end=None) -> Dict[str, Any]:
         """v1.31.6 回收站恢复：只还原调用方确认过的 rid，逐项核对。"""
         return self.recyclebin_restore.restore_revert(items, window_start, window_end)
-
-    def funnel_run_scan_dry_run(self, trigger: str = "手动") -> Dict[str, Any]:
-        """v1.30.0 阶段 4：04:00 扫描对账（默认 dry-run，只分类记日志）。"""
-        return self.funnel.run_scan_dry_run(trigger=trigger)
-
-    def funnel_round_history(self) -> List[Dict[str, Any]]:
-        """v1.30.0 阶段 4：最近 20 轮漏斗轮次摘要（worker + 扫描轮次）。"""
-        return self.funnel.round_history()
-
-    def funnel_claim_row(
-            self, row_id: int, tmdb_id: int, media_type: str,
-            season: Any = None, episode: Any = None,
-    ) -> Dict[str, Any]:
-        """v1.30.0 阶段 4：held 行人工认领（指定剧集/TMDB 后重新入队）。"""
-        return self.funnel.claim_row(
-            row_id, tmdb_id, media_type, season=season, episode=episode,
-        )
-
-    def funnel_delete_orphan_files(self, row_ids) -> Dict[str, Any]:
-        """v1.30.0 阶段 4：held 行人工删孤儿文件（.mkv 连带同名 .strm）。"""
-        return self.funnel.delete_orphan_files(row_ids)
-
-    def funnel_find_row_by_pending_key(self, pending_key: str) -> Optional[Dict[str, Any]]:
-        """v1.30.0 阶段 4：按终态键查漏斗行（任意状态，含 held/done）。"""
-        return self.funnel.find_row_by_pending_key(pending_key)
-
-    def funnel_run_round(self) -> Dict[str, int]:
-        return self.funnel.run_round()
-
-    def funnel_run_now(self) -> Dict[str, Any]:
-        return self.funnel.run_now()
-
-    def funnel_request_stop(self) -> Dict[str, Any]:
-        return self.funnel.request_stop()
-
-    def funnel_precommit_recheck(self, item, pending_key, media, ctx=None):
-        return self.funnel.precommit_recheck(item, pending_key, media, ctx)
-
-    def funnel_ensure_worker(self) -> None:
-        return self.funnel.ensure_worker()
-
-    def funnel_list_rows(self, statuses, limit: int = 200) -> List[Dict[str, Any]]:
-        return self.funnel.list_rows(statuses, limit=limit)
-
-    def funnel_queue_counts(self) -> Dict[str, int]:
-        return self.funnel.queue_counts()
-
-    def funnel_requeue_rows(self, row_ids) -> int:
-        return self.funnel.requeue_rows(row_ids)
-
-    def funnel_delete_rows(self, row_ids) -> int:
-        return self.funnel.delete_rows(row_ids)
-
-    def funnel_mark_held_by_pending_key(self, pending_key: str, reason: str = "") -> bool:
-        """提交前复查拦截时，把该 pending 记录对应的漏斗行挂起（held）。"""
-        repo = self.funnel._repository()
-        if repo is None:
-            return False
-        row = repo.get_by_pending_key(str(pending_key or ""))
-        if row is None:
-            return False
-        return bool(repo.mark_held(int(row.get("id") or 0), reason))
 
     def repair_subscribe_tmdb_id(self, subscribe: Any) -> bool:
         return self.metadata.repair_subscribe_tmdb_id(subscribe)
@@ -2158,28 +1941,16 @@ class SyncHandler:
             self._save_data(self._OFFLINE_PENDING_KEY, pending)
 
     def count_offline_monitor_pending(self, pending) -> int:
-        """离线监控服务的待终态行数（v1.29.7 阶段 1 修补 4）。
+        """离线监控服务的待终态行数。
 
-        漏斗归属行在阶段 1 开关开启时由漏斗 worker 驱动，不占离线监控
-        （否则 20 秒 job 空转）；开关关闭时回旧流水线，仍计入。
         ``pending`` 可为待终态映射（key → item）或待终态行列表
         （``get_pending_finalize_tasks`` 的返回形态）。
         """
-        active = bool(getattr(self, "_funnel_phase1_enabled", False))
         if isinstance(pending, dict):
             items = pending.values()
         else:
             items = pending or []
-        count = 0
-        for item in items:
-            if (
-                    isinstance(item, dict)
-                    and item.get("funnel_route")
-                    and active
-            ):
-                continue
-            count += 1
-        return count
+        return len(list(items))
 
     def _notify_offline_pending_changed(self, pending_count: int) -> None:
         try:
@@ -2327,9 +2098,6 @@ class SyncHandler:
             subtitles: Optional[List[Dict[str, Any]]] = None,
             skip_history: bool = False,
             mp_organize: Optional[Dict[str, Any]] = None,
-            # v1.29.7 阶段 1：漏斗归属——手动提交入队后由漏斗 worker 驱动，
-            # 离线监控跳过这类记录；重登记时沿用旧值。
-            funnel_route: bool = False,
     ) -> Dict[str, Any]:
         """构造单个后处理记录；单项和批量入口共用同一字段规则。"""
         current = current or {}
@@ -2426,7 +2194,6 @@ class SyncHandler:
             # 等历史记录落盘才置位）；宽限期只为照顾更新前已登记的旧项。
             "history_ready": True,
             "skip_history": bool(skip_history or current.get("skip_history")),
-            "funnel_route": bool(funnel_route or current.get("funnel_route")),
             "mediainfo": (
                 media_data
                 if media_data is not None
@@ -2617,48 +2384,12 @@ class SyncHandler:
                     target_subscribe=target_subscribe,
                     skip_history=bool(item.get("skip_history")),
                     mp_organize=item.get("mp_organize"),
-                    funnel_route=bool(item.get("funnel_route")),
                 )
                 # 阶段 D：入队即显式 pending 态（状态机归 terminal 模块；
                 # 记录拼装仍在 _build_pending_record，业务逻辑不动）。
                 if terminal_queue is not None:
                     terminal_queue.stamp_pending(pending[pending_key])
-                # v1.29.7 阶段 1：手动提交在 finalize 边界入队整理队列；
-                # 入队失败不挡旧流水线（行缺失时离线监控仍会处理本记录）。
-                # v1.29.10 热修复（B2）：enqueue 冲突返回旧行时绝不能丢弃
-                # 返回值——第二份 pending 记录带 funnel_route=True 会被
-                # 离线监控跳过、漏斗 worker 只驱动第一份的 pending_key，
-                # 6 小时后变无缘无故的失败记录。
-                funnel_row = None
-                funnel_created = False
-                if item.get("funnel_route"):
-                    try:
-                        funnel_row, funnel_created = self.enqueue_funnel_from_pending(
-                            item, pending_key, mediainfo,
-                            subscribe_id=subscribe_id, season=season,
-                        )
-                    except Exception as error:  # noqa: BLE001 - 入队失败走旧流水线
-                        logger.warning(
-                            f"手动提交入队整理队列失败（走旧流水线）：{error}",
-                            exc_info=True,
-                        )
-                    if funnel_row is None:
-                        # v1.31.3：没建成行（抛错，或存储不可用返回
-                        # (None, False)）就没有行驱动这条记录；funnel_route
-                        # 留 True 会被离线监控跳过，成孤儿后任务卡永久 95%。
-                        # 清掉后走旧流水线，离线监控接手。
-                        record = pending.get(pending_key)
-                        if isinstance(record, dict):
-                            record["funnel_route"] = False
-                if funnel_row is not None and not funnel_created:
-                    keep_second = self._resolve_funnel_duplicate_enqueue(
-                        funnel_row, item, pending_key, pending, mediainfo,
-                        subscribe_id=subscribe_id, season=season,
-                    )
-                    if keep_second:
-                        result[str(item["result_key"])] = pending_key
-                else:
-                    result[str(item["result_key"])] = pending_key
+                result[str(item["result_key"])] = pending_key
             if result:
                 if terminal_queue is not None:
                     terminal_queue.save_pending(pending)
@@ -2667,116 +2398,6 @@ class SyncHandler:
             pending_count = self.count_offline_monitor_pending(pending)
         self._notify_offline_pending_changed(pending_count)
         return result
-
-    def _resolve_funnel_duplicate_enqueue(
-            self, row, item, pending_key, pending, mediainfo,
-            subscribe_id=None, season=None,
-    ) -> bool:
-        """v1.29.10 热修复（B2）：同集已有在途行时第二份的终态。
-
-        - 同一 pending_key 重提交：记录就是该行自己的，保留；
-        - 洗版高分候选（评分更高，或评分相等且体积更大——留大）：替换行
-          身份（只 queued 行能换），弹出第一份的 pending 记录，第二份接替；
-        - 其余（普通转存 / 低分洗版 / 行已 processing 换不了）：第二份记
-          “已在途”跳过——弹出第二份的 pending 记录（不持久化、不写失败、
-          不进重试），第一份继续被驱动。
-        返回 True：第二份保留（调用方写 result）；False：第二份已弹出。
-        """
-        row_id = int((row or {}).get("id") or 0)
-        old_pending_key = str((row or {}).get("pending_key") or "")
-        if old_pending_key and old_pending_key == pending_key:
-            logger.info(
-                f"漏斗重复入队：同 pending_key 重提交，保留记录（行 #{row_id}）"
-            )
-            return True
-        if str((row or {}).get("status") or "") == "done":
-            # 1.33.0：同集在去重窗口内已经入库（仓储按 find_recent_done 返回
-            # 这条 done 行）。第二份不再下载/上传——实测同一集一小时内被
-            # 传了三次（4694MB + 4820MB + 272MB），白占带宽还可能留多份视频。
-            logger.info(
-                f"同集近期已入库（行 #{row_id}，"
-                f"完成于 {time.strftime('%m-%d %H:%M', time.localtime(int(row.get('updated_at') or 0)))}），"
-                f"第二份 {item.get('file_name')} 跳过转存"
-            )
-            pending.pop(pending_key, None)
-            return False
-        if bool(item.get("upgrade")) and self._funnel_duplicate_is_better(row, item):
-            replaced = False
-            try:
-                replaced = bool(self.funnel.replace_row_with_pending(
-                    row, item, pending_key, mediainfo,
-                    subscribe_id=subscribe_id, season=season,
-                ))
-            except Exception as error:  # noqa: BLE001 - 替换失败按已在途跳过
-                logger.debug(f"漏斗洗版替换已入队行失败：{error}", exc_info=True)
-            if replaced:
-                if old_pending_key:
-                    pending.pop(old_pending_key, None)
-                logger.info(
-                    f"漏斗洗版替换已入队行 #{row_id}："
-                    f"{item.get('file_name')}（评分/体积更高）接替"
-                )
-                return True
-            logger.info(
-                f"漏斗重复入队：洗版候选评分更高但行 #{row_id} 已在处理，"
-                "第二份按已在途跳过"
-            )
-            pending.pop(pending_key, None)
-            return False
-        logger.info(
-            f"漏斗重复入队：同集已有在途行 #{row_id}，"
-            f"第二份 {item.get('file_name')} 按已在途跳过"
-        )
-        pending.pop(pending_key, None)
-        return False
-
-    @staticmethod
-    def _funnel_duplicate_is_better(row, item) -> bool:
-        """v1.29.10 热修复（B2，留大）：第二份洗版候选是否赢过已入队行。
-
-        评分仍是第一判定；评分相等时看体积（大者赢）。"""
-        new_score = int(item.get("dedup_new_score") or 0)
-        old_score = int((row or {}).get("score") or 0)
-        if new_score != old_score:
-            return new_score > old_score
-        new_size = int(item.get("dedup_new_size") or item.get("file_size") or 0)
-        old_size = int((row or {}).get("file_size") or 0)
-        return new_size > old_size
-
-    def _write_terminal_upgrade_priority(
-            self, subscribe, success_episodes, new_score: int
-    ) -> bool:
-        """v1.29.9 阶段 3：终态成功时把洗版新评分写进订阅 episode_priority。
-
-        只由 _finish_pending_subscription 对漏斗归属洗版项调用（轮次内
-        已改由终态回写，见 television.py）。与轮次内更新同一口径：
-        键为 str(episode)，值相同则不写库。返回是否写入。
-        """
-        episodes = [
-            int(episode) for episode in (success_episodes or [])
-            if int(episode) > 0
-        ]
-        if not episodes or int(new_score or 0) <= 0:
-            return False
-        current_priority = dict(self._read_ep_priority(subscribe) or {})
-        changed = False
-        for episode in episodes:
-            key = str(episode)
-            if int(current_priority.get(key) or 0) != int(new_score):
-                current_priority[key] = int(new_score)
-                changed = True
-        if not changed:
-            return False
-        from app.db.subscribe_oper import SubscribeOper
-
-        SubscribeOper().update(
-            int(subscribe.id), {"episode_priority": current_priority}
-        )
-        logger.debug(
-            f"终态洗版评分已回写：{getattr(subscribe, 'name', '')} "
-            f"{sorted(episodes)}→{int(new_score)} 分"
-        )
-        return True
 
     def _finish_pending_subscription(
             self,
@@ -2817,23 +2438,13 @@ class SyncHandler:
         if not mediainfo or not success_episodes:
             # v1.29.10 热修复（评审 B4 两层结算）：这不是“没事可做”，
             # 而是终态回写丢了完成集数——静默 return 会让订阅在“轮次
-            # 已推进、行已 done”的假完结下结算。记 warning 并把对应漏斗
-            # 行置 held，订阅结算被 held 挡住，等人工核对。
+            # 已推进”的假完结下结算。记 warning，等人工核对。
             logger.warning(
-                f"后处理订阅进度回写缺完成集数，漏斗行转挂起："
+                f"后处理订阅进度回写缺完成集数："
                 f"媒体信息={'有' if mediainfo else '无'}，"
                 f"完成集数={success_episodes or '无'}，"
                 f"pending_key={item.get('pending_key') or ''}"
             )
-            pending_key = str(item.get("pending_key") or "")
-            if pending_key:
-                try:
-                    self.funnel_mark_held_by_pending_key(
-                        pending_key,
-                        "终态回写缺完成集数，需人工核对",
-                    )
-                except Exception as error:  # noqa: BLE001 - 挂起失败只记日志
-                    logger.debug(f"漏斗行转挂起失败：{error}", exc_info=True)
             return
         try:
             subscribe = None
@@ -2873,25 +2484,6 @@ class SyncHandler:
                 mediainfo=mediainfo,
                 success_episodes=success_episodes,
             )
-            # v1.29.9 阶段 3：洗版项的单集评分终态回写。轮次内漏斗归属的
-            # 洗版项不再提前更新 episode_priority（见 television.py），
-            # 终态成功时在这里按 pending 记录里的 dedup_new_score 补写；
-            # 旧流水线洗版项仍在轮次内更新（funnel_route 为假时跳过，
-            # 不重复写）。写失败只记 warning，不挡终态提交。
-            if (
-                    item.get("funnel_route")
-                    and item.get("upgrade")
-                    and int(item.get("dedup_new_score") or 0) > 0
-            ):
-                try:
-                    self._write_terminal_upgrade_priority(
-                        subscribe, success_episodes,
-                        int(item.get("dedup_new_score") or 0),
-                    )
-                except Exception as error:  # noqa: BLE001 - 评分回写失败不挡终态
-                    logger.warning(
-                        f"终态洗版评分回写失败：{subscribe.name}，{error}"
-                    )
             with SessionFactory() as db:
                 remaining_subscribe = SubscribeOper(db=db).get(subscribe_id)
             if remaining_subscribe:

@@ -971,19 +971,6 @@ class DynamicApiTests(unittest.TestCase):
 # 6. _maintenance_services（整理定时门禁）
 # ---------------------------------------------------------------------------
 
-class _ValidatingCronTrigger:
-    """只校验 cron 字段数（apscheduler 未装，mock 的 from_crontab 从不报错）。"""
-
-    @classmethod
-    def from_crontab(cls, expr, **kwargs):
-        if len(str(expr or "").split()) != 5:
-            raise ValueError(f"无效 cron：{expr}")
-        return cls()
-
-    def __init__(self, *args, **kwargs):
-        pass
-
-
 class MaintenanceServicesTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -1020,16 +1007,14 @@ class MaintenanceServicesTests(unittest.TestCase):
         self.plugin._organize_schedule_cron = "0 4 * * *"
         self.assertNotIn("CloudSubscribe_Organize", self._ids())
 
-    def test_organize_not_registered_with_invalid_cron(self):
+    def test_organize_registered_with_invalid_cron(self):
+        """3.8.0：整理定时由 cron 改间隔，cron 不再参与调度——非法 cron
+        也不影响注册（间隔取默认值 24 小时，钳制逻辑见
+        test_csx_organize_interval_3_8_0）。"""
         self.plugin._organize_schedule_enabled = True
         self.plugin._organize_schedule_cron = "not-a-cron"
-        plugin_module = _STATE["plugin"]
-        original = plugin_module.CronTrigger
-        try:
-            plugin_module.CronTrigger = _ValidatingCronTrigger
-            self.assertNotIn("CloudSubscribe_Organize", self._ids())
-        finally:
-            plugin_module.CronTrigger = original
+        services = self._ids()
+        self.assertIn("CloudSubscribe_Organize", services)
 
     def test_strm_services_follow_switches(self):
         self.plugin._strm_generate_enabled = True

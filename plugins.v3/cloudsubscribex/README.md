@@ -76,9 +76,8 @@ cloudsubscribex_v<version>.zip
 | 秒传未命中负缓存 | `source_miss_cache` |
 | 认证会话 | `auth_sessions` |
 | 失败与待修复的唯一事实来源 | `retry_index` |
-| 整理漏斗队列 | `funnel_queue` |
 
-注意：旧文档里的 `candidate_ledger_entries` 候选账本表已在 v1.13.0 的迁移（`20261117_03_drop_p4_ledgers.py`）中删除，`history` 相关表已在 v1.13.3 删除；`retry_index` 是失败与待修复的唯一事实来源，不要再按旧表名找数据。
+注意：旧文档里的 `candidate_ledger_entries` 候选账本表已在 v1.13.0 的迁移（`20261117_03_drop_p4_ledgers.py`）中删除，`history` 相关表已在 v1.13.3 删除；`retry_index` 是失败与待修复的唯一事实来源，不要再按旧表名找数据。整理漏斗队列表 `funnel_queue` 已在 3.8.0 随漏斗删除（迁移 `20261203_01_drop_funnel_queue.py`）。
 
 老版本留下的 `source_sha1_cache.json`、`tg_monitor/*.json`、`strm_scan_state.json`
 会在升级后第一次启动时自动导入，并原地改名为 `*.migrated`

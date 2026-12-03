@@ -56,6 +56,15 @@ ensure_package("cloudsubscribex.core").OwnerDelegator = OwnerDelegator
 register_package(
     "cloudsubscribex.core", paths=["plugins.v3/cloudsubscribex/core"]
 )
+# 下面两个真实模块加载会盖掉 test_transfer_fallback 的桩：
+# transfer_ops._resolve_organize_target 在调用时才懒加载
+# ``from .utils import resolve_effective_mediainfo``，fallback 测试
+# 指望它是桩（MagicMock，恒真）；盖成真实函数后
+# test_named_uses_organize_one 会回落 MP 整理。先快照，tearDownModule
+# 里恢复（history_backfill 在加载时已绑定真实 format_episode_ranges，
+# 恢复桩不影响本文件用例）。
+_SAVED_UTILS_MODULE = sys.modules.get("cloudsubscribex.subscribe.engine.utils")
+_SAVED_MEDIA_MODULE = sys.modules.get("cloudsubscribex.core.media")
 load_module(
     "cloudsubscribex.core.media",
     "plugins.v3/cloudsubscribex/core/media.py",
@@ -69,6 +78,13 @@ _backfill_module = load_module(
     "plugins.v3/cloudsubscribex/subscribe/engine/history_backfill.py",
 )
 HistoryBackfillService = _backfill_module.HistoryBackfillService
+
+
+def tearDownModule():
+    if _SAVED_UTILS_MODULE is not None:
+        sys.modules["cloudsubscribex.subscribe.engine.utils"] = _SAVED_UTILS_MODULE
+    if _SAVED_MEDIA_MODULE is not None:
+        sys.modules["cloudsubscribex.core.media"] = _SAVED_MEDIA_MODULE
 
 _TV_CLOUD_DIR = "/Alist/影视/moviepilot/转存"
 _TV_FILE = "多喜一家人 {tmdb-294498} - S01E09 - 第9集.mkv"

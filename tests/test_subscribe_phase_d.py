@@ -399,7 +399,7 @@ class EngineImportTests(unittest.TestCase):
 
     def test_engine_service_imports_and_fields(self):
         self.assertTrue(isinstance(SyncHandler, type))
-        self.assertEqual(len(_service_module.COMPONENT_FIELDS), 28)
+        self.assertEqual(len(_service_module.COMPONENT_FIELDS), 27)  # 3.8.0 漏斗组件已删
         for field_name, cls in _service_module.COMPONENT_FIELDS:
             with self.subTest(field=field_name):
                 self.assertTrue(isinstance(cls, type), field_name)

@@ -740,17 +740,9 @@ class TransferOpsMixin(OwnerDelegator):
                         item.get("mp_organize")
                         or (item.get("file") or {}).get("mp_organize")
                     ),
-                    # v1.29.7 阶段 1：手动提交的漏斗归属随订阅对象下沉
-                    # （_do_sync 里按 funnel_route 置位），随项进 pending
-                    # 记录；finalize 边界按此标记入队整理队列。
-                    "funnel_route": bool(getattr(subscribe, "_funnel_route", False)),
                     # v1.29.8 阶段 2：TG 来源标识随项进 pending 记录与漏斗行
                     # （_do_sync 里随订阅对象下沉）；入队时 source 即此 via。
                     "discovered_via": str(getattr(subscribe, "_discovered_via", "") or ""),
-                    # v1.29.9 阶段 3：生产者标记随项进漏斗行（subscribe /
-                    # upgrade / manual）；入队时 source 取 subscribe:<id>，
-                    # 同目录 STRM 分支靠它区分订阅轮次项与手动同目录项。
-                    "funnel_producer": str(getattr(subscribe, "_funnel_producer", "") or ""),
                     # 3.8.0：_mp_organized 只说明“整理接手了”，MP 整理与
                     # CSX 自己整理都会置位；只有 MP 真触发（_self_organized
                     # 为假）时 MP 才写了历史、这里才跳过。CSX 整理项

@@ -285,28 +285,6 @@ class SyncApi(OwnerDelegator):
             },
         }
 
-    @staticmethod
-    def _funnel_route_for_submit(
-        *,
-        phase1_enabled: bool,
-        phase2_enabled: bool,
-        discovered_via: str,
-        wait: bool,
-    ) -> bool:
-        """漏斗路由判定（阶段 1 v1.29.7 + 阶段 2 v1.29.8）。
-
-        阶段 1 是漏斗总闸（关则一律不入队）。开时满足任一分支即入队：
-        - 界面手动提交：无 discovered_via 且非 wait 调用；
-        - TG 项：阶段 2 开关开且 discovered_via 非空（TG 提交恒为
-          wait=True，入队后不再同步等终态，终态由漏斗 worker 回写）。
-        工作流/代理提交（wait=True、无 discovered_via）仍走旧流水线。
-        """
-        if not phase1_enabled:
-            return False
-        if not discovered_via and not wait:
-            return True
-        return bool(phase2_enabled and discovered_via)
-
     def api_vue_start_manual_sync(
             self, payload: Dict[str, Any], wait: bool = False
     ) -> dict:
@@ -801,12 +779,6 @@ class SyncApi(OwnerDelegator):
         # 漏斗 worker 回写。阶段 1 是漏斗总闸：两条分支都要求阶段 1 开启，
         # worker 驱动条件与离线监控跳过语义不变。
         discovered_via = str((payload or {}).get("discovered_via") or "").strip()
-        funnel_route = self._funnel_route_for_submit(
-            phase1_enabled=bool(getattr(self, "_funnel_phase1_enabled", False)),
-            phase2_enabled=bool(getattr(self, "_funnel_phase2_enabled", False)),
-            discovered_via=discovered_via,
-            wait=wait,
-        )
         sync_kwargs = {
             "subscribe_id": subscribe_id or None,
             "manual_resources": resources,
@@ -819,7 +791,6 @@ class SyncApi(OwnerDelegator):
             "target_episodes": self._positive_ints(
                 (payload or {}).get("target_episodes")
             ),
-            "funnel_route": funnel_route,
         }
         queue_media = media_target or {
             "title": getattr(subscribe, "name", "") if subscribe else "",
@@ -862,17 +833,6 @@ class SyncApi(OwnerDelegator):
             sync_kwargs,
             queue_label,
         )
-        if funnel_route:
-            # 阶段 1：接口立即返回“已入队”，不再同步等终态；转存完成后
-            # 在 finalize 边界入队，整理队列页可见进度。
-            return {
-                "success": True,
-                "message": f"已入队整理队列，共 {len(resources)} 条资源",
-                "data": {
-                    "funnel_route": True,
-                    **({"media": dict(media_target)} if media_target else {}),
-                },
-            }
         return {
             "success": True,
             "message": (

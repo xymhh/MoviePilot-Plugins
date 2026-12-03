@@ -1017,22 +1017,6 @@ class CloudSubscribeX(_PluginBase):
                     continue
                 setattr(self, f"_{key}", val)
 
-            # v1.30.0 阶段 4：funnel_enabled 总闸生效（kill-switch）。
-            # 插件实例属性是上面白名单循环写的原始值，各处读到的必须
-            # 是“总闸 AND 原始值”，否则只改一处关不掉 API 侧/运行侧的
-            # 入队路。_init_handlers 在下面建 SyncHandler（它读插件
-            # 属性），所以必须在此处、在建 handler 之前算出有效值。
-            _funnel_master = bool(getattr(self, "_funnel_enabled", True))
-            self._funnel_enabled = _funnel_master
-            self._funnel_phase1_enabled = bool(
-                _funnel_master and getattr(self, "_funnel_phase1_enabled", False)
-            )
-            self._funnel_phase2_enabled = bool(
-                _funnel_master and getattr(self, "_funnel_phase2_enabled", False)
-            )
-            self._funnel_phase3_enabled = bool(
-                _funnel_master and getattr(self, "_funnel_phase3_enabled", False)
-            )
             # 渠道库是搜索源与 TG 频道的唯一运行来源：先迁移旧配置，
             # 再让 _apply_search_config / _apply_tg_monitor_config 读渠道库。
             self._migrate_channels_from_config(config)
@@ -1065,28 +1049,12 @@ class CloudSubscribeX(_PluginBase):
                 self._sync_handler.repair_backfill_registrations()
             except Exception as error:  # noqa: BLE001 - 修复失败不得影响插件主流程
                 logger.warning(f"修复补写 registration 失败（不影响启动）：{error}")
-            # v1.31.3：清漏斗孤儿待终态记录（行已挂起/已完成/不存在，
-            # 离线监控跳过漏斗记录、worker 不管挂起行，记录成孤儿后
-            # 任务卡永久 95%）。幂等、只动孤儿记录、失败不挡启动。
-            # 必须在下面 _update_offline_monitor 之前跑，否则任务卡
-            # 刷新用的计数还是旧的。
-            try:
-                self._sync_handler.repair_orphan_pending_records()
-            except Exception as error:  # noqa: BLE001 - 修复失败不得影响插件主流程
-                logger.warning(f"清孤儿待终态记录失败（不影响启动）：{error}")
         self._update_offline_monitor(
             self._sync_handler.count_offline_monitor_pending(
                 self._sync_handler.get_pending_finalize_tasks()
             )
             if self._sync_handler else 0
         )
-        if self._sync_handler:
-            # v1.29.7 阶段 1：重启后续跑队列里未处理行（断点续跑）；
-            # 开关关闭时不建 job，行保留、开关再开时继续处理。
-            try:
-                self._sync_handler.funnel_ensure_worker()
-            except Exception as error:  # noqa: BLE001 - 恢复失败不挡启动
-                logger.warning(f"恢复整理队列 worker 失败：{error}")
         service_config_keys = {
             "enabled", "cron", "auto_subscribe_enabled", "auto_subscribe_cron",
             "auto_subscribe_douban_enabled", "auto_subscribe_maoyan_enabled",
@@ -1105,9 +1073,6 @@ class CloudSubscribeX(_PluginBase):
             "share_strm_cleanup_enabled", "share_strm_cleanup_cron",
             "organize_schedule_enabled", "organize_schedule_interval_hours",
             "organize_source_path", "organize_schedule_auto_execute",
-            # v1.30.0 阶段 4：漏斗总闸/阶段 1 开关影响 04:00 扫描对账
-            # 任务（CloudSubscribe_Organize）的注册，改动须刷新维护任务。
-            "funnel_enabled", "funnel_phase1_enabled",
         }
         try:
             from .checkin.registry import get_checkin_definitions
@@ -1608,12 +1573,8 @@ class CloudSubscribeX(_PluginBase):
         “定时”（增量扫描只在非手动触发时生效，见 organize 服务）。
         #13 核实（3.8.0）：该开关真实控制定时扫描后是否立即执行——开
         = 扫完立即执行已就绪的分组（移动文件 + 生成 STRM），关 = 只
-        扫描预览（状态 ready），等手动执行；与漏斗 04:00 扫描对账的
-        dry-run（``funnel_scan_dry_run``，只分类记日志）无关，那是
-        另一个开关。前端旧文案“dry-run，不执行；本开关不影响它”写
-        反了，以本段为准。
-        漏斗开启（总闸 + 阶段 1）时再跑一次漏斗 dry-run 扫描对账（只分类
-        记日志，不入队、不删文件）；漏斗关闭时只跑整理，不再直接跳过。
+        扫描预览（状态 ready），等手动执行；前端旧文案“dry-run，不执行；
+        本开关不影响它”写反了，以本段为准。
         """
         service = getattr(self, "_organize_service", None)
         if service is None:
@@ -1629,19 +1590,6 @@ class CloudSubscribeX(_PluginBase):
             auto_execute=bool(self._organize_schedule_auto_execute),
             trigger="定时",
         )
-        if getattr(self, "_funnel_phase1_enabled", False):
-            if self._sync_handler is None:
-                logger.warning("04:00 漏斗扫描对账跳过：同步处理器未初始化")
-            else:
-                try:
-                    dry_run = self._sync_handler.funnel_run_scan_dry_run(
-                        trigger="定时",
-                    )
-                    if isinstance(result, dict):
-                        result = dict(result)
-                        result["funnel_dry_run"] = dry_run
-                except Exception as error:  # noqa: BLE001 - 对账失败不影响整理结论
-                    logger.warning(f"04:00 漏斗扫描对账失败（不影响整理）：{error}")
         return result
 
     def _run_scheduled_task(self, task: str) -> Any:

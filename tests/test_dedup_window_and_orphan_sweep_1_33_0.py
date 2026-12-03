@@ -7,8 +7,8 @@
 覆盖：
 A. `sweep_orphan_strms`：删「本地有 .strm、115 目录树里已无对应视频」的
    陈旧指针；期望集合内的保留；待删比例超安全阀时整轮放弃。
-B（独立文件 `test_funnel_recent_done_1_33_0.py`，需真实 SQLite 夹具）：
-   `FunnelQueueRepository.enqueue(recent_done_window_seconds=...)`。
+B（3.8.0 已随漏斗删除：`FunnelQueueRepository.enqueue` 的去重时间窗
+   不复存在；同集重复入库改由 A/C 两道防线兜底）。
 C. `TargetWriter._probe_same_stem`：精确名未命中时按同主干查一次，
    已有同大小或更大版本判 reused（不重复上传），只有更小版本则继续上传。
 """

@@ -110,36 +110,6 @@ class TelevisionSyncProcessor(OwnerDelegator):
                     result[number] = text
         return result
 
-    def _subscribe_has_active_funnel_rows(self, subscribe) -> bool:
-        """v1.29.9 阶段 3：订阅是否还有漏斗在途行（queued/processing/
-        failed）。轮次结束结算前调用：在途行未终态时绝不结算——开场扫
-        的是目标网盘目录，在途文件会被算作“已存在”，不守卫就会把订阅
-        提前结算；终态成功时由 _finish_pending_subscription 回写。
-
-        v1.29.10 热修复（评审 B4）：守卫改查未终态行（多一个 held——
-        held 行的集没入库，订阅绝不能因此结算）；漏斗组件不可用或
-        查询异常时 fail-closed（返回 True，暂缓结算）。"""
-        try:
-            subscribe_id = int(getattr(subscribe, "id", 0) or 0)
-            if subscribe_id <= 0:
-                return False
-            has_unsettled = getattr(
-                self._owner, "funnel_has_unsettled_rows", None
-            )
-            if not callable(has_unsettled):
-                logger.warning(
-                    "漏斗组件缺 funnel_has_unsettled_rows，订阅结算暂缓："
-                    f"subscribe_id={subscribe_id}"
-                )
-                return True
-            return bool(has_unsettled(subscribe_id))
-        except Exception as error:  # noqa: BLE001 - 查询异常暂缓结算
-            logger.warning(
-                "查询订阅漏斗未终态行失败，订阅结算暂缓："
-                f"subscribe_id={getattr(subscribe, 'id', '')}，{error}"
-            )
-            return True
-
     def process_tv_subscribe(
             self,
             subscribe,
@@ -227,10 +197,6 @@ class TelevisionSyncProcessor(OwnerDelegator):
             new_priority: Dict[str, int] = {}
             upgrade_episodes: Set[int] = set()
             upgrade_downloaded = 0
-            # v1.29.9 阶段 3：漏斗归属的待终态洗版集（已入队、未确认入库）。
-            # 本轮不计入 upgrade_episodes/new_priority，终态成功时由
-            # _finish_pending_subscription 回写进度与评分。
-            funnel_pending_upgrade_episodes: Set[int] = set()
             if upgrade_scope:
                 mediainfo = _upgrade_plan["mediainfo"]
                 season = _upgrade_plan["season"]
@@ -396,37 +362,6 @@ class TelevisionSyncProcessor(OwnerDelegator):
                     cloud_matched -= unaired_episodes
                 # 以当前目标网盘实际存在的剧集为准计算缺集，彻底解耦外部媒体库可能残留的旧源索引
                 existing_episodes_in_resources = set(cloud_matched)
-                # 1.34.0（下载前挡）：去重窗口内已 done 的集也算已有——云端目录
-                # 快照可能还没刷新（上传后要等下一轮导出树），不并入就会把同一集
-                # 再判为缺集、重新下载（实测 S01E07 一小时内下载/上传三次）。
-                recent_done: Set[int] = set()
-                try:
-                    raw_recent = self._owner.funnel.recent_done_episodes(
-                        mediainfo, season,
-                    )
-                    # 只认真实集合：测试替身/宿主缺组件时拿到的是 Mock，
-                    # 直接参与集合运算会把 existing 污染成 Mock。
-                    if isinstance(raw_recent, (set, frozenset, list, tuple)):
-                        for value in raw_recent:
-                            try:
-                                episode_value = int(value)
-                            except (TypeError, ValueError):
-                                continue
-                            if episode_value > 0:
-                                recent_done.add(episode_value)
-                except Exception as error:  # noqa: BLE001 - 取不到按原逻辑
-                    logger.debug(f"读取去重窗口集失败（忽略）：{error}", exc_info=True)
-                if recent_done:
-                    window_added = (
-                        recent_done & expected_episodes
-                    ) - existing_episodes_in_resources
-                    if window_added:
-                        existing_episodes_in_resources |= window_added
-                        logger.info(
-                            f"{mediainfo.title_year} S{season:02d} "
-                            f"{self._format_episode_ranges(window_added)} "
-                            "在去重窗口内已入库，本轮按已有处理（不再重复下载）"
-                        )
                 existing_episodes_for_manual = set(cloud_episodes) if discover_manual_episodes else set()
                 logger.debug(
                     f"{cloud_label} 实际存在剧集："
@@ -465,20 +400,11 @@ class TelevisionSyncProcessor(OwnerDelegator):
                     )
                     self._owner._last_skip_reason = "库中已完整存在，无需转存"
                     if not transient_target:
-                        # v1.29.9 阶段 3：在途文件也在目标网盘目录里，会被
-                        # 算作“已存在”——订阅仍有漏斗在途行时不结算，终态
-                        # 成功后由 _finish_pending_subscription 回写。
-                        if self._subscribe_has_active_funnel_rows(subscribe):
-                            logger.info(
-                                f"{mediainfo.title_year} S{season:02d} 仍有漏斗在途行，"
-                                "本轮不结算订阅，终态成功后回写"
-                            )
-                        else:
-                            self._subscribe_handler.check_and_finish_subscribe(
-                                subscribe=subscribe,
-                                mediainfo=mediainfo,
-                                success_episodes=sorted(existing_episodes_in_resources),
-                            )
+                        self._subscribe_handler.check_and_finish_subscribe(
+                            subscribe=subscribe,
+                            mediainfo=mediainfo,
+                            success_episodes=sorted(existing_episodes_in_resources),
+                        )
                     if track_points and self._search_handler:
                         self._search_handler.clear_subscription_budgets(sub_key)
                     return transferred_count
@@ -1346,25 +1272,11 @@ class TelevisionSyncProcessor(OwnerDelegator):
                                     success_episodes.append(episode)
 
                                 if upgrade_scope:
-                                    # v1.29.9 阶段 3：漏斗归属的待终态洗版项
-                                    # 不计入本轮结算——“已转存”按终态成功计数
-                                    # （设计 §6），终态成功时由
-                                    # _finish_pending_subscription 回写进度与
-                                    # 评分；否则同一集会在确认入库前就被记进
-                                    # note/评分。判定：本项待终态且本订阅/计划
-                                    # 走漏斗（计划标记优先，订阅标记兜底）。
-                                    funnel_routed = bool(
-                                        (_upgrade_plan or {}).get("funnel_route")
-                                        or getattr(subscribe, "_funnel_route", False)
-                                    )
-                                    if pending_key and funnel_routed:
-                                        funnel_pending_upgrade_episodes.add(episode)
-                                    else:
-                                        # 洗版结算用：已转存集（缺集 + 替换）与
-                                        # 新评分，供末尾更新订阅进度与 episode_priority。
-                                        upgrade_episodes.add(episode)
-                                        upgrade_downloaded += 1
-                                        new_priority[str(episode)] = current_score
+                                    # 洗版结算用：已转存集（缺集 + 替换）与
+                                    # 新评分，供末尾更新订阅进度与 episode_priority。
+                                    upgrade_episodes.add(episode)
+                                    upgrade_downloaded += 1
+                                    new_priority[str(episode)] = current_score
 
                                 score_info = f"(平台优先级:{current_score})"
                                 upgrade_info = " [洗版升级]" if is_upgrade else ""
@@ -1591,38 +1503,19 @@ class TelevisionSyncProcessor(OwnerDelegator):
                         f"{mediainfo.title_year} S{season:02d} "
                         "洗版转存完成，未发现可升级资源"
                     )
-                # v1.29.9 阶段 3：本轮入队的洗版集尚未确认入库，只记一条
-                # 入队日志；进度与评分在终态成功时由
-                # _finish_pending_subscription 回写。
-                if funnel_pending_upgrade_episodes:
-                    logger.info(
-                        f"{mediainfo.title_year} S{season:02d} 洗版 "
-                        f"{len(funnel_pending_upgrade_episodes)} 集已入队整理队列，"
-                        "终态成功后回写订阅进度与评分"
-                    )
             else:
                 # 将媒体路径已存在的集数和本次成功转存的集数合并
                 all_success_episodes = list(set(success_episodes) | existing_episodes_in_resources)
                 if all_success_episodes and not transient_target:
-                    # v1.29.9 阶段 3：订阅仍有漏斗在途行时不结算——开场扫
-                    # 的目标网盘目录含在途文件，会被算作“已存在”，不守卫
-                    # 就会把订阅提前结算；终态成功时由
-                    # _finish_pending_subscription 回写。
-                    if self._subscribe_has_active_funnel_rows(subscribe):
-                        logger.info(
-                            f"{mediainfo.title_year} S{season:02d} 仍有漏斗在途行，"
-                            "本轮不结算订阅，终态成功后回写"
-                        )
-                    else:
-                        remaining_lack = self._subscribe_handler.check_and_finish_subscribe(
-                            subscribe=subscribe,
-                            mediainfo=mediainfo,
-                            success_episodes=all_success_episodes
-                        )
-                        if track_points and remaining_lack == 0 and hasattr(
-                                self._search_handler, "clear_subscription_budgets"
-                        ):
-                            self._search_handler.clear_subscription_budgets(sub_key)
+                    remaining_lack = self._subscribe_handler.check_and_finish_subscribe(
+                        subscribe=subscribe,
+                        mediainfo=mediainfo,
+                        success_episodes=all_success_episodes
+                    )
+                    if track_points and remaining_lack == 0 and hasattr(
+                            self._search_handler, "clear_subscription_budgets"
+                    ):
+                        self._search_handler.clear_subscription_budgets(sub_key)
 
         except Exception as e:
             logger.error(f"处理订阅 {subscribe.name} 出错：{str(e)}")

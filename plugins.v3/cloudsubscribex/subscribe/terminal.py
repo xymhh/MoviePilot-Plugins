@@ -16,15 +16,9 @@
 （``pending_offline_strm``）分开。终态历史写失败不阻塞终态结算（只记
 日志）；事件订阅回调抛错同样不阻塞（总线内部吞掉并记日志）。
 
-漏斗双写说明：``funnel_route`` 为真的记录仍同时进漏斗行与待处理表——
-两者以 ``pending_key`` 为连接键，漏斗 worker 终态时弹记录、离线监控
-跳过漏斗记录（见 ``SyncHandler._queue_file_finalize_batch`` 的 B2 热修复
-与 ``FunnelService.repair_orphan_pending_records``）。本阶段不解耦这处
-双写：孤儿修复与“入队失败走旧流水线”回退都依赖这条共享记录；解耦需
-另立漏斗专属终态表并迁移孤儿修复逻辑，不在阶段 D 范围。终态事件是
-两条驱动的汇合点：离线监控经 ``_write_terminal_state`` 发，漏斗拦截/
-跳过路（不经过 ``_write_terminal_state``）在 ``funnel.py`` 内直接发，
-挂起（held）不是终态，不发。
+终态事件是两条驱动的汇合点：离线监控经 ``_write_terminal_state`` 发。
+（3.8.0：漏斗已删，旧双写说明随之作废；记录只进待处理表，由离线监控
+驱动终态。）
 
 本模块只依赖标准库，可独立导入、独立单测。
 """

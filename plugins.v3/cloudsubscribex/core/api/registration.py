@@ -993,8 +993,8 @@ class MoviePilotRegistration(OwnerDelegator):
             # 默认 24 小时）。同一 job id 重新注册，不丢不重；存量 cron 已由
             # normalize_plugin_config 一次性迁移为间隔，不再参与调度。
             # 阶段 C：定时任务是真正的整理定时（见 _run_scheduled_organize_scan：
-            # 先跑整理扫描，漏斗开时再跑 dry-run 对账）。注册条件只读整理
-            # 定时开关，不再以漏斗总闸/阶段 1 为门禁（漏斗关时只跑整理，不跳过）。
+            # 先跑整理扫描，再按 organize_schedule_auto_execute 决定是否立即执行）。
+            # 注册条件只读整理定时开关。3.8.0 漏斗已删，dry-run 对账随之取消。
             hours = clamp_organize_schedule_interval_hours(
                 getattr(self, "_organize_schedule_interval_hours", 24)
             )
