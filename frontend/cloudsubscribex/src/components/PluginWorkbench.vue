@@ -175,7 +175,8 @@
           <span class="pane-title-spacer" />
         </div>
         <!-- 3.8.0：115STRM 式网盘整理工作台（源目录选择器 + 目录对卡片 +
-          2 开关 + 间隔定时 + 立即执行）；下方仍是整理配置。 -->
+          2 开关 + 间隔定时 + 立即执行）；下方仍是整理配置（已去重，
+          见 organizeTabSection：定时整理与工作台已绑的 3 字段不重复出现）。 -->
         <OrganizeWorkbench
           :api="api"
           :plugin-id="pluginId"
@@ -186,7 +187,7 @@
           :plugin-id="pluginId"
           :config="tabConfig"
           :options="tabOptions"
-          :section="tabSection('organize')"
+          :section="organizeTabSection"
           :dirty="tabDirty"
           :saving="tabSaving"
           @save="saveTabConfig" />
@@ -463,6 +464,33 @@ const tabSections = computed(() => createTabSections(tabOptions, tabConfig))
 function tabSection(value) {
   return tabSections.value.find((s) => s.value === value) || {value, title: value, groups: []}
 }
+
+// 3.9.1：工作台整理页只留一份整理配置——工作台（OrganizeWorkbench）
+// 已有源目录选择器 + 整理选项 2 开关 + 定时整理（间隔 + 立即执行），
+// 下面的 legacy 整理页签（OrganizeTab）只补它没有的组：去掉
+// 定时整理整组（4 键，含 auto_execute/notify——仍可在设置弹窗
+// 网盘管理里改），去掉已在工作台绑过的 3 个字段
+// （organize_include_subtitles / organize_staging_path /
+// organize_staging_cleanup）。tabFields.js 的 organize 来源不动，
+// 页签计数 242 不变。
+const ORGANIZE_WORKBENCH_FIELD_KEYS = Object.freeze([
+  "organize_include_subtitles",
+  "organize_staging_path",
+  "organize_staging_cleanup",
+])
+const organizeTabSection = computed(() => {
+  const section = tabSection("organize")
+  return {
+    ...section,
+    groups: (section.groups || [])
+      .filter((g) => g?.title !== "定时整理")
+      .map((g) => ({
+        ...g,
+        fields: (g.fields || []).filter((f) => !ORGANIZE_WORKBENCH_FIELD_KEYS.includes(f?.key)),
+      }))
+      .filter((g) => (g.fields || []).length > 0),
+  }
+})
 
 // 3.7.5：功能配置概览「已启用 n / 7」——口径与 Config.vue 的
 // sectionSwitchCounts 完全一致（字段 type === "switch" 且当前配置值
