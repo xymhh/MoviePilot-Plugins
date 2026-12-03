@@ -31,8 +31,7 @@ data-theme/class；每次同步后把属性重写到所有已挂根元素）：
   失败并提示先构建（不静默跳过）。
 
 本任务只修缺陷 2（深色同步），不碰 Dock / PluginWorkbench #footer；
-版本号不动（version.py 与 package.v3.json 仍为 3.8.2，由协调员在
-集成时统一升 3.8.3），本文件不含版本一致断言。
+版本号由协调员在集成时统一升 3.8.3，本文件不含版本一致断言。
 
 运行：``cd <repo> && python -m unittest tests.test_csx_theme_3_8_3 -v``
 """
