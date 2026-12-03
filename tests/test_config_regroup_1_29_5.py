@@ -254,10 +254,13 @@ class TestFieldLevelFolding(unittest.TestCase):
         self.assertNotIn("sidebar-advanced-toggle", sidebar)
 
     def test_advanced_groups_built_in_fields_js(self):
+        # 3.9.1：markAdvancedGroups 已删除——组不再改名“高级 · 原标题”、
+        # 不再默认折叠（复刻原型里这些组都是展开的原名）。锁死删除，
+        # 防止有人把改名加折叠机制悄悄加回来。
         source = _read(FIELDS_JS)
-        self.assertIn("function markAdvancedGroups(groups)", source)
-        self.assertIn("defaultCollapsed: true", source)
-        self.assertIn("`高级 · ${group.title}`", source)
+        self.assertNotIn("function markAdvancedGroups(groups)", source)
+        self.assertNotIn("defaultCollapsed: true", source)
+        self.assertNotIn("高级 · ${group.title}", source)
 
 
 class TestNavGroups(unittest.TestCase):
