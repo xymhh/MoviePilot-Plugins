@@ -19,7 +19,6 @@ from .config_normalize import (
 )
 from .media import tmdb_id_of
 from ..notify.templates import DEFAULT_TEMPLATES
-from ..search.types import DEFAULT_ENABLED_RESOURCE_TYPES
 
 DEFAULT_AUTO_SUBSCRIBE_USERNAME = "网盘订阅助手"
 
@@ -419,7 +418,13 @@ class UIConfig:
             # RESOURCE_TYPE_ORDER）；默认只开启其中 6 个（115/123/夸克/
             # 阿里/百度/磁力），其余 6 个默认关闭、仍在顺序里占位，前端
             # 开关可随时打开。存量用户已保存的顺序不受影响。
-            "resource_type_order": list(DEFAULT_ENABLED_RESOURCE_TYPES),
+            # 注意：这里写字面量，不从 search.types import 常量——
+            # 测试脚手架 plugin_env 会把 cloudsubscribex 占位包绑到
+            # plugins.v2，跨包 import 会误载 v2 的 search/types（无此
+            # 常量）导致 ImportError；常量唯一事实来源仍在
+            # search/types.py 的 DEFAULT_ENABLED_RESOURCE_TYPES，两处
+            # 由 tests/test_csx_prototype_restore_3_9_1.py 锁一致。
+            "resource_type_order": ["115", "123", "quark", "alipan", "baidu", "magnet"],
             "search_proxy": "",
             "search_proxy_username": "",
             "search_proxy_password": "",
