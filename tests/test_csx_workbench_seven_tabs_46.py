@@ -259,9 +259,10 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("csxMainTab", dashboard)
         self.assertIn("goTab", dashboard)
 
-    def test_version_stays_3_7_8(self):
+    def test_version_stays_3_7_9(self):
         version = _read(VERSION_PY)
-        self.assertIn('"3.7.8"', version)
+        self.assertIn('"3.7.9"', version)
+        self.assertNotIn('"3.7.8"', version)
         self.assertNotIn('"3.7.7"', version)
         self.assertNotIn('"3.7.6"', version)
         self.assertNotIn('"3.7.5"', version)

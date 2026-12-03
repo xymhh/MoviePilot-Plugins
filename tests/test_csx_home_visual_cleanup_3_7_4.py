@@ -568,19 +568,19 @@ class TestKeptBehavior374(unittest.TestCase):
                 self.assertIn("scoped", attrs, f"{os.path.basename(path)} 的 <style> 必须 scoped")
             self.assertNotIn(":global(", source, f"{os.path.basename(path)} 不得新增 :global 规则")
 
-    def test_version_3_7_8_consistent(self):
+    def test_version_3_7_9_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.7.8"', version_py)
+        self.assertIn('VERSION = "3.7.9"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.7.8")
-        notes = entry["history"]["v3.7.8"]
+        self.assertEqual(entry["version"], "3.7.9")
+        notes = entry["history"]["v3.7.9"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
-        # 3.7.8：发版说明改写为 P115DiskX 移植，断言新说明里的对应内容。
-        self.assertIn("直接查询", notes)
-        self.assertIn("黑名单", notes)
-        self.assertNotIn("429", notes, "429 不在 3.7.8 范围内")
+        # 3.7.9：发版说明改写为整理改名网盘整理、页签收拢与目录选择器，断言新说明里的对应内容。
+        self.assertIn("网盘整理", notes)
+        self.assertIn("目录选择器", notes)
+        self.assertNotIn("429", notes, "429 不在 3.7.9 范围内")
 
 
 if __name__ == "__main__":
