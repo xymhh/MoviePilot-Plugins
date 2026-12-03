@@ -94,8 +94,26 @@
           @open-config="openConfig" />
       </div>
 
+      <!-- 3.9.0：非首页模块统一左侧导航栏（对齐配置中心/原型），手机端隐藏。 -->
+      <aside v-if="mainTab !== 'dashboard'" class="workspace-sidebar d-none d-md-flex">
+        <button type="button" class="ws-nav-item ws-nav-home" @click="mainTab = 'dashboard'">
+          <v-icon icon="mdi-view-dashboard-outline" size="18" />
+          <span>返回仪表盘</span>
+        </button>
+        <div class="ws-nav-divider" />
+        <button
+          v-for="item in WORKSPACE_NAV"
+          :key="item.value"
+          type="button"
+          class="ws-nav-item"
+          :class="{ 'ws-nav-item--active': mainTab === item.value }"
+          @click="mainTab = item.value">
+          <v-icon :icon="item.icon" size="18" />
+          <span>{{ item.title }}</span>
+        </button>
+      </aside>
 
-
+      <div class="workspace-panes">
       <div v-show="mainTab === 'search'" class="workspace-pane search-pane">
         <div class="pane-title-row">
           <v-btn class="pane-back-btn" variant="text" prepend-icon="mdi-chevron-left" @click="mainTab = 'dashboard'">返回仪表盘</v-btn>
@@ -216,6 +234,7 @@
           <span class="pane-title-spacer" />
         </div>
         <ChannelManager :api="api" :plugin-id="pluginId" :active="mainTab === 'channels'" />
+      </div>
       </div>
     </div>
 
@@ -397,6 +416,15 @@ function onDashboardNavigate(value) {
 // #46 UI 修复：页签对应的 ui_options scope。切换页签时必须补拉，
 // 否则「网盘驱动」的 driver_schemas 永远不加载，115 设置字段渲染为空。
 const TAB_OPTION_SCOPES = {search: "search", drive: "drive"}
+const WORKSPACE_NAV = [
+  {value: "search", title: "搜索", icon: "mdi-magnify"},
+  {value: "subscribe", title: "订阅", icon: "mdi-format-list-checks"},
+  {value: "download", title: "下载", icon: "mdi-cloud-download-outline"},
+  {value: "organize", title: "整理", icon: "mdi-folder-move-outline"},
+  {value: "strm", title: "STRM", icon: "mdi-file-video-outline"},
+  {value: "drive", title: "网盘驱动", icon: "mdi-cloud-cog-outline"},
+  {value: "channels", title: "渠道管理", icon: "mdi-hub-outline"},
+]
 
 // ---- 页签级配置（TabConfigSection 的数据层） ----
 // 与设置弹窗同一批字段定义（tabFields.js 的 TAB_LAYOUT），只换挂载点：
@@ -1223,5 +1251,57 @@ async function clearCache(categories) {
   .app-identity p {
     display: none;
   }
+}
+</style>
+
+<style scoped>
+/* 3.9.0：非首页模块左侧导航栏（对齐配置中心/原型）。 */
+.workspace-sidebar { display: none; }
+@media (min-width: 960px) {
+  .workspace-body {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .workspace-panes { flex: 1 1 auto; min-width: 0; }
+  .workspace-sidebar {
+    display: flex !important;
+    flex: 0 0 176px;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+    border: 1px solid rgba(var(--v-border-color), 0.12);
+    border-radius: 12px;
+    background: rgb(var(--v-theme-surface));
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+.ws-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+}
+.ws-nav-item:hover { background: rgba(var(--v-theme-on-surface), 0.05); }
+.ws-nav-item--active {
+  background: rgba(var(--v-theme-primary), 0.1);
+  color: rgb(var(--v-theme-primary));
+  font-weight: 600;
+}
+.ws-nav-divider {
+  height: 1px;
+  margin: 6px 4px;
+  background: rgba(var(--v-border-color), 0.12);
 }
 </style>
