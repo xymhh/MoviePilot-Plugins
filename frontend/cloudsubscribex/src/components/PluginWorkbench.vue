@@ -144,9 +144,12 @@
           :config="tabConfig"
           :options="tabOptions"
           :section="tabSection('subscribe')"
+          :search-section="tabSection('search')"
+          :download-section="tabSection('download')"
           :dirty="tabDirty"
           :saving="tabSaving"
-          @save="saveTabConfig" />
+          @save="saveTabConfig"
+          @goto-tg-monitor="mainTab = 'channels'" />
       </div>
 
       <div v-show="mainTab === 'download'" class="workspace-pane download-pane">

@@ -897,6 +897,41 @@ const GROUP_FOLD_STORAGE_PREFIX = "csx-config-expanded-groups:"
 const expandedGroups = ref(new Set())
 const visitedSubtabs = ref(new Set())
 
+// 3.9.2：驱动上传 4 组改名迁移——3.9.1 去掉“高级 · ”前缀并取消
+// defaultCollapsed（node 实测真实分组数据：3.9.0 的 4 组全是
+// “高级 · X”+ defaultCollapsed，3.9.1 是原名且无 defaultCollapsed），
+// 但折叠记忆按分组标题存在 localStorage，改名后旧标题对不上新标题，
+// 存过的展开状态就丢了；21:13 真机上传引擎/上传调参展开、熔断与
+// 退避/上传代理收起，正是这份旧记忆在作怪，不是默认折叠（4 组代码
+// 默认本就是展开）。只针对这 4 组做一次性迁移：首次 seed 时按新
+// 默认值全部展开、把旧标题换成新标题并存回、打迁移标记；之后用户
+// 手动折叠照常记忆，不再覆盖。驱动页签（drive）与设置弹窗网盘管理
+// （drive-mgmt）渲染的是同一 4 组，两处各迁一次。
+const DRIVE_UPLOAD_GROUP_TITLES = ["上传引擎", "上传调参", "熔断与退避", "上传代理"]
+const DRIVE_UPLOAD_GROUP_SECTIONS = ["drive", "drive-mgmt"]
+// 3.9.2：迁移标记写进同一条折叠记忆里，不另开 localStorage 键——
+// ConfigSection 只允许一读一写 localStorage（见
+// test_fold_storage_key_unchanged_and_only_one）。标记本身不是分组
+// 标题，isGroupExpanded 永远对不上它，不影响渲染；collapseAll /
+// expandAll 原样保留它，免得下次 seed 又把用户收起的组重新展开。
+
+// 一次性迁移：把旧“高级 · X”标题换成新原名，并按新默认值展开这 4 组
+// （只动当前页签实际可见的组）。返回 true 表示本次执行了迁移，
+// 调用方需把结果存回；标记已在记忆里时直接返回 false，不再碰记忆。
+const DRIVE_UPLOAD_MIGRATION_MARKER = "__migrated_drive_upload_3_9_2"
+function migrateDriveUploadGroups(next) {
+  if (!DRIVE_UPLOAD_GROUP_SECTIONS.includes(props.section?.value)) return false
+  if (next.has(DRIVE_UPLOAD_MIGRATION_MARKER)) return false
+  const visibleTitles = new Set(visibleGroups.value.map((g) => g.title))
+  for (const title of DRIVE_UPLOAD_GROUP_TITLES) {
+    if (!visibleTitles.has(title)) continue
+    next.delete(`高级 · ${title}`)
+    next.add(title)
+  }
+  next.add(DRIVE_UPLOAD_MIGRATION_MARKER)
+  return true
+}
+
 function groupFoldStorageKey() {
   return `${GROUP_FOLD_STORAGE_PREFIX}${props.section?.value || "main"}`
 }
@@ -931,7 +966,9 @@ function seedExpandedGroups() {
       if (!group.defaultCollapsed) next.add(group.title)
     }
   }
+  const migrated = migrateDriveUploadGroups(next)
   expandedGroups.value = next
+  if (migrated) saveFoldState()
   visitedSubtabs.value = new Set([activeSubtab.value || "main"])
 }
 
@@ -953,12 +990,19 @@ function toggleGroup(group) {
 }
 
 function expandAllGroups() {
-  expandedGroups.value = new Set(visibleGroups.value.map((g) => g.title))
+  const next = new Set(visibleGroups.value.map((g) => g.title))
+  // 迁移标记原样保留（它是折叠记忆值里的一项，不占分组标题）。
+  if (expandedGroups.value.has(DRIVE_UPLOAD_MIGRATION_MARKER)) next.add(DRIVE_UPLOAD_MIGRATION_MARKER)
+  expandedGroups.value = next
   saveFoldState()
 }
 
 function collapseAllGroups() {
-  expandedGroups.value = new Set()
+  // 只留迁移标记，其余全收起——否则下次 seed 会把用户收起的
+  // 驱动上传 4 组又重新展开。
+  expandedGroups.value = new Set(
+    expandedGroups.value.has(DRIVE_UPLOAD_MIGRATION_MARKER) ? [DRIVE_UPLOAD_MIGRATION_MARKER] : [],
+  )
   saveFoldState()
 }
 

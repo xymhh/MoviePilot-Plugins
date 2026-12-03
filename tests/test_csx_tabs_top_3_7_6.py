@@ -48,7 +48,7 @@ RUNTIME_CARD = os.path.join(DASHBOARD_DIR, "RuntimeCard.vue")
 TAB_SECTIONS = (
     (SEARCH_TAB, "网盘搜索配置"),
     (SUBSCRIBE_TAB, "订阅管理配置"),
-    (DOWNLOAD_TAB, "下载管理配置"),
+    (DOWNLOAD_TAB, "下载转存"),
     (ORGANIZE_TAB, "网盘整理配置"),
     (STRM_TAB, "STRM生成配置"),
     (DRIVE_TAB, "网盘驱动配置"),
@@ -131,10 +131,12 @@ class TestRuntimeCardRemoved(unittest.TestCase):
 
     def test_subscribe_props_and_emits_only_save(self):
         # runtime / active 两个 props 已删，stop-task emit 已删，只留 save。
+        # 3.9.2：工作台订阅页签补 4 页 segbar 后新增 goto-tg-monitor
+        #（segbar 里“去频道监控”切工作台渠道管理页）；除此之外不新增 emit。
         props = _props(_read(SUBSCRIBE_TAB))
         self.assertNotIn("runtime", props)
         self.assertNotIn("active", props)
-        self.assertEqual(_emits(_read(SUBSCRIBE_TAB)), ["save"])
+        self.assertEqual(_emits(_read(SUBSCRIBE_TAB)), ["save", "goto-tg-monitor"])
 
     def test_runtime_card_component_still_exists_for_dashboard(self):
         # 删的是订阅页的挂载，不是组件本身：仪表盘仍用 RuntimeCard。
@@ -173,10 +175,14 @@ class TestBackpressureCardRemoved(unittest.TestCase):
         self.assertIn("当前网盘驱动不支持离线任务", template)
 
     def test_download_config_section_kept(self):
+        # 3.9.2：下载转存改原型扁平 6 组，“下载管理配置”子区外壳已删；
+        # 下载页签仍渲染配置（TabConfigSection + 下载转存 section），
+        # 只是不再有那个旧 aria-label 的二级容器。
         template = _template(_read(DOWNLOAD_TAB))
-        self.assertIn('<section aria-label="下载管理配置"', template)
+        self.assertIn('<section aria-label="下载转存"', template)
         self.assertIn("<TabConfigSection", template)
         self.assertIn('@save="emit(\'save\')"', template)
+        self.assertNotIn("下载管理配置", template)
 
 
 class TestAggregateBannerRemoved(unittest.TestCase):

@@ -77,7 +77,7 @@
             .segbar：顶栏之下、内容区之上的独立分段器行（padding 0 22px），
             不再塞进滚动内容区里。 -->
           <div v-if="currentSection?.value === 'subscribe-sync'" class="config-segbar">
-            <AppleSegmentedControl v-model="configSubView" :items="CONFIG_SUBVIEWS" />
+            <AppleSegmentedControl v-model="configSubView" :items="SUBSCRIBE_SYNC_SUBVIEWS" />
           </div>
 
           <!-- v1.29.5：设置搜索（仅搜静态项，按 label / key / hint 匹配；有查询时替代下方分组视图）。
@@ -250,11 +250,10 @@
                   @load-options="loadDynamicOptions"
                   @refresh-options="refreshDynamicOptions"
                   @notify="notify" />
-                <!-- 3.9.1：下载转存页下半部分——下载页签的转存控制 /
-                  媒体与字幕识别 / 媒体库目录结构 / 本地缓存组（与工作台
-                  下载页同一份分组）。独立 v-if（不在上面互斥链里）：
-                  只在转存页激活时与 DownloadTransferPage 一起渲染，
-                  其他页不渲染。 -->
+                <!-- 3.9.2：下载转存页下半部分——下载页签的转存控制 /
+                  本地路径与 STRM / 转存目录组（与工作台下载页同一份
+                  分组）。独立 v-if（不在上面互斥链里）：只在转存页激活
+                  时与 DownloadTransferPage 一起渲染，其他页不渲染。 -->
                 <ConfigSection
                   v-if="currentSection?.value === 'subscribe-sync' && configSubView === 'transfer'"
                   :section="tabDownloadSection"
@@ -419,7 +418,7 @@ import ConfigResourcePreviewDialog from "./config/ConfigResourcePreviewDialog.vu
 import ConfigUnlockDialog from "./config/ConfigUnlockDialog.vue";
 import { canPreviewResource, previewResourceKey } from "../utils/sourceTestHelpers.js";
 import {createConfigSections} from "../config/fields.js";
-import {createTabSections, subscribeSyncSubSections} from "../config/tabFields.js";
+import {createTabSections, SUBSCRIBE_SYNC_SUBVIEWS, subscribeSyncSubSections} from "../config/tabFields.js";
 import {buildSearchResultSection} from "../config/search.js";
 // 3.8.3：宿主主题同步——暗色/透明覆盖写在 .csx-scope[data-csx-theme]
 // 选择器上，由本 composable 把宿主主题（3.8.5 起走官方 SDK v1
@@ -583,20 +582,16 @@ const activeTab = ref("common")
 // 媒体组也混排进来，那就是 20:13 核对里“订阅列表混入搜索/转存/
 // 媒体组”的来源）。
 const configSubView = ref("manage")
-const CONFIG_SUBVIEWS = [
-  {value: "manage", label: "订阅管理", icon: "mdi-format-list-bulleted"},
-  {value: "rank", label: "榜单自动订阅", icon: "mdi-trophy-outline"},
-  {value: "channels", label: "搜索渠道", icon: "mdi-magnify"},
-  {value: "transfer", label: "下载转存", icon: "mdi-cloud-download-outline"},
-]
+// 3.9.2：4 页定义与工作台订阅页签共用 tabFields.js 的
+// SUBSCRIBE_SYNC_SUBVIEWS，不再本地手抄（两处行为一致）。
 const subscribeSubSections = computed(() =>
   subscribeSyncSubSections(createTabSections(options, config)),
 )
 const subscribeSubSection = computed(() =>
   configSubView.value === "rank" ? subscribeSubSections.value.rank : subscribeSubSections.value.manage,
 )
-// 3.9.1：下载转存页下半部分——下载页签的转存控制 / 媒体与字幕识别 /
-// 媒体库目录结构 / 本地缓存组（与工作台下载页同一份分组，不另起定义）。
+// 3.9.2：下载转存页下半部分——下载页签的转存控制 / 本地路径与 STRM /
+// 转存目录组（与工作台下载页同一份分组，不另起定义）。
 const tabDownloadSection = computed(() =>
   createTabSections(options, config).find((s) => s.value === "download"),
 )

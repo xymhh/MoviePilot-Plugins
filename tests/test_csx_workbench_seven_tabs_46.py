@@ -56,7 +56,10 @@ TAB_COUNTS = {
     # 写入整理历史 1 键订阅→下载。
     "search": 12,
     "subscribe": 112,
-    "download": 29,
+    # 3.9.2：下载转存扁平 6 组——转存目录 2 键与本地路径与 STRM 3 键
+    # 本就在整理/STRM 页，复用进下载页签，下载 29→34，总数 242→247，
+    # 去重后仍 242（见 test_counts_union_and_zero_loss）。
+    "download": 34,
     "organize": 14,
     "strm": 26,
     "drive": 34,
@@ -264,17 +267,17 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("goTab", dashboard)
 
     def test_version_stays_3_8_2(self):
-        # 3.8.6 升版：version.py 唯一事实来源翻到 3.8.6，旧版本不得残留。
+        # 3.9.2 升版：version.py 唯一事实来源翻到 3.9.2，旧版本不得残留。
         version = _read(VERSION_PY)
-        self.assertIn('"3.8.6"', version)
+        self.assertIn('"3.9.2"', version)
+        self.assertNotIn('"3.9.1"', version)
+        self.assertNotIn('"3.9.0"', version)
+        self.assertNotIn('"3.8.9"', version)
+        self.assertNotIn('"3.8.8"', version)
+        self.assertNotIn('"3.8.7"', version)
+        self.assertNotIn('"3.8.6"', version)
         self.assertNotIn('"3.8.5"', version)
         self.assertNotIn('"3.8.4"', version)
-        self.assertNotIn('"3.8.3"', version)
-        self.assertNotIn('"3.8.2"', version)
-        self.assertNotIn('"3.8.1"', version)
-        self.assertNotIn('"3.8.0"', version)
-        self.assertNotIn('"3.7.9"', version)
-        self.assertNotIn('"3.7.8"', version)
         self.assertNotIn('"3.7.6"', version)
         self.assertNotIn('"3.7.5"', version)
         self.assertNotIn('"3.7.4"', version)
@@ -364,7 +367,7 @@ class TestTabFieldUnion(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TAB_COUNTS)
-        self.assertEqual(data["tabTotal"], 242)
+        self.assertEqual(data["tabTotal"], 247)
         self.assertEqual(data["tabUnique"], 242)
         self.assertEqual(data["configOnly"], sorted(CONFIG_ONLY_KEYS))
         # 设置弹窗 6 组计数未动（TASK_LAYOUT 是注册表，页签只是第二种呈现）。
