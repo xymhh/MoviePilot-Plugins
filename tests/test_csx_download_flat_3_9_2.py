@@ -44,10 +44,39 @@ TAB_FIELDS_JS = os.path.join(SRC, "config", "tabFields.js")
 TRANSFER_PAGE = os.path.join(CONFIG_DIR, "DownloadTransferPage.vue")
 DOWNLOAD_TAB = os.path.join(TABS_DIR, "DownloadTab.vue")
 CONFIG_VUE = os.path.join(SRC, "components", "Config.vue")
-PROTOTYPE_HTML = os.path.join(
-    os.path.expanduser("~"), "workspace", "your_files",
-    "csx-fu-ke-yuan-xing", "csx-fu-ke-yuan-xing.html",
+# 原型下载页 6 组名（复刻原型 csx-fu-ke-yuan-xing.html download 子页，
+# 顺序即原型顺序）。测试不直接读原型 artifact 文件——那文件只在
+# 本机工作区有，CI 里不存在；期望值以字面量钉在这里，与 3.9.1
+# 的原型回归测试同一做法。
+PROTOTYPE_TITLES = ["下载与直存", "链接直达转存", "下载支持的网盘", "转存控制", "本地路径与 STRM", "转存目录"]
+
+# 原型转存控制 16 行行名（同上，顺序即原型顺序）。
+PROTOTYPE_CONTROL_LABELS = [
+    "转存结果写入 MP 整理历史",
+    "离线下载超时",
+    "任务内每批处理文件数",
+    "订阅并发数",
+    "转存风控冷却",
+    "分享转存每批数量",
+    "转存批次间隔",
+    "下载线程数",
+    "内置 aria2 下载引擎",
+    "aria2 每文件连接数",
+    "aria2 同时下载数",
+    "aria2 分段下限",
+    "aria2 写盘缓存",
+    "启动时清理孤儿临时文件",
+    "真名缓存保留期",
+    "立即清理残留",
+]
+
+# 原型转存目录组提示横幅原文（同上，仅作改写依据存档；实现里已按
+# 静态说明 40 字/一句话的限浓缩成 34 字，不再逐字照搬）。
+PROTOTYPE_STAGING_BANNER = (
+    "转存目录里的文件由「网盘整理」按目录对归入媒体库（沿用 MP 媒体库目录配置）；"
+    "本地 /downloads/ 的文件走 MP 下载器监控 + 整理链。两条路都不经过 CSX 上传。"
 )
+
 
 # 原型转存控制 16 行对应的真实键（原型顺序）。
 PROTOTYPE_CONTROL_KEYS = [
@@ -179,14 +208,6 @@ def _tab_data():
     return _run_node(script)
 
 
-def _prototype_download_block():
-    """原型下载页区块：从 { id:'download' 到网盘管理节之前。"""
-    text = _read(PROTOTYPE_HTML)
-    start = text.index("{ id:'download'")
-    end = text.index("/* ---------- 3. 网盘管理 ---------- */", start)
-    return text[start:end]
-
-
 def _strip_paren(label):
     return re.sub(r"（[^）]*）$", "", label or "")
 
@@ -195,13 +216,7 @@ class TestDownloadFlatSixGroups(unittest.TestCase):
     """6 组名与原型一致、顺序一致，字段齐全。"""
 
     def test_six_group_titles_match_prototype_in_order(self):
-        block = _prototype_download_block()
-        prototype_titles = re.findall(r"grp\('[^']*','([^']+)'", block)
-        self.assertEqual(
-            prototype_titles,
-            ["下载与直存", "链接直达转存", "下载支持的网盘", "转存控制", "本地路径与 STRM", "转存目录"],
-            f"原型下载页应为 6 组，实际：{prototype_titles}",
-        )
+        prototype_titles = PROTOTYPE_TITLES
         template = _template(_read(TRANSFER_PAGE))
         first_three = re.findall(r"<AppleSettingsGroup\s*\n\s*title=\"([^\"]+)\"", template)
         self.assertEqual(first_three, prototype_titles[:3], "前 3 组取 DownloadTransferPage 模板标题")
@@ -243,10 +258,8 @@ class TestPrototypeControlRows(unittest.TestCase):
     """原型转存控制 16 行按原型顺序出现，label 与原型对应。"""
 
     def test_prototype_control_rows_in_order_with_labels(self):
-        block = _prototype_download_block()
-        control = block[block.index("grp('sliders','转存控制'"):block.index("grp('home','本地路径与 STRM'")]
-        prototype_labels = re.findall(r"(?:sw|num|inp|btnRow)\('([^']+)'", control)
-        self.assertEqual(len(prototype_labels), 16, f"原型转存控制应为 16 行，实际：{prototype_labels}")
+        prototype_labels = PROTOTYPE_CONTROL_LABELS
+        self.assertEqual(len(prototype_labels), 16)
         data = _tab_data()
         control_group = next(g for g in data["groups"] if g["title"] == "转存控制")
         # 原型 16 键按原型相对顺序出现。
@@ -271,12 +284,9 @@ class TestPrototypeControlRows(unittest.TestCase):
         )
 
     def test_staging_group_hint_is_prototype_banner(self):
-        # 3.9.2：原型横幅原文 70 字、两句话，超静态说明 40 字/一句话的限；
-        # 改写成一句 34 字浓缩版，两条路都保留，不再逐字照搬原文。
-        block = _prototype_download_block()
-        staging = block[block.index("grp('cloud','转存目录'"):]
-        match = re.search(r"\{ t:'banner', kind:'info', text:'([^']+)' \}", staging)
-        self.assertIsNotNone(match, "原型转存目录组缺少提示横幅")
+        # 3.9.2：原型横幅原文（见文件头 PROTOTYPE_STAGING_BANNER）70 字、
+        # 两句话，超静态说明 40 字/一句话的限；改写成一句 34 字浓缩版，
+        # 两条路都保留，不再逐字照搬原文。
         data = _tab_data()
         group = next(g for g in data["groups"] if g["title"] == "转存目录")
         self.assertEqual(
