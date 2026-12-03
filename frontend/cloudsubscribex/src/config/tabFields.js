@@ -10,8 +10,12 @@
 // - 订阅：原型订阅管理页（订阅接管 / 接管设置 / 订阅行为 / 订阅范围 /
 //   选源与跳过 / 提供方）+ 榜单自动订阅页（运行设置 / 代理服务器 /
 //   各源可折叠详情组）+ 洗版 upgrade；
-// - 下载：transfer 剩余的转存控制/媒体识别/aria2/上传键 + 跨盘缓存目录
-//   + 转存结果写入整理历史（basic 键，放转存控制组首）；
+// - 下载：原型扁平 6 组——下载与直存 / 链接直达转存 / 下载支持的网盘
+//   （DownloadTransferPage.vue 手写）+ 转存控制 / 本地路径与 STRM /
+//   转存目录（本表，见 TAB_LAYOUT download 项）；转存结果写入整理历史
+//   （basic 键）放转存控制组首；本地路径与 STRM 含跨盘缓存目录、
+//   本地媒体根路径/刮削与原媒体识别/目录结构 6 键；转存目录 2 键
+//   （organize_staging_path 相关）同时在整理页出现。
 // - 整理：organize.js 全部 8 键 + transfer.js 前部整理开关
 //   （mp_organize_after_share_save / organize_subtitles /
 //   subtitle_traditional_to_simplified / organize_after_upload /
@@ -40,9 +44,13 @@ import {
   DRIVE_TUNING_KEYS,
 } from "./fields.js";
 
-// transfer 里属于下载的键（转存控制去掉整理开关 + 媒体识别 + 跨盘缓存目录）。
-// 3.8.6：选源与跳过 4 键搬到订阅管理页（原型订阅管理页“选源与跳过”组）。
-const DOWNLOAD_TRANSFER_KEYS = [
+// transfer 里属于下载的键：转存控制组（去掉整理开关 6 键、订阅范围 3 键、
+// 选源与跳过 4 键与媒体识别/目录结构键，见下面三组）。
+// 3.9.2：原 DOWNLOAD_TRANSFER_KEYS 里的 8 个上传键（代理三项、每日上限、
+// 上传并发/分片、熔断两项）定义在 drive/static.js，从 "transfer" 取不到，
+// 在下载页签从未渲染过（node 实测 29 键里没有它们），归属仍是驱动页，
+// 拆组时不再列出。
+const DOWNLOAD_TRANSFER_CONTROL_KEYS = [
   "cross_transfer_enabled",
   "offline_timeout",
   "cross_transfer_info",
@@ -53,15 +61,7 @@ const DOWNLOAD_TRANSFER_KEYS = [
   "batch_interval",
   "cross_transfer_direct_stream",
   "cross_transfer_rapid_miss_action",
-  "cross_transfer_upload_proxy",
-  "cross_transfer_upload_proxy_username",
-  "cross_transfer_upload_proxy_password",
-  "cross_transfer_daily_upload_limit_gb",
   "cross_transfer_download_threads",
-  "cross_transfer_upload_concurrency",
-  "cross_transfer_upload_partsize_mb",
-  "cross_transfer_upload_breaker_threshold",
-  "cross_transfer_upload_breaker_cooldown_seconds",
   "cross_transfer_max_concurrent",
   "cross_transfer_aria2_enabled",
   "cross_transfer_aria2_connections",
@@ -72,13 +72,23 @@ const DOWNLOAD_TRANSFER_KEYS = [
   "cross_transfer_residue_cleanup",
   "cross_transfer_real_name_retention_hours",
   "cross_transfer_cleanup_residue",
-  "video_extensions",
-  "subtitle_extensions",
+];
+
+// 3.9.2：原“媒体与字幕识别”组 2 键，按原型归入“本地路径与 STRM”。
+const DOWNLOAD_MEDIA_KEYS = ["video_extensions", "subtitle_extensions"];
+
+// 3.9.2：原“媒体库目录结构”组 4 键，按原型归入“本地路径与 STRM”
+//（type_folder_info 明写影响本地 STRM 目录层级）。
+const DOWNLOAD_TYPE_FOLDER_KEYS = [
   "type_folder_enabled",
   "type_folder_movie",
   "type_folder_tv",
   "type_folder_info",
 ];
+
+// 3.9.2：原型“转存目录”组字段——转存目录本体 + 清理该目录的开关。
+// organize_after_upload 是整理流程开关，仍只留在整理页“整理开关”组。
+const DOWNLOAD_STAGING_KEYS = ["organize_staging_path", "organize_staging_cleanup"];
 
 // transfer 里属于整理的键。
 const ORGANIZE_TRANSFER_KEYS = [
@@ -197,14 +207,32 @@ export const TAB_LAYOUT = [
     value: "download",
     title: "下载管理",
     icon: "mdi-cloud-download-outline",
+    // 3.9.2：原型下载转存页扁平 6 组——下载与直存 / 链接直达转存 /
+    // 下载支持的网盘在 DownloadTransferPage.vue 手写；本表只出后 3 组，
+    // 顺序即原型顺序：转存控制 / 本地路径与 STRM / 转存目录。
+    // 原“媒体与字幕识别 / 媒体库目录结构 / 本地缓存”3 组拆进后两组，
+    // “下载管理配置”子区外壳已删（见 DownloadTab.vue）。
     sources: [
       // 3.8.6：转存结果写入整理历史放组首（原型下载页转存控制组首项）。
+      // cross_transfer_enabled 在定义顺序里本就排在它后面（总开关，
+      // 门控下面多数字段的 show 条件，不可挪出本组）。
       {from: "basic", keys: DOWNLOAD_HISTORY_KEY, groupTitle: "转存控制"},
-      {from: "transfer", keys: DOWNLOAD_TRANSFER_KEYS},
+      {from: "transfer", keys: DOWNLOAD_TRANSFER_CONTROL_KEYS, groupTitle: "转存控制"},
+      // 原型“本地路径与 STRM”组顺序：本地下载目录 / 本地媒体根路径 /
+      // 刮削生成 NFO / 图片；媒体识别与目录结构 6 键跟在后面。
+      {from: "transfer", keys: ["cross_transfer_download_path"], groupTitle: "本地路径与 STRM"},
+      {from: "transfer", keys: STRM_TRANSFER_KEYS, groupTitle: "本地路径与 STRM"},
+      {from: "transfer", keys: DOWNLOAD_MEDIA_KEYS, groupTitle: "本地路径与 STRM"},
+      {from: "transfer", keys: DOWNLOAD_TYPE_FOLDER_KEYS, groupTitle: "本地路径与 STRM"},
+      // 原型“转存目录”组：转存目录字段 + 提示横幅（groupHint，
+      // 与整理页“整理开关”组同款做法）；该组 2 键同时在整理页出现，
+      // 跨页签复用，见 tests/test_csx_download_flat_3_9_2.py。
       {
         from: "transfer",
-        keys: ["cross_transfer_download_path"],
-        groupTitle: "本地缓存",
+        keys: DOWNLOAD_STAGING_KEYS,
+        groupTitle: "转存目录",
+        groupHint:
+          "转存目录里的文件由「网盘整理」按目录对归入媒体库（沿用 MP 媒体库目录配置）；本地 /downloads/ 的文件走 MP 下载器监控 + 整理链。两条路都不经过 CSX 上传。",
       },
     ],
   },
@@ -336,6 +364,17 @@ export const SUBSCRIBE_MANAGE_GROUP_TITLES = Object.freeze([
   "订阅范围",
   "选源与跳过",
   "提供方",
+]);
+
+// 3.9.2：订阅同步 segbar 的 4 页（复刻原型订阅同步 4 子页），
+// 设置弹窗（Config.vue）与工作台订阅页签（SubscribeTab.vue）共用
+// 同一份，不两处手抄——改一处即改两处，不搞出两套不同行为。
+// 默认页为第一页“订阅管理”。
+export const SUBSCRIBE_SYNC_SUBVIEWS = Object.freeze([
+  {value: "manage", label: "订阅管理", icon: "mdi-format-list-bulleted"},
+  {value: "rank", label: "榜单自动订阅", icon: "mdi-trophy-outline"},
+  {value: "channels", label: "搜索渠道", icon: "mdi-magnify"},
+  {value: "transfer", label: "下载转存", icon: "mdi-cloud-download-outline"},
 ]);
 
 export function subscribeSyncSubSections(tabSections) {
