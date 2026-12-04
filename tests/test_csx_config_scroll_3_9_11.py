@@ -66,7 +66,7 @@ PACKAGE_JSON = os.path.join(REPO_ROOT, "package.v3.json")
 INIT_PY = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "__init__.py")
 FIELDS_DIR = os.path.join(SRC, "config")
 
-EXPECTED_VERSION = "3.9.13"
+EXPECTED_VERSION = "3.9.14"
 
 
 def _read(path: str) -> str:
@@ -296,7 +296,7 @@ class TestTabSwitchScrollReset3911(unittest.TestCase):
 
 
 class TestVersion3911(unittest.TestCase):
-    """版本三处一致 3.9.13。"""
+    """版本三处一致 3.9.14。"""
 
     def test_version_py_package_json_and_history_agree(self):
         version_py = _read(VERSION_PY)
@@ -335,7 +335,7 @@ class TestNoConfigKeyOrBackendChange3911(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, f"git diff 失败：{result.stderr}")
         changed = [line for line in result.stdout.splitlines() if line.strip()]
-        self.assertEqual(changed, [], f"3.9.13 不应动配置键定义：{changed}")
+        self.assertEqual(changed, [], f"3.9.14 不应动配置键定义：{changed}")
 
     def test_no_backend_logic_files_changed(self):
         """本版只改前端三处 + 版本 + 测试，后端目录须干净。"""
@@ -357,7 +357,7 @@ class TestNoConfigKeyOrBackendChange3911(unittest.TestCase):
             and "__pycache__" not in line
             and "/dist/" not in line
         ]
-        self.assertEqual(unexpected, [], f"3.9.13 不应动后端逻辑：{unexpected}")
+        self.assertEqual(unexpected, [], f"3.9.14 不应动后端逻辑：{unexpected}")
 
 
 if __name__ == "__main__":

@@ -3,9 +3,9 @@
 A/B/C 三 lane 的改动只做呈现，不改后端逻辑；本文件把 3.9.10 的
 交付点锁死：
 
-- 版本三处一致 3.9.13（3.9.12 升版时断言随版本翻到 3.9.13，类名/方法名
+- 版本三处一致 3.9.14（3.9.13 升版时断言随版本翻到 3.9.14，类名/方法名
   保留历史名）：version.py 的 VERSION、package.v3.json 的 version 与
-  history v3.9.13 键；__init__.py 的 plugin_version 引用 VERSION 而非硬编码。
+  history v3.9.14 键；__init__.py 的 plugin_version 引用 VERSION 而非硬编码。
 - 262 键零丢失：口径以 src/config/fields.js 与 src/config/fields/*.js
   的字段定义为准——唯一键 258（每键恰定义一次），组装后总数 262
   （258 + 4 跨组复用键，见 tests/test_config_regroup_1_29_5.py 的
@@ -71,7 +71,7 @@ THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 VITE_CONFIG = os.path.join(FRONTEND, "vite.config.js")
 PACKAGE_JSON_FE = os.path.join(FRONTEND, "package.json")
 
-EXPECTED_VERSION = "3.9.13"
+EXPECTED_VERSION = "3.9.14"
 # 字段定义口径：唯一键 258，组装总数 262（258 + 4 跨组复用）。
 EXPECTED_UNIQUE_KEYS = 258
 EXPECTED_TOTAL_KEYS = 262
@@ -279,7 +279,7 @@ def _media_block(source: str, query: str) -> str:
 
 
 class TestVersion3910(unittest.TestCase):
-    """版本三处一致 3.9.13（类名保留历史名）。"""
+    """版本三处一致 3.9.14（类名保留历史名）。"""
 
     def test_version_py_package_json_and_history_agree(self):
         version_py = _read(VERSION_PY)
