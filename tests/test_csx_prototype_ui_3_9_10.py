@@ -3,9 +3,9 @@
 A/B/C 三 lane 的改动只做呈现，不改后端逻辑；本文件把 3.9.10 的
 交付点锁死：
 
-- 版本三处一致 3.9.12（3.9.11 升版时断言随版本翻到 3.9.12，类名/方法名
+- 版本三处一致 3.9.13（3.9.12 升版时断言随版本翻到 3.9.13，类名/方法名
   保留历史名）：version.py 的 VERSION、package.v3.json 的 version 与
-  history v3.9.12 键；__init__.py 的 plugin_version 引用 VERSION 而非硬编码。
+  history v3.9.13 键；__init__.py 的 plugin_version 引用 VERSION 而非硬编码。
 - 262 键零丢失：口径以 src/config/fields.js 与 src/config/fields/*.js
   的字段定义为准——唯一键 258（每键恰定义一次），组装后总数 262
   （258 + 4 跨组复用键，见 tests/test_config_regroup_1_29_5.py 的
@@ -17,13 +17,11 @@ A/B/C 三 lane 的改动只做呈现，不改后端逻辑；本文件把 3.9.10 
   剥离后不计）。
 - Vuetify 只剩薄壳 v-app / v-icon / v-avatar / v-img /
   v-skeleton-loader / v-progress-circular；其余 v-* 一律清掉，例外
-  只有下面两类，测试里显式列出、逐项计数，静默新增即失败：
-  (a) Config.vue 的挂载壳——PluginWorkbench 与 AppPageDashboard 各
-      1 处 v-dialog。评估结论：保留。v-dialog 提供 teleport 到 body、
-      全屏移动端（:fullscreen="isMobile"）、62rem 定宽与
-      dialogContentClass 主题同步；改原型 .overlay/.sheet 须重做
-      ESC/遮罩/主题同步，且会动 §4 滚动修复所依赖的挂载链，
-      属设置页最高风险面，D lane 不冒险。
+  只有下面一类，测试里显式列出、逐项计数，静默新增即失败：
+  (a) 3.9.13 已删：Config.vue 的挂载壳——PluginWorkbench 与
+      AppPageDashboard 各 1 处 v-dialog 在 3.9.13 改页切换时删除
+      （CsxWindow v-if + Config v-else 整页渲染，:page-mode="true"），
+      不再是例外；两壳的 v-dialog 计数现为 0。
   (b) 3.9.9 既有残留——dashboard/ 与 dashboard/channel/ 五个文件
       （ChannelManager / RuntimeCard / ChannelCard /
       ChannelDetailDrawer / ChannelEditDialog），A/B/C lane 均未动，
@@ -73,7 +71,7 @@ THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 VITE_CONFIG = os.path.join(FRONTEND, "vite.config.js")
 PACKAGE_JSON_FE = os.path.join(FRONTEND, "package.json")
 
-EXPECTED_VERSION = "3.9.12"
+EXPECTED_VERSION = "3.9.13"
 # 字段定义口径：唯一键 258，组装总数 262（258 + 4 跨组复用）。
 EXPECTED_UNIQUE_KEYS = 258
 EXPECTED_TOTAL_KEYS = 262
@@ -91,9 +89,8 @@ VUETIFY_SHELL = {
 # 非薄壳 v-* 例外（显式列出、逐项计数；见模块 docstring 的 (a)(b)）。
 # key：相对 SRC 的路径；value：该文件内允许的非薄壳件 → 出现次数。
 VUETIFY_NON_SHELL_EXCEPTIONS = {
-    # (a) Config.vue 的挂载壳：保留，见模块 docstring。
-    "components/AppPageDashboard.vue": {"v-dialog": 1},
-    "components/PluginWorkbench.vue": {"v-dialog": 1},
+    # (a) 3.9.13 已删：PluginWorkbench 与 AppPageDashboard 的 v-dialog
+    # 配置壳改页切换，两文件不再是例外（v-dialog 计数为 0）。
     # (b) 3.9.9 既有残留（A/B/C lane 未动，与 HEAD 一致；渠道管理无原型页）。
     "components/dashboard/ChannelManager.vue": {
         "v-chip": 4,
@@ -282,7 +279,7 @@ def _media_block(source: str, query: str) -> str:
 
 
 class TestVersion3910(unittest.TestCase):
-    """版本三处一致 3.9.12（类名保留历史名）。"""
+    """版本三处一致 3.9.13（类名保留历史名）。"""
 
     def test_version_py_package_json_and_history_agree(self):
         version_py = _read(VERSION_PY)

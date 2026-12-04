@@ -742,3 +742,41 @@
   margin:0; padding:13px 16px 10px;
   background:linear-gradient(90deg, rgba(91,207,250,.13), rgba(245,171,185,.13));
 }
+
+/* ==========================================================================
+   3.9.13 A lane — 首页文本超宽 + 系统状态图标对齐（无头 Chromium 实测，
+   390×844 与 886×1920 两档，见汇报）。只收三处实测缺陷，不动原型正文
+   一行、不改模板、不改行为、不增删改配置键；桌面端已过的布局不动。
+   --------------------------------------------------------------------------
+   (1) 长路径 .pv 画出卡片：原型 `.pbox .pv` 自带 nowrap + overflow:hidden
+   + text-overflow:ellipsis，但 .pv 是行内 <span>——行内元素上宽
+   度/overflow/ellipsis 全不生效，469–507px 宽的长路径原样画出 .pbox，
+   390px 档右缘 552–590px、886px 档右缘 963.5px（右列那格出视口）。
+   修：.pv 改 display:block，宽度取 .pcol 内容宽，省略号接管；
+   .pcol 的 min-width:0（原型已有）+ .pbox 的 min-width:0（原型已有）
+   不用再动。实测修后 pipe scrollWidth == clientWidth（312 / 796）。
+   (2) 账户名 .acct 顶出卡片：.acct 是 flex，头像 flex:none，但名/
+   副标题的父 <div> 无类名、无 min-width:0，flex 项默认 min-width:auto，
+   无空格拉丁长用户名（实测 483px）把整块顶到右缘 578px，.aname/.asub
+   自身又无省略，文字被 .card-in 的 overflow:hidden 生切（无 …）。
+   修：该父块 min-width:0 + .aname/.asub nowrap + 省略；中文错误文案
+   （可断行、实测不溢出）改走同一单行省略，与原型单行设计一致。
+   实测修后 acct scrollWidth == clientWidth（312 / 796）。
+   (3) 系统状态 .irow 图标比标签高 1.5px：三行、两档全是 −1.5px。
+   根因不是 flex——.ri 与 .rl 的盒子中心本已重合；是 <button> 未声明
+   font:inherit，走了 Chrome 按钮 UA 字体 Arial（实测 computed
+   font-family: Arial），其 CJK 字形墨水盒 15px，在 20px 行盒内视觉
+   中心比行盒中心低 1.5px，而 18px 图标按行盒居中。原型里 .tile/.btn/
+   .nav-item 等按钮全有 font:inherit，唯独 .irow 漏了；卡头 h2 与格子
+   （走 --csx-font-sans，即 115STRM apple-theme 的 --p115-font-sans
+   同款栈）实测 delta 均为 0。修：.irow 补 font:inherit，实测 delta
+   0.0（两档）；只改行高归一（line-height:18px）反而剩 +0.5px，不取。
+   .pbox/.acct/.runtime-line 的图标本就与其两行文本块中心重合（实测
+   pi cy == pcol cy、avatar cy == nameBlock cy、mark cy == copy cy），
+   不是未对齐，不动。
+   ========================================================================== */
+.irow{ font:inherit; }
+.pbox .pv{ display:block; }
+.acct > div:not(.avatar){ min-width:0; }
+.acct .aname,
+.acct .asub{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

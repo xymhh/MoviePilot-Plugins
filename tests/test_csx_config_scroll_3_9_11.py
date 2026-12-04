@@ -33,9 +33,10 @@ min-height:auto 时自动最小尺寸取内容高度，主区顶出根节点、D
   stageScrollRef.value?.scrollTo({top: 0, behavior: "smooth"})；
   三级子页签回顶由 ConfigSection.vue 的 scrollStageToTop 经最近祖先
   .stage-scroll 做（见 tests/test_csx_config_structure_3_9_12.py）。
-- 两个挂载壳 PluginWorkbench.vue / AppPageDashboard.vue 的
-  :fullscreen 判定仍是 smAndDown（<960px），与宿主
-  PluginConfigDialog 的 !mdAndUp 对齐（3.9.11 未动）。
+- 两个挂载壳 PluginWorkbench.vue / AppPageDashboard.vue 的 v-dialog
+  配置壳在 3.9.13 已删，改与 CsxWindow 同级页切换（configView 态 +
+  Config v-else 整页渲染，:page-mode="true"）；:fullscreen 判定与
+  isMobile 随弹窗一并删除，不再与宿主 PluginConfigDialog 对齐。
 
 测试：静态源码断言（读源码文本，不启动构建、不碰线上实例）。
 手机端真机验证只能由 Howard 在手机上做，本文件不断言任何移动端
@@ -65,7 +66,7 @@ PACKAGE_JSON = os.path.join(REPO_ROOT, "package.v3.json")
 INIT_PY = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "__init__.py")
 FIELDS_DIR = os.path.join(SRC, "config")
 
-EXPECTED_VERSION = "3.9.12"
+EXPECTED_VERSION = "3.9.13"
 
 
 def _read(path: str) -> str:
@@ -239,25 +240,33 @@ class TestConfigDialogScrollChain3911(unittest.TestCase):
 
 
 class TestConfigDialogFullscreen3911(unittest.TestCase):
-    """两个挂载壳全屏断点与宿主对齐到 <960px。"""
+    """3.9.13：两个挂载壳的 v-dialog 配置壳已删，改页切换——本类只锁
+    “弹窗已不在”，页切换的接线由 tests/test_csx_page_switch_3_9_13.py
+    逐项断言。"""
 
-    def test_fullscreen_uses_sm_and_down_not_xs(self):
+    def test_no_dialog_shell_left_in_either_shell(self):
         for path in (WORKBENCH, APP_PAGE_DASHBOARD):
             source = _read(path)
-            self.assertIn(':fullscreen="isMobile"', source,
-                        f"{path} 配置弹窗须保留 :fullscreen 绑定")
-            self.assertIn("smAndDown", source,
-                        f"{path} isMobile 须用 smAndDown（<960px），xs 只覆盖 <600px")
-            self.assertNotIn("display.xs.value", source,
-                            f"{path} isMobile 不得再只用 display.xs")
-            self.assertIn("window.innerWidth <= 960", source,
-                        f"{path} 全屏断点须覆盖正好 960px 的 1px 缝")
+            self.assertNotIn("<v-dialog", source,
+                            f"{path} 的 v-dialog 配置壳已删（3.9.13 改页切换）")
+            self.assertNotIn(':fullscreen="isMobile"', source,
+                            f"{path} 不得再有 :fullscreen 绑定")
+            self.assertNotIn('attach="body"', source,
+                            f"{path} 不得再有 attach=body")
+            self.assertNotIn("isMobile", source,
+                            f"{path} isMobile 须随弹窗删除")
+            self.assertNotIn("configVisible", source,
+                            f"{path} configVisible 须改名 configView")
 
-    def test_dialog_shell_unchanged(self):
+    def test_config_switches_as_page_not_dialog(self):
         for path in (WORKBENCH, APP_PAGE_DASHBOARD):
             source = _read(path)
-            self.assertIn('attach="body"', source, "弹窗仍 teleport 到 body")
-            self.assertIn('max-width="62rem"', source, "弹窗 62rem 定宽不动")
+            self.assertIn('v-if="!configView"', source,
+                        f"{path} CsxWindow 须加 v-if=!configView")
+            self.assertIn(':page-mode="true"', source,
+                        f"{path} Config 须以 :page-mode=true 整页渲染")
+            self.assertIn("configView.value = true", source,
+                        f"{path} openConfig 成功后须置 configView=true")
 
 
 class TestTabSwitchScrollReset3911(unittest.TestCase):
@@ -287,7 +296,7 @@ class TestTabSwitchScrollReset3911(unittest.TestCase):
 
 
 class TestVersion3911(unittest.TestCase):
-    """版本三处一致 3.9.12。"""
+    """版本三处一致 3.9.13。"""
 
     def test_version_py_package_json_and_history_agree(self):
         version_py = _read(VERSION_PY)
@@ -326,7 +335,7 @@ class TestNoConfigKeyOrBackendChange3911(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, f"git diff 失败：{result.stderr}")
         changed = [line for line in result.stdout.splitlines() if line.strip()]
-        self.assertEqual(changed, [], f"3.9.12 不应动配置键定义：{changed}")
+        self.assertEqual(changed, [], f"3.9.13 不应动配置键定义：{changed}")
 
     def test_no_backend_logic_files_changed(self):
         """本版只改前端三处 + 版本 + 测试，后端目录须干净。"""
@@ -348,7 +357,7 @@ class TestNoConfigKeyOrBackendChange3911(unittest.TestCase):
             and "__pycache__" not in line
             and "/dist/" not in line
         ]
-        self.assertEqual(unexpected, [], f"3.9.12 不应动后端逻辑：{unexpected}")
+        self.assertEqual(unexpected, [], f"3.9.13 不应动后端逻辑：{unexpected}")
 
 
 if __name__ == "__main__":

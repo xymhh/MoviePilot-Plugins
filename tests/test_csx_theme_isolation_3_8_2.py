@@ -74,11 +74,11 @@ REQUIRED_V_UTILITY_VARS = (
 # 含 v-dialog 的文件：相对路径 -> useCsxHostTheme 的相对 import。
 # 3.9.10：ConfigAutoSubscribeTestDialog 等 6 个弹层已换成原型 SHEET
 #（见 SHEET_DIALOG_FILES_3910），只剩这 4 个文件仍用 v-dialog（共 4 个）。
+# 3.9.13：AppPageDashboard 与 PluginWorkbench 的 v-dialog 配置壳已删
+#（改页切换），只剩 2 个文件仍用 v-dialog（共 2 个）。
 DIALOG_FILES = {
     "components/dashboard/channel/ChannelEditDialog.vue": "../../../composables/useCsxHostTheme.js",
     "components/dashboard/ChannelManager.vue": "../../composables/useCsxHostTheme.js",
-    "components/AppPageDashboard.vue": "../composables/useCsxHostTheme.js",
-    "components/PluginWorkbench.vue": "../composables/useCsxHostTheme.js",
 }
 
 # 3.9.10 换成原型 SHEET 的弹层：相对路径 -> useCsxHostTheme 的相对
@@ -299,8 +299,9 @@ class TestDialogOverlayScope(unittest.TestCase):
 
     def test_every_dialog_has_overlay_content_class(self):
         # 3.9.10：6 个弹层已换原型 SHEET（Teleport + .overlay/.sheet，
-        # 不再是 v-dialog），只剩 4 个文件仍用 v-dialog。两边各按自家
-        # 形态断言隔离：v-dialog 仍挂 dialogContentClass；SHEET 弹层
+        # 不再是 v-dialog），只剩 4 个文件仍用 v-dialog。3.9.13：两壳的
+        # v-dialog 配置壳已删（改页切换），只剩 2 个文件仍用 v-dialog。
+        # 两边各按自家形态断言隔离：v-dialog 仍挂 dialogContentClass；SHEET 弹层
         # 用自带 csx-scope + data-csx-theme 的 .overlay 壳兜住。
         total = 0
         for relpath, import_path in DIALOG_FILES.items():
@@ -326,7 +327,7 @@ class TestDialogOverlayScope(unittest.TestCase):
                 source,
                 f"{relpath} 应解构 dialogContentClass",
             )
-        self.assertEqual(total, 4, "v-dialog 总数应是 4 个（3.9.10 另 6 个已换原型 SHEET）")
+        self.assertEqual(total, 2, "v-dialog 总数应是 2 个（3.9.10 另 6 个已换原型 SHEET，3.9.13 两壳的配置壳已删）")
         for relpath, (import_path, sheet_class) in SHEET_DIALOG_FILES_3910.items():
             source = _src(relpath)
             self.assertNotIn("<v-dialog", source, f"{relpath} 已换原型 SHEET，不应再有 v-dialog")
@@ -439,11 +440,11 @@ class TestVersion383Consistent(unittest.TestCase):
         # 3.8.6：沿 3.8.5 的先例（旧文件版本断言跟当前版本走，名不变），
         # 值与发版说明键改为 3.8.6；断言词改为 3.8.6 说明里实际有的词。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.12"', version_py)
+        self.assertIn('VERSION = "3.9.13"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.12")
+        self.assertEqual(entry["version"], "3.9.13")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("复刻原型", notes)

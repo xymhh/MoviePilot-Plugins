@@ -3,7 +3,7 @@
     .dock + .sgroup/.srow/.switch/.field/.btn/.badge，见
     styles/csx-prototype.css）；Vuetify 只剩薄壳 v-icon，提示走原型
     .toast，不再用 v-snackbar/v-dialog 等。 -->
-  <div ref="configRootRef" class="cloud-subscribe-config csx-scope">
+  <div ref="configRootRef" class="cloud-subscribe-config csx-scope" :class="{ 'config-page-mode': pageMode }">
     <div class="config-shell">
       <div class="config-layout config-body">
         <!-- 左侧通顶侧边栏：融合品牌标题，结构化层级与精致底座 -->
@@ -21,10 +21,10 @@
       @search-select="onSearchSelect"
       :show-switch="showSwitch"
       :dirty="isDirty"
-      @back-to-overview="emit('back-to-overview')"
+      @back-to-overview="requestExit('back-to-overview')"
       @nav-click="onNavClick"
       @switch="emit('switch')"
-      @close="emit('close')" />
+      @close="requestExit('close')" />
 
         <!-- 右侧主界面 -->
         <main class="config-main">
@@ -64,11 +64,11 @@
                 type="button"
                 class="btn primary sm"
                 title="返回总览"
-                @click="emit('back-to-overview')">
+                @click="requestExit('back-to-overview')">
                 <v-icon size="15" icon="mdi-arrow-left" />
                 <span>返回总览</span>
               </button>
-              <button type="button" class="btn ghost icon" title="关闭" @click="emit('close')">
+              <button type="button" class="btn ghost icon" title="关闭" @click="requestExit('close')">
                 <v-icon size="18" icon="mdi-close" />
               </button>
             </div>
@@ -294,6 +294,20 @@
     <!-- 3.8.1：智能体检弹窗（DoctorDialog，复用 DriveTab 的 DoctorPanel，
       打开即自动体检；此前未在设置页挂载）。 -->
     <DoctorDialog v-model="doctorVisible" :api="api" :plugin-id="pluginId || 'CloudSubscribeX'" />
+    <!-- 3.9.13：脏守卫确认（115STRM pendingExitEvent 同款最小版）——
+      退出时有未保存修改先拦下；保存并退出（save() 成功才退出，失败
+      留页）或放弃修改退出；取消则留在页内。 -->
+    <ConfirmDialog
+      v-model="unsavedDialog"
+      title="有未保存的修改"
+      body="退出将丢失未保存的修改。保存后退出，或放弃修改直接退出。"
+      confirm-text="保存并退出"
+      :loading="saving"
+      @confirm="saveAndLeave">
+      <button type="button" class="btn ghost sm" :disabled="saving" @click="discardAndLeave">
+        放弃修改并退出
+      </button>
+    </ConfirmDialog>
     <QrCodeDialog v-show="qrVisible" v-model="qrVisible" :api="api" :provider="qrProvider" :plugin-id="pluginId || sourcePluginId || 'CloudSubscribeX'" @success="handleQrSuccess" />
     <DirectoryDialog
       v-show="directoryVisible"
@@ -389,6 +403,7 @@ import {createTabSections, SUBSCRIBE_SYNC_SUBVIEWS, subscribeSyncSubSections} fr
 import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 
 const DoctorDialog = defineAsyncComponent(() => import("./dialogs/DoctorDialog.vue"));
+const ConfirmDialog = defineAsyncComponent(() => import("./dialogs/ConfirmDialog.vue"));
 const QrCodeDialog = defineAsyncComponent(() => import("./dialogs/QrCodeDialog.vue"))
 const DirectoryDialog = defineAsyncComponent(() => import("./dialogs/DirectoryDialog.vue"));
 
@@ -398,6 +413,11 @@ const props = defineProps({
   pluginId: {type: String, default: ""},
   sourcePluginId: {type: String, default: ""},
   showSwitch: { type: Boolean, default: true },
+  // 3.9.13：页模式——工作台 / 独立仪表盘把 Config 与 CsxWindow 同级
+  // 页切换时传 true：根节点铺满挂载区（见末尾 .config-page-mode），
+  // 不再按弹窗尺寸；齿轮链直挂仍走默认 false，弹窗尺寸与 layout
+  // 上报一行不动。
+  pageMode: { type: Boolean, default: false },
   // 3.8.5：宿主把官方 SDK v1 经 :host-sdk 传给联邦入口组件（见
   // PluginHostProps.hostSdk）；主题同步改走 SDK 的 environment 能力。
   hostSdk: { type: Object, default: null },
@@ -694,6 +714,32 @@ function restoreConfig() {
   try {
     Object.assign(config, JSON.parse(savedSnapshot.value))
   } catch {}
+}
+
+// 3.9.13：脏守卫（115STRM pendingExitEvent 同款最小版）——此前 @close /
+// @back-to-overview 两条退出路径都是直发 emit，未保存修改无声丢失
+// （顶栏副标题“自动保护未保存变更”并无拦截实现）。只补退出确认，
+// 不扩大范围：不脏直接退出；脏则弹确认，保存成功才退出，保存失败
+// 留页（toast 已报保存失败），放弃则丢弃修改退出。
+const pendingExitEvent = ref("close")
+const unsavedDialog = ref(false)
+function requestExit(event) {
+  if (isDirty.value) {
+    pendingExitEvent.value = event
+    unsavedDialog.value = true
+    return
+  }
+  emit(event)
+}
+function discardAndLeave() {
+  unsavedDialog.value = false
+  emit(pendingExitEvent.value)
+}
+async function saveAndLeave() {
+  const ok = await save()
+  if (!ok) return
+  unsavedDialog.value = false
+  emit(pendingExitEvent.value)
 }
 
 // 3.9.1：全局“显示高级设置”开关已删；高级收拢也已撤（fields.js
@@ -1954,7 +2000,9 @@ function handleConfigShortcuts(event) {
 onMounted(async () => {
   window.addEventListener("message", handleHdhiveOAuthMessage)
   window.addEventListener("keydown", handleConfigShortcuts)
-  emit("layout", { maxWidth: "62rem" })
+  // 3.9.13：页模式下 Config 不再是弹窗，宿主不需要按 62rem 定宽布
+  // 局——layout 上报只在齿轮链（!pageMode）发，页模式不发。
+  if (!props.pageMode) emit("layout", { maxWidth: "62rem" })
   try {
     await Promise.all([loadOptions("base"), loadOptions("search")]);
   } catch (e) {
@@ -2229,6 +2277,17 @@ watch(
     -webkit-overflow-scrolling: touch;
     overflow-x: hidden;
   }
+}
+
+/* 3.9.13：页模式（工作台 / 独立仪表盘同级页切换，:page-mode="true"）——
+   根节点铺满挂载区，不再按弹窗尺寸。双类特异度（0,2,0）+ 后置位置，
+   压过 ≤960px 块的 92dvh 定高与 ≤768px 的 :global overlay 尺寸规则；
+   那两条一行不动，齿轮链仍靠它们。 */
+.cloud-subscribe-config.config-page-mode {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
 }
 
 </style>
