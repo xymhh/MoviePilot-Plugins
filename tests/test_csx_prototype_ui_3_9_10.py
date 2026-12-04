@@ -3,9 +3,9 @@
 A/B/C 三 lane 的改动只做呈现，不改后端逻辑；本文件把 3.9.10 的
 交付点锁死：
 
-- 版本三处一致 3.9.11（3.9.10 升版时断言随版本翻到 3.9.11，类名/方法名
+- 版本三处一致 3.9.12（3.9.11 升版时断言随版本翻到 3.9.12，类名/方法名
   保留历史名）：version.py 的 VERSION、package.v3.json 的 version 与
-  history v3.9.11 键；__init__.py 的 plugin_version 引用 VERSION 而非硬编码。
+  history v3.9.12 键；__init__.py 的 plugin_version 引用 VERSION 而非硬编码。
 - 262 键零丢失：口径以 src/config/fields.js 与 src/config/fields/*.js
   的字段定义为准——唯一键 258（每键恰定义一次），组装后总数 262
   （258 + 4 跨组复用键，见 tests/test_config_regroup_1_29_5.py 的
@@ -73,7 +73,7 @@ THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 VITE_CONFIG = os.path.join(FRONTEND, "vite.config.js")
 PACKAGE_JSON_FE = os.path.join(FRONTEND, "package.json")
 
-EXPECTED_VERSION = "3.9.11"
+EXPECTED_VERSION = "3.9.12"
 # 字段定义口径：唯一键 258，组装总数 262（258 + 4 跨组复用）。
 EXPECTED_UNIQUE_KEYS = 258
 EXPECTED_TOTAL_KEYS = 262
@@ -282,7 +282,7 @@ def _media_block(source: str, query: str) -> str:
 
 
 class TestVersion3910(unittest.TestCase):
-    """版本三处一致 3.9.11（类名保留历史名）。"""
+    """版本三处一致 3.9.12（类名保留历史名）。"""
 
     def test_version_py_package_json_and_history_agree(self):
         version_py = _read(VERSION_PY)
@@ -456,45 +456,81 @@ class TestWindowShellAndMobileScroll3910(unittest.TestCase):
         self.assertIn("flex: none;", window_block.group(1))
 
     def test_mobile_doc_scroll_in_prototype_and_theme(self):
-        for path, selectors in (
-            (PROTOTYPE_CSS, (".scroll", ".config-body", ".stage", ".stage-scroll")),
-            (THEME_CSS, (".csx-window-body", ".csx-stage-scroll")),
-        ):
-            block = _media_block(_read(path), "max-width:700px")
-            if not block:
-                block = _media_block(_read(path), "max-width: 700px")
-            self.assertTrue(block, f"{path} 缺少 ≤700px 媒体查询")
-            for selector in selectors:
-                self.assertIn(selector, block, f"{path} ≤700px 缺少 {selector}")
-                seg = block[block.find(selector) :]
-                seg = seg[: seg.find("}")]
-                self.assertIn("overflow", seg, f"{path} {selector} 未解除 overflow")
-                self.assertIn("visible", seg, f"{path} {selector} 未改 overflow:visible")
-            self.assertIn("position:sticky", block.replace(" ", ""), f"{path} Dock 未 sticky")
-            self.assertIn("bottom:0", block.replace(" ", ""), f"{path} Dock 未吸底")
+        # 3.9.12：原型 ≤700px 块的 .config-body/.stage/.stage-scroll 三行已删
+        # （只属于配置页 Config.vue，配置页自 3.9.12 起改回内层滚动，≤700px
+        # 再把它们强制 overflow:visible 会直接拆掉手机端滚动体）；首页
+        # 文档滚动只靠 .window/.view/.scroll，不受影响。主题 CSS 不动。
+        proto = _media_block(_read(PROTOTYPE_CSS), "max-width:700px")
+        if not proto:
+            proto = _media_block(_read(PROTOTYPE_CSS), "max-width: 700px")
+        self.assertTrue(proto, f"{PROTOTYPE_CSS} 缺少 ≤700px 媒体查询")
+        seg = proto[proto.find(".scroll") :]
+        seg = seg[: seg.find("}")]
+        self.assertIn("overflow", seg, "原型 ≤700px 缺少 .scroll 的 overflow 释放")
+        self.assertIn("visible", seg, "原型 ≤700px .scroll 未改 overflow:visible")
+        for selector in (".config-body", ".stage", ".stage-scroll"):
+            self.assertIsNone(
+                re.search(re.escape(selector) + r"\s*\{", proto),
+                f"原型 ≤700px 不得再有 {selector} 规则（配置页已改回内层滚动）",
+            )
+        self.assertIn("position:sticky", proto.replace(" ", ""), "原型 Dock 未 sticky")
+        self.assertIn("bottom:0", proto.replace(" ", ""), "原型 Dock 未吸底")
+        # 主题 CSS：首页窗口体仍走文档滚动，不动。
+        block = _media_block(_read(THEME_CSS), "max-width:700px")
+        if not block:
+            block = _media_block(_read(THEME_CSS), "max-width: 700px")
+        self.assertTrue(block, f"{THEME_CSS} 缺少 ≤700px 媒体查询")
+        for selector in (".csx-window-body", ".csx-stage-scroll"):
+            self.assertIn(selector, block, f"{THEME_CSS} ≤700px 缺少 {selector}")
+            seg = block[block.find(selector) :]
+            seg = seg[: seg.find("}")]
+            self.assertIn("overflow", seg, f"{THEME_CSS} {selector} 未解除 overflow")
+            self.assertIn("visible", seg, f"{THEME_CSS} {selector} 未改 overflow:visible")
+        self.assertIn("position:sticky", block.replace(" ", ""), f"{THEME_CSS} Dock 未 sticky")
+        self.assertIn("bottom:0", block.replace(" ", ""), f"{THEME_CSS} Dock 未吸底")
 
     def test_config_dialog_releases_inner_scroll_at_960px(self):
-        # 3.9.11：断点从 ≤700px 移到 ≤960px（与宿主 PluginConfigDialog
-        # 的 !mdAndUp 全屏断点对齐），根节点释放见
-        # tests/test_csx_config_scroll_3_9_11.py；此处只保留等价断言。
-        # 同一选择器在 ≤960px 串里出现多次时（3.9.9 的纵向规则在前、
-        # 3.9.11 的释放规则在后），取最后一次出现的规则体，与层叠一致。
+        # 3.9.12：3.9.11 的“根节点与内层全部放开、走弹窗内容盒滚动”已删，
+        # 改回 115STRM 内层滚动（见 tests/test_csx_config_scroll_3_9_11.py
+        # 与 tests/test_csx_config_structure_3_9_12.py）；此处只保留等价断言。
+        # 同一选择器在 ≤960px 串里出现多次时，取最后一次出现的规则体，
+        # 与层叠一致。
         config = _read(CONFIG_VUE)
         block = _media_block(config, "max-width: 960px")
         self.assertTrue(block, "Config.vue 缺少 ≤960px 媒体查询")
         self.assertNotIn(".v-", block, "≤960px 块不得写 .v- 开头的 override")
-        for selector in (".config-shell", ".config-layout", ".config-main"):
-            self.assertIn(selector, block, f"Config.vue ≤960px 缺少 {selector}")
-            seg = _last_rule_body(block, selector)
-            self.assertIsNotNone(seg, f"Config.vue ≤960px 缺少 {selector} 规则体")
-            self.assertIn("height: auto", seg, f"{selector} 未解除定高")
-            self.assertIn("overflow: visible", seg, f"{selector} 未解除 overflow:hidden")
-            self.assertIn("flex: none", seg, f"{selector} 未解除 flex:1")
-        for selector in (".config-tab-content", ".config-section-scroll"):
-            self.assertIn(selector, block, f"Config.vue ≤960px 缺少 {selector}")
-            seg = _last_rule_body(block, selector)
-            self.assertIsNotNone(seg, f"Config.vue ≤960px 缺少 {selector} 规则体")
-            self.assertIn("overflow: visible", seg, f"{selector} 未释放内层滚动")
+        # 根节点仍是定高窗口（手机 92dvh），不再放开。
+        root = _last_rule_body(block, ".cloud-subscribe-config")
+        self.assertIsNotNone(root, "Config.vue ≤960px 缺少 .cloud-subscribe-config 规则体")
+        self.assertIn("height: 92dvh", root, "手机档根节点须是定高窗口 92dvh")
+        self.assertIn("max-height: 92dvh", root, "手机档根节点 max-height 须同样是 92dvh")
+        self.assertNotIn("height: auto", root, "3.9.11 的根节点释放已删")
+        # 网格重排：layout 是 grid + 五区顺序；main 改 display:contents。
+        layout = _last_rule_body(block, ".config-layout")
+        self.assertIsNotNone(layout, "Config.vue ≤960px 缺少 .config-layout 规则体")
+        self.assertIn("display: grid", layout, "手机端 .config-layout 须改 display:grid")
+        areas = re.findall(r'"([^"]+)"', layout)
+        self.assertEqual(areas, ["topbar", "sidebar", "segbar", "stage", "dock"],
+                        f"网格区域顺序须是顶栏→侧栏→segbar→内容→Dock，实为 {areas}")
+        main = _last_rule_body(block, ".config-main")
+        self.assertIsNotNone(main, "Config.vue ≤960px 缺少 .config-main 规则体")
+        self.assertIn("display: contents", main, "手机端 .config-main 须改 display:contents")
+        # .config-shell 只去圆角去边框，不再放开定高与 overflow。
+        shell = _last_rule_body(block, ".config-shell")
+        self.assertIsNotNone(shell, "Config.vue ≤960px 缺少 .config-shell 规则体")
+        self.assertIn("border-radius: 0", shell, "手机端 .config-shell 须去圆角")
+        self.assertNotIn("height: auto", shell, "3.9.11 的 .config-shell 释放已删")
+        # .stage-scroll 是唯一滚动体：只补滚动质感，不得放开。
+        scroll = _last_rule_body(block, ".config-main-body > .stage-scroll")
+        self.assertIsNotNone(scroll, "Config.vue ≤960px 缺少 .stage-scroll 规则体")
+        self.assertIn("overscroll-behavior: contain", scroll, ".stage-scroll 须补 overscroll-behavior:contain")
+        self.assertNotIn("overflow: visible", scroll, ".stage-scroll 不得被放成 overflow:visible")
+        # .config-tab-content / .config-section-scroll 不再由 Config.vue 的
+        # ≤960px 块管（注释里仍会提到它们，故去注释后再断言）；它们的
+        # overflow:visible 在 ConfigSection.vue 基规则。
+        code = re.sub(r"/\*.*?\*/", "", block, flags=re.DOTALL)
+        self.assertNotIn(".config-tab-content", code, "≤960px 块不得再管 .config-tab-content")
+        self.assertNotIn(".config-section-scroll", code, "≤960px 块不得再管 .config-section-scroll")
 
 
 class TestFederationExposes3910(unittest.TestCase):

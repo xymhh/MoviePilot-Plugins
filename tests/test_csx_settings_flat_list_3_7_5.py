@@ -332,14 +332,16 @@ class TestNarrowScreenFlatList(unittest.TestCase):
     """390px 窄屏：扁平列表无卡片内边距，行上下堆叠，不贴边。"""
 
     def test_mobile_group_has_no_card_padding(self):
-        # 3.9.8：窄屏也不画卡片——.sgroup 在任何宽度下都只有组距（原型 CSS）；
-        # ConfigSection 的 ≤959px 规则只恢复内层滚动，不加内边距。
+        # 3.9.12：一卡一组是 intentional——每组包进 .sgroup-card（白卡 +
+        # 组头进卡头，样式在原型 CSS 的 .csx-scope .sgroup-card）；.sgroup
+        # 本身仍只有组距，不加内边距；ConfigSection 的 ≤959px 释放块已删。
         group = _style_block(PROTO_CSS, ".sgroup")
         self.assertNotIn("padding", group)
         self.assertNotIn("border-radius", group)
-        mobile = _media_block(SECTION, "@media (max-width: 959px)")
-        self.assertIn(".config-tab-content", mobile)
-        self.assertNotIn("padding: 12px 12px 14px", mobile)
+        self.assertNotIn("@media (max-width: 959px)", SECTION, "ConfigSection 的 ≤959px 释放块已删")
+        card = _style_block(PROTO_CSS, ".csx-scope .sgroup-card")
+        self.assertIn("border-radius:14px", card.replace(" ", ""), "每组白卡须是 14px 圆角")
+        self.assertIn("background:var(--card)", card.replace(" ", ""), "每组白卡须用 var(--card) 底")
 
     def test_mobile_rows_stack(self):
         # 3.9.8：窄屏行堆叠走原型 .srow.wide（≤599px 时宽行控件占满整行，
@@ -373,9 +375,17 @@ class TestNarrowScreenFlatList(unittest.TestCase):
         tab_content = _style_block(SECTION, ".config-tab-content")
         self.assertIn("max-width: 100%", tab_content)
         self.assertIn("min-width: 0", tab_content)
-        self.assertIn("overflow: hidden", tab_content)
+        # 3.9.12：横向裁剪从 .config-tab-content（overflow:hidden）移到
+        # 唯一滚动体 .stage-scroll（Config.vue ≤960px 块 overflow-x:hidden）；
+        # .config-tab-content 改 overflow:visible，不得再裁剪。
+        self.assertIn("overflow: visible", tab_content)
+        self.assertNotIn("overflow: hidden", tab_content)
         section_scroll = _style_block(SECTION, ".config-section-scroll")
-        self.assertIn("overflow-x: hidden", section_scroll)
+        self.assertIn("overflow: visible", section_scroll)
+        self.assertNotIn("overflow-x", section_scroll)
+        block960 = _media_block(CONFIG, "@media (max-width: 960px)")
+        stage_scroll = _style_block(block960, ".config-main-body > .stage-scroll")
+        self.assertIn("overflow-x: hidden", stage_scroll, "横向裁剪须在滚动体 .stage-scroll 上")
         # 3.9.8：v-row dense 的 -4px 横向负边距已随栅格删除；子页切换改原型
         # .seg（横向可滚、不撑宽容器），下拉菜单已删。
         self.assertNotIn("<v-row", SECTION)

@@ -149,12 +149,17 @@ class TestGroupFoldDefaultExpanded(unittest.TestCase):
             SECTION,
         )
 
-    def test_expand_all_collapse_all_kept(self):
-        self.assertIn("function expandAllGroups()", SECTION)
-        self.assertIn("function collapseAllGroups()", SECTION)
-        self.assertIn("全部展开", SECTION)
-        self.assertIn("全部收起", SECTION)
-        self.assertIn("group-fold-toolbar", SECTION)
+    def test_fold_toolbar_removed_3_9_12(self):
+        # 3.9.12：group-fold-toolbar 已删（原型之外）；“全部展开/全部收起”
+        # 按钮与两个函数随之删除；逐组折叠（toggleGroup）仍在。
+        # 源码注释里仍有删除说明文字，故用函数定义、元素 class 与按钮
+        # 文本断言，不用整词断言。
+        self.assertNotIn("function expandAllGroups()", SECTION)
+        self.assertNotIn("function collapseAllGroups()", SECTION)
+        self.assertNotIn(">全部展开<", SECTION)
+        self.assertNotIn(">全部收起<", SECTION)
+        self.assertNotIn('class="group-fold-toolbar"', SECTION)
+        self.assertIn("function toggleGroup(group)", SECTION)
 
     def test_headingless_groups_stay_expanded(self):
         # 无标题分组（hideHeading，如驱动 schema 的账号组）没有可点的
@@ -182,12 +187,20 @@ class TestNarrowScreenNoOverflow(unittest.TestCase):
 
     def test_no_horizontal_overflow_sources(self):
         # 内容区与卡片不得撑出父级宽度。
+        # 3.9.12：滚动体是 Config.vue 的内层 .stage-scroll——横向收敛在
+        # 它（≤960px 时 overflow-x:hidden）与 .config-tab-content 的
+        # min-width:0；.config-tab-content / .config-section-scroll 按
+        # 115STRM 架构只做 min-height:0 + overflow:visible，不再自己裁剪
+        #（否则内层滚动体被截断）。
         tab_content = _style_block(SECTION, ".config-tab-content")
         self.assertIn("max-width: 100%", tab_content)
         self.assertIn("min-width: 0", tab_content)
-        self.assertIn("overflow: hidden", tab_content)
+        self.assertIn("overflow: visible", tab_content)
         section_scroll = _style_block(SECTION, ".config-section-scroll")
-        self.assertIn("overflow-x: hidden", section_scroll)
+        self.assertIn("overflow: visible", section_scroll)
+        mobile = _media_block(CONFIG, "@media (max-width: 960px)")
+        stage_scroll = _style_block(mobile, ".config-main-body > .stage-scroll")
+        self.assertIn("overflow-x: hidden", stage_scroll)
         # 3.9.8：v-row 字段行已删（无 -4px 负边距源头），字段列与渠道
         # 下拉一并删除；segbar 自带横向滚动兜底。
         self.assertNotIn("<v-row", SECTION)

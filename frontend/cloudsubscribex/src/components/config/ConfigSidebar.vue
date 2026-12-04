@@ -46,6 +46,19 @@
         <div v-if="!searchResults.length" class="empty">没有找到相关设置</div>
       </div>
     </div>
+    <!-- 3.9.12：手机端主页签改用 AppleSegmentedControl（与二级页签
+      .segbar 同一套组件，115STRM 同款：≤960px 左栏变顶部横条，纵向
+      导航隐藏、改用分段器做主页签；同一数据源 navItems、同一
+      activeTab 状态，桌面端仍走下面纵向 .nav）。徽标计数口径不动
+      （sectionBadge：基础设置“开/关”，其余“N 开”，未就绪不渲染）。
+      显隐只由 CSS 断点控制（.nav-seg 桌面隐藏、.nav 手机隐藏），
+      不另用 JS 断点，避免与 960 断点漂移。 -->
+    <AppleSegmentedControl
+      ref="segRef"
+      class="nav-seg"
+      :model-value="activeTab"
+      :items="segItems"
+      @update:model-value="emit('nav-click', $event)" />
     <nav ref="navRef" class="nav" aria-label="配置导航">
       <button
         v-for="section in navItems"
@@ -70,6 +83,7 @@
 
 <script setup>
 import {computed, nextTick, onMounted, ref, watch} from "vue";
+import AppleSegmentedControl from "../ui/AppleSegmentedControl.vue";
 
 const props = defineProps({
   navGroups: { type: Array, default: () => [] },
@@ -126,6 +140,17 @@ function sectionBadge(section) {
   return `${props.sectionCounts[section.value] || 0} 开`
 }
 
+// 3.9.12：手机端分段器的 items——与纵向导航同一数据源 navItems，
+// 徽标口径与 sectionBadge 一致；未就绪的分组徽标为 null（分段器
+// badge 为 null 时不渲染，与纵向导航 v-if 行为一致）。
+const segItems = computed(() =>
+  navItems.value.map((section) => ({
+    value: section.value,
+    title: section.title,
+    badge: props.sectionCountsReady[section.value] ? sectionBadge(section) : null,
+  })),
+)
+
 const sidebarSearchInputRef = ref(null)
 const searchFocused = ref(false)
 
@@ -159,11 +184,28 @@ function scrollActiveNavItemIntoView() {
   if (active) active.scrollIntoView({behavior: "smooth", inline: "center", block: "nearest"})
 }
 
+/** 3.9.12：手机端分段器的激活项若在横滑轨道外，同样滚到轨道中央
+  （与纵向导航的 scrollActiveNavItemIntoView 同款；桌面端分段器
+  display:none 时 querySelector 仍能取到元素，scrollIntoView 是空操作）。 */
+const segRef = ref(null)
+function scrollActiveSegItemIntoView() {
+  const root = segRef.value?.$el
+  if (!root) return
+  const active = root.querySelector("button.active")
+  if (active) active.scrollIntoView({behavior: "smooth", inline: "center", block: "nearest"})
+}
+
 watch(
   () => props.activeTab,
-  () => nextTick(scrollActiveNavItemIntoView),
+  () => nextTick(() => {
+    scrollActiveNavItemIntoView()
+    scrollActiveSegItemIntoView()
+  }),
 )
-onMounted(() => nextTick(scrollActiveNavItemIntoView))
+onMounted(() => nextTick(() => {
+  scrollActiveNavItemIntoView()
+  scrollActiveSegItemIntoView()
+}))
 </script>
 
 <style scoped>
@@ -195,6 +237,23 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
   }
   .nav-item {
     scroll-margin-inline: 4px;
+  }
+}
+
+/* 3.9.12：手机端主页签分段器——桌面端隐藏（纵向 .nav 生效），≤960px
+   显示分段器、隐藏纵向导航（与 115STRM 一致：同一数据源、同一
+   activeTab，桌面纵向、手机分段器）。显隐只由 CSS 断点控制，不用
+   JS 断点，避免与 isMobile 的 Vuetify 断点漂移。 */
+.nav-seg {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .nav {
+    display: none;
+  }
+  .nav-seg {
+    display: inline-flex;
   }
 }
 </style>

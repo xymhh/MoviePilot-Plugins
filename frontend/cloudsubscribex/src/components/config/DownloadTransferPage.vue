@@ -39,7 +39,9 @@
   <div ref="downloadTransferScopeRef" class="csx-scope download-transfer-page">
     <!-- 3.9.1：原型下载转存页第一组。两开关只绑后端键（默认 True），
       不新增字段定义；后端路由定死不变（非 115 下本地、115 直存）。 -->
+    <!-- 3.9.12：一卡一组（.sgroup-card，见 csx-prototype.css 3.9.12 区）。 -->
     <div class="sgroup">
+      <div class="sgroup-card">
       <div class="sgroup-head">
         <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5" /><path d="M4 19.5h16" /></svg></span>
         <h3>下载与直存</h3>
@@ -75,9 +77,11 @@
           </label>
         </div>
       </div>
+      </div>
     </div>
 
     <div class="sgroup">
+      <div class="sgroup-card">
       <div class="sgroup-head">
         <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 1 0-5.7-5.7l-1.5 1.5" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 1 0 5.7 5.7L12.5 17" /></svg></span>
         <h3>链接直达转存</h3>
@@ -108,9 +112,11 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none" /></svg>
         <span>{{ transferMessage }}</span>
       </div>
+      </div>
     </div>
 
     <div class="sgroup">
+      <div class="sgroup-card">
       <div class="sgroup-head">
         <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5" /><path d="M4 19.5h16" /></svg></span>
         <h3>下载支持的网盘</h3>
@@ -137,19 +143,22 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none" /></svg>
         <span>115 是分享直存目标盘，凭证与「网盘驱动」页共用同一份 115 账号，在任一处修改都会同步到另一处。</span>
       </div>
+      </div>
     </div>
 
     <!-- 3.9.4：后 3 组（转存控制 / 本地路径与 STRM / 转存目录）由内层
       ConfigSection 按 section 下发分组渲染，与前 3 组同处本组件根
-      flex 容器，6 组扁平一列；hide-fold-toolbar 关掉内层“3 组 +
-      全部展开/全部收起”工具条，不让它把后 3 组标成独立小块。 -->
+      flex 容器，6 组扁平一列；3.9.12：hide-info-card 关掉内层子页
+      顶部信息卡——它若出现会落在第 3 组之后、页中而不是页顶
+      （本页的说明卡见第 3 组内原有的 115 蓝 banner）；内层 3 组
+      的 bezel 卡由 ConfigSection 自己包。 -->
     <ConfigSection
       v-if="section"
       :section="section"
       :config="config"
       :options="options"
       :api="api"
-      :hide-fold-toolbar="true"
+      :hide-info-card="true"
       v-bind="$attrs"
       @scan="reEmit('scan')"
       @notify="reEmit('notify')" />
@@ -175,6 +184,7 @@
               <span>分享直存走这张盘，凭证与「网盘驱动」页共用同一份 115 账号，在任一处修改都会同步到另一处。</span>
             </div>
             <div class="sgroup">
+              <div class="sgroup-card">
               <div class="sgroup-head">
                 <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4.5" /><path d="M11.5 11.5L20 3m-3.5 3.5L19 9m-5-1l2.5 2.5" /></svg></span>
                 <h3>凭证配置</h3>
@@ -195,8 +205,10 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none" /></svg>
                 <span>该网盘暂无凭证字段。</span>
               </div>
+              </div>
             </div>
             <div class="sgroup">
+              <div class="sgroup-card">
               <div class="sgroup-head">
                 <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M4 9h16M4 15h16M9 4v16M15 4v16" /></svg></span>
                 <h3>扫码登录</h3>
@@ -225,6 +237,7 @@
                 <div class="drive-qr" v-html="sheetQrSvg" />
                 <div class="drive-qr-tip">{{ qrTip(sheetDrive.value) }}</div>
                 <div class="drive-qr-sub">二维码为原型占位图。扫码确认后，登录凭证会自动回填到上一页的凭证字段，无需手动粘贴。</div>
+              </div>
               </div>
             </div>
           </div>

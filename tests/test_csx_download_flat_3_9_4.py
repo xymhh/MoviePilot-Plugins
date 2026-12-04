@@ -136,8 +136,9 @@ class TestTransferPageUnifiesSixGroups(unittest.TestCase):
         self.assertIn("defineOptions({ inheritAttrs: false })", script)
         self.assertRegex(script, r"section: \{ type: Object, default: null \}")
         self.assertIn("function reEmit(event)", script)
-        # 内层 ConfigSection：按 section 渲染 + $attrs 透传 + 关掉折叠
-        # 工具条；scan / notify 因已声明须显式转发。
+        # 内层 ConfigSection：按 section 渲染 + $attrs 透传；3.9.12：
+        # group-fold-toolbar 已删，hide-fold-toolbar 绑定随之删除，改关
+        # 子页顶部信息卡（hide-info-card）；scan / notify 因已声明须显式转发。
         inner = re.search(
             r"<ConfigSection\b.*?(?:/>|</ConfigSection>)", template, flags=re.DOTALL
         )
@@ -145,7 +146,8 @@ class TestTransferPageUnifiesSixGroups(unittest.TestCase):
         tag = inner.group(0)
         self.assertIn(':section="section"', tag)
         self.assertIn('v-bind="$attrs"', tag)
-        self.assertIn(':hide-fold-toolbar="true"', tag)
+        self.assertIn(':hide-info-card="true"', tag)
+        self.assertNotIn(":hide-fold-toolbar", tag)
         self.assertIn('@scan="reEmit(\'scan\')"', tag)
         self.assertIn('@notify="reEmit(\'notify\')"', tag)
 
@@ -207,17 +209,28 @@ class TestSavePathPreserved(unittest.TestCase):
             self.assertIn('@save="emit(\'save\')"', template)
 
 
-class TestFoldToolbarCanHide(unittest.TestCase):
-    """ConfigSection 折叠工具条可关，默认不关（其他面不受影响）。"""
+class TestFoldToolbarRemoved3_9_12(unittest.TestCase):
+    """3.9.12：group-fold-toolbar 已删（原型之外，115STRM 没有它）——
+    hideFoldToolbar prop 与工具条模板一并删除；逐组折叠（toggleGroup）
+    不受影响。"""
 
-    def test_hide_fold_toolbar_prop(self):
+    def test_hide_fold_toolbar_prop_removed(self):
         script = _script(_read(CONFIG_SECTION))
-        self.assertRegex(
+        self.assertNotRegex(
             script, r"hideFoldToolbar: \{ type: Boolean, default: false \}"
         )
         template = _template(_read(CONFIG_SECTION))
-        # 3.9.8：折叠工具条是原生 div（&& 后无空格是源码现状）。
-        self.assertIn('v-if="visibleGroups.length > 1 &&!hideFoldToolbar"', template)
+        # 模板注释里仍有“group-fold-toolbar 已删”的说明文字，故用元素
+        # class 与原 v-if 断言，不用整词断言。
+        self.assertNotIn('class="group-fold-toolbar"', template)
+        self.assertNotIn("visibleGroups.length > 1 &&!hideFoldToolbar", template)
+        self.assertNotIn("function expandAllGroups()", script)
+        self.assertNotIn("function collapseAllGroups()", script)
+
+    def test_per_group_collapse_kept(self):
+        script = _script(_read(CONFIG_SECTION))
+        self.assertIn("function toggleGroup(group)", script)
+        self.assertIn("function isGroupExpanded(group)", script)
 
 
 if __name__ == "__main__":

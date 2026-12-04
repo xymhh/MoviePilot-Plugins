@@ -386,7 +386,7 @@ class TestP1Backend(unittest.TestCase):
         result = DiagnosticApi(FakeOwner()).api_vue_diagnostic_export()
         self.assertTrue(result.get("success"))
         data = result["data"]
-        self.assertEqual(data["version"], "3.9.11")
+        self.assertEqual(data["version"], "3.9.12")
         self.assertEqual(
             set(data), {"version", "generated_at", "config", "logs", "logs_note", "doctor"}
         )
@@ -401,11 +401,11 @@ class TestP1Backend(unittest.TestCase):
 
     def test_version_consistent_3_9_7(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.11"', version_py)
+        self.assertIn('VERSION = "3.9.12"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.11")
+        self.assertEqual(entry["version"], "3.9.12")
         self.assertIn("v3.9.8", entry["history"])
 
 
