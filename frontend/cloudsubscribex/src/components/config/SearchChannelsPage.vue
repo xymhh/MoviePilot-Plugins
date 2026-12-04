@@ -36,6 +36,7 @@
         <h3>搜索缓存</h3>
       </div>
       <ConfigSection
+        :hide-info-card="true"
         :section="{ value: 'search-cache', title: '搜索缓存', groups: cacheGroups }"
         :config="config"
         :options="options"
@@ -45,7 +46,9 @@
         @notify="reEmit('notify')" />
     </div>
 
+    <!-- 3.9.12：一卡一组（.sgroup-card，见 csx-prototype.css 3.9.12 区）。 -->
     <div class="sgroup">
+      <div class="sgroup-card">
       <div class="sgroup-head">
         <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></span>
         <h3>搜索渠道</h3>
@@ -104,9 +107,11 @@
           </button>
         </div>
       </div>
+      </div>
     </div>
 
     <div class="sgroup">
+      <div class="sgroup-card">
       <div class="sgroup-head">
         <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h9M18 7h1.5M5 12h3M12 12h7.5M5 17h11M20 17h-.5" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="17" r="2" /></svg></span>
         <h3>搜索顺序</h3>
@@ -147,6 +152,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.8 19.5h18.4L12 4z" /><path d="M12 10v4.2" /><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none" /></svg>
         <span>请先在搜索顺序中选择至少一种资源类型</span>
       </div>
+      </div>
     </div>
 
     <div v-if="proxyGroups.length" class="sgroup">
@@ -155,6 +161,7 @@
         <h3>搜索代理</h3>
       </div>
       <ConfigSection
+        :hide-info-card="true"
         :section="{ value: 'search-proxy', title: '搜索代理', groups: proxyGroups }"
         :config="config"
         :options="options"
@@ -170,6 +177,7 @@
         <h3>搜索性能</h3>
       </div>
       <ConfigSection
+        :hide-info-card="true"
         :section="{ value: 'search-perf', title: '搜索性能', groups: perfGroups }"
         :config="config"
         :options="options"
@@ -186,6 +194,7 @@
         <span class="gsub">连续失败时暂停该渠道</span>
       </div>
       <ConfigSection
+        :hide-info-card="true"
         :section="{ value: 'search-breaker', title: '故障熔断', groups: breakerGroups }"
         :config="config"
         :options="options"
@@ -213,7 +222,9 @@
             <button type="button" class="btn ghost icon sm" aria-label="关闭" @click="sheetVisible = false">✕</button>
           </div>
           <div class="sheet-body">
+            <!-- 3.9.12：一卡一组（.sgroup-card，见 csx-prototype.css 3.9.12 区）。 -->
             <div class="sgroup">
+              <div class="sgroup-card">
               <div class="sgroup-head">
                 <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8" /><path d="M6.3 6.5a8 8 0 1 0 11.4 0" /></svg></span>
                 <h3>启用开关</h3>
@@ -234,8 +245,10 @@
                   </label>
                 </div>
               </div>
+              </div>
             </div>
             <ConfigSection
+              :hide-info-card="true"
               :section="sourceSection(sheetSource)"
               :config="config"
               :options="options"

@@ -1,5 +1,5 @@
 <template>
-<div class="config-tab-content">
+<div ref="tabContentRef" class="config-tab-content">
 <!-- 二级子页切换：复刻原型.seg（pill 分段器）。原子页签条的左右箭头/
 渐变遮罩/“更多”下拉已删——原型 segbar 就是一条可横滚的 pill。 -->
 <div v-if="section.subtabs?.length" class="subtab-seg">
@@ -15,18 +15,20 @@ type="button"
 </button>
 </div>
 </div>
+<!-- 3.9.12：子页顶部固定信息卡（115STRM .p115-callout--info 同款蓝卡：
+  原型 .banner.info，图标 + 说明文字）。文案只取现成说明，不编新功能
+  说明：section.description 优先，否则取本子页第一组第一个字段的
+  hint，再取该组 group 的 hint，仍没有则不渲染（见 pageDescription）。
+  卡片在滚动体之外（.config-section-scroll 之上），切页不滚动走。 -->
+<div v-if="pageDescription" class="banner info flat page-info-card">
+<v-icon icon="mdi-information-outline" size="16" />
+<span>{{ pageDescription }}</span>
+</div>
 <div class="config-section-scroll">
 <transition name="tab-fade" mode="out-in">
 <div :key="activeSubtab || 'main'" class="subtab-pane">
-<!-- 1.10.5：分组折叠。3.7.3：每组是可折叠卡片，默认全部展开，
-点标题切换；有修改的组标题旁有圆点。 -->
-<div v-if="visibleGroups.length > 1 &&!hideFoldToolbar" class="group-fold-toolbar">
-<span class="group-fold-count">{{ visibleGroups.length}} 组</span>
-<div class="group-fold-actions">
-<button type="button" class="group-fold-btn" @click="expandAllGroups">全部展开</button>
-<button type="button" class="group-fold-btn" @click="collapseAllGroups">全部收起</button>
-</div>
-</div>
+<!-- 3.9.12：group-fold-toolbar 已删（原型之外，115STRM 没有它）；
+  每组仍可点组头单独折叠（折叠记忆与“有修改”圆点不动）。 -->
 <template v-for="(group, index) in visibleGroups" :key="group.title">
 <!-- 高级组（defaultCollapsed）：复刻原型 details.adv——默认折叠，
 summary“标题 · 高级选项”，展开态 summary 带蓝粉渐变底、chev 旋转。 -->
@@ -403,9 +405,12 @@ class="adv"
         </template>
 </div>
 </details>
-<!-- 3.8.1：扁平列表（复刻原型.sgroup）：组头在卡片之上，
-组与组之间 22px 间距；组头 + 行共用.sgroup 的 margin-bottom。 -->
+<!-- 3.9.12：一卡一组（115STRM AppleSettingsGroup 同款 bezel 卡）：
+  每组包进 .sgroup-card（白卡 + 组头进卡头 + 行分隔，token 见
+  csx-prototype.css 3.9.12 区），组头与行本身不动；旧注释“组头在
+  卡片之上”作废——组头现在卡片之内。 -->
 <section v-else class="sgroup">
+<div class="sgroup-card">
 <div
 v-if="!group.hideHeading"
 class="sgroup-head group-heading group-heading--collapsible"
@@ -803,6 +808,7 @@ size="18" />
           </template>
         </template>
 </div>
+</div>
 </section>
 </template>
 </div>
@@ -842,10 +848,13 @@ const props = defineProps({
   testingProxy: { type: Boolean, default: false },
   testingAutoSubscribeProxy: {type: Boolean, default: false},
   hdhiveOauthAction: { type: String, default: "" },
-  // 3.9.4：内嵌到手写页（DownloadTransferPage）时不显示“ N 组 +
-  // 全部展开/全部收起”工具条——它会把后 3 组标成一个独立小块，
-  // 破坏 6 组扁平一列；默认 false，其他面不受影响。
-  hideFoldToolbar: { type: Boolean, default: false },
+  // 3.9.12：内嵌到手写页（DownloadTransferPage / SearchChannelsPage
+  // 的片段、源配置 SHEET）时不显示子页顶部信息卡——内层 ConfigSection
+  // 只渲染片段分组，卡片若出现会落在页中而不是页顶；默认 false，
+  // 配置页的 12 个 ConfigSection 直挂子页不受影响。
+  // 3.9.12：hideFoldToolbar 已删（group-fold-toolbar 随 115STRM
+  // 对照一并删除，见模板注释；DownloadTransferPage 的绑定同步删除）。
+  hideInfoCard: { type: Boolean, default: false },
 })
 
 const residueCleaning = ref(false)
@@ -1252,6 +1261,37 @@ const visibleGroups = computed(() => {
   return [...leadingGroups, ...tabGroups]
 })
 
+// 3.9.12：子页顶部信息卡文案（只取现成说明，不编新功能说明）。
+// 顺序：section.description（字段定义文件若以后补子页说明，走这里）→
+// 本子页第一组第一个字段的 hint → 第一组 group 的 hint；三者都没有
+// 则返回空串，模板不渲染该卡。字段 hint 优先于组 hint：assemble 时
+// groupTitle 改名会连带继承原组 hint（如订阅管理首组“订阅接管”
+// 继承“全局运行”的“插件总开关与全局行为”、洗版首组同理），组 hint
+// 可能串味；字段 hint 一定属于本页实际渲染的字段。取
+// availableGroups[0] 而不是 visibleGroups[0]：三级子页签切换时
+// 卡片文案保持稳定，不随 tab 变。
+const pageDescription = computed(() => {
+  if (props.hideInfoCard) return ""
+  const direct = String(props.section?.description || "").trim()
+  if (direct) return direct
+  const first = (availableGroups.value || [])[0]
+  if (!first) return ""
+  const firstField = (first.fields || [])[0]
+  const fieldHint = String(firstField?.hint || "").trim()
+  if (fieldHint) return fieldHint
+  return String(first.hint || "").trim()
+})
+
+// 3.9.12：三级子页签切页回顶——115STRM 没有第三级，这是 CSX 自己的
+// 补齐（桌面端验证已确认二级切页不回顶是遗留问题）。滚动体是
+// Config.vue 的内层 .stage-scroll（最近祖先）；源配置 SHEET 里的
+// 内层 ConfigSection 被 Teleport 到 body，closest 找不到滚动体时
+// 不做事（SHEET 有自己的 .sheet-body 滚动）。
+const tabContentRef = ref(null)
+function scrollStageToTop() {
+  tabContentRef.value?.closest?.(".stage-scroll")?.scrollTo({top: 0, behavior: "smooth"})
+}
+
 // ---------------------------------------------------------------- 分组折叠（1.10.5）
 // 展开状态按分组标题记在 localStorage（按 section 区分）；没存过时默认
 // 全部展开（3.7.3：Howard 要求每组都是可折叠卡片、默认展开；1.10.5
@@ -1276,8 +1316,9 @@ const DRIVE_UPLOAD_GROUP_SECTIONS = ["drive", "drive-mgmt"]
 // 3.9.2：迁移标记写进同一条折叠记忆里，不另开 localStorage 键——
 // ConfigSection 只允许一读一写 localStorage（见
 // test_fold_storage_key_unchanged_and_only_one）。标记本身不是分组
-// 标题，isGroupExpanded 永远对不上它，不影响渲染；collapseAll /
-// expandAll 原样保留它，免得下次 seed 又把用户收起的组重新展开。
+// 标题，isGroupExpanded 永远对不上它，不影响渲染；seed 时原样保留它，
+// 免得下次 seed 又把用户收起的组重新展开（3.9.12：全部展开/全部收起
+// 按钮已随 group-fold-toolbar 删除，标记的保留逻辑仍在 seed 里）。
 
 // 一次性迁移：把旧“高级 · X”标题换成新原名，并按新默认值展开这 4 组
 // （只动当前页签实际可见的组）。返回 true 表示本次执行了迁移，
@@ -1350,23 +1391,6 @@ function toggleGroup(group) {
   if (next.has(group.title)) next.delete(group.title)
   else next.add(group.title)
   expandedGroups.value = next
-  saveFoldState()
-}
-
-function expandAllGroups() {
-  const next = new Set(visibleGroups.value.map((g) => g.title))
-  // 迁移标记原样保留（它是折叠记忆值里的一项，不占分组标题）。
-  if (expandedGroups.value.has(DRIVE_UPLOAD_MIGRATION_MARKER)) next.add(DRIVE_UPLOAD_MIGRATION_MARKER)
-  expandedGroups.value = next
-  saveFoldState()
-}
-
-function collapseAllGroups() {
-  // 只留迁移标记，其余全收起——否则下次 seed 会把用户收起的
-  // 驱动上传 4 组又重新展开。
-  expandedGroups.value = new Set(
-    expandedGroups.value.has(DRIVE_UPLOAD_MIGRATION_MARKER) ? [DRIVE_UPLOAD_MIGRATION_MARKER] : [],
-  )
   saveFoldState()
 }
 
@@ -1444,6 +1468,7 @@ watch(activeSubtab, () => {
   nextTick(() => {
     updateScrollState()
     ensureFirstGroupExpanded()
+    scrollStageToTop()
   })
 })
 
@@ -1454,11 +1479,11 @@ function mediaLibraryWebhookUrl(field, serverName) {
 </script>
 
 <style scoped>
-/* 3.9.8：字段渲染已改原型类（.sgroup/.srow/.switch/.field/.seg/.adv，
-   见 src/styles/csx-prototype.css）；这里只留本组件的布局骨架与原型
-   之外的既有机制样式（分组折叠头右侧、折叠工具条、带操作按钮的输入行、
-   chips 自定义输入、HDHive 授权面板、在线文档行）。
-   组距 22px / 行高 52px / 行内边距 12px 16px 均由原型 CSS 给，不再自写。 */
+/* 3.9.12：滚动架构按 115STRM 重做——唯一滚动体是 Config.vue 的内层
+   .stage-scroll；.config-tab-content 与 .config-section-scroll 只做
+   min-height:0 + overflow:visible，不得再设 overflow-y:auto 或定高
+   （旧基规则的 height:100% + overflow:hidden 与内层 overflow-y:auto
+   是双滚动体嵌套的来源，已中和；#46 的 ≤959px 释放块随之删除）。 */
 .config-tab-content {
   --csx-config-group-gap: 22px;
   --csx-config-row-pad-y: 12px;
@@ -1466,11 +1491,11 @@ function mediaLibraryWebhookUrl(field, serverName) {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  height: 100%;
+  height: auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .config-section-scroll {
@@ -1478,19 +1503,20 @@ function mediaLibraryWebhookUrl(field, serverName) {
   max-width: 100%;
   min-width: 0;
   min-height: 0;
-  flex: 1 1 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
-  scrollbar-width: none;
+  flex: none;
+  height: auto;
+  overflow: visible;
 }
 
-.config-section-scroll::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
+/* 子页顶部固定信息卡（原型 .banner.info 蓝卡）：滚动体之外的固定行，
+   不参与滚动、不被压缩；与 segbar 同款固定行。 */
+.page-info-card {
+  flex: none;
+  margin-bottom: 14px;
+}
+
+.page-info-card svg {
+  color: var(--ink-blue);
 }
 
 .subtab-pane {
@@ -1501,42 +1527,6 @@ function mediaLibraryWebhookUrl(field, serverName) {
 .subtab-seg {
   flex: 0 0 auto;
   margin-bottom: 16px;
-}
-
-/* 分组折叠工具条（原型之外，1.10.5 既有机制保留）。 */
-.group-fold-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 0 2px;
-}
-
-.group-fold-count {
-  font-size: 0.76rem;
-  color: var(--text2);
-}
-
-.group-fold-actions {
-  display: flex;
-  gap: 4px;
-}
-
-.group-fold-btn {
-  appearance: none;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.78rem;
-  color: var(--ink-blue);
-  padding: 4px 8px;
-  border-radius: 7px;
-}
-
-.group-fold-btn:hover {
-  background: var(--inset);
 }
 
 /* 组头可折叠（原型 .sgroup-head 之外的既有机制：修改圆点、项数、恢复按钮）。 */
@@ -1686,21 +1676,5 @@ function mediaLibraryWebhookUrl(field, serverName) {
 .tab-fade-enter-from,
 .tab-fade-leave-to {
   opacity: 0;
-}
-</style>
-
-<style scoped>
-/* #46 移动端：配置区不再用内部滚动（父级高度为 auto 时会把内容压成 0），
-   改为自然撑开，由外层 workspace-body 统一滚动。 */
-@media (max-width: 959px) {
-  .config-tab-content {
-    height: auto;
-    overflow: visible;
-  }
-  .config-section-scroll {
-    flex: 0 0 auto;
-    height: auto;
-    overflow: visible;
-  }
 }
 </style>

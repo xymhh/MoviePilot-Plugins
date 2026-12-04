@@ -3,7 +3,7 @@
     "name": "网盘订阅助手",
     "description": "搜索网盘资源补齐订阅缺失影视，支持跨盘转存、洗版与整理。",
     "labels": "订阅,网盘,转存,搜索,通知,刮削,签到,ed2k,magnet",
-    "version": "3.9.11",
+    "version": "3.9.12",
     "icon": "https://raw.githubusercontent.com/xymhh/MoviePilot-Plugins/main/icons/cloud.png",
     "author": "xymhh",
     "level": 1,
@@ -64,7 +64,8 @@
       "v3.9.8": "Vue + Tailwind 一比一复刻原型：原型 DOM 结构与 CSS 原样搬进 Vue 单文件组件，原型 CSS 抽为 csx-prototype.css，Tailwind 只按原型 token 配色板与圆角阴影，关闭 preflight 并挂在 csx-scope 下，Vuetify 不再画这些页；首页顶栏账号卡系统卡八格拓扑与底部任务栏、配置中心左栏六组十六子页切换、七个工作台页签与十六子页字段渲染全部按原型重做；配置深链直达子页，深色走 SDK 主题信号并原地切换；测试断言同步迁到原型类。",
       "v3.9.9": "手机端紧急修复：配置中心窄屏空白（Config scoped 样式特异度压过原型 ≤960px 纵向规则，主区被侧栏挤到 0 宽）、首页 8 格窄屏竖排、顶栏标题断行、Dock 横向溢出截断智能体检、配置导航标签溢出、返回总览被遮、刷新状态静默无反馈、首屏 Loading 占位；桌面端布局不动。",
       "v3.9.10": "3.9.10 原型还原收尾：配置页/签到仪表盘/工作台按复刻原型重写（Vuetify 只剩 v-icon 等薄壳，配置弹窗改自研 .toast，6 个配置弹层改 Teleport + .overlay/.sheet，悬停提示改原生 title）；自研 CSS 收敛（窗口外壳 flex:none，≤700px 改走文档滚动、Dock sticky 吸底、窄屏顶栏操作区整行换行）；删 Tailwind（3.9.8 引进的 tailwind.css / tailwind.config.js 与 postcss 链下线，模板无工具类残留）；配置弹窗 ≤700px 解除 .config-shell/.config-layout/.config-main 的定高与内层滚动约束；262 项配置键零丢失（258 唯一键 + 4 跨组复用）；后端逻辑全部不动。",
-      "v3.9.11": "3.9.11 配置中心手机滚动修复：3.9.10 的 ≤700px 文档滚动在宿主弹窗里走不通，弹窗打开时文档被 Vuetify 冻住，根节点定高加 overflow hidden 把内容裁掉且无滚动体；改为 ≤960px 全移动档统一走弹窗内容盒滚动，根节点与内层全部放开自然高度，Dock 吸底，两个挂载壳全屏断点与宿主对齐到 960px，切页回顶改到弹窗内容盒；另补 Config.vue 切页 watcher 漏 import 的 nextTick。262 项配置键零丢失，后端逻辑全部不动。"
+      "v3.9.11": "3.9.11 配置中心手机滚动修复：3.9.10 的 ≤700px 文档滚动在宿主弹窗里走不通，弹窗打开时文档被 Vuetify 冻住，根节点定高加 overflow hidden 把内容裁掉且无滚动体；改为 ≤960px 全移动档统一走弹窗内容盒滚动，根节点与内层全部放开自然高度，Dock 吸底，两个挂载壳全屏断点与宿主对齐到 960px，切页回顶改到弹窗内容盒；另补 Config.vue 切页 watcher 漏 import 的 nextTick。262 项配置键零丢失，后端逻辑全部不动。",
+      "v3.9.12": "3.9.12 配置页按 115STRM 结构重做：滚动体改回内层 .stage-scroll（唯一滚动体，根节点仍是定高窗口，手机 92dvh），移动端顺序改为顶栏→搜索→主页签→内容→Dock，主页签改用分段器，每子页顶部加信息卡，每组包进白卡，折叠工具条删除，切页与三级子页签回顶都改到内层滚动体；另补桌面端 .config-main-body 的 min-height:0（stage 顶出、Dock 出视口的真 bug）。262 项配置键零丢失，后端逻辑全部不动。"
     }
   }
 }

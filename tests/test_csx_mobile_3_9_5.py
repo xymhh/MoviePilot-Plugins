@@ -322,31 +322,44 @@ class TestPaneNavBar(unittest.TestCase):
 
 class TestConfigDialogScroll(unittest.TestCase):
     def test_dialog_restores_inner_scroll_on_mobile(self):
-        css = _style_text(_read(CONFIG_VUE))
-        bodies_959 = _media_bodies(css, "max-width: 959px")
-        self.assertTrue(bodies_959, "Config.vue 应有 ≤959px 断点")
-        joined = "\n".join(bodies_959)
-        tab = _rule_body(joined, ".config-main-body :deep(.config-tab-content)")
-        self.assertIsNotNone(tab, "弹窗内应恢复 .config-tab-content 规则")
-        self.assertIn("height: 100%", tab, "弹窗内配置区恢复定高")
-        scroll = _rule_body(joined, ".config-main-body :deep(.config-section-scroll)")
-        self.assertIsNotNone(scroll, "弹窗内应恢复 .config-section-scroll 规则")
-        self.assertIn("overflow-y: auto", scroll, "弹窗内配置区恢复内部滚动")
-        self.assertIn("flex: 1 1 0", scroll, "滚动区占满剩余高度")
+        # 3.9.12：3.9.5 的 ≤959px 块已删——它把 .config-section-scroll
+        # 恢复成第二滚动体，与“唯一滚动体是 .stage-scroll”冲突；弹窗内
+        # 滚动只靠内层 .stage-scroll（原型基规则 overflow-y:auto），
+        # 根节点定高 92dvh。
+        config = _read(CONFIG_VUE)
+        self.assertNotIn("@media (max-width: 959px)", config, "3.9.5 的 ≤959px 块已删")
+        css = _style_text(config)
+        bodies_960 = _media_bodies(css, "max-width: 960px")
+        self.assertTrue(bodies_960, "Config.vue 应有 ≤960px 断点")
+        joined = "\n".join(bodies_960)
+        root = _rule_body(joined, ".cloud-subscribe-config")
+        self.assertIsNotNone(root, "≤960px 块应有根节点规则")
+        self.assertIn("height: 92dvh", root, "手机档根节点定高 92dvh")
+        scroll = _rule_body(joined, ".config-main-body > .stage-scroll")
+        self.assertIsNotNone(scroll, "≤960px 块应有 .stage-scroll 规则")
+        self.assertIn("overscroll-behavior: contain", scroll, "滚动体须补 overscroll-behavior:contain")
+        proto = _read(os.path.join(SRC, "styles", "csx-prototype.css"))
+        match = re.search(r"\.stage-scroll\s*\{([^}]*)\}", proto)
+        self.assertIsNotNone(match, "原型 CSS 缺少 .stage-scroll 基规则")
+        self.assertIn("overflow-y:auto", match.group(1).replace(" ", ""),
+                      "弹窗内滚动只靠 .stage-scroll（原型基规则 overflow-y:auto）")
 
     def test_workbench_mount_still_uses_outer_scroll(self):
-        # ConfigSection 自带的 ≤959px 规则不动：工作台挂载点父级高度 auto，
-        # 仍由外层 .csx-window-body 统一滚动，不恢复内部滚动。
-        css = _style_text(_read(CONFIG_SECTION))
-        bodies_959 = _media_bodies(css, "max-width: 959px")
-        self.assertTrue(bodies_959, "ConfigSection 应保留 ≤959px 断点")
-        joined = "\n".join(bodies_959)
-        tab = _rule_body(joined, ".config-tab-content")
+        # 3.9.12：ConfigSection 自带的 ≤959px 释放块已删；两层容器只做
+        # min-height:0 + overflow:visible（基规则），工作台挂载点仍由
+        # .workspace-pane :deep 覆盖（不动）。
+        section_source = _read(CONFIG_SECTION)
+        self.assertNotIn("@media (max-width: 959px)", section_source,
+                         "ConfigSection 的 ≤959px 块已删")
+        css = _style_text(section_source)
+        tab = _rule_body(css, ".config-tab-content")
         self.assertIsNotNone(tab)
         self.assertIn("height: auto", tab, "工作台挂载点仍自然撑开")
-        scroll = _rule_body(joined, ".config-section-scroll")
+        self.assertIn("overflow: visible", tab, "工作台挂载点仍不内滚")
+        scroll = _rule_body(css, ".config-section-scroll")
         self.assertIsNotNone(scroll)
         self.assertIn("overflow: visible", scroll, "工作台挂载点仍不内滚")
+        self.assertNotIn("overflow-y", scroll, "工作台挂载点仍不内滚（唯一滚动体是 .stage-scroll）")
         workbench = _style_text(_read(WORKBENCH))
         self.assertIn(
             ".workspace-pane :deep(.config-tab-content)",
@@ -360,10 +373,20 @@ class TestConfigDialogScroll(unittest.TestCase):
         )
 
     def test_desktop_scroll_rule_unchanged(self):
+        # 3.9.12：桌面端内部滚动只剩 Config.vue 的 .stage-scroll（原型
+        # 基规则 overflow-y:auto）；ConfigSection 的 .config-section-scroll
+        # 不再是滚动体，改 overflow:visible + flex:none + height:auto。
         css = _style_text(_read(CONFIG_SECTION))
         base = _rule_body(css, ".config-section-scroll")
         self.assertIsNotNone(base, "桌面端基准规则不动")
-        self.assertIn("overflow-y: auto", base, "桌面端内部滚动不动")
+        self.assertIn("overflow: visible", base, "桌面端 .config-section-scroll 不再内滚")
+        self.assertIn("flex: none", base, "桌面端 .config-section-scroll 不再占 flex:1")
+        self.assertNotIn("overflow-y", base, "桌面端不得再有第二滚动体")
+        proto = _read(os.path.join(SRC, "styles", "csx-prototype.css"))
+        match = re.search(r"\.stage-scroll\s*\{([^}]*)\}", proto)
+        self.assertIsNotNone(match, "原型 CSS 缺少 .stage-scroll 基规则")
+        self.assertIn("overflow-y:auto", match.group(1).replace(" ", ""),
+                      "桌面端内部滚动只剩 .stage-scroll")
 
     def test_dialog_heights_unchanged(self):
         config = _read(CONFIG_VUE)
@@ -394,10 +417,10 @@ class TestConfigDialogScroll(unittest.TestCase):
 class TestVersion395Consistent(unittest.TestCase):
     def test_version_3_9_5_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.11"', version_py)
+        self.assertIn('VERSION = "3.9.12"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.11")
+        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.12")
         notes = package["CloudSubscribeX"]["history"]["v3.9.5"]
         self.assertNotRegex(notes, r"['`]", "发版说明不得含英文单引号、反引号")
         self.assertNotIn("$(", notes, "发版说明不得含 $(")

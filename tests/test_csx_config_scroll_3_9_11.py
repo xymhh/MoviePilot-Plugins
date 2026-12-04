@@ -1,48 +1,41 @@
-"""3.9.11 配置中心手机滚动修复（Howard 2026-12-04 15:12 反馈 3.9.10“还是无法上下滚动”）。
+"""3.9.12 配置页按 115STRM 结构重做（3.9.11 的“弹窗内容盒滚动”只在
+自有 v-dialog 全屏链成立，宿主齿轮直挂时没有 overlay 内容盒；且
+3.9.10/3.9.11“让文档成为唯一滚动体”的方向已被推翻）。
 
-真机 886×1920 物理像素 ≈ 390 CSS px（DPR ~2.27，见
-tests/test_csx_mobile_3_9_9.py）。3.9.10 的 ≤700px“文档滚动”在宿主
-弹窗语境下是死路，根因（2026-12-04 头less Chromium 实测，
-本地 vite 预览 + 宿主同款 Vuetify 3.12 VOverlay/VDialog CSS 注入，
-390×844 与 886×1920 两档）：
-
-1. 文档根本滚不动：弹窗打开时 Vuetify 的 block 策略给 <html> 加
-   v-overlay-scroll-blocked（html{position:fixed}），文档被冻住；
-   “文档成为唯一滚动体”在弹窗里不可能成立。
-2. 3.9.10 只释放了内层（.config-shell/.config-layout/.config-main /
-   .config-tab-content/.config-section-scroll），漏了最外层
-   .cloud-subscribe-config——它仍是 height:min(800px,100dvh-56px)
-   （≤768px 时 height:100%）+ overflow:hidden 的定高裁剪盒。
-   390×844 实测：根节点 scrollHeight 1246px 被裁；内层滚动体全是
-   overflow:visible（scrollTop 置 600 纹丝不动）；弹窗内容盒
-   scrollHeight == 自身高度 844（无物可滚）；四层锁死，页面停顶部、
-   上下都不动、Dock 截断末行。
-3. 断点分裂：:fullscreen 用 display.xs（<600px），≤700px 块只覆盖
-   手机窄档；600–960px 档（折叠屏/平板）弹窗仍是居中非全屏、内容盒
-   overflow:visible、无物可滚；宿主自己的 PluginConfigDialog 是
-   !mdAndUp（<960px）全屏。
+3.9.11 的做法（本文件旧版断言）：≤960px 下根节点与内层全部放开自然
+高度，宿主弹窗内容盒 .v-overlay__content 成为唯一滚动体，Dock 用
+position:sticky 吸底，切页回顶复位弹窗内容盒。3.9.12 改回 115STRM
+架构：滚动体是内层容器 .stage-scroll（min-height:0 + overflow-y:auto
++ overscroll-behavior:contain），根节点仍是定高窗口（手机 92dvh），
+顶栏/Dock 均为 flex-shrink:0；移动端 DOM 顺序用网格区域重排
+（顶栏 → 侧栏 → segbar → 内容 → Dock，.config-main 改
+display:contents，只在 ≤960px 生效）；切页回顶调内层滚动体
+scrollTo({top:0, behavior:'smooth'})。
 
 修法（只改呈现，不改后端、不增删配置键、不改默认值、不动首页、
-不动桌面端 >960px）：
+不动桌面端 >960px；另补桌面端 .config-main-body 的 min-height:0——
+3.9.11 遗留的真 bug：.stage 是 .config-main 纵向 flex 的 flex:1 项，
+min-height:auto 时自动最小尺寸取内容高度，主区顶出根节点、Dock 被
+推出视口，桌面 1440×900 实测 stage 919px > 根 800px、Dock 底边
+1101px）：
 
-- Config.vue 末尾媒体查询从 ≤700px 改为 ≤960px，并补上根节点释放
-  （.cloud-subscribe-config height:auto + max-height:none +
-  overflow:visible，宽铺满），内层（shell/layout/main/stage-scroll/
-  tab-content/section-scroll）全部放开自然高度，Dock
-  position:sticky bottom:0 吸底。内容自然撑开后，宿主弹窗内容盒
-  .v-overlay__content（全屏时 overflow-y:auto、height:100%）成为
-  唯一滚动体；桌面端（>960px）窗口式布局与内层滚动原样不动。
+- Config.vue 末尾 ≤960px 块整段替换：根节点 height/max-height: 92dvh；
+  .config-layout 改 display:grid + grid-template-areas
+  topbar/sidebar/segbar/stage/dock；.config-main 改 display:contents；
+  .stage-scroll 只补 overscroll-behavior/-webkit-overflow-scrolling/
+  overflow-x:hidden；顶栏副标题窄屏隐藏保留。
+- 3.9.5 的 ≤959px 块（.config-section-scroll 恢复成第二滚动体）与
+  3.9.9 纵向块、3.9.11 释放块整段删除；:global overlay 的两条
+  overflow 死规则删除（联邦 PostCSS 会把裸 .v- 选择器整条剥掉，
+  进不了 dist）；.config-tab-content / .config-section-scroll 的
+  overflow 由 ConfigSection.vue 自己的基规则给 overflow:visible。
+- 切页回顶：watch([activeTab, configSubView]) 只调
+  stageScrollRef.value?.scrollTo({top: 0, behavior: "smooth"})；
+  三级子页签回顶由 ConfigSection.vue 的 scrollStageToTop 经最近祖先
+  .stage-scroll 做（见 tests/test_csx_config_structure_3_9_12.py）。
 - 两个挂载壳 PluginWorkbench.vue / AppPageDashboard.vue 的
-  :fullscreen 判定从 display.xs 改为 smAndDown（<960px），与宿主
-  PluginConfigDialog 的 !mdAndUp 对齐；只有全屏模式下 Vuetify 才
-  给内容盒 overflow-y:auto。
-- 切页回顶修两处：(a) Config.vue 的 watch([activeTab,
-  configSubView]) 调 nextTick 却没 import，每次切页抛
-  ReferenceError（开发模式下还会把同批渲染任务冲掉，视图停在旧页），
-  回顶从未执行过；(b) 复位目标 .stage-scroll 在移动端根本不是滚动
-  体，旧页滚过的位置会带到新页（“切换后卡中部”的另一半原因）；
-  现改为 nextTick 后把宿主弹窗内容盒（configRootRef.closest 找到，
-  不越界查全局）scrollTop 置 0，.stage-scroll 的复位保留。
+  :fullscreen 判定仍是 smAndDown（<960px），与宿主
+  PluginConfigDialog 的 !mdAndUp 对齐（3.9.11 未动）。
 
 测试：静态源码断言（读源码文本，不启动构建、不碰线上实例）。
 手机端真机验证只能由 Howard 在手机上做，本文件不断言任何移动端
@@ -72,7 +65,7 @@ PACKAGE_JSON = os.path.join(REPO_ROOT, "package.v3.json")
 INIT_PY = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "__init__.py")
 FIELDS_DIR = os.path.join(SRC, "config")
 
-EXPECTED_VERSION = "3.9.11"
+EXPECTED_VERSION = "3.9.12"
 
 
 def _read(path: str) -> str:
@@ -139,7 +132,7 @@ def _style_body(source: str) -> str:
 
 
 class TestConfigDialogScrollChain3911(unittest.TestCase):
-    """≤960px 下滚动链：根节点释放 + 内层全放开 + Dock 吸底。"""
+    """≤960px 下滚动链：根节点定高 92dvh + 内层 .stage-scroll 唯一滚动体 + 网格重排。"""
 
     def test_no_700px_media_block_left_in_config(self):
         config = _read(CONFIG_VUE)
@@ -148,37 +141,73 @@ class TestConfigDialogScrollChain3911(unittest.TestCase):
             "3.9.10 的 ≤700px 块已整块移到 ≤960px，不留旧断点分两套滚动",
         )
 
-    def test_root_released_at_960px(self):
+    def test_root_fixed_height_92dvh_at_960px(self):
+        """3.9.12：根节点仍是定高窗口（手机 92dvh），3.9.11 的
+        height:auto/max-height:none/overflow:visible 释放已删——定高
+        窗口是内层滚动的前提，放开即无滚动体。"""
         block = _media_block(_style_body(_read(CONFIG_VUE)), "max-width: 960px")
         self.assertTrue(block, "Config.vue 缺少 ≤960px 媒体查询")
         body = _rule_body(block, ".cloud-subscribe-config")
-        self.assertIsNotNone(body, "≤960px 块缺少 .cloud-subscribe-config（3.9.10 漏掉的根节点）")
-        for prop in ("height: auto", "max-height: none", "overflow: visible"):
-            self.assertIn(prop, body, f"根节点未解除 {prop}：定高裁剪盒会把超高内容裁掉且无滚动体")
+        self.assertIsNotNone(body, "≤960px 块缺少 .cloud-subscribe-config")
+        self.assertIn("height: 92dvh", body, "手机档根节点须是定高窗口 92dvh")
+        self.assertIn("max-height: 92dvh", body, "手机档根节点 max-height 须同样是 92dvh")
+        self.assertNotIn("height: auto", body, "3.9.11 的根节点释放已删")
+        self.assertNotIn("overflow: visible", body, "3.9.11 的根节点释放已删")
         self.assertIn("width: 100%", body, "全屏弹窗下根节点须铺满宽，否则两侧漏底")
 
-    def test_inner_layers_released_at_960px(self):
+    def test_mobile_grid_areas_order(self):
+        """3.9.12：移动端 DOM 顺序用网格区域重排——顶栏 → 侧栏 →
+        segbar → 内容 → Dock；.config-main 改 display:contents，
+        只在 ≤960px 生效。"""
         block = _media_block(_style_body(_read(CONFIG_VUE)), "max-width: 960px")
-        for selector in (".config-shell", ".config-layout", ".config-main"):
-            body = _rule_body(block, selector)
-            self.assertIsNotNone(body, f"≤960px 块缺少 {selector}")
-            for prop in ("height: auto", "overflow: visible", "flex: none"):
-                self.assertIn(prop, body, f"{selector} 未解除 {prop}")
-        for selector in (".stage-scroll", ".config-tab-content", ".config-section-scroll"):
-            body = _rule_body(block, selector)
-            self.assertIsNotNone(body, f"≤960px 块缺少 {selector}")
-            self.assertIn("overflow: visible", body, f"{selector} 未释放内层滚动")
-            self.assertIn("height: auto", body, f"{selector} 未解除定高")
+        layout = _rule_body(block, ".config-layout")
+        self.assertIsNotNone(layout, "≤960px 块缺少 .config-layout")
+        self.assertIn("display: grid", layout, "手机端 .config-layout 须改 display:grid")
+        areas = re.findall(r'"([^"]+)"', layout)
+        self.assertEqual(areas, ["topbar", "sidebar", "segbar", "stage", "dock"],
+                         f"网格区域顺序须是顶栏→侧栏→segbar→内容→Dock，实为 {areas}")
+        main = _rule_body(block, ".config-main")
+        self.assertIsNotNone(main, "≤960px 块缺少 .config-main")
+        self.assertIn("display: contents", main, "手机端 .config-main 须改 display:contents")
+        stage = _rule_body(block, ".config-main-body")
+        self.assertIsNotNone(stage, "≤960px 块缺少 .config-main-body")
+        self.assertIn("grid-area: stage", stage, "内容区须进 stage 网格区域")
+        self.assertIn("min-height: 0", stage, "内容区网格行须 min-height:0")
 
-    def test_dock_sticks_to_bottom_at_960px(self):
+    def test_stage_scroll_is_only_scroll_body_at_960px(self):
+        """3.9.12：唯一滚动体是内层 .stage-scroll（原型基规则已给
+        flex:1 + overflow-y:auto + min-height:0）；≤960px 块只补滚动
+        质感，不得再复写高度、不得再放开成 overflow:visible；其余
+        各级容器不得再设 overflow-y:auto。"""
         block = _media_block(_style_body(_read(CONFIG_VUE)), "max-width: 960px")
-        body = _rule_body(block, ".dock")
-        self.assertIsNotNone(body, "≤960px 块缺少 .dock 吸底规则")
-        self.assertIn("position: sticky", body, "Dock 未 sticky，末行内容会被它截断")
-        self.assertIn("bottom: 0", body, "Dock 未吸底")
+        stripped = re.sub(r"/\*.*?\*/", "", block, flags=re.DOTALL)
+        self.assertNotIn("overflow-y: auto", stripped, "≤960px 块不得另设 overflow-y:auto（第二滚动体）")
+        self.assertNotIn("overflow-y:auto", stripped, "≤960px 块不得另设 overflow-y:auto（第二滚动体）")
+        body = _rule_body(block, ".config-main-body > .stage-scroll")
+        self.assertIsNotNone(body, "≤960px 块缺少 .stage-scroll 规则")
+        self.assertIn("overscroll-behavior: contain", body, ".stage-scroll 须补 overscroll-behavior:contain")
+        self.assertNotIn("overflow: visible", body, ".stage-scroll 不得被放成 overflow:visible")
+        self.assertNotIn("height: auto", body, ".stage-scroll 不得再复写高度")
+
+    def test_dock_is_grid_area_and_fixed_row(self):
+        """3.9.12：Dock 不再用 position:sticky 吸底——它是网格的 dock
+        区域行，又是纵向 flex 的固定行（flex-shrink:0），定高窗口 +
+        内层滚动体保证它始终在视口内。"""
+        block = _media_block(_style_body(_read(CONFIG_VUE)), "max-width: 960px")
+        body = _rule_body(block, ".config-main .dock")
+        self.assertIsNotNone(body, "≤960px 块缺少 .dock 规则")
+        self.assertIn("grid-area: dock", body, "Dock 须进 dock 网格区域")
+        self.assertNotIn("position: sticky", body, "3.9.11 的 Dock sticky 吸底已删（网格行即固定行）")
+        style = _style_body(_read(CONFIG_VUE))
+        match = re.search(
+            r"\.config-main-header,\s*\.config-main \.segbar,\s*\.config-main \.dock\s*\{([^}]*)\}",
+            style, re.S)
+        self.assertIsNotNone(match, "缺少顶栏/segbar/Dock 的 flex-shrink:0 联合规则")
+        self.assertIn("flex-shrink: 0", match.group(1), "Dock 须 flex-shrink:0，不得被滚动内容压缩")
 
     def test_desktop_window_layout_untouched(self):
-        """桌面端（>960px）窗口式布局与内层滚动原样不动。"""
+        """桌面端（>960px）窗口式布局与内层滚动原样不动；另补的
+        .config-main-body min-height:0 只收紧 flex 链，不改布局。"""
         style = _style_body(_read(CONFIG_VUE))
         root = _base_rule_body(style, ".cloud-subscribe-config")
         self.assertIsNotNone(root, "缺少行首的 .cloud-subscribe-config 基规则")
@@ -189,10 +218,19 @@ class TestConfigDialogScrollChain3911(unittest.TestCase):
         self.assertIsNotNone(shell, "缺少行首的 .config-shell 基规则")
         self.assertIn("height: 100%", shell, "桌面端 .config-shell 定高须保留")
         self.assertIn("overflow: hidden", shell, "桌面端 .config-shell 裁剪须保留")
-        # 3.9.9 的 ≤960px 纵向布局仍在（侧栏变顶条、主区独占整宽）。
+        main = _base_rule_body(style, ".config-main")
+        self.assertIsNotNone(main, "缺少行首的 .config-main 基规则")
+        self.assertIn("display: flex", main, "桌面端 .config-main 仍是纵向 flex（display:contents 只在 ≤960px）")
+        self.assertIn("flex-direction: column", main, "桌面端 .config-main 仍是纵向 flex")
+        stage = _base_rule_body(style, ".config-main-body")
+        self.assertIsNotNone(stage, "缺少行首的 .config-main-body 基规则")
+        self.assertIn("min-height: 0", stage, "桌面端 .config-main-body 须 min-height:0（3.9.11 遗留真 bug 的修复）")
+        # 3.9.9 的 ≤960px 纵向 flex-direction:column 已由网格重排取代。
         block960 = _media_block(style, "max-width: 960px")
-        self.assertIn("flex-direction: column", block960,
-                      "≤960px 下 .config-layout 仍须纵向")
+        self.assertIn("grid-template-areas", block960,
+                      "≤960px 下 .config-layout 须用网格区域重排，不再是 flex-direction:column")
+        self.assertNotIn("flex-direction: column", block960,
+                         "≤960px 块不得再有 flex-direction:column（3.9.9 纵向块已删）")
 
     def test_no_vuetify_override_inside_mobile_block(self):
         block = _media_block(_style_body(_read(CONFIG_VUE)), "max-width: 960px")
@@ -223,7 +261,7 @@ class TestConfigDialogFullscreen3911(unittest.TestCase):
 
 
 class TestTabSwitchScrollReset3911(unittest.TestCase):
-    """切页回顶：nextTick 补 import、复位目标改到弹窗内容盒。"""
+    """切页回顶：nextTick 仍保留、复位目标改到内层 .stage-scroll。"""
 
     def test_next_tick_imported(self):
         script = _read(CONFIG_VUE)
@@ -234,19 +272,22 @@ class TestTabSwitchScrollReset3911(unittest.TestCase):
                       "watch([activeTab, configSubView]) 调 nextTick 却没 import，"
                       "每次切页都抛 ReferenceError")
 
-    def test_scroll_reset_targets_overlay_content(self):
+    def test_scroll_reset_targets_stage_scroll(self):
+        """3.9.12：切页/切子页后回顶——滚动体是内层 .stage-scroll
+        （115STRM 同款：主页签 watch 调滚动体 scrollTo）。3.9.11 的
+        弹窗内容盒复位已删：那条链只在自有 v-dialog 全屏时成立，
+        宿主齿轮直挂 ./Config 时根本没有 overlay 内容盒。"""
         config = _read(CONFIG_VUE)
-        self.assertIn('closest?.(".v-overlay__content")', config,
-                      "回顶须找到宿主弹窗内容盒（移动端唯一滚动体），"
-                      "而不是只复位 .stage-scroll")
-        self.assertIn("overlayContent.scrollTop = 0", config,
-                      "切页/切子页后弹窗内容盒须回顶，否则新页继承旧页滚动位置")
-        self.assertIn("stageScrollRef.value.scrollTop = 0", config,
-                      ".stage-scroll 的复位保留（桌面端仍是滚动链上的一环）")
+        self.assertIn('stageScrollRef.value?.scrollTo({top: 0, behavior: "smooth"})', config,
+                      "切页/切子页后须调内层 .stage-scroll scrollTo 回顶")
+        self.assertNotIn('closest?.(".v-overlay__content")', config,
+                      "回顶不得再找宿主弹窗内容盒（只在自有 v-dialog 全屏链成立）")
+        self.assertNotIn("overlayContent.scrollTop = 0", config,
+                         "弹窗内容盒 scrollTop 复位已删")
 
 
 class TestVersion3911(unittest.TestCase):
-    """版本三处一致 3.9.11。"""
+    """版本三处一致 3.9.12。"""
 
     def test_version_py_package_json_and_history_agree(self):
         version_py = _read(VERSION_PY)
@@ -285,7 +326,7 @@ class TestNoConfigKeyOrBackendChange3911(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, f"git diff 失败：{result.stderr}")
         changed = [line for line in result.stdout.splitlines() if line.strip()]
-        self.assertEqual(changed, [], f"3.9.11 不应动配置键定义：{changed}")
+        self.assertEqual(changed, [], f"3.9.12 不应动配置键定义：{changed}")
 
     def test_no_backend_logic_files_changed(self):
         """本版只改前端三处 + 版本 + 测试，后端目录须干净。"""
@@ -307,7 +348,7 @@ class TestNoConfigKeyOrBackendChange3911(unittest.TestCase):
             and "__pycache__" not in line
             and "/dist/" not in line
         ]
-        self.assertEqual(unexpected, [], f"3.9.11 不应动后端逻辑：{unexpected}")
+        self.assertEqual(unexpected, [], f"3.9.12 不应动后端逻辑：{unexpected}")
 
 
 if __name__ == "__main__":

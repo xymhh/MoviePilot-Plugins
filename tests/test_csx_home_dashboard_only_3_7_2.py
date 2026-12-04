@@ -439,21 +439,34 @@ class TestConfigAreaRootCauseFix(unittest.TestCase):
         self.assertIn("overflow: visible", scroll.group(1))
 
     def test_config_section_inner_scroll_kept_for_dialog(self):
-        # 设置弹窗挂载链是定高，内部滚动保留：ConfigSection 自己的
-        # height: 100% 与 flex: 1 1 0 不动，只在工作台内被 :deep 覆盖。
+        # 3.9.12：ConfigSection 的两层容器不再是滚动体——唯一滚动体是
+        # Config.vue 的内层 .stage-scroll；.config-tab-content 与
+        # .config-section-scroll 只做 min-height:0 + overflow:visible，
+        # 不得再设 overflow-y:auto 或定高；#46 的 ≤959px 释放块随之删除。
         section = _read(os.path.join(CONFIG_DIR, "ConfigSection.vue"))
         self.assertRegex(
             section,
-            r"\.config-tab-content\s*\{[^}]*height:\s*100%",
-            "ConfigSection 仍保留内部滚动结构（供设置弹窗）",
+            r"\.config-tab-content\s*\{[^}]*height:\s*auto",
+            "ConfigSection 仍保留结构（供设置弹窗）：.config-tab-content 是 height:auto",
         )
         self.assertRegex(
             section,
-            r"\.config-section-scroll\s*\{[^}]*flex:\s*1 1 0",
-            "ConfigSection 仍保留内部滚动结构（供设置弹窗）",
+            r"\.config-tab-content\s*\{[^}]*overflow:\s*visible",
+            "ConfigSection 仍保留结构（供设置弹窗）：.config-tab-content 是 overflow:visible",
         )
-        # 3.6.5 的 ≤959px 特例保留（弹窗移动端仍走它）。
-        self.assertIn("@media (max-width: 959px)", section)
+        scroll = re.search(r"\.config-section-scroll\s*\{([^}]*)\}", section)
+        self.assertIsNotNone(scroll, "ConfigSection 缺少 .config-section-scroll 基规则")
+        self.assertIn("flex: none", scroll.group(1),
+                      "ConfigSection 仍保留结构（供设置弹窗）：.config-section-scroll 是 flex:none")
+        self.assertIn("height: auto", scroll.group(1),
+                      "ConfigSection 仍保留结构（供设置弹窗）：.config-section-scroll 是 height:auto")
+        self.assertIn("overflow: visible", scroll.group(1),
+                      "ConfigSection 仍保留结构（供设置弹窗）：.config-section-scroll 是 overflow:visible")
+        self.assertNotIn("overflow-y", scroll.group(1),
+                         ".config-section-scroll 不得再是滚动体（唯一滚动体是 .stage-scroll）")
+        # 3.6.5 的 ≤959px 特例已随 3.9.12 删除（弹窗移动端不再走它）。
+        self.assertNotIn("@media (max-width: 959px)", section,
+                         "3.9.12：#46 的 ≤959px 释放块已删")
 
     def test_detail_dialog_uses_same_workbench(self):
         # 插件详情弹窗与主页是同一 PluginWorkbench（AppPage 按 onClose
@@ -513,11 +526,11 @@ class TestVersion373Consistent(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.8.6 升版：version.py / package.v3.json 与断言一起翻到 3.8.6。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.11"', version_py)
+        self.assertIn('VERSION = "3.9.12"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.11")
+        self.assertEqual(entry["version"], "3.9.12")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         # 3.8.6：发版说明是网盘搜索按复刻原型重做。

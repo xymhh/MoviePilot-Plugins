@@ -671,6 +671,12 @@
    .scroll / .config-body / .stage / .stage-scroll 全部解除 flex/overflow
    约束，文档成为唯一滚动体；.dock 改 position:sticky、bottom:0 吸底。
    桌面端（>700px）保持窗口式布局与内层滚动不变。
+   3.9.12：本段只留首页（CsxWindow）用的 .window/.view/.scroll 三行——
+   .config-body/.stage/.stage-scroll 三行已删：它们只属于配置页
+   Config.vue（全仓库仅 Config.vue 用这三个类），而配置页自 3.9.12
+   起改回 115STRM 内层滚动（唯一滚动体 .stage-scroll），≤700px 再
+   把它们强制 overflow:visible !important 会直接拆掉手机端滚动体；
+   首页文档滚动只靠 .window/.view/.scroll，不受影响。
    height/overflow/flex 上的 !important 只为压过 CsxWindow.vue scoped
    的 .window{height:100%; max-height:100%}（特异度 0,2,0，高于本区
    同类裸类规则）；只在 ≤700px 内生效，桌面端无影响。
@@ -685,6 +691,8 @@
    !important 仍把配置弹窗锁在窗口式内层滚动——本区对 .config-body /
    .stage / .stage-scroll 的释放只在非弹窗挂载时生效；弹窗链须 Vue
    lane 接。另宿主整页 ≤700px 时是否可文档滚动，须真机验证。
+   ——3.9.12：上面这段“未决”已过时：配置页自本版起就是内层滚动，
+   不再释放、不再依赖弹窗内容盒；上面三行删除后本区与配置页无关。
    ========================================================================== */
 .csx-scope.window{ flex:none; }
 
@@ -700,15 +708,6 @@
     flex:none !important; height:auto !important; min-height:0;
     overflow:visible !important;
   }
-  .csx-scope .config-body{
-    flex:none !important; height:auto !important; overflow:visible !important;
-  }
-  .csx-scope .stage{
-    flex:none !important; height:auto !important; overflow:visible !important;
-  }
-  .csx-scope .stage-scroll{
-    flex:none !important; height:auto !important; overflow:visible !important;
-  }
   /* Dock 吸底：sticky bottom:0，随文档滚动吸在视口底部；横向仍可滚动
      （正文 overflow-x:auto 保留，3.9.5 单行 Dock 不动）。 */
   .csx-scope .dock{
@@ -719,4 +718,27 @@
   .csx-scope .topbar .actions{
     flex:1 1 100%; margin-left:0; justify-content:flex-end; flex-wrap:wrap;
   }
+}
+
+/* ==========================================================================
+   3.9.12 设置分组一卡一组（115STRM AppleSettingsGroup：白卡 + 组头 +
+   行分隔；原型设置分组原是扁平组，本区是 3.9.12 的有意改动，见
+   ConfigSection.vue / DownloadTransferPage.vue / SearchChannelsPage.vue /
+   AppleSettingsGroup.vue 的 .sgroup-card 包裹）。
+   token 全取原型正文已有值，不新造颜色/圆角：外框 var(--card) 底 +
+   var(--hair2) 描边 + 14px 圆角（正文 .card-in 同款）+
+   var(--card-shadow)；组头进卡头用正文 .card-head 同款渐变底 +
+   13px 16px 10px 内边距（原 .sgroup-head 的 margin:0 2px 8px 在卡内
+   归零）；行保持 .srow 不动（首行 border-top:none 已由正文给）。
+   挂在 .csx-scope 下（联邦门禁：裸 .sgroup-card 会命中宿主，见
+   check_federation_css.py）；深色值全部走变量，SDK 主题同步自动跟随。
+   .sgroup 自己的 margin-bottom:22px（组距）保留在卡外。
+   ========================================================================== */
+.csx-scope .sgroup-card{
+  background:var(--card); border:1px solid var(--hair2); border-radius:14px;
+  box-shadow:var(--card-shadow); overflow:hidden;
+}
+.csx-scope .sgroup-card > .sgroup-head{
+  margin:0; padding:13px 16px 10px;
+  background:linear-gradient(90deg, rgba(91,207,250,.13), rgba(245,171,185,.13));
 }

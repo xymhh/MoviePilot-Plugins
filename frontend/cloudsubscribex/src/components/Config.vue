@@ -1922,19 +1922,16 @@ async function testAutoSubscribe(provider) {
 
 const sidebarRef = ref(null)
 const stageScrollRef = ref(null)
-// 3.9.11：切页/切子页后回顶——3.9.10 之前这里调 nextTick 却没 import，
-// 每次切页都抛 ReferenceError（开发模式下还会把同批渲染任务冲掉，
-// 视图停在旧页），回顶从未执行过；且复位目标 .stage-scroll 在移动端
-// 根本不是滚动体（≤960px 下真正的滚动体是宿主弹窗的
-// .v-overlay__content，见文件末尾 ≤960px 块），旧页滚过的位置会
-// 带到新页（“切换后卡中部”的另一半原因）。新做法：回顶弹窗内容盒
-// （configRootRef.closest 找到宿主 overlay，不越界查全局），
-// .stage-scroll 的复位保留（桌面端它仍是滚动链上的一环）。
+// 3.9.12：切页/切子页后回顶——滚动体是内层 .stage-scroll（115STRM
+// 同款：主页签 watch 调滚动体 scrollTo({top:0, behavior:'smooth'})）。
+// 3.9.11 的做法是错的：它复位宿主弹窗内容盒 .v-overlay__content，
+// 但那条链只在自有 v-dialog 全屏时成立，宿主齿轮直挂 ./Config 时
+// 根本没有 overlay 内容盒；且 3.9.10/3.9.11“让文档成为唯一滚动体”
+// 的方向已被推翻——滚动从不靠文档/overlay，只靠内层 .stage-scroll，
+// 两条挂载链下它是同一个元素。nextTick 仍保留（3.9.11 已补）。
 watch([activeTab, configSubView], () => {
   nextTick(() => {
-    const overlayContent = configRootRef.value?.closest?.(".v-overlay__content")
-    if (overlayContent) overlayContent.scrollTop = 0
-    if (stageScrollRef.value) stageScrollRef.value.scrollTop = 0
+    stageScrollRef.value?.scrollTo({top: 0, behavior: "smooth"})
   })
 })
 // 3.1.8 快捷键：⌘S / Ctrl+S 保存（与底部 Dock 按钮同效），⌘K / Ctrl+K
@@ -2064,15 +2061,16 @@ watch(
   overflow: hidden;
 }
 
-:global(.v-overlay__content:has(.cloud-subscribe-config)) {
-  overflow: hidden !important;
-  border-radius: 22px !important;
-}
-
-:global(.v-overlay__content:has(.cloud-subscribe-config) > *) {
-  min-height: 0;
-  max-height: 100%;
-  overflow: hidden !important;
+/* 3.9.12：:global(.v-overlay__content:has(...)) 两条规则已删——联邦
+   PostCSS（vite.config.js 的 vuetify-filter）会把裸 .v- 选择器整条
+   剥掉，它们进不了 dist，是死代码；且新滚动架构不再依赖 overlay
+   内容盒（见文件末尾 ≤960px 块）。 */
+/* 顶栏 / segbar / Dock 是 .config-main 纵向 flex 的固定行，不得被
+   滚动内容压缩（115STRM 同款：顶栏与 Dock 均为 flex-shrink:0）。 */
+.config-main-header,
+.config-main .segbar,
+.config-main .dock {
+  flex-shrink: 0;
 }
 
 /* 窗口壳：原型 .window 的玻璃底 + blur(22px) saturate(170%) + 22px 圆角 +
@@ -2117,6 +2115,16 @@ watch(
   overflow: hidden;
 }
 
+/* 3.9.12：.stage（.config-main-body）必须 min-height:0——它是
+   .config-main 纵向 flex 的 flex:1 项；min-height:auto 时自动最小
+   尺寸取内容高度（.stage-scroll 内全部字段高），主区顶出根节点、
+   Dock 被推出视口（桌面 1440×900 实测 stage 919px > 根 800px、
+   Dock 底边 1101px）。任务书第 1 项点名的各级容器之一。
+   移动端网格行已是 minmax(0,1fr)，本规则补桌面 flex 链。 */
+.config-main-body {
+  min-height: 0;
+}
+
 @media (max-width: 768px) {
   :global(.v-overlay__content:has(.cloud-subscribe-config)) {
     width: 100vw !important;
@@ -2125,11 +2133,12 @@ watch(
     max-height: 100dvh !important;
     margin: 0 !important;
   }
+  /* 3.9.12：根节点 height:100% 已删——手机档高度由文件末尾 ≤960px
+     块统一给 92dvh（与 115STRM 的 ≤768px 92dvh 对齐，取并集），
+     不再按 768 分两档；这里只留弹窗内容盒尺寸与去圆角。 */
   .cloud-subscribe-config {
     width: 100%;
     max-width: 100%;
-    height: 100%;
-    max-height: 100%;
   }
   .config-shell {
     border-radius: 0;
@@ -2137,122 +2146,89 @@ watch(
   }
 }
 
-/* 3.9.5：移动端配置弹窗恢复内部滚动——设置弹窗挂载链是定高
-   （min(800px, 100dvh - 56px)，移动端全屏 100dvh）且层层 overflow: hidden，
-   取消内部滚动后内容超出即被裁、没有任何滚动区可滚。只在弹窗内把内层
-   滚动接回来：.config-section-scroll 恢复 overflow-y: auto，
-   .config-tab-content 恢复 height: 100%。桌面端（>959px）本来就是这套
-   规则，不动。 */
-@media (max-width: 959px) {
-  .config-main-header .sub {
-    display: none;
-  }
-  .config-main-body :deep(.config-tab-content) {
-    height: 100%;
-    overflow: hidden;
-  }
-  .config-main-body :deep(.config-section-scroll) {
-    flex: 1 1 0;
-    height: auto;
-    overflow-x: hidden;
-    overflow-y: auto;
-  }
-}
+/* 3.9.12：3.9.5 的 ≤959px 块已删——它把 .config-section-scroll 恢复成
+   第二滚动体（overflow-y:auto），与“唯一滚动体是 .stage-scroll”
+   冲突；.config-tab-content / .config-section-scroll 的 overflow 现由
+   ConfigSection.vue 自己的基规则给 overflow:visible，不再分档。 */
 
-/* 3.9.9：窄屏根因修复——原型 @media (max-width:960px) 把 .config-body
-   改纵向（侧栏变顶条、主区独占整宽），但本文件 scoped 的
-   .config-layout{flex-direction:row} 特异度 (0,2,0) 压过原型规则 (0,1,0)，
-   窄屏下布局一直是横向：侧栏 flex:none + width:auto 按内容撑开，
-   6 个不换行导航项 + 计数徽章约 950~1025px，超出约 854px 的弹窗宽度，
-   .config-main（flex:1 1 0 + min-width:0）被挤到 0 宽、overflow:hidden
-   裁掉全部字段与顶栏 → 主区整片空白、返回总览点不到；导航条本身也被
-   弹窗边缘截断（只变高亮、主区不动）。桌面端不受影响（侧栏本就是
-   236px 定宽横向）。本规则与横向规则同特异度、后出现、又在媒体查询内，
-   只在 ≤960px 把纵向接回原型意图。 */
+/* 3.9.12：滚动架构按 115STRM 重做（替换 3.9.9 纵向块与 3.9.11 释放块，
+   两块整段删除，不再留“解除定高、靠文档/overlay 滚动”的死路）。
+   115STRM 的架构：滚动体是内层容器 .p115-config-stage（min-height:0
+   + overflow-y:auto + overscroll-behavior:contain +
+   -webkit-overflow-scrolling:touch），外框定高，顶栏/底部 Dock 均为
+   flex-shrink:0；文档本来就是 overflow:hidden 锁死的，滚动从不靠文档。
+   对应到 CSX：
+   (1) 根节点仍是定高窗口（桌面 min(800px, 100dvh-56px) 不动；手机
+       ≤960px 用 92dvh——与 115STRM 的 ≤768px 92dvh 对齐，取并集）；
+   (2) 唯一滚动体是现有的 .stage-scroll（原型已给 flex:1 +
+       overflow-y:auto + min-height:0；这里只补 overscroll-behavior /
+       -webkit-overflow-scrolling / overflow-x:hidden，不再复写高度）；
+   (3) 其余各级容器只做 min-height:0 + overflow:visible，不得再设
+       overflow-y:auto 或定高——.config-shell/.config-layout/
+       .config-main/.stage/.config-tab-content/.config-section-scroll
+       的释放由各自基规则与 ConfigSection.vue 承担，本块不再逐层放开；
+   (4) 移动端 DOM 顺序重排：顶栏 → 侧栏（搜索框 → 主页签）→ segbar
+       → 内容滚动体 → Dock。用网格区域重排：.config-main 改
+       display:contents，让其子项直接参与父网格；桌面端 DOM 与两列
+       布局一行不动（本块只在 ≤960px 生效）。
+   (5) 两条挂载链下都成立：CSX 自有 v-dialog（:fullscreen）与宿主
+       齿轮直挂 ./Config——滚动只依赖 Config 自己的定高根节点与内层
+       .stage-scroll，不依赖 .v-overlay__content 的 overflow。
+   (6) 顶栏副标题窄屏隐藏（3.9.5 旧规则原地保留，仍在 ≤960px 生效）。 */
 @media (max-width: 960px) {
-  .config-layout {
-    flex-direction: column;
+  .cloud-subscribe-config {
+    width: 100%;
+    max-width: 100%;
+    height: 92dvh;
+    max-height: 92dvh;
   }
-  /* 纵向后主区是第二行：.stage（原型缺 min-height:0）不得把内容高度
-     顶出容器、挤占顶栏与 Dock；顶栏本身不得被压缩、不得被滚动内容盖住。 */
-  .config-main-body {
-    min-height: 0;
+  .config-shell {
+    border-radius: 0;
+    border: none;
+  }
+  .config-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "topbar"
+      "sidebar"
+      "segbar"
+      "stage"
+      "dock";
+  }
+  .config-main {
+    display: contents;
   }
   .config-main-header {
-    flex: none;
+    grid-area: topbar;
     position: relative;
     z-index: 5;
   }
-}
-
-/* 3.9.11：3.9.10（D lane）的 ≤700px“文档滚动”在宿主弹窗语境下是死路，
-   本块改为 ≤960px、把滚动体真正交还给弹窗内容盒——
-   (1) 断点：Howard 真机 886×1920 物理像素 ≈ 390 CSS px（DPR ~2.27，
-   见 tests/test_csx_mobile_3_9_9.py），≤700px 本该覆盖手机；但折叠屏/
-   平板宽度会落在 701–960px 档，那里 ≤700px 不生效、:fullscreen 又是
-   xs（<600px）才开，弹窗仍走 3.9.5 内层滚动；宿主自己的
-   PluginConfigDialog 是 !mdAndUp（<960px）全屏，本块与它对齐到 ≤960px，
-   全移动档同一套机制，不再按宽度分两套滚动。
-   (2) 根因：3.9.10 只释放了 .config-shell/.config-layout/.config-main
-   等内层，漏了最外层 .cloud-subscribe-config——它仍是
-   height:min(800px,100dvh-56px)（≤768px 时 height:100%）+
-   overflow:hidden 的定高裁剪盒；实测 390×844 下其 scrollHeight
-   1246px 被裁、内层滚动体全是 overflow:visible（scrollTop 置 600
-   纹丝不动）、弹窗内容盒 scrollHeight == 自身高度 844（无物可滚）、
-   文档又被 Vuetify 的 v-overlay-scroll-blocked（html{position:fixed}）
-   冻住——四层锁死，页面停顶部、上下都不动、Dock 截断末行。本块把根
-   节点也放成 height:auto + overflow:visible，内容自然撑开后宿主
-   .v-overlay__content（全屏时 overflow-y:auto、height:100%）成为
-   唯一滚动体；Dock 用 position:sticky bottom:0 吸底（原型 ≤700px
-   同款，见 csx-prototype.css 3.9.10 区），不再被内容顶出视口。
-   (3) 本块在本文件最后、同选择器、后出现，压过上面的 ≤959px 内层滚动
-   规则与 ≤768px 的 height:100%；桌面端（>960px）保持窗口式布局与
-   内层滚动不变。首页（CsxWindow）不动——它的 ≤700px 释放仍在
-   csx-prototype.css，与本块互不相干。 */
-@media (max-width: 960px) {
-  .cloud-subscribe-config {
-    width: 100%;
-    max-width: 100%;
-    height: auto;
-    max-height: none;
-    overflow: visible;
+  .config-main-header .sub {
+    display: none;
   }
-  .config-shell {
-    height: auto;
-    max-height: none;
-    flex: none;
-    overflow: visible;
-    border-radius: 0;
-    border: none;
+  .config-sidebar {
+    grid-area: sidebar;
+    min-width: 0;
   }
-  .config-layout {
-    height: auto;
-    flex: none;
-    overflow: visible;
+  .segbar {
+    grid-area: segbar;
   }
-  .config-main {
-    flex: none;
-    height: auto;
-    overflow: visible;
-  }
-  .config-main-body > .stage-scroll {
-    flex: none;
-    height: auto;
-    overflow: visible;
-  }
-  .config-main-body :deep(.config-tab-content) {
-    height: auto;
-    overflow: visible;
-  }
-  .config-main-body :deep(.config-section-scroll) {
-    flex: none;
-    height: auto;
-    overflow: visible;
+  .config-main-body {
+    grid-area: stage;
+    min-height: 0;
   }
   .config-main .dock {
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
+    grid-area: dock;
+  }
+  /* 唯一滚动体：原型 .stage-scroll 已是 flex:1 + overflow-y:auto +
+     min-height:0；只补移动端滚动质感（桌面端同款规则见原型正文）。 */
+  .config-main-body > .stage-scroll {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    overflow-x: hidden;
   }
 }
+
 </style>

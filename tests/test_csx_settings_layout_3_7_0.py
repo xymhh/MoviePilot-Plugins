@@ -242,12 +242,19 @@ class TestMobileLayout(unittest.TestCase):
 
     def test_no_horizontal_overflow_at_390px(self):
         # 3.9.8：二级 Tab 下拉菜单已删（无视口限宽需求）；390px 防溢出
-        # 改由 .seg 横滚兜底 + 内容区 max-width/min-width/overflow-x 守卫；
+        # 改由 .seg 横滚兜底 + 内容区 max-width/min-width 守卫；
         # 三文件均无 fixed 定位。
+        # 3.9.12：横向裁剪从 ConfigSection（overflow-x:hidden 已删）移到
+        # 唯一滚动体 .stage-scroll（Config.vue ≤960px 块 overflow-x:hidden）。
         section = _read(SECTION_VUE)
         self.assertIn("max-width: 100%", section)
         self.assertIn("min-width: 0", section)
-        self.assertIn("overflow-x: hidden", section)
+        config = _read(CONFIG_VUE)
+        idx = config.find("@media (max-width: 960px)")
+        self.assertGreater(idx, 0, "Config.vue 缺少 ≤960px 媒体查询")
+        match = re.search(r"\.config-main-body > \.stage-scroll\s*\{([^}]*)\}", config[idx:])
+        self.assertIsNotNone(match, "≤960px 块缺少 .stage-scroll 规则")
+        self.assertIn("overflow-x: hidden", match.group(1), "横向裁剪须在滚动体 .stage-scroll 上")
         proto = _read(PROTO_CSS)
         seg = re.search(r"\.seg\{(.*?)\}", proto, re.S)
         self.assertIsNotNone(seg)
@@ -276,11 +283,15 @@ class TestMobileLayout(unittest.TestCase):
         self.assertNotIn("position: fixed", dock.group(1))
         self.assertNotIn("position: sticky", dock.group(1))
         section = _read(SECTION_VUE)
-        outer = re.search(
-            r"@media \(max-width: 959px\) \{(.*?)\}\n</style>", section, re.S
-        )
-        self.assertIsNotNone(outer, "缺少 3.6.5 配置区走外层滚动的 ≤959px 规则")
-        self.assertIn("overflow: visible", outer.group(1))
+        # 3.9.12：3.6.5 的“配置区走外层滚动”≤959px 规则已删——滚动改回
+        # 内层唯一滚动体 .stage-scroll；ConfigSection 两层容器只做
+        # min-height:0 + overflow:visible。
+        self.assertNotIn("@media (max-width: 959px)", section,
+                         "3.6.5 的 ≤959px 外层滚动规则已随 3.9.12 删除")
+        scroll = re.search(r"\.config-section-scroll\s*\{([^}]*)\}", section)
+        self.assertIsNotNone(scroll, "缺少 .config-section-scroll 基规则")
+        self.assertIn("overflow: visible", scroll.group(1))
+        self.assertIn("height: auto", scroll.group(1))
 
 
 @unittest.skipIf(shutil.which("node") is None, "node 不可用")

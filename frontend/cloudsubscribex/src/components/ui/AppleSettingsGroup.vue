@@ -1,28 +1,32 @@
-<!-- 3.9.8：设置分组壳按复刻原型 .sgroup 重做（原 .csx-bezel 双层卡已删——
-  原型设置分组是扁平组：组头 + 行，无卡片外框）：
-  组头 .sgroup-head（图标 .gi + 标题 h3 + 副标题 .gsub + action 槽）；
-  组体直接是默认 slot（行组件自己带 .srow 分隔）；footerNote 保留为组尾说明。 -->
+<!-- 3.9.12：一卡一组（115STRM AppleSettingsGroup 同款 bezel 卡）：
+  原 3.9.8 注释“原型设置分组是扁平组、无卡片外框”已作废——3.9.12
+  按任务书把每组包进 .sgroup-card（白卡 + 组头进卡头 + 行分隔，
+  token 见 csx-prototype.css 3.9.12 区）；组头与 slot 内容不动。
+  本组件唯一使用者是配置页分享清理子页（ShareCleanupSection），
+  改动不扩散到工作台。 -->
 <template>
   <section class="sgroup">
-    <div v-if="title || $slots.action" class="sgroup-head">
-      <span v-if="icon" class="gi">
-        <v-icon :icon="icon" size="16" />
-      </span>
-      <h3>{{ title }}</h3>
-      <span v-if="subtitle" class="gsub">{{ subtitle }}</span>
-      <div v-if="$slots.action" class="sgroup-head-action">
-        <slot name="action" />
+    <div class="sgroup-card">
+      <div v-if="title || $slots.action" class="sgroup-head">
+        <span v-if="icon" class="gi">
+          <v-icon :icon="icon" size="16" />
+        </span>
+        <h3>{{ title }}</h3>
+        <span v-if="subtitle" class="gsub">{{ subtitle }}</span>
+        <div v-if="$slots.action" class="sgroup-head-action">
+          <slot name="action" />
+        </div>
       </div>
-    </div>
 
-    <div v-if="padded" class="sgroup-padded">
-      <slot />
-    </div>
-    <slot v-else />
+      <div v-if="padded" class="sgroup-padded">
+        <slot />
+      </div>
+      <slot v-else />
 
-    <p v-if="footerNote" class="sgroup-foot">
-      {{ footerNote }}
-    </p>
+      <p v-if="footerNote" class="sgroup-foot">
+        {{ footerNote }}
+      </p>
+    </div>
   </section>
 </template>
 

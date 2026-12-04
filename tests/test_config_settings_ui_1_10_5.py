@@ -254,8 +254,10 @@ class TestGroupFolding(unittest.TestCase):
         self.assertIn("function seedExpandedGroups()", source)
         self.assertIn("function isGroupExpanded(group)", source)
         self.assertIn("function toggleGroup(group)", source)
-        self.assertIn("function expandAllGroups()", source)
-        self.assertIn("function collapseAllGroups()", source)
+        # 3.9.12：group-fold-toolbar 已删（原型之外），“全部展开/全部收起”
+        # 两个函数随之删除；逐组折叠（toggleGroup）仍在。
+        self.assertNotIn("function expandAllGroups()", source)
+        self.assertNotIn("function collapseAllGroups()", source)
         self.assertIn("function groupHasChanges(group)", source)
         self.assertIn("function fieldDefaultValue(field)", source)
         # 恢复默认值与“有修改”圆点共用同一默认值口径。
@@ -284,9 +286,12 @@ class TestGroupFolding(unittest.TestCase):
         )
         self.assertIn("group-modified-dot", source)
         self.assertIn("group-field-count", source)
-        self.assertIn("group-fold-toolbar", source)
-        self.assertIn("全部展开", source)
-        self.assertIn("全部收起", source)
+        # 3.9.12：group-fold-toolbar 已删——断言功能件消失（源码注释里仍
+        # 有“group-fold-toolbar/全部展开/全部收起”的删除说明文字，故用
+        # 元素 class 与按钮文本断言，不用整词断言）。
+        self.assertNotIn('class="group-fold-toolbar"', source)
+        self.assertNotIn(">全部展开<", source)
+        self.assertNotIn(">全部收起<", source)
         self.assertIn(
             ':icon="isGroupExpanded(group)? \'mdi-chevron-down\': \'mdi-chevron-right\'"',
             source,
