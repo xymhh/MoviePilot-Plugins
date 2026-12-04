@@ -156,7 +156,12 @@ function closeHostDialog() {
 }
 
 const display = useDisplay();
-const isMobile = computed(() => display.xs.value);
+// 3.9.11：配置弹窗全屏断点 xs（<600px）→ smAndDown（<960px），与
+// PluginWorkbench 同改、与宿主 PluginConfigDialog 的 !mdAndUp 对齐；
+// 只有全屏模式下 Vuetify 才给 .v-overlay__content overflow-y:auto，
+// 600–960px 档否则无滚动体（见 Config.vue 末尾 ≤960px 块）。
+// >960px 桌面端不动。
+const isMobile = computed(() => display.smAndDown.value || (typeof window !== "undefined" && window.innerWidth <= 960));
 const dashboardRef = ref(null);
 const csxWindowRef = ref(null);
 const fallbackVisible = ref(false);

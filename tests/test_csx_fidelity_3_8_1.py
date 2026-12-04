@@ -407,11 +407,11 @@ class TestSettingsPage(unittest.TestCase):
 class TestVersion383Consistent(unittest.TestCase):
     def test_version_3_8_3_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.10"', version_py)
+        self.assertIn('VERSION = "3.9.11"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.10")
+        self.assertEqual(entry["version"], "3.9.11")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("复刻原型", notes)

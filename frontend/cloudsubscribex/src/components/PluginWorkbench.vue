@@ -454,7 +454,14 @@ async function toggleTransferPause() {
 
 const api = props.api
 const display = useDisplay()
-const isMobile = computed(() => display.xs.value)
+// 3.9.11：配置弹窗全屏断点 xs（<600px）→ smAndDown（<960px）：
+// 3.9.10 的手机滚动修法（Config.vue ≤960px 块）要求弹窗内容盒
+// .v-overlay__content 成为唯一滚动体，而只有全屏模式下 Vuetify
+// 才给它 overflow-y:auto + height:100%；xs 只覆盖 <600px，
+// 600–960px 档（折叠屏/平板）的弹窗仍是居中非全屏、内容盒
+// overflow:visible、无物可滚。宿主自己的 PluginConfigDialog
+// 就是 !mdAndUp（<960px）全屏，本处与它对齐；>960px 桌面端不动。
+const isMobile = computed(() => display.smAndDown.value || (typeof window !== "undefined" && window.innerWidth <= 960))
 const fallbackVisible = ref(false)
 const fallbackMessage = ref("")
 const fallbackType = ref("success")

@@ -3,9 +3,9 @@
 A/B/C 三 lane 的改动只做呈现，不改后端逻辑；本文件把 3.9.10 的
 交付点锁死：
 
-- 版本三处一致 3.9.10：version.py 的 VERSION、package.v3.json 的
-  version 与 history v3.9.10 键；__init__.py 的 plugin_version 引用
-  VERSION 而非硬编码。
+- 版本三处一致 3.9.11（3.9.10 升版时断言随版本翻到 3.9.11，类名/方法名
+  保留历史名）：version.py 的 VERSION、package.v3.json 的 version 与
+  history v3.9.11 键；__init__.py 的 plugin_version 引用 VERSION 而非硬编码。
 - 262 键零丢失：口径以 src/config/fields.js 与 src/config/fields/*.js
   的字段定义为准——唯一键 258（每键恰定义一次），组装后总数 262
   （258 + 4 跨组复用键，见 tests/test_config_regroup_1_29_5.py 的
@@ -73,7 +73,7 @@ THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 VITE_CONFIG = os.path.join(FRONTEND, "vite.config.js")
 PACKAGE_JSON_FE = os.path.join(FRONTEND, "package.json")
 
-EXPECTED_VERSION = "3.9.10"
+EXPECTED_VERSION = "3.9.11"
 # 字段定义口径：唯一键 258，组装总数 262（258 + 4 跨组复用）。
 EXPECTED_UNIQUE_KEYS = 258
 EXPECTED_TOTAL_KEYS = 262
@@ -197,6 +197,29 @@ def _strip_comments(source: str) -> str:
     return source
 
 
+def _last_rule_body(block: str, selector: str) -> str | None:
+    """块内某选择器的规则体（最后一个匹配），没有则返回 None。
+
+    选择器后须紧跟 “{”（允许空白与 :deep() 的右括号），避免
+    ".config-main" 误撞 ".config-main-body" / ".config-main .dock"；
+    同一选择器出现多次时以最后出现的为准——与 CSS 层叠一致。
+    """
+    pattern = re.compile(re.escape(selector) + r"[\)\s]*\{")
+    matches = list(pattern.finditer(block))
+    if not matches:
+        return None
+    brace = matches[-1].end() - 1
+    depth = 0
+    for i in range(brace, len(block)):
+        if block[i] == "{":
+            depth += 1
+        elif block[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return block[brace + 1 : i]
+    return None
+
+
 def _live_v_tags(path: str) -> dict:
     """模板里的 live v-* 标签计数（去 <script>/<style> 与 HTML 注释）。"""
     source = _read(path)
@@ -259,7 +282,7 @@ def _media_block(source: str, query: str) -> str:
 
 
 class TestVersion3910(unittest.TestCase):
-    """版本三处一致 3.9.10。"""
+    """版本三处一致 3.9.11（类名保留历史名）。"""
 
     def test_version_py_package_json_and_history_agree(self):
         version_py = _read(VERSION_PY)
@@ -450,22 +473,27 @@ class TestWindowShellAndMobileScroll3910(unittest.TestCase):
             self.assertIn("position:sticky", block.replace(" ", ""), f"{path} Dock 未 sticky")
             self.assertIn("bottom:0", block.replace(" ", ""), f"{path} Dock 未吸底")
 
-    def test_config_dialog_releases_inner_scroll_at_700px(self):
+    def test_config_dialog_releases_inner_scroll_at_960px(self):
+        # 3.9.11：断点从 ≤700px 移到 ≤960px（与宿主 PluginConfigDialog
+        # 的 !mdAndUp 全屏断点对齐），根节点释放见
+        # tests/test_csx_config_scroll_3_9_11.py；此处只保留等价断言。
+        # 同一选择器在 ≤960px 串里出现多次时（3.9.9 的纵向规则在前、
+        # 3.9.11 的释放规则在后），取最后一次出现的规则体，与层叠一致。
         config = _read(CONFIG_VUE)
-        block = _media_block(config, "max-width: 700px")
-        self.assertTrue(block, "Config.vue 缺少 ≤700px 媒体查询")
-        self.assertNotIn(".v-", block, "≤700px 块不得写 .v- 开头的 override")
+        block = _media_block(config, "max-width: 960px")
+        self.assertTrue(block, "Config.vue 缺少 ≤960px 媒体查询")
+        self.assertNotIn(".v-", block, "≤960px 块不得写 .v- 开头的 override")
         for selector in (".config-shell", ".config-layout", ".config-main"):
-            self.assertIn(selector, block, f"Config.vue ≤700px 缺少 {selector}")
-            seg = block[block.find(selector) :]
-            seg = seg[: seg.find("}")]
+            self.assertIn(selector, block, f"Config.vue ≤960px 缺少 {selector}")
+            seg = _last_rule_body(block, selector)
+            self.assertIsNotNone(seg, f"Config.vue ≤960px 缺少 {selector} 规则体")
             self.assertIn("height: auto", seg, f"{selector} 未解除定高")
             self.assertIn("overflow: visible", seg, f"{selector} 未解除 overflow:hidden")
             self.assertIn("flex: none", seg, f"{selector} 未解除 flex:1")
         for selector in (".config-tab-content", ".config-section-scroll"):
-            self.assertIn(selector, block, f"Config.vue ≤700px 缺少 {selector}")
-            seg = block[block.find(selector) :]
-            seg = seg[: seg.find("}")]
+            self.assertIn(selector, block, f"Config.vue ≤960px 缺少 {selector}")
+            seg = _last_rule_body(block, selector)
+            self.assertIsNotNone(seg, f"Config.vue ≤960px 缺少 {selector} 规则体")
             self.assertIn("overflow: visible", seg, f"{selector} 未释放内层滚动")
 
 
