@@ -38,9 +38,15 @@ runtime.py``、``core/services/platform.py``、``core/subscribe/service.py``
   "/history?limit=60"``，以及只有一次拼接的 POST 版）；
 * 动态 ``${endpoint}``（DirectoryDialog 的目录浏览/创建，值来自同函数
   内最近的 ``const endpoint = ... ? "local/..." : "cloud/..."`` 三元赋值）；
+* 动态 ``${card.endpoint}``（CacheCleanupSection 的卡片清理，值来自同
+  文件的 ``const cards = [...]`` 数组里的 ``endpoint: "..."`` 字面量，
+  3.9.7 P1-11 新增）；
 * 配置字段声明的 ``endpoint: "plugin/CloudSubscribeX/..."`` 与
-  ``field?.endpoint || "plugin/CloudSubscribeX/residue/cleanup"``
-  兜底——两者都由 ConfigSection 的通用 handler 以 POST 发出。
+  ``field?.endpoint || "plugin/CloudSubscribeX/..."``
+  兜底——一般由 ConfigSection 的通用 handler 以 POST 发出；例外是
+  ``type: "diagnostic-export"`` 的字段（3.9.7 诊断导出），
+  ConfigSection.exportDiagnostic 用 ``props.api.get`` 发出，扫描器按
+  字段类型认 GET（见 _DIAGNOSTIC_EXPORT_FIELD）。
 
 孤儿文件处理：``MediaHub.vue`` / ``MediaDrawer.vue`` / ``StatsGrid.vue``
 v1.23.0 起不再被任何页面挂载，用户 2026-11-18 定夺三个文件一并删除；
@@ -93,12 +99,24 @@ _REQUEST_CALL = re.compile(
 _EVENT_SOURCE = re.compile(
     r"new\s+(?:window\.)?EventSource\(\s*[`'\"]([^`'\"]+)[`'\"]"
 )
-# 配置字段声明的端点与 ConfigSection 的兜底端点：都走通用 POST handler。
+# 配置字段声明的端点与 ConfigSection 的兜底端点：一般走通用 POST handler。
 _ENDPOINT_FIELD = re.compile(r"endpoint\s*:\s*[\"'](plugin/[^\"']+)[\"']")
 _ENDPOINT_FALLBACK = re.compile(r"\|\|\s*[\"'](plugin/[^\"']+)[\"']")
+# 3.9.7 例外：diagnostic-export 字段走 GET——ConfigSection.exportDiagnostic
+# 用 props.api.get(endpoint) 发出（后端只注册了 GET /diagnostic/export）。
+# 字段声明里 type 在 endpoint 之前、同一个对象字面量内（[^}]* 不跨对象
+# 边界）；兜底端点与该字段是同一条 endpoint，同样走 GET。扫描器先在全
+# 部前端文件里收集这类 GET 端点，再按它区分字段/兜底的动词。
+_DIAGNOSTIC_EXPORT_FIELD = re.compile(
+    r"type\s*:\s*[\"']diagnostic-export[\"'][^}]*?"
+    r"endpoint\s*:\s*[\"'](plugin/[^\"']+)[\"']"
+)
 # 字符串拼接 "a" + expr + "b" 接成 "a/b"（变量段随后补成 {param}）。
 _CONCAT_SEAM = re.compile(r"\"\s*\+\s*[^\"\n]+\s*\+\s*\"")
 _ENDPOINT_ASSIGN = re.compile(r"const\s+endpoint\s*=\s*([^;\n]+);?")
+# CacheCleanupSection 的卡片数组：${card.endpoint} 的取值来源。
+_CARDS_ARRAY = re.compile(r"const\s+cards\s*=\s*\[(.*?)\]", re.DOTALL)
+_CARD_ENDPOINT = re.compile(r"endpoint\s*:\s*[\"']([^\"']+)[\"']")
 _STRING_LITERAL = re.compile(r"[\"']([^\"']+)[\"']")
 _ANY_PLUGIN_URL = re.compile(
     r"(plugin/" + _PLUGIN_ID + r"/[A-Za-z0-9_/$.{}-]+"
@@ -194,6 +212,10 @@ ALLOWLIST = {
 # 它们；作为补偿，下面断言逐条核对它们真实存在于 V3 注册表里（不是放行）。
 V3_ONLY_CALLED = {
     ("/transfer/share", "POST"): "3.8.0 新增链接直达转存端点，前端 DownloadTransferPage 调用",
+    # 3.9.7 P1-11 新增诊断导出端点：前端 ConfigSection.exportDiagnostic
+    # 用 props.api.get 调用（diagnostic-export 字段，扫描器认 GET），
+    # 注册在 V3 注册表；V2 注册表已冻结、没有这条。
+    ("/diagnostic/export", "GET"): "3.9.7 新增诊断导出端点，前端 ConfigSection 调用",
 }
 
 # 注册总数：有意写死，路由增减必须同步改这里（与 ALLOWLIST 一起审）。
@@ -494,6 +516,11 @@ def _scan_frontend(src_dir):
     """
     calls = set()
     mentioned = set()
+    # 第一遍：先在全部前端文件里收集 diagnostic-export 字段的 GET 端点
+    # （字段声明在 system.js，兜底在 ConfigSection.vue，跨文件，必须
+    # 全局收集后才能在第二遍里区分字段/兜底的动词）。
+    sources = []
+    get_endpoints = set()
     for dirpath, _dirnames, filenames in os.walk(src_dir):
         for name in filenames:
             if not name.endswith((".vue", ".js")):
@@ -502,56 +529,79 @@ def _scan_frontend(src_dir):
             rel_path = os.path.relpath(full_path, src_dir)
             text = open(full_path, encoding="utf-8").read()
             joined = _CONCAT_SEAM.sub("", text)
+            sources.append((rel_path, joined))
+            for match in _DIAGNOSTIC_EXPORT_FIELD.finditer(joined):
+                get_endpoints.add(_normalize_plugin_path(match.group(1)))
+    for rel_path, joined in sources:
+        def add_call(match, verb, raw_url):
+            if "${endpoint}" in raw_url or "${card.endpoint}" in raw_url:
+                return  # 由下面的展开分支处理，不记原始模板
+            if not _is_plugin_url(raw_url):
+                return
+            url = raw_url
+            tail = joined[match.end():match.end() + 120]
+            if re.match(r"\s*[`'\"]?\s*\+\s*[^,\n)\]]+", tail):
+                # 字面量后还跟 " + <变量>" 且无第二段字面量：变量是一段 path。
+                url = url.rstrip("/") + "/{param}"
+            calls.add((_normalize_plugin_path(url), verb))
 
-            def add_call(match, verb, raw_url):
-                if "${endpoint}" in raw_url:
-                    return  # 由下面的展开分支处理，不记原始模板
-                if not _is_plugin_url(raw_url):
-                    return
-                url = raw_url
-                tail = joined[match.end():match.end() + 120]
-                if re.match(r"\s*[`'\"]?\s*\+\s*[^,\n)\]]+", tail):
-                    # 字面量后还跟 " + <变量>" 且无第二段字面量：变量是一段 path。
-                    url = url.rstrip("/") + "/{param}"
-                calls.add((_normalize_plugin_path(url), verb))
-
-            for match in _VERB_CALL.finditer(joined):
-                add_call(match, match.group(1).upper(), match.group(2))
-            for match in _REQUEST_CALL.finditer(joined):
-                add_call(match, match.group(1).upper(), match.group(2))
-            for match in _EVENT_SOURCE.finditer(joined):
-                if _is_plugin_url(match.group(1)):
-                    calls.add((_normalize_plugin_path(match.group(1)), "GET"))
-            # 配置字段声明的端点与兜底端点：都由通用 handler 以 POST 发出。
-            for match in _ENDPOINT_FIELD.finditer(joined):
-                calls.add((_normalize_plugin_path(match.group(1)), "POST"))
-            for match in _ENDPOINT_FALLBACK.finditer(joined):
-                calls.add((_normalize_plugin_path(match.group(1)), "POST"))
-            # ${endpoint} 展开：取同函数内最近的 const endpoint 三元赋值。
-            for match in re.finditer(
-                r"(?:props\.api|api)\.(get|post|put|delete|patch)"
-                r"\s*\(\s*`([^`]*\$\{endpoint\}[^`]*)`",
-                joined,
-            ):
-                window = joined[max(0, match.start() - 2000):match.start()]
-                assigns = list(_ENDPOINT_ASSIGN.finditer(window))
-                if not assigns:
-                    raise AssertionError(
-                        f"{rel_path} 有 ${{endpoint}} 调用但找不到 const endpoint 赋值："
-                        f"{match.group(0)[:80]}"
-                    )
-                for literal in _STRING_LITERAL.findall(assigns[-1].group(1)):
-                    calls.add((
-                        _normalize_plugin_path("/" + literal),
-                        match.group(1).upper(),
-                    ))
-            for match in _ANY_PLUGIN_URL.finditer(joined):
-                if "${endpoint}" in match.group(1):
-                    continue  # 已由展开分支处理
-                rest = joined[match.end():match.end() + 8]
-                if re.match(r"\s*[`'\"]\s*\+", rest):
-                    continue  # 拼接前缀片段，不是完整 URL
-                mentioned.add(_normalize_plugin_path(match.group(1)))
+        for match in _VERB_CALL.finditer(joined):
+            add_call(match, match.group(1).upper(), match.group(2))
+        for match in _REQUEST_CALL.finditer(joined):
+            add_call(match, match.group(1).upper(), match.group(2))
+        for match in _EVENT_SOURCE.finditer(joined):
+            if _is_plugin_url(match.group(1)):
+                calls.add((_normalize_plugin_path(match.group(1)), "GET"))
+        # 配置字段声明的端点与兜底端点：一般由通用 handler 以 POST 发出；
+        # diagnostic-export 类型字段例外，走 GET（见 _DIAGNOSTIC_EXPORT_FIELD）。
+        for match in _ENDPOINT_FIELD.finditer(joined):
+            path = _normalize_plugin_path(match.group(1))
+            calls.add((path, "GET" if path in get_endpoints else "POST"))
+        for match in _ENDPOINT_FALLBACK.finditer(joined):
+            path = _normalize_plugin_path(match.group(1))
+            calls.add((path, "GET" if path in get_endpoints else "POST"))
+        # ${endpoint} 展开：取同函数内最近的 const endpoint 三元赋值。
+        for match in re.finditer(
+            r"(?:props\.api|api)\.(get|post|put|delete|patch)"
+            r"\s*\(\s*`([^`]*\$\{endpoint\}[^`]*)`",
+            joined,
+        ):
+            window = joined[max(0, match.start() - 2000):match.start()]
+            assigns = list(_ENDPOINT_ASSIGN.finditer(window))
+            if not assigns:
+                raise AssertionError(
+                    f"{rel_path} 有 ${{endpoint}} 调用但找不到 const endpoint 赋值："
+                    f"{match.group(0)[:80]}"
+                )
+            for literal in _STRING_LITERAL.findall(assigns[-1].group(1)):
+                calls.add((
+                    _normalize_plugin_path("/" + literal),
+                    match.group(1).upper(),
+                ))
+        # ${card.endpoint} 展开：取同文件 const cards 数组里的 endpoint 字面量。
+        for match in re.finditer(
+            r"(?:props\.api|api)\.(get|post|put|delete|patch)"
+            r"\s*\(\s*`([^`]*\$\{card\.endpoint\}[^`]*)`",
+            joined,
+        ):
+            cards_match = _CARDS_ARRAY.search(joined)
+            if not cards_match:
+                raise AssertionError(
+                    f"{rel_path} 有 ${{card.endpoint}} 调用但找不到 const cards 数组："
+                    f"{match.group(0)[:80]}"
+                )
+            for literal in _CARD_ENDPOINT.findall(cards_match.group(1)):
+                calls.add((
+                    _normalize_plugin_path("/" + literal),
+                    match.group(1).upper(),
+                ))
+        for match in _ANY_PLUGIN_URL.finditer(joined):
+            if "${endpoint}" in match.group(1):
+                continue  # 已由展开分支处理
+            rest = joined[match.end():match.end() + 8]
+            if re.match(r"\s*[`'\"]\s*\+", rest):
+                continue  # 拼接前缀片段，不是完整 URL
+            mentioned.add(_normalize_plugin_path(match.group(1)))
     called_paths = {path for (path, _method) in calls}
     mentioned_only = {
         path for path in mentioned
@@ -700,6 +750,24 @@ class GetApiTests(unittest.TestCase):
             mentioned_only, {"/redirect"},
             f"前端只提及未调用的 path 变了：{sorted(mentioned_only)}",
         )
+
+    def test_diagnostic_export_field_is_scanned_as_get(self):
+        """3.9.7：diagnostic-export 字段走 GET——ConfigSection.exportDiagnostic
+        用 props.api.get 发出（后端只注册 GET /diagnostic/export），扫描器
+        不得再把它记成 POST（字段声明与 ConfigSection 兜底都是同一条
+        endpoint，都应是 GET）。"""
+        called, _mentioned_only = _scan_frontend(SRC_DIR)
+        self.assertIn(("/diagnostic/export", "GET"), called)
+        self.assertNotIn(("/diagnostic/export", "POST"), called)
+        # 对照：cleanup-residue 字段（strm 全量校准）仍走通用 POST handler。
+        self.assertIn(("/strm/full_scan", "POST"), called)
+        self.assertNotIn(("/strm/full_scan", "GET"), called)
+        # 3.9.7 P1-11：CacheCleanupSection 的 ${card.endpoint} 须按 cards
+        # 数组展开成具体端点，不得留成全占位 "/{param}"（全占位会按段匹配
+        # 掉 /redirect，破坏 mentioned_only 断言）。
+        self.assertIn(("/cache/clear", "POST"), called)
+        self.assertIn(("/residue/cleanup", "POST"), called)
+        self.assertNotIn(("/{param}", "POST"), called)
 
     def test_deleted_orphan_files_are_gone(self):
         """孤儿文件已删除：MediaHub / MediaDrawer 不应再存在于 src/ 里
