@@ -367,6 +367,7 @@
   <Config
     v-else
     :api="api"
+    :plugin-id="pluginId"
     :initial-config="configData"
     :initial-section="configInitialSection"
     :initial-page="configInitialPage"
