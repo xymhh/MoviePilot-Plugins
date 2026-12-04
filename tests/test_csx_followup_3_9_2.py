@@ -238,19 +238,20 @@ class TestQrPlaceholderLocation(unittest.TestCase):
 
     def test_placeholder_lives_in_download_transfer_credential_sheet(self):
         page = _read(TRANSFER_PAGE)
-        # 占位图在凭证 SHEET（v-dialog，经 openDriveSheet 打开）里，不在驱动页。
+        # 占位图在凭证 SHEET（原型 .overlay/.sheet，经 openDriveSheet 打开）
+        # 里，不在驱动页。
         self.assertIn("qrPlaceholderSvg", page)
         self.assertIn('aria-label="二维码占位图"', page)
-        self.assertIn("drive-qr-placeholder", page)
+        self.assertIn("drive-qr", page)
         self.assertIn('v-html="sheetQrSvg"', page)
-        self.assertIn('title="扫码登录"', page)
+        self.assertIn("<h3>扫码登录</h3>", page)
         self.assertIn("openDriveSheet(drive.value)", page)
         # 21×21 种子伪随机格 + 3 个定位方块（原型移植口径）。
         self.assertIn("y < 21", page)
         self.assertIn("x < 21", page)
         self.assertIn("11 + Math.max(index, 0) * 37", page)
         # 到达路径：下载支持的网盘组点行开弹层，弹层内扫码登录组即见占位图。
-        self.assertIn('title="下载支持的网盘"', page)
+        self.assertIn("<h3>下载支持的网盘</h3>", page)
         self.assertIn('@click="openDriveSheet(drive.value)"', page)
 
     def test_drive_tab_scan_button_only_notifies_by_design(self):

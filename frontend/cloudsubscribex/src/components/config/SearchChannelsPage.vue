@@ -1,24 +1,26 @@
-<!-- 3.8.6：搜索渠道子页（订阅同步分类下，复刻原型搜索页，一模一样）。
+<!-- 3.9.8：搜索渠道子页（订阅同步分类下，复刻原型搜索页）。
   原型形态（搜索渠道页，6 组扁平列表，无横向 tab 条）：
   ①搜索缓存（启用搜索缓存开关）②搜索渠道（15 源各一行：源名 +
-  配置组名 + “N 项配置” + 启用开关 + chevron，点行开 SHEET；
-  底部“测试全部渠道”行）③搜索顺序（12 种资源类型每行带开关，
-  下方附注当前参与搜索的优先级序列）④搜索代理 ⑤搜索性能
+  原型定制描述 + “N 项配置” + 启用开关 + chevron，点行开 SHEET；
+  底部“测试全部渠道”行）③搜索顺序（12 种资源类型每行带开关与
+  上下移，下方附注当前参与搜索的优先级序列）④搜索代理 ⑤搜索性能
   ⑥故障熔断（④⑤⑥是三个独立扁平组，不收进“通用设置”）。
-  TG 行按原型显示“TG 频道”（后端 subtab 标题是“频道监控”，
-  本页显示时覆盖）。
-  - 15 个搜索源：点行开 v-dialog SHEET（非行内展开）：sheet 头是
-    “源名 · 搜索源配置”+ 已启用/已停用徽标，内含启用开关卡 + 该源
-    各配置组（字段照各源 definition.py 的 get_config_groups 实搬，
+  - 源顺序按原型（§3.3 表），不按后端 order 下发；计数口径为
+    “字段数（不含测试行与源自身启用开关）”；描述用原型定制文案。
+  - 15 个搜索源：点行开原型 SHEET（.overlay/.sheet，非 v-dialog）：
+    sheet 头是“源名 · 搜索源配置”+ 已启用/已停用徽标，内含启用开关卡 +
+    该源各配置组（字段照各源 definition.py 的 get_config_groups 实搬，
     后端动态 schema，随 section.groups 下发，本页只按 subtab 分组
-    渲染，不复制定义）+ 底部 测试搜索 / 关闭 / 保存（保存走现有
-    保存链，不另起保存逻辑）。
+    渲染，不复制定义；HDHive 20 项含 query_mode 条件显示树，由内层
+    ConfigSection 按 show_condition 渲染）+ 底部 测试搜索 / 关闭 /
+    保存（保存走现有保存链，不另起保存逻辑）。
   - 启用开关接线：源启用态在渠道库（channels.json），不是配置项；
     本页调既有渠道端点读/写（GET /channels，PUT /channels/{id}，
     无记录时 POST /channels 新建）；无记录的源按运行态视为停用。
-  - 唯一例外 TG 频道：其 get_config_groups 返回空（推送型渠道），
-    点行只给原型那句 toast 提示，不开 sheet；行内不放开关（TG 启用
-    是逐频道，在频道监控里管），放“去频道监控”按钮。
+  - TG 频道例外：其 get_config_groups 返回空（推送型渠道），点行只给
+    原型那句 toast 提示，不开 sheet；行内有启用开关（开关态 = 是否有
+    已启用的 TG 频道记录，切换时批量改写这些记录）+ “频道监控”按钮
+    指去频道监控（定稿：TG 例外只留开关并指去频道监控）。
   - “测试全部渠道”：对已启用的源逐个调既有 POST
     /channels/{id}/test 探活，汇总一次 notify；无渠道记录的源跳过。
   - 其余 ConfigSection 属性与事件经 $attrs 透传（inheritAttrs: false），
@@ -28,7 +30,11 @@
     test-source 与 notify（声明后它们不再进 $attrs）。 -->
 <template>
   <div ref="searchChannelsScopeRef" class="csx-scope search-channels-page">
-    <AppleSettingsGroup v-if="cacheGroups.length" title="搜索缓存" icon="mdi-cached">
+    <div v-if="cacheGroups.length" class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.8 3.8v4h-4" /></svg></span>
+        <h3>搜索缓存</h3>
+      </div>
       <ConfigSection
         :section="{ value: 'search-cache', title: '搜索缓存', groups: cacheGroups }"
         :config="config"
@@ -37,98 +43,117 @@
         v-bind="$attrs"
         @test-source="reEmit('test-source')"
         @notify="reEmit('notify')" />
-    </AppleSettingsGroup>
+    </div>
 
-    <AppleSettingsGroup
-      title="搜索渠道"
-      icon="mdi-magnify"
-      footer-note="点开每一行是该源的真实配置页；TG 频道是推送型渠道，没有配置项。">
-      <AppleSettingsRow
+    <div class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></span>
+        <h3>搜索渠道</h3>
+        <span class="gsub">15 个搜索源 · 点开任一源，设置它自己的配置</span>
+      </div>
+      <div
         v-for="source in sources"
         :key="source.value"
-        :title="displaySourceTitle(source.value)"
-        :description="sourceDescription(source.value)"
-        :no-border="source.value === sources[sources.length - 1]?.value"
+        class="srow src-row"
         @click="openSourceRow(source.value)">
-        <v-switch
-          v-if="!isTgSource(source.value)"
-          :model-value="isSourceEnabled(source.value)"
-          color="primary"
-          density="compact"
-          hide-details
-          :loading="togglingSource === source.value"
-          :disabled="togglingSource === source.value"
-          @click.stop
-          @update:model-value="toggleSource(source.value, $event)" />
-        <v-btn
-          v-if="isTgSource(source.value)"
-          variant="text"
-          size="small"
-          color="primary"
-          @click.stop="emit('goto-tg-monitor')">
-          去频道监控
-        </v-btn>
-        <v-icon v-if="sourceHasGroups(source.value)" icon="mdi-chevron-right" size="18" />
-      </AppleSettingsRow>
-      <div v-if="!sources.length" class="csx-callout csx-callout--info">
-        <v-icon size="18" color="info" icon="mdi-information-outline" />
+        <div class="meta">
+          <div class="lt">{{ displaySourceTitle(source.value) }}</div>
+          <div class="ld">{{ sourceDescription(source.value) }}</div>
+        </div>
+        <div class="ctl">
+          <label v-if="!isTgSource(source.value)" class="switch" @click.stop>
+            <input
+              type="checkbox"
+              :checked="isSourceEnabled(source.value)"
+              :disabled="togglingSource === source.value"
+              @change="toggleSource(source.value, $event.target.checked)" />
+            <span class="tr" />
+          </label>
+          <template v-if="isTgSource(source.value)">
+            <label class="switch" @click.stop>
+              <input
+                type="checkbox"
+                :checked="isTgEnabled"
+                :disabled="togglingTg"
+                @change="toggleTg($event.target.checked)" />
+              <span class="tr" />
+            </label>
+            <button type="button" class="btn tonal sm" @click.stop="emit('goto-tg-monitor')">频道监控</button>
+          </template>
+          <span v-if="sourceHasGroups(source.value)" class="chev">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+          </span>
+        </div>
+      </div>
+      <div v-if="!sources.length" class="banner info flat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none" /></svg>
         <span>搜索渠道由后端动态下发，暂未加载到渠道列表。</span>
       </div>
-      <AppleSettingsRow title="测试全部渠道" description="逐个测试已启用搜索源的连通性" :no-border="true">
-        <v-btn
-          variant="tonal"
-          size="small"
-          :loading="testingAll"
-          :disabled="testingAll || !sources.length"
-          @click="testAllSources">
-          测试全部渠道
-        </v-btn>
-      </AppleSettingsRow>
-    </AppleSettingsGroup>
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">测试全部渠道</div>
+          <div class="ld">逐个测试已启用搜索源的连通性</div>
+        </div>
+        <div class="ctl">
+          <button
+            type="button"
+            class="btn tonal sm"
+            :disabled="testingAll || !sources.length"
+            @click="testAllSources">
+            {{ testingAll ? "测试中…" : "测试全部渠道" }}
+          </button>
+        </div>
+      </div>
+    </div>
 
-    <AppleSettingsGroup
-      title="搜索顺序"
-      icon="mdi-sort"
-      footer-note="只有打开的类型才参与搜索；拖动上下箭头调整优先级，顺序只对打开的类型生效。">
-      <AppleSettingsRow
+    <div class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h9M18 7h1.5M5 12h3M12 12h7.5M5 17h11M20 17h-.5" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="17" r="2" /></svg></span>
+        <h3>搜索顺序</h3>
+        <span class="gsub">开关选中的类型才参与搜索，序号按开启项的优先级</span>
+      </div>
+      <div
         v-for="(type, index) in orderedTypes"
         :key="type.value"
-        :title="type.title"
-        :description="index < enabledCount ? `第 ${index + 1} 位` : '未参与搜索'"
-        :no-border="index === orderedTypes.length - 1">
-        <v-btn
-          icon="mdi-chevron-up"
-          variant="text"
-          size="small"
-          density="compact"
+        :class="['sort-item', { off: !isTypeEnabled(type.value) }]">
+        <span class="rank">{{ isTypeEnabled(type.value) ? enabledOrder.indexOf(type.value) + 1 : "—" }}</span>
+        <span class="sn">{{ type.title }}</span>
+        <button
+          type="button"
+          class="mini-btn"
           :disabled="index === 0"
-          title="上移一位"
-          @click="moveType(type.value, -1)" />
-        <v-btn
-          icon="mdi-chevron-down"
-          variant="text"
-          size="small"
-          density="compact"
+          aria-label="上移"
+          @click="moveType(type.value, -1)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15l7-7 7 7" /></svg>
+        </button>
+        <button
+          type="button"
+          class="mini-btn"
           :disabled="index === orderedTypes.length - 1"
-          title="下移一位"
-          @click="moveType(type.value, 1)" />
-        <v-switch
-          :model-value="isTypeEnabled(type.value)"
-          color="primary"
-          density="compact"
-          hide-details
-          @update:model-value="toggleType(type.value, $event)" />
-      </AppleSettingsRow>
-      <div v-if="enabledCount > 0" class="csx-callout csx-callout--info">
-        <span>当前参与搜索（按优先级）：{{ enabledNames.join(" → ") }}</span>
+          aria-label="下移"
+          @click="moveType(type.value, 1)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>
+        </button>
+        <label class="switch">
+          <input
+            type="checkbox"
+            :checked="isTypeEnabled(type.value)"
+            @change="toggleType(type.value, $event.target.checked)" />
+          <span class="tr" />
+        </label>
       </div>
-      <div v-if="enabledCount === 0" class="csx-callout csx-callout--warn">
-        <v-icon size="18" color="warning" icon="mdi-alert-circle-outline" />
+      <div v-if="enabledCount > 0" class="sort-note">当前参与搜索（按优先级）：{{ enabledNames.join(" → ") }}</div>
+      <div v-else class="sort-note warn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.8 19.5h18.4L12 4z" /><path d="M12 10v4.2" /><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none" /></svg>
         <span>请先在搜索顺序中选择至少一种资源类型</span>
       </div>
-    </AppleSettingsGroup>
+    </div>
 
-    <AppleSettingsGroup v-if="proxyGroups.length" title="搜索代理" icon="mdi-server-network">
+    <div v-if="proxyGroups.length" class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="7" rx="2" /><rect x="4" y="13" width="16" height="7" rx="2" /><circle cx="8" cy="7.5" r="1" fill="currentColor" stroke="none" /><circle cx="8" cy="16.5" r="1" fill="currentColor" stroke="none" /></svg></span>
+        <h3>搜索代理</h3>
+      </div>
       <ConfigSection
         :section="{ value: 'search-proxy', title: '搜索代理', groups: proxyGroups }"
         :config="config"
@@ -137,9 +162,13 @@
         v-bind="$attrs"
         @test-source="reEmit('test-source')"
         @notify="reEmit('notify')" />
-    </AppleSettingsGroup>
+    </div>
 
-    <AppleSettingsGroup v-if="perfGroups.length" title="搜索性能" icon="mdi-speedometer">
+    <div v-if="perfGroups.length" class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 15a8.5 8.5 0 1 1 15 0" /><path d="M12 14l4-5" /><circle cx="12" cy="14.5" r="1.2" fill="currentColor" stroke="none" /></svg></span>
+        <h3>搜索性能</h3>
+      </div>
       <ConfigSection
         :section="{ value: 'search-perf', title: '搜索性能', groups: perfGroups }"
         :config="config"
@@ -148,9 +177,14 @@
         v-bind="$attrs"
         @test-source="reEmit('test-source')"
         @notify="reEmit('notify')" />
-    </AppleSettingsGroup>
+    </div>
 
-    <AppleSettingsGroup v-if="breakerGroups.length" title="故障熔断" icon="mdi-electric-switch">
+    <div v-if="breakerGroups.length" class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l7.5 3v5.5c0 4.6-3.2 7.4-7.5 8.8C7.7 19.4 4.5 16.6 4.5 12V6.5L12 3.5z" /><path d="M9 11.8l2.2 2.2 4-4.3" /></svg></span>
+        <h3>故障熔断</h3>
+        <span class="gsub">连续失败时暂停该渠道</span>
+      </div>
       <ConfigSection
         :section="{ value: 'search-breaker', title: '故障熔断', groups: breakerGroups }"
         :config="config"
@@ -159,65 +193,71 @@
         v-bind="$attrs"
         @test-source="reEmit('test-source')"
         @notify="reEmit('notify')" />
-    </AppleSettingsGroup>
+    </div>
 
     <!-- 源配置 SHEET（原型 openSourceSheet）：启用开关卡 + 该源各配置组 +
-      底部 测试搜索 / 关闭 / 保存。 -->
-    <v-dialog
-      v-model="sheetVisible"
-      max-width="640"
-      :content-class="dialogContentClass"
-      @update:model-value="onSheetClosed">
-      <v-card v-if="sheetSource" class="source-sheet-card">
-        <v-card-title class="source-sheet-header d-flex align-center ga-2">
-          <v-icon icon="mdi-magnify" color="primary" />
-          {{ sheetSourceTitle }} · 搜索源配置
-          <span :class="['csx-badge', isSourceEnabled(sheetSource) ? 'csx-badge--green' : 'csx-badge--neutral']">
-            {{ isSourceEnabled(sheetSource) ? "已启用" : "已停用" }}
-          </span>
-          <v-spacer />
-          <v-btn icon="mdi-close" size="small" variant="text" title="关闭" @click="sheetVisible = false" />
-        </v-card-title>
-        <v-card-text class="source-sheet-body">
-          <AppleSettingsGroup title="启用开关" icon="mdi-power">
-            <AppleSettingsRow
-              :title="`启用 ${sheetSourceTitle}`"
-              :description="sourceDescription(sheetSource)"
-              :no-border="true">
-              <v-switch
-                :model-value="isSourceEnabled(sheetSource)"
-                color="primary"
-                density="compact"
-                hide-details
-                :loading="togglingSource === sheetSource"
-                :disabled="togglingSource === sheetSource"
-                @update:model-value="toggleSource(sheetSource, $event)" />
-            </AppleSettingsRow>
-          </AppleSettingsGroup>
-          <ConfigSection
-            :section="sourceSection(sheetSource)"
-            :config="config"
-            :options="options"
-            :api="api"
-            v-bind="$attrs"
-            @test-source="reEmit('test-source')"
-            @notify="reEmit('notify')" />
-        </v-card-text>
-        <v-card-actions class="source-sheet-footer">
-          <v-btn variant="tonal" size="small" @click="emit('test-source', sheetSource)">测试搜索</v-btn>
-          <v-spacer />
-          <v-btn variant="text" size="small" @click="sheetVisible = false">关闭</v-btn>
-          <v-btn color="primary" variant="flat" size="small" @click="emit('save')">保存</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+      底部 测试搜索 / 关闭 / 保存。Teleport 到 body，避免被页签滚动容器裁剪；
+      根节点自带 csx-scope + data-csx-theme，原型变量在弹层内同样生效。 -->
+    <Teleport to="body">
+      <div
+        v-if="sheetVisible && sheetSource"
+        class="overlay csx-scope"
+        :data-csx-theme="themeMode"
+        @click.self="sheetVisible = false">
+        <div class="sheet wide" role="dialog" aria-modal="true">
+          <div class="sheet-head">
+            <h3>{{ sheetSourceTitle }} · 搜索源配置</h3>
+            <span :class="['badge', isSourceEnabled(sheetSource) ? 'green' : 'neutral']">
+              {{ isSourceEnabled(sheetSource) ? "已启用" : "已停用" }}
+            </span>
+            <button type="button" class="btn ghost icon sm" aria-label="关闭" @click="sheetVisible = false">✕</button>
+          </div>
+          <div class="sheet-body">
+            <div class="sgroup">
+              <div class="sgroup-head">
+                <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8" /><path d="M6.3 6.5a8 8 0 1 0 11.4 0" /></svg></span>
+                <h3>启用开关</h3>
+              </div>
+              <div class="srow">
+                <div class="meta">
+                  <div class="lt">启用 {{ sheetSourceTitle }}</div>
+                  <div class="ld">{{ sourceDescription(sheetSource) }}</div>
+                </div>
+                <div class="ctl">
+                  <label class="switch">
+                    <input
+                      type="checkbox"
+                      :checked="isSourceEnabled(sheetSource)"
+                      :disabled="togglingSource === sheetSource"
+                      @change="toggleSource(sheetSource, $event.target.checked)" />
+                    <span class="tr" />
+                  </label>
+                </div>
+              </div>
+            </div>
+            <ConfigSection
+              :section="sourceSection(sheetSource)"
+              :config="config"
+              :options="options"
+              :api="api"
+              v-bind="$attrs"
+              @test-source="reEmit('test-source')"
+              @notify="reEmit('notify')" />
+          </div>
+          <div class="sheet-foot">
+            <button type="button" class="btn tonal sm" @click="emit('test-source', sheetSource)">测试搜索</button>
+            <span class="spacer" />
+            <button type="button" class="btn ghost sm" @click="sheetVisible = false">关闭</button>
+            <button type="button" class="btn primary sm" @click="emit('save')">保存</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue"
-import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue"
-import AppleSettingsRow from "../ui/AppleSettingsRow.vue"
+import { computed, onMounted, ref, watch } from "vue"
 import ConfigSection from "./ConfigSection.vue"
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
 
@@ -235,13 +275,51 @@ const props = defineProps({
 const emit = defineEmits(["goto-tg-monitor", "save", "notify", "test-source"])
 
 // 3.8.4：根 scope 须向主题同步注册（同 DashboardPage），否则暗色宿主
-// 下本页卡片恒为浅色；dialogContentClass 给 SHEET 弹层兜住主题隔离。
+// 下本页卡片恒为浅色；themeMode 给 Teleport 出去的 SHEET 弹层带主题。
 const searchChannelsScopeRef = ref(null)
-const { dialogContentClass } = useCsxHostTheme(searchChannelsScopeRef)
+const { themeMode } = useCsxHostTheme(searchChannelsScopeRef)
 
 /** 内层 ConfigSection 事件显式转发（声明的事件不再进 $attrs）。 */
 function reEmit(event) {
   return (...args) => emit(event, ...args)
+}
+
+// -------------------------------------------------------------- 原型口径
+// 3.9.8：源顺序与描述按原型 §3.3 表（不按后端 order 下发；后端 order
+// 里海盗湾与 TG 同为 90，顺序不稳定）。描述是原型定制文案，不是组标题拼接。
+const PROTOTYPE_SOURCE_ORDER = [
+  "animegarden",
+  "dian115",
+  "hdhaven",
+  "hdhive",
+  "juying",
+  "mikan",
+  "online_docs",
+  "pansou",
+  "pianku",
+  "pinglian",
+  "piratebay",
+  "seedhub",
+  "tgchannels",
+  "uindex",
+  "woniu",
+]
+const SOURCE_DESCS = {
+  animegarden: "动漫磁力 · 字幕组优先级与正则过滤",
+  dian115: "积分源 · 浏览器仿真 Turnstile 登录",
+  hdhaven: "积分源 · 账号登录",
+  hdhive: "积分源 · WebAPI / OpenAPI 双模式",
+  juying: "聚影 · 网页账号登录",
+  mikan: "动漫磁力 · 蜜柑计划",
+  online_docs: "在线文档 · 每个文档可选资源类型",
+  pansou: "聚合搜索 · 频道与插件可限定",
+  pianku: "片库 · 4k.pianku.online",
+  pinglian: "盘链 · 网盘分享链接解析",
+  piratebay: "海盗湾 · The Pirate Bay 磁力",
+  seedhub: "SeedHub · 磁力",
+  tgchannels: "推送型渠道 · 本身不声明配置字段",
+  uindex: "UIndex · 磁力搜索",
+  woniu: "蜗牛 · wn4k.com 账号登录",
 }
 
 // 12 种资源类型（原型口径；以后端 resourceTypes 下发的 items 为准，
@@ -364,7 +442,19 @@ function moveType(value, delta) {
   if (next.length !== prev.length || next.some((v, i) => v !== prev[i])) writeOrder(next)
 }
 
-const sources = computed(() => (props.section?.subtabs || []).filter((t) => t?.value && t.value !== "common"))
+const sources = computed(() => {
+  const list = (props.section?.subtabs || []).filter((t) => t?.value && t.value !== "common")
+  // 3.9.8：按原型顺序渲染；后端 order 未覆盖的新源排在最后（保持下发顺序）。
+  const rank = new Map(PROTOTYPE_SOURCE_ORDER.map((v, i) => [String(v).toLowerCase(), i]))
+  return [...list].sort((a, b) => {
+    const ra = rank.get(String(a.value).toLowerCase())
+    const rb = rank.get(String(b.value).toLowerCase())
+    if (ra == null && rb == null) return 0
+    if (ra == null) return 1
+    if (rb == null) return -1
+    return ra - rb
+  })
+})
 
 function isTgSource(value) {
   return String(value || "").toLowerCase() === "tg_channel" || String(value || "").toLowerCase() === "tgchannels"
@@ -378,16 +468,31 @@ function sourceHasGroups(value) {
   return sourceGroups(value).length > 0
 }
 
+// 3.9.8：计数口径“字段数（不含测试行）”——排除 test_* 测试行与源自身
+// 启用开关键（弹层里已有独立启用开关卡，不重复计）。账号状态行
+// （*_account_info）是真实字段，计入。已按后端 definition.py 逐源核对：
+// HDHive 22 键 − test − 开关 = 20 项；AnimeGarden/Mikan 10 − 2 = 8 项；
+// Dian115 15 − 2 = 13 项（含后端新增的 lottery_enabled/lottery_count，
+// 原型成稿时还没有这两项，故原型表写 11）；其余源同理以后端为准。
 function sourceFieldCount(value) {
-  return sourceGroups(value).reduce((n, g) => n + (g?.fields || []).length, 0)
+  const skip = new Set([String(value || "").toLowerCase()])
+  return sourceGroups(value).reduce(
+    (n, g) =>
+      n +
+      (g?.fields || []).filter((f) => {
+        const key = String(f?.key || "")
+        return key && !key.startsWith("test_") && !skip.has(key.toLowerCase())
+      }).length,
+    0,
+  )
 }
 
 function sourceDescription(value) {
-  if (isTgSource(value)) return "推送型渠道，无配置项"
+  if (isTgSource(value)) return SOURCE_DESCS.tgchannels
+  const desc = SOURCE_DESCS[String(value || "").toLowerCase()]
   const count = sourceFieldCount(value)
-  if (!count) return "无独立配置项"
-  const titles = sourceGroups(value).map((g) => g?.title).filter(Boolean)
-  return titles.length ? `${titles.join("、")} · ${count} 项配置` : `${count} 项配置`
+  if (!count) return desc || "无独立配置项"
+  return desc ? `${desc} · ${count} 项配置` : `${count} 项配置`
 }
 
 function sourceSection(value) {
@@ -424,21 +529,34 @@ async function channelRequest(method, url, body) {
 const channelByType = ref(new Map())
 const togglingSource = ref("")
 const testingAll = ref(false)
+// TG 频道记录（type=tg_channel）：启用态是“逐频道”，行开关态 = 是否有
+// 已启用的 TG 频道；切换时批量改写这些记录（真实渠道端点）。
+const tgChannels = ref([])
+const togglingTg = ref(false)
+
+const isTgEnabled = computed(() => tgChannels.value.some((c) => c.enabled))
 
 async function loadChannels() {
   try {
     const data = await channelRequest("get", `plugin/${props.pluginId}/channels`)
     const map = new Map()
+    const tg = []
     for (const item of Array.isArray(data?.items) ? data.items : []) {
       const type = String(item?.type || "").toLowerCase()
-      if (type && type !== "tg_channel" && !map.has(type)) {
+      if (type === "tg_channel") {
+        if (item?.id) tg.push({ id: item.id, enabled: Boolean(item.enabled) })
+        continue
+      }
+      if (type && !map.has(type)) {
         map.set(type, { id: item.id, enabled: Boolean(item.enabled) })
       }
     }
     channelByType.value = map
+    tgChannels.value = tg
   } catch {
     // 渠道列表拉不到时开关按停用显示、点按再报错，不阻塞整页渲染。
     channelByType.value = new Map()
+    tgChannels.value = []
   }
 }
 
@@ -480,6 +598,26 @@ async function toggleSource(value, on) {
     emit("notify", `${displaySourceTitle(value)}${on ? "启用" : "停用"}失败：${error?.message || error}`, "error")
   } finally {
     togglingSource.value = ""
+  }
+}
+
+async function toggleTg(on) {
+  if (togglingTg.value) return
+  if (!tgChannels.value.length) {
+    emit("notify", "暂无 TG 频道可启用，请先在频道监控添加频道", "info")
+    return
+  }
+  togglingTg.value = true
+  try {
+    for (const channel of tgChannels.value) {
+      await channelRequest("put", `plugin/${props.pluginId}/channels/${channel.id}`, { enabled: !!on })
+    }
+    await loadChannels()
+  } catch (error) {
+    await loadChannels()
+    emit("notify", `TG 频道${on ? "启用" : "停用"}失败：${error?.message || error}`, "error")
+  } finally {
+    togglingTg.value = false
   }
 }
 
@@ -535,9 +673,9 @@ function openSourceRow(value) {
   sheetVisible.value = true
 }
 
-function onSheetClosed(visible) {
+watch(sheetVisible, (visible) => {
   if (!visible) sheetSource.value = ""
-}
+})
 
 onMounted(() => {
   void loadChannels()
@@ -548,16 +686,10 @@ onMounted(() => {
 .search-channels-page {
   display: flex;
   flex-direction: column;
-  gap: 14px;
 }
 
-.source-sheet-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.source-sheet-footer {
-  padding: 12px 16px;
+/* 搜索顺序行：原型 .sort-item（rank 方块 + 名称 + 上下移 + 开关）。 */
+.search-channels-page .sort-item .switch {
+  margin-left: 2px;
 }
 </style>

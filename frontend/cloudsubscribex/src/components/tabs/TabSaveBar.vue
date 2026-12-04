@@ -1,22 +1,18 @@
+<!-- 3.9.8：工作台保存条——复刻原型 Dock 形态（.dock + .badge + .btn.primary）。
+  原型：配置 Dock（粉“智能体检”+ tonal“全量生成STRM”+ primary“保存配置”）；
+  本条是工作台页签的保存条，只留同步徽标 + 保存按钮。props/emits 不变。 -->
 <template>
-  <div class="tab-save-bar d-flex align-center ga-2 mt-4">
-    <v-chip v-if="dirty" size="small" variant="tonal" color="warning" prepend-icon="mdi-alert-circle-outline">
-      有未保存修改
-    </v-chip>
-    <v-chip v-else size="small" variant="tonal" color="success" prepend-icon="mdi-check-circle-outline">
-      已同步
-    </v-chip>
-    <v-spacer />
-    <v-btn
-      color="primary"
-      variant="flat"
-      size="small"
-      prepend-icon="mdi-content-save-check-outline"
-      :loading="saving"
-      :disabled="!dirty"
+  <div class="dock tab-save-bar">
+    <span v-if="dirty" class="badge amber">有未保存修改</span>
+    <span v-else class="badge green">已同步</span>
+    <span class="spacer" />
+    <button
+      type="button"
+      class="btn primary sm"
+      :disabled="!dirty || saving"
       @click="emit('save')">
-      保存本页配置
-    </v-btn>
+      {{ saving ? "保存中…" : "保存本页配置" }}
+    </button>
   </div>
 </template>
 
@@ -29,14 +25,15 @@ const emit = defineEmits(["save"])
 </script>
 
 <style scoped>
-/* #46 移动端：保存条贴底但不遮内容，留 safe-area。 */
+/* 工作台页签内的保存条：与上方内容留空，不贴底遮内容；移动端留 safe-area。 */
+.tab-save-bar {
+  margin-top: 14px;
+  border: 1px solid var(--hair2);
+  border-radius: 14px;
+}
 @media (max-width: 959px) {
   .tab-save-bar {
-    position: static;
-    margin-top: 8px;
-    padding: 8px 4px calc(8px + env(safe-area-inset-bottom, 0px));
-    background: rgb(var(--v-theme-surface));
-    border-top: 1px solid rgba(var(--v-border-color), 0.12);
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   }
 }
 </style>

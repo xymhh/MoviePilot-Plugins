@@ -1,104 +1,94 @@
 <!-- ShareStrmCleaner.vue —— 分享 STRM 失效清理（#46 strm，A 项）。
 
-  待确认批次列表 + 执行/取消 + 上次摘要，按现有 plain Vuetify 风格。
-  只新增本文件，不改已有 Vue 文件；已由 #46 集成挂进 tabs/StrmTab.vue。
-
-  挂载契约（供集成方）：
-  - 组件名：ShareStrmCleaner（默认导出，script setup）。
-  - props：api（{get, post}，与 DashboardPage/CheckinDashboard 同款）、
-    pluginId（默认 "CloudSubscribeX"）。
-  - 调的 API（均为插件相对路径，前缀 `plugin/${pluginId}/`）：
-      POST share_cleanup/scan         body {} 或 {roots: []}，data 为扫描摘要
-      GET  share_cleanup/pending      data 为待确认批次或 null
-      POST share_cleanup/execute      body {batch_id}，data 为执行结果
-      POST share_cleanup/cancel       body {batch_id}
-      GET  share_cleanup/last_summary data 为上次摘要或 null
-      GET  share_cleanup/missing_media?limit=100  data 为缺失媒体列表
-  - 响应形态统一 {success, message, data}；扫描/执行进行中时可能返回
-    {success: false, already_running: true}，本组件只展示 message，不重试。
+  待确认批次列表 + 执行/取消 + 上次摘要。
+  3.9.8：卡片/按钮/徽标/表格改原型类（.card/.card-in/.card-head/
+  .btn/.badge + 原生 table），不再用 v-card / v-btn / v-chip /
+  v-table；图标用原型 P 对象描边 SVG。props、expose（runScan /
+  runExecute / loadState）与 6 个 share_cleanup 端点调用一字未动。
 -->
 <template>
-  <v-card variant="outlined" class="share-strm-cleaner">
-    <v-card-item>
-      <template #prepend>
-        <v-avatar color="primary" variant="tonal" size="36">
-          <v-icon icon="mdi-link-off" size="20" />
-        </v-avatar>
-      </template>
-      <v-card-title class="text-subtitle-1">分享 STRM 失效清理</v-card-title>
-      <v-card-subtitle>扫描本地分享 STRM 并逐个校验分享状态；失效默认进待确认队列，确认后删除</v-card-subtitle>
-      <template #append>
-        <v-btn variant="tonal" size="small" :loading="scanning" @click="runScan">开始扫描</v-btn>
-      </template>
-    </v-card-item>
-
-    <v-card-text>
-      <div v-if="error" class="text-error text-caption mb-2">{{ error }}</div>
-      <div v-else-if="notice" class="text-caption text-medium-emphasis mb-2">{{ notice }}</div>
-
-      <!-- 上次摘要 -->
-      <div v-if="summary" class="text-body-2 mb-3">
-        上次扫描：{{ summary.scanned || 0 }} 个文件 · {{ summary.share_groups || 0 }} 个分享 · 有效
-        {{ summary.valid || 0 }} · 失效 {{ summary.invalid || 0 }} · 待确认 {{ summary.pending || 0 }} · 已删
-        {{ summary.deleted || 0 }}
-        <span v-if="summary.duration_seconds != null">（耗时 {{ summary.duration_seconds }} 秒）</span>
+  <div class="card">
+    <div class="card-in">
+      <div class="card-head">
+        <span class="ci" v-html="ico('link')" />
+        <h2>分享 STRM 失效清理</h2>
+        <button type="button" class="btn tonal sm" :disabled="scanning" @click="runScan">开始扫描</button>
       </div>
-      <div v-else class="text-caption text-medium-emphasis mb-3">暂无扫描摘要</div>
+      <div class="card-body">
+        <div class="cleaner-sub">扫描本地分享 STRM 并逐个校验分享状态；失效默认进待确认队列，确认后删除</div>
+        <div v-if="error" class="banner error flat">{{ error }}</div>
+        <div v-else-if="notice" class="banner info flat">{{ notice }}</div>
 
-      <!-- 待确认批次 -->
-      <div v-if="pendingBatch" class="mb-3">
-        <div class="text-subtitle-2 mb-2">
-          待确认批次（{{ pendingBatch.items?.length || 0 }} 项）
-          <v-chip size="x-small" color="warning" variant="tonal" class="ml-1">
-            {{ pendingBatch.batch_id }}
-          </v-chip>
+        <!-- 上次摘要 -->
+        <div v-if="summary" class="cleaner-summary">
+          上次扫描：{{ summary.scanned || 0 }} 个文件 · {{ summary.share_groups || 0 }} 个分享 · 有效
+          {{ summary.valid || 0 }} · 失效 {{ summary.invalid || 0 }} · 待确认 {{ summary.pending || 0 }} · 已删
+          {{ summary.deleted || 0 }}
+          <span v-if="summary.duration_seconds != null">（耗时 {{ summary.duration_seconds }} 秒）</span>
         </div>
-        <v-table density="compact">
-          <thead>
-            <tr>
-              <th>文件</th>
-              <th>分享</th>
-              <th>原因</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in pendingBatch.items" :key="item.path">
-              <td class="text-caption">{{ item.file_name || item.path }}</td>
-              <td class="text-caption">{{ item.share_code }}</td>
-              <td class="text-caption">{{ item.reason }}</td>
-            </tr>
-          </tbody>
-        </v-table>
-        <div class="d-flex gap-2 mt-2">
-          <v-btn color="error" variant="tonal" size="small" :loading="executing" @click="runExecute">执行删除</v-btn>
-          <v-btn variant="outlined" size="small" :loading="cancelling" @click="runCancel">取消批次</v-btn>
+        <div v-else class="cleaner-sub">暂无扫描摘要</div>
+
+        <!-- 待确认批次 -->
+        <div v-if="pendingBatch" class="cleaner-block">
+          <div class="cleaner-block-title">
+            待确认批次（{{ pendingBatch.items?.length || 0 }} 项）
+            <span class="badge amber nodot">{{ pendingBatch.batch_id }}</span>
+          </div>
+          <table class="cleaner-table">
+            <thead>
+              <tr>
+                <th>文件</th>
+                <th>分享</th>
+                <th>原因</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in pendingBatch.items" :key="item.path">
+                <td>{{ item.file_name || item.path }}</td>
+                <td>{{ item.share_code }}</td>
+                <td>{{ item.reason }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="cleaner-actions">
+            <button type="button" class="btn danger sm" :disabled="executing" @click="runExecute">执行删除</button>
+            <button type="button" class="btn subtle sm" :disabled="cancelling" @click="runCancel">取消批次</button>
+          </div>
+        </div>
+
+        <!-- 缺失媒体登记 -->
+        <div v-if="missingMedia.length" class="cleaner-block">
+          <div class="cleaner-block-title">已登记缺失媒体（{{ missingMedia.length }}）</div>
+          <table class="cleaner-table">
+            <thead>
+              <tr>
+                <th>文件</th>
+                <th>原因</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in missingMedia" :key="item.path">
+                <td>{{ item.file_name || item.path }}</td>
+                <td>{{ item.reason }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
-
-      <!-- 缺失媒体登记 -->
-      <div v-if="missingMedia.length">
-        <div class="text-subtitle-2 mb-2">已登记缺失媒体（{{ missingMedia.length }}）</div>
-        <v-table density="compact">
-          <thead>
-            <tr>
-              <th>文件</th>
-              <th>原因</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in missingMedia" :key="item.path">
-              <td class="text-caption">{{ item.file_name || item.path }}</td>
-              <td class="text-caption">{{ item.reason }}</td>
-            </tr>
-          </tbody>
-        </v-table>
-      </div>
-    </v-card-text>
-  </v-card>
+    </div>
+  </div>
 </template>
 
 <script setup>
 import { onMounted, ref } from "vue"
+
+// 原型 P 对象描边 SVG，路径一字未改；本组件只用 link。
+const ICONS = {
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 1 0-5.7-5.7l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 1 0 5.7 5.7L12.5 17"/>',
+}
+function ico(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`
+}
 
 const props = defineProps({
   api: { type: Object, default: () => ({}) },
@@ -209,7 +199,47 @@ onMounted(loadState)
 </script>
 
 <style scoped>
-.share-strm-cleaner .gap-2 {
+.cleaner-sub {
+  margin-bottom: 12px;
+  color: var(--text2, rgba(var(--v-theme-on-surface), 0.62));
+  font-size: 0.76rem;
+  line-height: 1.55;
+}
+.cleaner-summary {
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+.cleaner-block {
+  margin-top: 12px;
+}
+.cleaner-block-title {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+  font-weight: 620;
+}
+.cleaner-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.cleaner-table th,
+.cleaner-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--hair2, rgba(var(--v-border-color), var(--v-border-opacity)));
+  text-align: left;
+  word-break: break-all;
+}
+.cleaner-table th {
+  color: var(--text2, rgba(var(--v-theme-on-surface), 0.62));
+  font-weight: 600;
+}
+.cleaner-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
 }
 </style>

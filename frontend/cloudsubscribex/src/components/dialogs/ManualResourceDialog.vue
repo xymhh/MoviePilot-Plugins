@@ -1,158 +1,150 @@
+<!-- 3.9.8：手动添加弹层——复刻原型弹层形态（.overlay/.sheet.wide +
+  .sheet-head/.sheet-body/.sheet-foot + .finder/.field），不再用
+  v-dialog/v-card/v-list/v-text-field/v-select/v-textarea/v-checkbox。
+  移动端全屏改由 CSS 媒体查询实现，不再用 Vuetify useDisplay。
+  逻辑不变：只留“粘贴分享链接 → sync/manual/resolve → 提交”；
+  TMDB 搜索、订阅选择、媒体洗版已删。3.1.5：本弹窗已无人挂载
+  （原唯一调用方 PluginWorkbench 已删），文件保留待后续清理。
+  零/多候选时允许用户在弹窗内手动指定影片或点选候选。 -->
 <template>
-  <v-dialog
-    :model-value="modelValue"
-    :fullscreen="isMobile"
-    max-width="680"
-    class="manual-resource-dialog"
-    @update:model-value="close" :content-class="dialogContentClass">
-    <v-card rounded="lg" class="manual-resource-card">
-      <v-card-title class="text-subtitle-1 d-flex align-center ga-2">
-        <v-icon icon="mdi-link-variant-plus" color="primary" size="small" />
-        手动添加
-      </v-card-title>
-      <v-card-text>
-        <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-3">{{ error }}</v-alert>
-        <v-alert v-else-if="resolvedLabel" type="info" variant="tonal" density="compact" class="mb-3">{{ resolvedLabel }}</v-alert>
-
-        <div v-if="manualNeeded" class="manual-media-box mb-3">
-          <v-divider class="mb-3" />
-          <div class="text-subtitle-2 mb-2">手动指定影片</div>
-          <v-list v-if="manualCandidates.length" density="compact" class="manual-candidate-list mb-2">
-            <v-list-item
-              v-for="item in manualCandidates"
-              :key="`${item.media_type}-${item.tmdb_id}`"
-              :title="`${item.title} · ${item.media_type === 'movie' ? '电影' : '电视剧'}${item.year ? ` · ${item.year}` : ''}`"
-              :subtitle="`TMDB ${item.tmdb_id}`"
-              @click="selectManualCandidate(item)" />
-          </v-list>
-          <v-text-field
-            v-model="manualTitle"
-            label="片名"
-            placeholder="例如：斗破苍穹剧场版 双帝之战"
-            variant="outlined"
-            density="compact"
-            hide-details="auto"
-            class="mb-2"
-            :disabled="submitting || manualResolving" />
-          <div class="d-flex ga-2">
-            <v-text-field
-              v-model="manualTmdbId"
-              label="TMDB ID（可选）"
-              placeholder="例如：1599184"
-              inputmode="numeric"
-              variant="outlined"
-              density="compact"
-              hide-details="auto"
-              class="flex-grow-1"
-              :disabled="submitting || manualResolving" />
-            <v-select
-              v-model="manualMediaType"
-              :items="manualMediaTypeItems"
-              label="类型"
-              variant="outlined"
-              density="compact"
-              hide-details="auto"
-              clearable
-              style="max-width: 130px"
-              :disabled="submitting || manualResolving" />
-          </div>
-          <v-btn
-            color="primary"
-            variant="tonal"
-            size="small"
-            class="mt-2"
-            :loading="manualResolving"
-            :disabled="submitting || (!manualTitle.trim() && !manualTmdbId.trim())"
-            @click="resolveWithManualMedia">
-            重新识别
-          </v-btn>
+  <Teleport to="body">
+    <div
+      v-if="modelValue"
+      class="overlay csx-scope"
+      :data-csx-theme="themeMode"
+      @click.self="close(false)">
+      <div class="sheet wide manual-resource-sheet" role="dialog" aria-modal="true">
+        <div class="sheet-head">
+          <h3>手动添加</h3>
+          <button type="button" class="btn ghost icon sm" aria-label="关闭" :disabled="submitting" @click="close(false)">✕</button>
         </div>
+        <div class="sheet-body">
+          <div v-if="error" class="banner error flat">{{ error }}</div>
+          <div v-else-if="resolvedLabel" class="banner info flat">{{ resolvedLabel }}</div>
 
-        <v-select
-          v-if="resolvedMedia?.media_type === 'tv' && availableSeasons.length"
-          v-model="seasons"
-          :items="availableSeasons"
-          multiple
-          chips
-          closable-chips
-          :disabled="submitting || !availableSeasons.length"
-          label="季"
-          placeholder="留空默认全部季"
-          variant="outlined"
-          density="compact"
-          hide-details="auto"
-          class="mb-3"
-          @update:model-value="updateSeasons" />
+          <div v-if="manualNeeded" class="manual-media-box">
+            <div class="manual-media-title">手动指定影片</div>
+            <div v-if="manualCandidates.length" class="finder manual-candidate-list">
+              <button
+                v-for="item in manualCandidates"
+                :key="`${item.media_type}-${item.tmdb_id}`"
+                type="button"
+                class="frow"
+                @click="selectManualCandidate(item)">
+                <span>{{ item.title }} · {{ item.media_type === "movie" ? "电影" : "电视剧" }}{{ item.year ? ` · ${item.year}` : "" }}</span>
+                <span class="manual-candidate-tmdb">TMDB {{ item.tmdb_id }}</span>
+              </button>
+            </div>
+            <input
+              v-model="manualTitle"
+              class="field"
+              type="text"
+              placeholder="片名，例如：斗破苍穹剧场版 双帝之战"
+              :disabled="submitting || manualResolving" />
+            <div class="manual-media-row">
+              <input
+                v-model="manualTmdbId"
+                class="field"
+                type="text"
+                inputmode="numeric"
+                placeholder="TMDB ID（可选），例如：1599184"
+                :disabled="submitting || manualResolving" />
+              <select
+                v-model="manualMediaType"
+                class="field manual-media-type"
+                :disabled="submitting || manualResolving">
+                <option value="">类型</option>
+                <option v-for="item in manualMediaTypeItems" :key="item.value" :value="item.value">{{ item.title }}</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              class="btn tonal sm"
+              :disabled="submitting || manualResolving || (!manualTitle.trim() && !manualTmdbId.trim())"
+              @click="resolveWithManualMedia">
+              {{ manualResolving ? "识别中…" : "重新识别" }}
+            </button>
+          </div>
 
-        <v-textarea
-          :model-value="resourceLinks"
-          :label="selectedCloudResource ? '网盘路径' : '资源链接'"
-          placeholder="每行一个115分享、ED2K或Magnet链接"
-          :hint="
-            selectedCloudResource && !selectedCloudResourceAllowed
-              ? '当前媒体类型未启用跨盘转存，请重新选择目标网盘路径。'
-              : selectedCloudResource
-                ? '目标盘路径直接整理；其他网盘路径通过跨盘转存后整理。'
-                : '支持单个或多个资源包，单次最多50条；也可从右侧选择网盘路径。粘贴链接后自动识别媒体。'
-          "
-          persistent-hint
-          auto-grow
-          rows="5"
-          variant="outlined"
-          density="compact"
-          :class="{ 'cloud-resource-input': selectedCloudResource }"
-          :readonly="Boolean(selectedCloudResource)"
-          :disabled="submitting"
-          @update:model-value="updateResourceInput">
-          <template #append-inner>
+          <div v-if="resolvedMedia?.media_type === 'tv' && availableSeasons.length" class="manual-seasons">
+            <label class="manual-seasons-label" for="manual-seasons-input">季（留空默认全部季）</label>
+            <input
+              id="manual-seasons-input"
+              :value="seasons.join(', ')"
+              class="field"
+              type="text"
+              placeholder="季号，逗号分隔，如 1, 2"
+              :disabled="submitting || !availableSeasons.length"
+              @input="updateSeasons($event.target.value)" />
+            <div class="manual-seasons-hint">可选季：{{ availableSeasons.join("、") }}</div>
+          </div>
+
+          <label class="manual-resource-label" for="manual-resource-links">
+            {{ selectedCloudResource ? "网盘路径" : "资源链接" }}
+          </label>
+          <div class="manual-resource-input-wrap">
+            <textarea
+              id="manual-resource-links"
+              :value="resourceLinks"
+              class="field manual-resource-textarea"
+              :class="{ 'cloud-resource-input': selectedCloudResource }"
+              placeholder="每行一个115分享、ED2K或Magnet链接"
+              rows="5"
+              :readonly="Boolean(selectedCloudResource)"
+              :disabled="submitting"
+              @input="updateResourceInput($event.target.value)" />
             <div class="resource-path-actions">
-              <v-btn
-                icon="mdi-folder-open"
-                variant="text"
-                size="small"
+              <button
+                type="button"
+                class="mini-btn"
                 title="选择网盘路径"
                 :disabled="submitting || !selectableCloudDrives.length"
-                @click.stop="cloudDirectoryVisible = true" />
-              <v-btn
+                @click.stop="cloudDirectoryVisible = true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11z" /></svg>
+              </button>
+              <button
                 v-if="selectedCloudResource"
-                icon="mdi-delete-outline"
-                variant="text"
-                size="small"
-                color="error"
+                type="button"
+                class="mini-btn"
                 title="删除网盘路径"
                 :disabled="submitting"
-                @click.stop="clearCloudResource" />
+                @click.stop="clearCloudResource">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5h15M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6M6.5 6.5l1 13h9l1-13" /></svg>
+              </button>
             </div>
-          </template>
-        </v-textarea>
-        <v-checkbox
-          v-model="manualUpgrade"
-          label="将手动资源作为洗版候选"
-          density="compact"
-          hide-details
-          class="mt-2"
-          :disabled="submitting" />
-        <v-checkbox
-          v-model="skipHistory"
-          label="不记录到历史列表"
-          density="compact"
-          hide-details
-          :disabled="submitting" />
-      </v-card-text>
-      <v-card-actions class="px-4 pb-3">
-        <v-spacer />
-        <v-btn variant="text" :disabled="submitting" @click="close(false)">取消</v-btn>
-        <v-btn
-          color="primary"
-          prepend-icon="mdi-play"
-          :loading="submitting"
-          :disabled="!canSubmit"
-          @click="submit">
-          开始处理
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+          </div>
+          <div class="manual-resource-hint">
+            {{
+              selectedCloudResource && !selectedCloudResourceAllowed
+                ? "当前媒体类型未启用跨盘转存，请重新选择目标网盘路径。"
+                : selectedCloudResource
+                  ? "目标盘路径直接整理；其他网盘路径通过跨盘转存后整理。"
+                  : "支持单个或多个资源包，单次最多50条；也可从右侧选择网盘路径。粘贴链接后自动识别媒体。"
+            }}
+          </div>
+          <label class="manual-check">
+            <input v-model="manualUpgrade" type="checkbox" :disabled="submitting" />
+            <span>将手动资源作为洗版候选</span>
+          </label>
+          <label class="manual-check">
+            <input v-model="skipHistory" type="checkbox" :disabled="submitting" />
+            <span>不记录到历史列表</span>
+          </label>
+        </div>
+        <div class="sheet-foot">
+          <span class="spacer" />
+          <button type="button" class="btn ghost sm" :disabled="submitting" @click="close(false)">取消</button>
+          <button
+            type="button"
+            class="btn primary sm"
+            :disabled="!canSubmit"
+            @click="submit">
+            {{ submitting ? "处理中…" : "开始处理" }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
   <DirectoryDialog
     v-model="cloudDirectoryVisible"
     :api="api"
@@ -168,10 +160,9 @@
 
 <script setup>
 import {computed, ref, watch} from "vue";
-import {useDisplay} from "vuetify";
 import DirectoryDialog from "./DirectoryDialog.vue";
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
-const { dialogContentClass } = useCsxHostTheme();
+const { themeMode } = useCsxHostTheme();
 
 // v1.23.0：只留“粘贴分享链接 → sync/manual/resolve → 提交”；TMDB 搜索、
 // 订阅选择、媒体洗版（media/servers + media/content 浏览）已删。
@@ -184,8 +175,6 @@ const props = defineProps({
   pluginId: { type: String, default: "CloudSubscribeX" },
 })
 const emit = defineEmits(["update:modelValue", "started"])
-const display = useDisplay()
-const isMobile = computed(() => display.xs.value)
 const resourceLinks = ref("")
 const cloudDrives = ref([]);
 const targetCloudDrive = ref("");
@@ -609,59 +598,131 @@ watch(
 </script>
 
 <style scoped>
-.manual-resource-card {
+.manual-resource-sheet {
   max-height: min(760px, calc(100dvh - 32px));
 }
 
+.manual-resource-sheet .sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.manual-resource-sheet .sheet-foot .spacer {
+  flex: 1;
+}
+
+.manual-media-box {
+  border: 1px dashed rgba(46, 184, 240, 0.45);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.manual-media-title {
+  font-size: 0.85rem;
+  font-weight: 620;
+}
+
+.manual-candidate-list {
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.manual-candidate-list .frow {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.manual-candidate-tmdb {
+  font-size: 0.72rem;
+  color: var(--text3);
+  white-space: nowrap;
+}
+
+.manual-media-row {
+  display: flex;
+  gap: 8px;
+}
+.manual-media-row .field {
+  flex: 1;
+  min-width: 0;
+}
+.manual-media-type {
+  flex: none !important;
+  width: 130px;
+}
+
+.manual-seasons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.manual-seasons-label {
+  font-size: 0.81rem;
+  font-weight: 600;
+}
+.manual-seasons-hint {
+  font-size: 0.76rem;
+  color: var(--text2);
+}
+
+.manual-resource-label {
+  font-size: 0.81rem;
+  font-weight: 600;
+}
+
+.manual-resource-input-wrap {
+  position: relative;
+}
+
+.manual-resource-textarea {
+  min-height: 120px;
+  padding-right: 44px;
+}
+
+.cloud-resource-input {
+  background: rgba(46, 184, 240, 0.06);
+  color: var(--ink-blue);
+  font-weight: 500;
+}
+
 .resource-path-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.manual-media-box {
-  border: 1px dashed rgba(var(--v-theme-primary), 0.4);
-  border-radius: 8px;
-  padding: 12px;
+.manual-resource-hint {
+  font-size: 0.76rem;
+  color: var(--text2);
+  line-height: 1.55;
 }
 
-.manual-candidate-list {
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 8px;
+.manual-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  cursor: pointer;
 }
-
-.cloud-resource-input :deep(.v-field) {
-  background: rgba(var(--v-theme-primary), 0.06);
-}
-
-.cloud-resource-input :deep(textarea) {
-  color: rgb(var(--v-theme-primary));
-  font-weight: 500;
-  cursor: default;
+.manual-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: #2eb8f0;
 }
 
 @media (max-width: 600px) {
-  .manual-resource-card {
+  .manual-resource-sheet {
     width: 100%;
     height: 100dvh;
     max-height: 100dvh;
-    border-radius: 0 !important;
-  }
-
-  .manual-resource-card > :deep(.v-card-text) {
-    min-height: 0;
-    flex: 1 1 auto;
-    overflow-y: auto;
-    padding: 12px;
-  }
-
-  .manual-resource-card > :deep(.v-card-title) {
-    padding: 12px;
-  }
-
-  .manual-resource-card > :deep(.v-card-actions) {
-    flex: 0 0 auto;
-    padding: 8px 12px 12px !important;
+    border-radius: 0;
   }
 }
 </style>

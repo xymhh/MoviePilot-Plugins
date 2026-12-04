@@ -56,7 +56,14 @@ class AlreadyResponsiveRegressionTests(unittest.TestCase):
     """此前已是响应式的行为不回归（桌面推断时误以为缺失的几项）。"""
 
     def test_config_fields_full_width_on_xs(self):
-        self.assertIn(':cols="12"', CONFIG_SECTION)
+        # 3.9.8：v-col 网格已删，配置区是普通块级 div，靠 width/max-width
+        # 100% + min-width: 0 占满窄屏宽度，不再靠 :cols="12" 撑满。
+        self.assertNotIn("v-col", CONFIG_SECTION)
+        self.assertNotIn(":cols=", CONFIG_SECTION)
+        block = CONFIG_SECTION.split(".config-tab-content {")[1].split("}")[0]
+        self.assertIn("width: 100%", block)
+        self.assertIn("max-width: 100%", block)
+        self.assertIn("min-width: 0", block)
 
 
 if __name__ == "__main__":

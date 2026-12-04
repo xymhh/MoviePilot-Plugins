@@ -276,17 +276,19 @@ class TestGroupFolding(unittest.TestCase):
         self.assertIn('role="button"', source)
         self.assertIn('@click="toggleGroup(group)"', source)
         self.assertIn('@click.stop="promptResetSubtab"', source)
+        # 3.9.8：字段行外层改原型 .sgroup（v-row + csx-bezel 已删；
+        # 折叠仍由同一 v-show 控制，行是原型 .srow，由 AppleSettingsRow 渲染）。
         self.assertIn(
-            '<v-row v-show="isGroupExpanded(group)" dense class="config-fields-row csx-bezel">',
+            '<div v-show="isGroupExpanded(group)">',
             source,
-        )  # 3.8.1：字段行外层改主题 .csx-bezel（托盘底 + 18px 圆角）
+        )
         self.assertIn("group-modified-dot", source)
         self.assertIn("group-field-count", source)
         self.assertIn("group-fold-toolbar", source)
         self.assertIn("全部展开", source)
         self.assertIn("全部收起", source)
         self.assertIn(
-            ':icon="isGroupExpanded(group) ? \'mdi-chevron-down\' : \'mdi-chevron-right\'"',
+            ':icon="isGroupExpanded(group)? \'mdi-chevron-down\': \'mdi-chevron-right\'"',
             source,
         )
 

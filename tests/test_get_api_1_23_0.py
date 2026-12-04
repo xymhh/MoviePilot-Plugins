@@ -216,6 +216,10 @@ V3_ONLY_CALLED = {
     # 用 props.api.get 调用（diagnostic-export 字段，扫描器认 GET），
     # 注册在 V3 注册表；V2 注册表已冻结、没有这条。
     ("/diagnostic/export", "GET"): "3.9.7 新增诊断导出端点，前端 ConfigSection 调用",
+    # 3.9.8 Vue 移植：工作台与仪表盘用模板串
+    # api.post(`plugin/${pluginId}/organize/execute`) 调用（扫描器认出该
+    # 调用）；V2 注册表已冻结、没有这条，V3 注册表有。
+    ("/organize/execute", "POST"): "3.9.8 调用：整理预览确认后执行",
 }
 
 # 注册总数：有意写死，路由增减必须同步改这里（与 ALLOWLIST 一起审）。

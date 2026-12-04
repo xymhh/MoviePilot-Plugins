@@ -1,8 +1,9 @@
 <template>
-  <!-- 3.3.0 阶段 0：删自研设计系统——去 .csx-page-host/.csx-window/.csx-aurora
-    窗壳与光晕，改成 plain v-container；分流逻辑不变（channels → ChannelManager，
-    其余 → PluginWorkbench），不改路由、不改导航。 -->
-  <v-container fluid :class="['app-page-root', { 'is-host-dialog-page': isHostDialogPage }]">
+  <!-- 3.9.8：分流逻辑不变（channels → ChannelManager，其余 →
+  PluginWorkbench），不改路由、不改导航。v-container 已换成普通 div
+  （宿主 Vuetify 容器样式在生产构建里不可靠，3.7.3 已有教训；高度
+  约束仍由本文件 scoped 样式给）。 -->
+  <div :class="['app-page-root', 'csx-scope', { 'is-host-dialog-page': isHostDialogPage }]">
     <!-- 3.8.2：渠道管理无 CsxWindow 壳，在此包一层主题作用域并同步宿主
       主题，否则整页拿宿主 Vuetify 主题色；渠道组件本身保持上游 plain，
       作用域只由挂载壳提供（见 test_csx_channels_upstream_3_5_2）。 -->
@@ -30,7 +31,7 @@
       :nav-key="navKey"
       :on-close="onClose"
     />
-  </v-container>
+  </div>
 </template>
 
 <script setup>

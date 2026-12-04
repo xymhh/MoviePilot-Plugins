@@ -102,8 +102,9 @@ class ConfigSplitTest(unittest.TestCase):
         sidebar = _config_child("ConfigSidebar.vue")
         # 3.8.1：侧栏根 class 加主题 .csx-sidebar；底部状态面板已删
         #（115STRM 参照：侧栏只有搜索框 + 导航）。
-        self.assertIn('<aside class="config-sidebar csx-sidebar">', sidebar)
-        self.assertIn("sidebar-nav-item", sidebar)
+        # 3.9.8：侧栏根是原型 .sidebar + .config-sidebar，导航项是 .nav-item。
+        self.assertIn('<aside class="sidebar config-sidebar">', sidebar)
+        self.assertIn("nav-item", sidebar)
         # 3.7.7：全局“显示高级设置”开关已删，侧栏不再持有它。
         self.assertNotIn('label="显示高级设置"', sidebar)
         self.assertNotIn("update:showAdvanced", sidebar)

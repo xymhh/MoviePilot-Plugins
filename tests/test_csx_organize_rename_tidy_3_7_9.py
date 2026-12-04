@@ -170,7 +170,8 @@ class TestOrganizeRename(unittest.TestCase):
         self.assertIn(
             f'<section aria-label="{NEW_TITLE}配置"', template
         )
-        self.assertIn(f"{NEW_TITLE}配置</div>", template)
+        # 3.9.8：标题是原型 .sgroup-head 的 <h3>（不再是旧 div 标题行）。
+        self.assertIn(f"{NEW_TITLE}配置</h3>", template)
 
     def test_no_old_title_left_in_frontend_src(self):
         # 只查源码（frontend/cloudsubscribex/src）；dist 构建产物不查，

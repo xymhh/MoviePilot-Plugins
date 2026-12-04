@@ -139,7 +139,9 @@ class TestSubscribeSyncSubViewsShared(unittest.TestCase):
     def test_subscribe_tab_uses_shared_subviews(self):
         tab = _read(SUBSCRIBE_TAB)
         self.assertIn("SUBSCRIBE_SYNC_SUBVIEWS", tab)
-        self.assertIn(":items=\"SUBSCRIBE_SYNC_SUBVIEWS\"", tab)
+        # 3.9.8：segbar 是原生 .seg 按钮组（v-for 直接遍历共用定义，
+        # 不再是 :items 绑定的分段控件）。
+        self.assertIn('v-for="item in SUBSCRIBE_SYNC_SUBVIEWS"', tab)
         self.assertIn("subscribeSyncSubSections", tab)
 
 
@@ -148,10 +150,16 @@ class TestWorkbenchSubscribeSegbar(unittest.TestCase):
 
     def test_segbars_mounted_with_manage_default(self):
         tab = _read(SUBSCRIBE_TAB)
-        self.assertIn("AppleSegmentedControl", tab)
-        self.assertIn('v-model="subView"', tab)
+        # 3.9.8：segbar 是原型 .seg 原生按钮组（role=tablist），不再是
+        # AppleSegmentedControl；切换是 @click 赋值，不是 v-model。
+        #（文件头注释仍提旧组件名，只查模板部分。）
+        template = re.sub(r"<!--.*?-->", "", tab.split("<script")[0], flags=re.DOTALL)
+        self.assertNotIn("AppleSegmentedControl", template)
+        self.assertIn('<div class="seg" role="tablist">', tab)
+        self.assertIn('@click="subView = item.value"', tab)
+        self.assertIn(':class="{ active: subView === item.value }"', tab)
         self.assertIn('const subView = ref("manage")', tab)
-        self.assertIn('class="subscribe-segbar"', tab)
+        self.assertIn('class="segbar"', tab)
 
     def test_manage_and_rank_reuse_slices(self):
         tab = _read(SUBSCRIBE_TAB)

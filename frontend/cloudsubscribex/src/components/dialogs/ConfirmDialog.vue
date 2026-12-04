@@ -1,101 +1,86 @@
+<!-- 3.9.8：通用确认弹层——复刻原型 L-5/L-6/L-7 弹层形态
+  （.overlay/.sheet + .sheet-head/.sheet-body/.sheet-foot），不再用
+  v-dialog/v-card。Teleport 到 body，避免被页签滚动容器裁剪；
+  根节点自带 csx-scope + data-csx-theme。props/emits 与确认回传
+  （confirm(map, keys) / confirm()）不变。 -->
 <template>
-  <v-dialog v-model="visible" max-width="460" :persistent="persistent" :content-class="dialogContentClass">
-    <v-card rounded="xl" class="confirm-dialog-card">
-      <!-- 统一顶部标题栏 -->
-      <v-card-title class="dialog-header d-flex align-center justify-space-between px-5 pt-4 pb-2">
-        <div class="d-flex align-center ga-2 min-w-0">
-          <v-icon v-if="icon" :icon="icon" :color="iconColor" size="20" class="flex-shrink-0" />
-          <span class="text-subtitle-1 font-weight-bold text-truncate">{{ title }}</span>
+  <Teleport to="body">
+    <div
+      v-if="visible"
+      class="overlay csx-scope"
+      :data-csx-theme="themeMode"
+      @click.self="!persistent && (visible = false)">
+      <div class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-head">
+          <h3>{{ title }}</h3>
+          <button
+            v-if="!persistent"
+            type="button"
+            class="btn ghost icon sm"
+            aria-label="关闭"
+            :disabled="loading"
+            @click="visible = false">
+            ✕
+          </button>
         </div>
-        <v-btn
-          v-if="!persistent"
-          icon="mdi-close"
-          variant="text"
-          size="small"
-          density="comfortable"
-          :disabled="loading"
-          @click="visible = false" />
-      </v-card-title>
 
-      <!-- 主体内容 -->
-      <v-card-text class="px-5 py-3">
-        <div v-if="body" class="text-body-2 mb-3 text-medium-emphasis">{{ body }}</div>
-        <slot />
+        <div class="sheet-body">
+          <div v-if="body" class="confirm-body">{{ body }}</div>
+          <slot />
 
-        <!-- 选项列表（支持带描述、全选和自定义高亮色） -->
-        <div v-if="options.length" class="d-flex flex-column ga-2 mt-3 mb-2">
-          <div
-            v-for="opt in options"
-            :key="opt.key"
-            class="dialog-option-item"
-            :class="isOptionActive(opt.key) ? `dialog-option-item--active-${opt.color || 'primary'}` : ''"
-            @click="toggleOption(opt.key)">
-            <v-icon
-              :icon="isOptionActive(opt.key) ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'"
-              :color="isOptionActive(opt.key) ? (opt.color || 'primary') : 'default'"
-              size="20"
-              class="flex-shrink-0" />
-            <div class="ml-3 flex-grow-1 min-w-0">
-              <div class="text-body-2 font-weight-medium">{{ opt.label }}</div>
-              <div v-if="opt.desc" class="text-caption text-medium-emphasis mt-1">{{ opt.desc }}</div>
+          <!-- 选项列表（支持带描述、全选和自定义高亮色） -->
+          <div v-if="options.length" class="confirm-options">
+            <div
+              v-for="opt in options"
+              :key="opt.key"
+              class="dialog-option-item"
+              :class="isOptionActive(opt.key) ? `dialog-option-item--active-${opt.color || 'primary'}` : ''"
+              @click="toggleOption(opt.key)">
+              <span class="dialog-option-check">{{ isOptionActive(opt.key) ? "✓" : "" }}</span>
+              <div class="dialog-option-text">
+                <div class="dialog-option-label">{{ opt.label }}</div>
+                <div v-if="opt.desc" class="dialog-option-desc">{{ opt.desc }}</div>
+              </div>
             </div>
+          </div>
+
+          <!-- 提示信息 -->
+          <div v-if="alertText" :class="['banner', alertType === 'error' ? 'error' : alertType === 'warning' ? 'warn' : alertType === 'success' ? 'success' : 'info', 'flat']">
+            <span>{{ alertText }}</span>
+          </div>
+          <div v-if="errorText" class="banner error flat">
+            <span>{{ errorText }}</span>
           </div>
         </div>
 
-        <!-- 提示信息 -->
-        <v-alert
-          v-if="alertText"
-          :type="alertType"
-          variant="tonal"
-          density="compact"
-          class="mt-3 text-caption rounded-lg">
-          {{ alertText }}
-        </v-alert>
-        <v-alert
-          v-if="errorText"
-          type="error"
-          variant="tonal"
-          density="compact"
-          class="mt-3 text-caption rounded-lg">
-          {{ errorText }}
-        </v-alert>
-      </v-card-text>
-
-      <v-divider />
-
-      <!-- 统一底部操作栏 -->
-      <v-card-actions class="px-5 py-3 d-flex align-center">
-        <v-btn
-          v-if="showSelectAll && options.length"
-          variant="text"
-          size="small"
-          color="primary"
-          :disabled="loading"
-          @click="toggleSelectAll">
-          {{ allSelected ? "取消全选" : "全选" }}
-        </v-btn>
-        <v-spacer />
-        <v-btn variant="text" size="small" :disabled="loading" @click="visible = false">取消</v-btn>
-        <v-btn
-          :color="confirmColor"
-          variant="flat"
-          size="small"
-          rounded="pill"
-          class="px-4 font-weight-medium"
-          :loading="loading"
-          :disabled="isConfirmDisabled"
-          @click="handleConfirm">
-          {{ displayConfirmText }}
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+        <div class="sheet-foot">
+          <button
+            v-if="showSelectAll && options.length"
+            type="button"
+            class="btn ghost sm"
+            :disabled="loading"
+            @click="toggleSelectAll">
+            {{ allSelected ? "取消全选" : "全选" }}
+          </button>
+          <span class="spacer" />
+          <button type="button" class="btn ghost sm" :disabled="loading" @click="visible = false">取消</button>
+          <button
+            type="button"
+            :class="['btn', confirmColor === 'error' ? 'danger' : 'primary', 'sm']"
+            :disabled="isConfirmDisabled"
+            @click="handleConfirm">
+            {{ loading ? "处理中…" : displayConfirmText }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
 import {computed, ref, watch} from "vue";
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
-const { dialogContentClass } = useCsxHostTheme();
+const { themeMode } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: Boolean,
@@ -209,39 +194,87 @@ function handleConfirm() {
 </script>
 
 <style scoped>
-.confirm-dialog-card {
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16) !important;
+.confirm-body {
+  font-size: 0.85rem;
+  color: var(--text2);
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
+
+.confirm-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 8px;
 }
 
 .dialog-option-item {
   display: flex;
   align-items: center;
+  gap: 12px;
   padding: 10px 14px;
   border-radius: 12px;
-  border: 1px solid rgba(var(--v-border-color), 0.12);
+  border: 1px solid var(--hair);
   background: transparent;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
   user-select: none;
 }
 
 .dialog-option-item:hover {
-  background: rgba(var(--v-theme-primary), 0.04);
-  border-color: rgba(var(--v-theme-primary), 0.2);
+  background: rgba(46, 184, 240, 0.06);
+  border-color: rgba(46, 184, 240, 0.35);
 }
 
 .dialog-option-item--active-primary {
-  background: rgba(var(--v-theme-primary), 0.08);
-  border-color: rgba(var(--v-theme-primary), 0.35);
+  background: rgba(46, 184, 240, 0.08);
+  border-color: rgba(46, 184, 240, 0.45);
 }
 
 .dialog-option-item--active-error {
-  background: rgba(var(--v-theme-error), 0.06);
-  border-color: rgba(var(--v-theme-error), 0.35);
+  background: rgba(255, 59, 48, 0.06);
+  border-color: rgba(255, 59, 48, 0.4);
 }
 
 .dialog-option-item--active-warning {
-  background: rgba(var(--v-theme-warning), 0.06);
-  border-color: rgba(var(--v-theme-warning), 0.35);
+  background: rgba(255, 159, 10, 0.07);
+  border-color: rgba(255, 159, 10, 0.4);
+}
+
+.dialog-option-check {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 6px;
+  border: 1px solid var(--hair);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  color: var(--ink-blue);
+  background: var(--field-bg);
+}
+
+.dialog-option-item--active-primary .dialog-option-check,
+.dialog-option-item--active-error .dialog-option-check,
+.dialog-option-item--active-warning .dialog-option-check {
+  border-color: currentColor;
+}
+
+.dialog-option-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.dialog-option-label {
+  font-size: 0.85rem;
+  font-weight: 560;
+}
+
+.dialog-option-desc {
+  font-size: 0.76rem;
+  color: var(--text2);
+  margin-top: 2px;
+  line-height: 1.5;
 }
 </style>

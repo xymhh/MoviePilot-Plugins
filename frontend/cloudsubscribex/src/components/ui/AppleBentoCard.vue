@@ -1,20 +1,26 @@
+<!-- 3.9.8：双层卡按复刻原型 .card + .card-in 重做（原 .csx-bezel 已删）：
+  外层 .card（tray 底 + hair2 边）+ 内层 .card-in（白底 + 卡片阴影 + 内顶光）；
+  卡头 .card-head（图标 .ci + 标题 h2 + actions 槽），卡体 .card-body
+  （flush 时无内边距）。props/slots 与旧版一致。 -->
 <template>
-  <div class="csx-bezel">
-    <div class="csx-bezel-core">
-      <div v-if="title || $slots.header || $slots.actions || $slots.action" class="csx-card-head">
-        <div class="csx-card-head-title">
-          <v-icon v-if="icon" :icon="icon" :color="iconColor" size="18" />
+  <div class="card">
+    <div class="card-in">
+      <div v-if="title || $slots.header || $slots.actions || $slots.action" class="card-head">
+        <span v-if="icon" class="ci">
+          <v-icon :icon="icon" size="18" />
+        </span>
+        <h2>
           <slot name="header">
             <span>{{ title }}</span>
           </slot>
           <slot name="badge" />
-        </div>
-        <div v-if="$slots.actions || $slots.action" class="csx-card-head-actions">
+        </h2>
+        <div v-if="$slots.actions || $slots.action" class="card-head-actions">
           <slot name="actions" />
           <slot name="action" />
         </div>
       </div>
-      <div :class="flush ? 'csx-card-body--flush' : 'csx-card-body'">
+      <div :class="flush ? 'card-body flush' : 'card-body'">
         <slot />
       </div>
     </div>
@@ -43,7 +49,7 @@ defineProps({
 </script>
 
 <style scoped>
-.csx-card-head-actions {
+.card-head-actions {
   display: flex;
   align-items: center;
   gap: 6px;

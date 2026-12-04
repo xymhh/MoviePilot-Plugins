@@ -218,7 +218,8 @@ class TestDownloadFlatSixGroups(unittest.TestCase):
     def test_six_group_titles_match_prototype_in_order(self):
         prototype_titles = PROTOTYPE_TITLES
         template = _template(_read(TRANSFER_PAGE))
-        first_three = re.findall(r"<AppleSettingsGroup\s*\n\s*title=\"([^\"]+)\"", template)
+        # 3.9.8：前 3 组是原型 .sgroup + <h3> 标题（AppleSettingsGroup 已删）。
+        first_three = re.findall(r"<h3>(下载与直存|链接直达转存|下载支持的网盘)</h3>", template)
         self.assertEqual(first_three, prototype_titles[:3], "前 3 组取 DownloadTransferPage 模板标题")
         data = _tab_data()
         last_three = [g["title"] for g in data["groups"]]

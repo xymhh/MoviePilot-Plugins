@@ -1,30 +1,25 @@
 <template>
     <v-dialog :model-value="modelValue" max-width="760" scrollable class="resource-preview-dialog" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
       <v-card class="source-preview-card">
-        <v-card-title class="source-preview-header d-flex align-center justify-space-between py-3 px-4">
-          <div class="d-flex align-center ga-2 min-w-0">
-            <v-icon icon="mdi-folder-open-outline" color="primary" />
-            <div class="min-w-0">
-              <div class="text-subtitle-1 font-weight-bold">资源内容预览</div>
-              <div
-                class="text-caption text-medium-emphasis text-truncate"
-                :title="previewMeta.display_name || previewMeta.share_url">
-                {{ previewMeta.display_name || previewMeta.share_url || "文件树解析" }}
-              </div>
-            </div>
-          </div>
-          <div class="d-flex align-center ga-1">
-            <v-btn
-              v-if="previewMeta.share_url"
-              icon="mdi-content-copy"
-              size="small"
-              variant="text"
-              title="复制网盘链接"
-              @click="emit('copy-text', previewMeta.share_url, '网盘链接')" />
-            <v-btn icon="mdi-close" size="small" variant="text" title="关闭" @click="emit('update:modelValue', false)" />
-          </div>
-        </v-card-title>
-        <v-card-text class="source-preview-body">
+        <div class="sheet-head">
+          <v-icon icon="mdi-folder-open-outline" size="18" />
+          <h3>资源内容预览</h3>
+          <span class="source-preview-head-sub" :title="previewMeta.display_name || previewMeta.share_url">
+            {{ previewMeta.display_name || previewMeta.share_url || "文件树解析" }}
+          </span>
+          <button
+            v-if="previewMeta.share_url"
+            type="button"
+            class="mini-btn"
+            title="复制网盘链接"
+            @click="emit('copy-text', previewMeta.share_url, '网盘链接')">
+            <v-icon icon="mdi-content-copy" size="13" />
+          </button>
+          <button type="button" class="btn ghost icon" title="关闭" @click="emit('update:modelValue', false)">
+            <v-icon icon="mdi-close" size="18" />
+          </button>
+        </div>
+        <div class="sheet-body source-preview-body">
           <div
             v-if="
               previewMeta.display_name ||
@@ -33,7 +28,7 @@
               previewMeta.provider_name ||
               previewMeta.share_url
             "
-            class="source-preview-meta text-caption text-medium-emphasis mb-3">
+            class="source-preview-meta mb-3">
             <span v-if="previewMeta.provider_name">
               网盘
               <strong>{{ previewMeta.provider_name }}</strong>
@@ -52,58 +47,56 @@
               项
             </span>
           </div>
-          <div v-if="previewBreadcrumbs.length > 1" class="source-preview-breadcrumbs mb-3">
+          <div v-if="previewBreadcrumbs.length > 1" class="crumbs source-preview-breadcrumbs mb-3">
             <template v-for="(breadcrumb, index) in previewBreadcrumbs" :key="`${breadcrumb.id}-${index}`">
-              <v-icon v-if="index" icon="mdi-chevron-right" size="small" />
-              <v-btn
-                size="small"
-                variant="text"
+              <span v-if="index" class="sep">/</span>
+              <button
+                type="button"
                 :disabled="previewLoading || index === previewBreadcrumbs.length - 1"
                 @click="emit('open-breadcrumb', index)">
                 {{ breadcrumb.name }}
-              </v-btn>
+              </button>
             </template>
           </div>
           <div v-if="previewLoading" class="source-preview-loading">
             <v-progress-circular indeterminate color="primary" size="44" width="4" />
           </div>
-          <v-alert v-if="previewError" type="error" variant="tonal" density="compact" class="my-3">
-            {{ previewError }}
-          </v-alert>
-          <div v-else-if="!previewLoading && previewItems.length" class="source-preview-list-scroll">
-            <v-list density="compact" lines="one" class="source-preview-list">
-              <template v-for="(file, index) in previewItems" :key="`${file.name}-${index}`">
-                <v-list-item
-                  class="source-preview-file"
-                  :class="{ 'source-preview-file--directory': file.can_enter }"
-                  @click="file.can_enter && emit('open-folder', file)">
-                  <template #prepend>
-                    <v-icon :icon="previewFileIcon(file)" />
-                  </template>
-                  <v-list-item-title class="source-preview-file-name" :title="file.name">
-                    <span v-if="file.is_dir" class="source-preview-file-stem">{{ file.name }}</span>
-                    <template v-else>
-                      <span class="source-preview-file-stem">{{ previewFileStem(file.name) }}</span>
-                      <span class="source-preview-file-extension">{{ previewFileExtension(file.name) }}</span>
-                    </template>
-                  </v-list-item-title>
-                  <template #append>
-                    <span
-                      v-if="formatPreviewSize(file.size)"
-                      class="source-preview-file-size text-caption text-medium-emphasis">
-                      {{ formatPreviewSize(file.size) }}
-                    </span>
-                    <v-icon v-if="file.can_enter" icon="mdi-chevron-right" size="small" class="ml-2" />
-                  </template>
-                </v-list-item>
-                <v-divider v-if="index < previewItems.length - 1" />
-              </template>
-            </v-list>
+          <div v-if="previewError" class="banner error flat">
+            <v-icon icon="mdi-alert-circle-outline" size="16" />
+            <span>{{ previewError }}</span>
           </div>
-          <v-alert v-else-if="!previewLoading && !previewError" type="info" variant="tonal" density="compact">
-            当前目录为空
-          </v-alert>
-        </v-card-text>
+          <div v-else-if="!previewLoading && previewItems.length" class="source-preview-list-scroll">
+            <div class="finder">
+              <button
+                v-for="(file, index) in previewItems"
+                :key="`${file.name}-${index}`"
+                type="button"
+                class="frow source-preview-file"
+                :disabled="!file.can_enter"
+                :title="file.name"
+                @click="file.can_enter && emit('open-folder', file)">
+                <v-icon :icon="previewFileIcon(file)" size="17" />
+                <span class="source-preview-file-name">
+                  <span v-if="file.is_dir" class="source-preview-file-stem">{{ file.name }}</span>
+                  <template v-else>
+                    <span class="source-preview-file-stem">{{ previewFileStem(file.name) }}</span>
+                    <span class="source-preview-file-extension">{{ previewFileExtension(file.name) }}</span>
+                  </template>
+                </span>
+                <span
+                  v-if="formatPreviewSize(file.size)"
+                  class="source-preview-file-size">
+                  {{ formatPreviewSize(file.size) }}
+                </span>
+                <v-icon v-if="file.can_enter" icon="mdi-chevron-right" size="14" />
+              </button>
+            </div>
+          </div>
+          <div v-else-if="!previewLoading && !previewError" class="banner info flat">
+            <v-icon icon="mdi-information-outline" size="16" />
+            <span>当前目录为空</span>
+          </div>
+        </div>
       </v-card>
     </v-dialog>
 </template>
@@ -155,14 +148,22 @@ function previewFileStem(value) {
 </script>
 
 <style scoped>
+/* 3.9.8：资源预览弹窗按复刻原型 .sheet 样式重做（.sheet-head 渐变头 +
+   .sheet-body；文件列表与面包屑用原型 .finder/.frow/.crumbs）。
+   v-dialog 外壳与挂载行为不变。 */
 .source-preview-card {
   max-height: min(78vh, 720px);
   border-radius: 10px;
 }
 
-.source-preview-header {
-  min-height: 58px;
-  background: rgb(var(--v-theme-surface));
+.source-preview-head-sub {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.76rem;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .source-preview-body {
@@ -185,24 +186,17 @@ function previewFileStem(value) {
   overflow-y: auto;
 }
 
-.source-preview-list {
-  font-size: 0.86rem;
-}
-
-.source-preview-list :deep(.v-list-item-title) {
-  font-size: 0.86rem;
-  line-height: 1.35rem;
-}
-
 .source-preview-meta {
   display: flex;
   gap: 8px 18px;
   padding: 9px 12px;
-  border: 1px solid rgba(var(--v-border-color), 0.12);
+  border: 1px solid var(--hair);
   border-radius: 6px;
-  background: rgba(var(--v-theme-surface-variant), 0.22);
+  background: var(--inset);
   overflow-wrap: anywhere;
   line-height: 1.55;
+  font-size: 0.76rem;
+  color: var(--text2);
 }
 
 .source-preview-meta > span {
@@ -210,31 +204,21 @@ function previewFileStem(value) {
   white-space: nowrap;
 }
 
+.source-preview-meta strong {
+  color: var(--text);
+}
+
 .source-preview-breadcrumbs {
-  display: flex;
   min-height: 32px;
-  align-items: center;
-  overflow-x: auto;
   padding-bottom: 6px;
-  white-space: nowrap;
 }
 
-.source-preview-file--directory {
-  cursor: pointer;
+.source-preview-file {
+  font-size: 0.86rem;
 }
 
-.source-preview-file--directory:hover {
-  background: rgba(var(--v-theme-primary), 0.06);
-}
-
-.source-preview-file :deep(.v-list-item__prepend) {
-  width: 36px;
-  min-width: 36px;
-}
-
-.source-preview-file :deep(.v-list-item__content) {
-  min-width: 0;
-  overflow: hidden;
+.source-preview-file:disabled {
+  cursor: default;
 }
 
 .source-preview-file-name {
@@ -242,6 +226,7 @@ function previewFileStem(value) {
   flex-direction: row;
   justify-content: flex-start;
   min-width: 0;
+  flex: 1;
   overflow: hidden;
   direction: ltr;
   text-align: left;
@@ -266,6 +251,7 @@ function previewFileStem(value) {
   flex: 0 0 76px;
   text-align: right;
   white-space: nowrap;
+  font-size: 0.76rem;
+  color: var(--text2);
 }
-
 </style>

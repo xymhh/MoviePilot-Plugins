@@ -41,6 +41,10 @@ DIST = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "dist", "assets"
 VERSION_PY = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py")
 
 THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
+# 3.9.8：原型类（.window/.btn/.badge/.card/.sidebar/.sgroup/.switch/
+# .field/.dock 等）与原型值住在 csx-prototype.css，csx-theme.css 只
+# 留 --csx-* 变量与宿主主题覆盖；原型断言读本文件，不再读 csx-theme.css。
+PROTO_CSS = os.path.join(SRC, "styles", "csx-prototype.css")
 THEME_JS = os.path.join(SRC, "theme.js")
 CSX_WINDOW = os.path.join(COMPONENTS, "CsxWindow.vue")
 WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
@@ -164,11 +168,10 @@ class TestHomeDock(unittest.TestCase):
     def test_dock_is_footer_slot_only_on_dashboard(self):
         workbench = _read(WORKBENCH)
         self.assertIn('<template v-if="mainTab === \'dashboard\'" #footer>', workbench)
-        self.assertIn("csx-dock-note", workbench)
+        self.assertIn("dock-note", workbench)
         self.assertIn("快捷任务栏", workbench)
         window = _read(CSX_WINDOW)
-        self.assertIn('<footer v-if="$slots.footer"', window, "CsxWindow 应渲染 #footer slot")
-        self.assertIn("csx-window-footer", window)
+        self.assertIn('<footer v-if="$slots.footer" class="dock">', window, "CsxWindow 应渲染 #footer slot 为原型 footer.dock")
 
     def test_dock_buttons_in_order(self):
         workbench = _template(_read(WORKBENCH))
@@ -177,8 +180,8 @@ class TestHomeDock(unittest.TestCase):
             self.assertIn(label, footer, f"Dock 应有 {label}")
         positions = [footer.index(label) for label in ("手动网盘整理", "立即搜索", "全量生成STRM", "智能体检")]
         self.assertEqual(positions, sorted(positions), "Dock 按钮顺序应是手动网盘整理 / 立即搜索 / 全量生成STRM / 智能体检")
-        self.assertIn("csx-btn--pink", footer, "手动网盘整理应是粉色浅底")
-        self.assertIn("csx-btn--tonal", footer, "立即搜索应是 tonal")
+        self.assertIn('class="btn pink"', footer, "手动网盘整理应是粉色浅底")
+        self.assertIn('class="btn tonal"', footer, "立即搜索应是 tonal")
 
     def test_dock_is_in_flow_not_fixed(self):
         theme = _read(THEME_CSS)
@@ -193,11 +196,11 @@ class TestHomeDock(unittest.TestCase):
 
     def test_dock_wires_to_dashboard_exposes(self):
         workbench = _read(WORKBENCH)
-        self.assertIn("dashboardRef?.navTo?.('organize')", workbench, "手动网盘整理应进整理页")
+        self.assertIn("openManualOrganizeConfirm", workbench, "手动网盘整理应开 L-5 确认弹层再调整理")
         self.assertIn("dashboardRef?.requestImmediateSearch?.()", workbench)
-        self.assertIn("dashboardRef?.fullStrm?.()", workbench)
+        self.assertIn("dashboardRef.value?.fullStrm?.()", workbench, "全量 STRM 经确认框调 DashboardPage.fullStrm")
         page = _read(DASHBOARD_PAGE)
-        self.assertIn("defineExpose({ refreshAll, refreshing, navTo, fullStrm", page)
+        self.assertIn("defineExpose({ refreshAll, refreshing, navTo, navToConfig, fullStrm", page)
 
 
 class TestPathTopology(unittest.TestCase):
@@ -205,23 +208,23 @@ class TestPathTopology(unittest.TestCase):
 
     def test_three_path_groups(self):
         page = _template(_read(DASHBOARD_PAGE))
-        self.assertEqual(page.count("csx-pathgroup"), 3, "路径卡应有三组")
+        self.assertEqual(page.count('class="pathgroup"'), 3, "路径卡应有三组")
         for label in ("分享直存路径", "网盘整理路径", "本地下载目录"):
             self.assertIn(label, page, f"路径卡缺 {label} 组")
         for badge in ("115 分享", "2 组映射"):
             self.assertIn(badge, page)
 
     def test_pipe_is_horizontal_pipeline(self):
-        theme = _read(THEME_CSS)
-        pipe = theme.split(".csx-path-pipeline {")[1].split("}")[0]
+        proto = _read(PROTO_CSS)
+        pipe = proto.split(".pipe{")[1].split("}")[0]
         self.assertIn(
-            "grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr)",
+            "grid-template-columns:1fr 28px 1fr",
             pipe,
-            "管道应是 1fr 28px 1fr（minmax(0,1fr) 防溢出写法）",
+            "管道应是 1fr 28px 1fr",
         )
         page = _template(_read(DASHBOARD_PAGE))
-        self.assertIn("csx-path-arrow", page, "源与目标之间应有箭头")
-        self.assertIn("mdi-arrow-right", page)
+        self.assertIn("parrow", page, "源与目标之间应有箭头")
+        self.assertIn("ico('arrow-r')", page)
 
     def test_pipe_goes_vertical_on_narrow_screens(self):
         theme = _read(THEME_CSS)
@@ -253,8 +256,8 @@ class TestTileBadgesNeverDash(unittest.TestCase):
         self.assertIn('"加载中"', card, "未就绪时应显示中性“加载中”")
         self.assertIn('"已启用"', card)
         self.assertIn('"未启用"', card)
-        self.assertIn("csx-badge--green", card)
-        self.assertIn("csx-badge--neutral", card)
+        self.assertIn('"green"', card, "已启用徽章应是原型 .badge.green")
+        self.assertIn('"neutral"', card, "未启用/加载中徽章应是原型 .badge.neutral")
         self.assertIn("已启用 {{ enabledCount }} / {{ items.length }}", card, "卡头应是已启用 n / 8")
 
     def test_eight_tiles_with_proto_tones(self):
@@ -262,8 +265,8 @@ class TestTileBadgesNeverDash(unittest.TestCase):
         for value in ("search", "subscribe", "download", "organize", "strm", "drive", "channels", "checkin"):
             self.assertIn(f'value: "{value}"', page, f"八格缺 {value}")
         card = _read(MODULE_NAV_CARD)
-        self.assertIn('"csx-ti--pink"', card, "网盘驱动格图标应是粉色")
-        self.assertIn('"csx-ti--amber"', card, "签到服务格图标应是琥珀色")
+        self.assertIn('"c-pink"', card, "网盘驱动格图标应是粉色")
+        self.assertIn('"c-amber"', card, "签到服务格图标应是琥珀色")
 
     def test_counts_come_from_real_switch_state(self):
         # 独立仪表盘入口也下发 counts（此前从不下发，功能格永久 "—"）。
@@ -278,40 +281,39 @@ class TestAccountSystemCards(unittest.TestCase):
 
     def test_account_card_filled(self):
         card = _read(ACCOUNT_CARD)
-        self.assertIn("csx-avatar", card, "账户卡应有 44px 渐变头像环")
-        self.assertIn("csx-face", card)
-        self.assertIn("csx-storage", card, "账户卡应有存储面板")
-        self.assertIn("csx-bar", card, "账户卡应有 8px 进度条")
-        self.assertIn("csx-bar-fill", card)
+        self.assertIn('class="avatar"', card, "账户卡应有 44px 渐变头像环")
+        self.assertIn('class="face"', card)
+        self.assertIn('class="storage"', card, "账户卡应有存储面板")
+        self.assertIn('class="bar"', card, "账户卡应有 8px 进度条")
         self.assertIn("使用率", card)
-        theme = _read(THEME_CSS)
-        fill = theme.split(".csx-bar-fill {")[1].split("}")[0]
-        self.assertIn("linear-gradient(90deg, #2eb8f0, #5bcffa 55%, #f5abb9)", fill)
+        proto = _read(PROTO_CSS)
+        fill = proto.split(".bar > i{")[1].split("}")[0]
+        self.assertIn("linear-gradient(90deg,#2eb8f0,#5bcffa 55%,#f5abb9)", fill)
 
     def test_system_card_three_clickable_rows(self):
         card = _template(_read(SYSTEM_STATUS_CARD))
-        self.assertEqual(card.count("csx-irow"), 3, "系统状态卡应有 3 条 .irow")
+        self.assertEqual(card.count('class="irow clickable"'), 3, "系统状态卡应有 3 条 .irow")
         for label in ("插件状态", "115 客户端状态", "任务状态"):
             self.assertIn(label, card)
-        for target in ("'config'", "'drive'", "'runtime'"):
+        for target in ("'basic'", "'cloud|drive'", "'cloud|organize'"):
             self.assertIn(f"emit('navigate', {target})", card, f"系统行应可点跳转 {target}")
         page = _read(DASHBOARD_PAGE)
         self.assertIn("onSystemNavigate", page, "三行跳转应接 onSystemNavigate")
-        self.assertIn('emit("open-config")', page, "插件状态行应开配置中心")
+        self.assertIn('emit("open-config", { section, page })', page, "插件状态行应开配置中心")
 
     def test_topbar_matches_proto(self):
         window = _template(_read(CSX_WINDOW))
-        self.assertIn("csx-squircle-icon", window, "顶栏图标应是 38px 渐变方块")
-        self.assertIn("csx-badge", window, "顶栏标题应带徽章")
+        self.assertIn("app-ico", window, "顶栏图标应是 38px 渐变方块")
+        self.assertIn("badge green", window, "顶栏标题应带徽章")
         workbench = _read(WORKBENCH)
         self.assertIn("点击任意状态或功能模块即可直达对应配置分组", workbench)
         self.assertIn("刷新状态", workbench)
         self.assertIn("配置中心", workbench)
-        theme = _read(THEME_CSS)
-        icon = theme.split(".csx-squircle-icon {")[1].split("}")[0]
-        self.assertIn("width: 38px", icon, "顶栏图标应是 38px")
-        self.assertIn("height: 38px", icon)
-        self.assertIn("linear-gradient(135deg, #2eb8f0 0%, #5bcffa 45%, #f5abb9 100%)", icon)
+        proto = _read(PROTO_CSS)
+        icon = proto.split(".app-ico{")[1].split("}")[0]
+        self.assertIn("width:38px", icon, "顶栏图标应是 38px")
+        self.assertIn("height:38px", icon)
+        self.assertIn("linear-gradient(135deg,#2eb8f0 0%,#5bcffa 45%,#f5abb9 100%)", icon)
 
 
 class TestSettingsPage(unittest.TestCase):
@@ -329,13 +331,13 @@ class TestSettingsPage(unittest.TestCase):
 
     def test_settings_dock_has_exactly_three_buttons(self):
         config = _template(_read(CONFIG))
-        dock = config.split('<footer class="config-actions">')[1].split("</footer>")[0]
+        dock = config.split('<footer class="dock">')[1].split("</footer>")[0]
         for label in ("智能体检", "全量生成STRM", "保存配置"):
             self.assertIn(label, dock, f"设置 Dock 应有 {label}")
         self.assertIn('id="btn-save"', dock, "保存配置应是唯一保存入口 #btn-save")
-        self.assertIn("csx-btn--pink", dock, "智能体检应是粉色")
-        self.assertIn("csx-btn--tonal", dock, "全量生成STRM 应是 tonal")
-        self.assertIn("csx-btn--primary", dock, "保存配置应是 primary")
+        self.assertIn('class="btn pink"', dock, "智能体检应是粉色")
+        self.assertIn('class="btn tonal"', dock, "全量生成STRM 应是 tonal")
+        self.assertIn('class="btn primary"', dock, "保存配置应是 primary")
         for gone in ("全量同步", "清理缓存", "还原更改"):
             self.assertNotIn(gone, dock, f"设置 Dock 不得再有 {gone}")
         self.assertIn("DoctorDialog", _read(CONFIG), "智能体检应开 DoctorDialog")
@@ -346,64 +348,70 @@ class TestSettingsPage(unittest.TestCase):
         self.assertNotIn("sidebar-brand-main", sidebar, "左栏不得再有品牌头")
         self.assertNotIn("sidebar-footer", sidebar, "左栏不得再有底座状态板")
         self.assertNotIn("v-text-field", _template(sidebar), "搜索框应是原生 input，不用 v-text-field")
-        self.assertIn("csx-search-box", sidebar, "搜索框应用 .csx-search-box")
-        self.assertIn("csx-nav-item", sidebar, "导航项应用 .csx-nav-item")
-        self.assertIn("csx-ni--pink", sidebar, "网盘管理导航图标应是粉色")
-        self.assertIn("csx-ni--amber", sidebar, "其他功能导航图标应是琥珀色")
-        self.assertIn("csx-ni--green", sidebar, "系统配置导航图标应是绿色")
-        self.assertIn("csx-nav-count", sidebar, "导航项应有 pill 计数")
+        self.assertIn("search-box", sidebar, "搜索框应用原型 .search-box")
+        self.assertIn("nav-item", sidebar, "导航项应用原型 .nav-item")
+        self.assertIn("g-pink", sidebar, "网盘管理导航图标应是粉色")
+        self.assertIn("g-amber", sidebar, "其他功能导航图标应是琥珀色")
+        self.assertIn("g-green", sidebar, "系统配置导航图标应是绿色")
+        self.assertIn("nav-count", sidebar, "导航项应有 pill 计数")
 
     def test_settings_sidebar_glass_and_width(self):
-        theme = _read(THEME_CSS)
-        sidebar = theme.split(".csx-sidebar {")[1].split("}")[0]
-        self.assertIn("width: 236px", sidebar, "左栏应是 236px")
-        self.assertIn("backdrop-filter: blur(14px)", sidebar, "左栏应有 blur(14px) 玻璃底")
-        search = theme.split(".csx-search-box {")[1].split("}")[0]
-        self.assertIn("height: 35px", search, "搜索框应是 35px")
-        self.assertIn("border-radius: 10px", search)
+        proto = _read(PROTO_CSS)
+        sidebar = proto.split(".sidebar{")[1].split("}")[0]
+        self.assertIn("width:236px", sidebar, "左栏应是 236px")
+        self.assertIn("backdrop-filter:blur(14px)", sidebar, "左栏应有 blur(14px) 玻璃底")
+        search = proto.split(".search-box{")[1].split("}")[0]
+        self.assertIn("height:35px", search, "搜索框应是 35px")
+        self.assertIn("border-radius:10px", search)
 
     def test_settings_groups_are_bezel_cards(self):
         section = _read(CONFIG_SECTION)
-        self.assertIn("csx-bezel", section, "展开的分组应包在双层卡里")
+        self.assertIn("sgroup", section, "展开的分组应是原型 .sgroup")
         style = _style_text(section)
         self.assertIn("--csx-config-group-gap: 22px", style, "组距应是 22px")
         self.assertNotIn("config-group-divider", section, "组间 v-divider 应删除")
-        self.assertIn("min-height: 52px", style, "字段行应是 52px")
-        self.assertIn("padding: var(--csx-config-row-pad-y) 16px", style, "字段行 padding 应是 12px 16px")
-        self.assertIn("border-top: 1px solid", style, "字段行间应用顶边分隔")
-        self.assertIn("font-size: 0.81rem", style, "组头标题应是 .81rem")
-        self.assertIn("font-weight: 630", style, "组头标题应是 630")
+        # 行/组头尺寸已不在 ConfigSection 自带样式里，住在原型 CSS。
+        proto = _read(PROTO_CSS)
+        row = proto.split(".srow{")[1].split("}")[0]
+        self.assertIn("min-height:52px", row, "字段行应是 52px")
+        self.assertIn("padding:12px 16px", row, "字段行 padding 应是 12px 16px")
+        self.assertIn("border-top:1px solid var(--hair2)", row, "字段行间应用顶边分隔")
+        head = proto.split(".sgroup-head h3{")[1].split("}")[0]
+        self.assertIn("font-size:.81rem", head, "组头标题应是 .81rem")
+        self.assertIn("font-weight:630", head, "组头标题应是 630")
 
     def test_settings_switch_is_proto_spec(self):
-        style = _style_text(_read(CONFIG_SECTION))
-        track = style.split(".config-switch :deep(.v-switch__track)")[1].split("}")[0]
-        self.assertIn("height: 28px", track, "开关轨道应是 28px 高")
-        self.assertIn("width: 46px", track, "开关轨道应是 46px 宽")
-        self.assertIn("border-radius: 999px", track)
-        dirty = style.split(".config-switch :deep(.v-selection-control--dirty .v-switch__track)")[1].split("}")[0]
-        self.assertIn("linear-gradient(135deg, #38baf4, #2eb8f0)", dirty, "选中轨道应是蓝渐变")
-        thumb = style.split(".config-switch :deep(.v-switch__thumb)")[1].split("}")[0]
-        self.assertIn("width: 22px", thumb, "滑块应是 22px")
-        self.assertIn("height: 22px", thumb)
-        self.assertIn("translateX(-9px)", style, "滑块未选中位移应是 -9px")
-        self.assertIn("translateX(9px)", style, "滑块选中位移应是 +9px")
+        proto = _read(PROTO_CSS)
+        track = proto.split(".switch{")[1].split("}")[0]
+        self.assertIn("height:28px", track, "开关轨道应是 28px 高")
+        self.assertIn("width:46px", track, "开关轨道应是 46px 宽")
+        pill = proto.split(".switch .tr{")[1].split("}")[0]
+        self.assertIn("border-radius:999px", pill)
+        dirty = proto.split(".switch input:checked + .tr{")[1].split("}")[0]
+        self.assertIn("linear-gradient(135deg,#38baf4,#2eb8f0)", dirty, "选中轨道应是蓝渐变")
+        thumb = proto.split(".switch .tr::after{")[1].split("}")[0]
+        self.assertIn("width:24px", thumb, "滑块应是 24px")
+        self.assertIn("height:24px", thumb)
+        # 3.9.8：Vuetify 开关已删，旧 ±9px 滑块位移断言无对应物——
+        # 原型滑块 24px、左 2px，选中态只向右 18px（.tr::after）。
+        self.assertIn("translateX(18px)", proto, "滑块选中位移应是 +18px")
 
     def test_settings_fields_are_proto_spec(self):
-        style = _style_text(_read(CONFIG_SECTION))
-        field = style.split(".config-field-col :deep(.v-field) {")[1].split("}")[0]
-        self.assertIn("height: 34px", field, "输入框应是 34px 高")
-        self.assertIn("border-radius: 11px", field, "输入框圆角应是 11px")
-        self.assertIn("font-size: 0.84rem", field, "输入框字号应是 .84rem")
+        proto = _read(PROTO_CSS)
+        field = proto.split(".field{")[1].split("}")[0]
+        self.assertIn("min-height:34px", field, "输入框应是 34px 高")
+        self.assertIn("border-radius:11px", field, "输入框圆角应是 11px")
+        self.assertIn("font-size:.84rem", field, "输入框字号应是 .84rem")
 
 
 class TestVersion383Consistent(unittest.TestCase):
     def test_version_3_8_3_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.7"', version_py)
+        self.assertIn('VERSION = "3.9.8"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.7")
+        self.assertEqual(entry["version"], "3.9.8")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("复刻原型", notes)

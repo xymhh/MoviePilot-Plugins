@@ -1,149 +1,155 @@
+<!-- 3.9.8：目录树选择器——复刻原型 L-4 弹层形态
+  （.overlay/.sheet.wide + .sheet-head/.sheet-body/.sheet-foot +
+  .finder 树），不再用 v-dialog/v-card/v-list/v-text-field。
+  Teleport 到 body。目录走真实接口（GET /cloud/directories 或
+  /local/directories，可新建：POST /cloud/directories/create 或
+  /local/directories/create），不写死目录树。props/emits 不变。 -->
 <template>
-  <v-dialog v-model="visible" :max-width="providerItems.length > 1 ? 760 : 560" :content-class="dialogContentClass">
-    <v-card class="directory-card rounded-xl overflow-hidden">
-      <!-- 美化后的弹窗顶部 Header -->
-      <div class="dialog-header d-flex align-center px-4 py-3 border-b">
-        <div class="dialog-header-icon mr-2">
-          <v-icon :icon="isLocalMode ? 'mdi-folder-cog-outline' : 'mdi-folder-network'" color="primary" size="20" />
+  <Teleport to="body">
+    <div
+      v-if="visible"
+      class="overlay csx-scope"
+      :data-csx-theme="themeMode"
+      @click.self="visible = false">
+      <div class="sheet wide" role="dialog" aria-modal="true">
+        <div class="sheet-head">
+          <h3>{{ dialogTitle }}</h3>
+          <button type="button" class="btn ghost icon sm" aria-label="关闭" @click="visible = false">✕</button>
         </div>
-        <div class="flex-grow-1 overflow-hidden">
-          <div class="text-subtitle-1 font-weight-bold text-truncate">{{ dialogTitle }}</div>
-          <div class="text-caption text-medium-emphasis text-truncate">
+
+        <div class="sheet-body">
+          <div class="ld" style="margin-bottom: 10px">
             {{ isLocalMode ? "支持浏览本地存储并可直接新建子文件夹" : "支持浏览当前网盘转存目录并可新建文件夹" }}
           </div>
-        </div>
-        <v-btn
-          icon="mdi-close"
-          variant="text"
-          size="small"
-          class="dialog-close-btn ml-1 flex-shrink-0"
-          title="关闭"
-          @click="visible = false" />
-      </div>
-
-      <v-card-text class="px-4 py-3">
-        <div class="directory-browser" :class="{ 'has-providers': providerItems.length > 1 }">
-          <v-list v-if="providerItems.length > 1" nav density="compact" class="provider-list border rounded-lg">
-            <v-list-subheader class="text-caption font-weight-bold">网盘服务商</v-list-subheader>
-            <v-list-item
-              v-for="item in providerItems"
-              :key="item.value"
-              :active="selectedProvider === item.value"
-              color="primary"
-              rounded="md"
-              :disabled="loading"
-              @click="selectProvider(item.value)">
-              <template #prepend>
-                <v-icon icon="mdi-cloud-outline" size="small" />
-              </template>
-              <v-list-item-title>{{ item.title }}</v-list-item-title>
-              <v-list-item-subtitle>
-                {{ item.value === (targetProvider || provider) ? "目标网盘" : "跨盘转存" }}
-              </v-list-item-subtitle>
-            </v-list-item>
-          </v-list>
-          <div class="directory-pane">
-            <v-text-field
-              v-model="currentPath"
-              label="当前路径"
-              variant="outlined"
-              density="compact"
-              class="mb-2"
-              hide-details
-              :disabled="loading"
-              @keyup.enter="loadDirectories(currentPath)">
-              <template #append-inner>
-                <div class="d-flex align-center ga-1 mr-n1">
-                  <v-btn
-                    v-if="allowCreate"
-                    icon="mdi-folder-plus-outline"
-                    variant="text"
-                    size="small"
-                    density="comfortable"
-                    color="primary"
-                    title="新建文件夹"
-                    :disabled="loading || createLoading"
-                    @click.stop="openCreateDirectoryDialog" />
-                  <v-btn
-                    icon="mdi-refresh"
-                    variant="text"
-                    size="small"
-                    density="comfortable"
-                    color="medium-emphasis"
-                    title="刷新"
-                    :loading="loading"
-                    :disabled="loading || createLoading"
-                    @click.stop="refreshDirectories" />
-                </div>
-              </template>
-            </v-text-field>
-            <div v-if="loading && !treeRoot.loaded" class="directory-loading">
-              <v-progress-circular indeterminate color="primary" />
+          <div class="directory-browser" :class="{ 'has-providers': providerItems.length > 1 }">
+            <div v-if="providerItems.length > 1" class="provider-list">
+              <div class="provider-list-title">网盘服务商</div>
+              <button
+                v-for="item in providerItems"
+                :key="item.value"
+                type="button"
+                :class="['provider-item', { active: selectedProvider === item.value }]"
+                :disabled="loading"
+                @click="selectProvider(item.value)">
+                <span class="provider-item-title">{{ item.title }}</span>
+                <span class="provider-item-sub">
+                  {{ item.value === (targetProvider || provider) ? "目标网盘" : "跨盘转存" }}
+                </span>
+              </button>
             </div>
-            <div v-else class="directory-list border rounded-lg">
-              <DirectoryTreeNode
-                :node="treeRoot"
-                :selected-path="currentPath"
-                :disabled="loading || createLoading"
-                @select="selectTreeNode"
-                @toggle="toggleTreeNode" />
+            <div class="directory-pane">
+              <div class="directory-path-row">
+                <input
+                  v-model="currentPath"
+                  class="field mono"
+                  type="text"
+                  placeholder="当前路径"
+                  :disabled="loading"
+                  @keyup.enter="loadDirectories(currentPath)" />
+                <button
+                  v-if="allowCreate"
+                  type="button"
+                  class="btn subtle sm"
+                  title="新建文件夹"
+                  :disabled="loading || createLoading"
+                  @click.stop="openCreateDirectoryDialog">
+                  ＋ 新建
+                </button>
+                <button
+                  type="button"
+                  class="btn subtle sm"
+                  title="刷新"
+                  :disabled="loading || createLoading"
+                  @click.stop="refreshDirectories">
+                  {{ loading ? "刷新中…" : "刷新" }}
+                </button>
+              </div>
+              <div v-if="loading && !treeRoot.loaded" class="directory-loading">
+                <div class="progress"><i class="indeterminate" /></div>
+                <span>正在读取目录列表...</span>
+              </div>
+              <div v-else class="finder directory-list">
+                <DirectoryTreeNode
+                  :node="treeRoot"
+                  :selected-path="currentPath"
+                  :disabled="loading || createLoading"
+                  @select="selectTreeNode"
+                  @toggle="toggleTreeNode" />
+              </div>
             </div>
           </div>
+          <div v-if="errorMessage" class="banner error flat">
+            <span>{{ errorMessage }}</span>
+          </div>
         </div>
-        <v-alert v-if="errorMessage" type="error" density="compact" variant="tonal" class="mt-2 text-caption">
-          {{ errorMessage }}
-        </v-alert>
-      </v-card-text>
-      <v-card-actions class="px-4 py-3 border-t bg-surface-variant-opacity">
-        <span class="text-caption text-medium-emphasis text-truncate mr-2">
-          选中：{{ currentPath }}
-        </span>
-        <v-spacer />
-        <v-btn color="grey" variant="text" size="small" @click="visible = false">取消</v-btn>
-        <v-btn color="primary" variant="flat" size="small" :disabled="!currentPath || loading" @click="selectDirectory">
-          选择此目录
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
-
-  <v-dialog v-model="createDirectoryVisible" max-width="420" persistent :content-class="dialogContentClass">
-    <v-card rounded="xl">
-      <div class="dialog-header d-flex align-center px-4 py-3 border-b">
-        <div class="dialog-header-icon mr-2">
-          <v-icon icon="mdi-folder-plus-outline" color="primary" size="18" />
+        <div class="sheet-foot">
+          <span class="mono" style="font-size: 0.76rem; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            选中：{{ currentPath }}
+          </span>
+          <span class="spacer" />
+          <button type="button" class="btn ghost sm" @click="visible = false">取消</button>
+          <button
+            type="button"
+            class="btn primary sm"
+            :disabled="!currentPath || loading"
+            @click="selectDirectory">
+            选择此目录
+          </button>
         </div>
-        <div class="text-subtitle-1 font-weight-bold">新建文件夹</div>
       </div>
-      <v-card-text class="pt-4">
-        <v-text-field
-          v-model="newDirectoryName"
-          label="文件夹名称"
-          placeholder="请输入文件夹名称"
-          variant="outlined"
-          density="compact"
-          autofocus
-          :disabled="createLoading"
-          :error-messages="createDirectoryError"
-          @keyup.enter="createDirectory" />
-      </v-card-text>
-      <v-card-actions class="px-4 pb-3">
-        <v-spacer />
-        <v-btn variant="text" :disabled="createLoading" @click="closeCreateDirectoryDialog">取消</v-btn>
-        <v-btn color="primary" variant="flat" :loading="createLoading" :disabled="!newDirectoryName.trim()"
-               @click="createDirectory">
-          创建
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+    </div>
+  </Teleport>
+
+  <Teleport to="body">
+    <div
+      v-if="createDirectoryVisible"
+      class="overlay csx-scope"
+      :data-csx-theme="themeMode">
+      <div class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-head">
+          <h3>新建文件夹</h3>
+          <button
+            type="button"
+            class="btn ghost icon sm"
+            aria-label="关闭"
+            :disabled="createLoading"
+            @click="closeCreateDirectoryDialog">
+            ✕
+          </button>
+        </div>
+        <div class="sheet-body">
+          <input
+            v-model="newDirectoryName"
+            class="field"
+            type="text"
+            placeholder="请输入文件夹名称"
+            :disabled="createLoading"
+            @keyup.enter="createDirectory" />
+          <div v-if="createDirectoryError" class="banner error flat">
+            <span>{{ createDirectoryError }}</span>
+          </div>
+        </div>
+        <div class="sheet-foot">
+          <span class="spacer" />
+          <button type="button" class="btn ghost sm" :disabled="createLoading" @click="closeCreateDirectoryDialog">取消</button>
+          <button
+            type="button"
+            class="btn primary sm"
+            :disabled="!newDirectoryName.trim() || createLoading"
+            @click="createDirectory">
+            {{ createLoading ? "创建中…" : "创建" }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
 import {computed, ref, watch} from "vue";
 import DirectoryTreeNode from "./DirectoryTreeNode.vue";
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
-const { dialogContentClass } = useCsxHostTheme();
+const { themeMode } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -372,42 +378,6 @@ watch(
 </script>
 
 <style scoped>
-/* 美化弹窗顶部 Header */
-.dialog-header {
-  background: linear-gradient(180deg, rgba(var(--v-theme-primary), 0.05) 0%, rgba(var(--v-theme-surface), 0.8) 100%);
-  min-height: 56px;
-}
-
-.dialog-header-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: rgba(var(--v-theme-primary), 0.1);
-  box-shadow: 0 1px 3px rgba(var(--v-theme-primary), 0.1);
-  flex-shrink: 0;
-}
-
-.dialog-close-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 30px !important;
-  height: 30px !important;
-  min-width: 30px !important;
-  border-radius: 50% !important;
-  color: rgba(var(--v-theme-on-surface), 0.55) !important;
-  transition: all 0.2s ease !important;
-}
-
-.dialog-close-btn:hover {
-  color: rgba(var(--v-theme-on-surface), 0.95) !important;
-  background-color: rgba(var(--v-theme-on-surface), 0.08) !important;
-  transform: rotate(90deg);
-}
-
 .directory-browser {
   display: flex;
   gap: 12px;
@@ -419,23 +389,92 @@ watch(
   min-width: 0;
 }
 
+.directory-path-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.directory-path-row .field {
+  flex: 1;
+  min-width: 0;
+}
+
 .provider-list {
   width: 140px;
   flex: 0 0 140px;
   overflow-y: auto;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  padding: 6px;
+}
+
+.provider-list-title {
+  font-size: 0.72rem;
+  font-weight: 640;
+  color: var(--text2);
+  padding: 6px 8px 4px;
+}
+
+.provider-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 9px;
+  padding: 7px 9px;
+  cursor: pointer;
+  font: inherit;
+  color: var(--text);
+}
+.provider-item:hover {
+  background: rgba(46, 184, 240, 0.07);
+}
+.provider-item.active {
+  background: rgba(46, 184, 240, 0.14);
+}
+.provider-item:disabled {
+  opacity: 0.42;
+}
+.provider-item-title {
+  font-size: 0.82rem;
+  font-weight: 560;
+}
+.provider-item-sub {
+  font-size: 0.7rem;
+  color: var(--text3);
 }
 
 .directory-list {
   max-height: 300px;
   overflow-y: auto;
-  padding: 6px 4px;
+  padding: 5px;
 }
 
 .directory-loading {
   display: flex;
+  flex-direction: column;
   justify-content: center;
-  align-items: center;
+  gap: 10px;
   min-height: 200px;
+  font-size: 0.82rem;
+  color: var(--text2);
+}
+.directory-loading .progress > i.indeterminate {
+  width: 40% !important;
+  animation: csx-dir2-indeterminate 1.4s ease-in-out infinite alternate;
+}
+@keyframes csx-dir2-indeterminate {
+  from { margin-left: 0; }
+  to { margin-left: 60%; }
+}
+
+.sheet-foot .spacer {
+  flex: 1;
 }
 
 /* 窄屏（手机）：网盘列表与目录区上下堆叠，避免横向挤压溢出。 */

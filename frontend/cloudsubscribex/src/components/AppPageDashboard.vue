@@ -13,42 +13,40 @@
       :host-sdk="props.hostSdk"
       :on-close="isHostDialogPage ? closeHostDialog : null">
       <template #actions>
-        <button type="button" class="csx-btn csx-btn--subtle csx-btn--sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
-          <v-icon size="16" icon="mdi-refresh" />
+        <button type="button" class="btn subtle sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
+          <span class="btn-ico" v-html="ico('refresh')" />
           <span>刷新状态</span>
         </button>
-        <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="配置中心" @click="openConfig">
-          <v-icon size="16" icon="mdi-cog-outline" />
+        <button type="button" class="btn primary sm" title="配置中心" @click="openConfig">
+          <span class="btn-ico" v-html="ico('gear')" />
           <span>配置中心</span>
         </button>
       </template>
-      <!-- 3.9.6 P0-7：独立仪表盘入口补底部 Dock，与工作台 Dock 同款四按钮 +
-        “快捷任务栏”，接线用同一批 handler（navTo / requestImmediateSearch /
-        fullStrm），不另写一套。CsxWindow 本就支持 #footer slot（有 slot 才
-        渲染 footer），本文件无需改 CsxWindow.vue。 -->
+      <!-- 3.9.8：独立仪表盘入口底部 Dock，与工作台 Dock 同款四按钮 +
+        “快捷任务栏”，接线与工作台同一批真动作（原型 §4.2）：手动整理 →
+        L-5 确认 → POST /organize/execute；立即搜索 → 确认 →
+        POST /sync/start；全量 STRM → L-6 确认 → POST /strm/full_scan；
+        智能体检 → GET /doctor（DoctorDialog）。CsxWindow 本就支持
+        #footer slot（有 slot 才渲染 footer）。 -->
       <template #footer>
-        <button type="button" class="csx-btn csx-btn--pink" @click="goWorkbenchTab('organize')">
-          <v-icon size="16" icon="mdi-folder-move-outline" />
-          <span>手动网盘整理</span>
+        <button type="button" class="btn pink" @click="openManualOrganizeConfirm">
+          手动网盘整理
         </button>
-        <button type="button" class="csx-btn csx-btn--tonal" @click="dashboardRef?.requestImmediateSearch?.()">
-          <v-icon size="16" icon="mdi-magnify" />
-          <span>立即搜索</span>
+        <button type="button" class="btn tonal" @click="dashboardRef?.requestImmediateSearch?.()">
+          立即搜索
         </button>
         <button
           type="button"
-          class="csx-btn csx-btn--subtle"
+          class="btn subtle"
           :disabled="Boolean(dashboardRef?.fullStrmRunning)"
-          @click="dashboardRef?.fullStrm?.()">
-          <v-icon size="16" icon="mdi-file-video-outline" />
-          <span>全量生成STRM</span>
+          @click="openFullSyncConfirm">
+          全量生成STRM
         </button>
-        <button type="button" class="csx-btn csx-btn--subtle" @click="goWorkbenchTab('drive')">
-          <v-icon size="16" icon="mdi-heart-pulse" />
-          <span>智能体检</span>
+        <button type="button" class="btn subtle" @click="doctorVisible = true">
+          智能体检
         </button>
-        <span class="csx-spacer" />
-        <span class="csx-dock-note">快捷任务栏</span>
+        <span class="spacer" />
+        <span class="dock-note">快捷任务栏</span>
       </template>
       <DashboardPage
         ref="dashboardRef"
@@ -70,18 +68,40 @@
       @confirm="confirmImmediateSearch">
       确认立即搜索全部订阅？
     </ConfirmDialog>
+    <ConfirmDialog
+      v-model="organizeConfirmVisible"
+      title="手动网盘整理"
+      icon="mdi-folder-move-outline"
+      icon-color="primary"
+      confirm-text="确认执行"
+      :loading="organizing"
+      @confirm="confirmManualOrganize">
+      <div class="mono">/Alist/影视/moviepilot/转存/</div>
+      <div>整理在后台执行，本弹窗不会显示实时进度。</div>
+    </ConfirmDialog>
+    <ConfirmDialog
+      v-model="fullSyncConfirmVisible"
+      title="全量生成 STRM"
+      icon="mdi-file-video-outline"
+      icon-color="primary"
+      confirm-text="开始全量同步"
+      @confirm="confirmFullSync">
+      将对媒体库全部目录执行一次全量 STRM 同步，缺失的会补齐、内容不一致的会重写。文件较多时耗时较长，任务在后台执行。
+    </ConfirmDialog>
+    <DoctorDialog v-model="doctorVisible" :api="api" :plugin-id="pluginId" />
+
     <v-dialog v-model="configVisible" attach="body" max-width="62rem" :fullscreen="isMobile" class="config-dialog" :content-class="dialogContentClass">
       <Config
         v-if="configVisible"
         :api="api"
         :initial-config="configData"
+        :initial-section="configInitialSection"
+        :initial-page="configInitialPage"
         :show-switch="false"
         @close="configVisible = false"
         @back-to-overview="backToOverview" />
     </v-dialog>
-    <v-snackbar v-model="fallbackVisible" :color="fallbackType" location="top" timeout="3000">
-      {{ fallbackMessage }}
-    </v-snackbar>
+    <div :class="['toast', { show: fallbackVisible }]" role="status">{{ fallbackMessage }}</div>
   </div>
 </template>
 
@@ -98,6 +118,16 @@ import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 
 const Config = defineAsyncComponent(() => import("./Config.vue"));
 const ConfirmDialog = defineAsyncComponent(() => import("./dialogs/ConfirmDialog.vue"));
+const DoctorDialog = defineAsyncComponent(() => import("./dialogs/DoctorDialog.vue"));
+
+// 3.9.8：原型 P 对象描边 SVG（路径一字未改），顶栏按钮用；不再用 v-icon / mdi。
+const ICONS = {
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 3.8v4h-4"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4M6 6l1.7 1.7M16.3 16.3L18 18M18 6l-1.7 1.7M7.7 16.3L6 18"/>',
+};
+function ico(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+}
 
 const props = defineProps({
   api: { type: [Object, Function], default: () => ({}) },
@@ -133,10 +163,16 @@ const fallbackVisible = ref(false);
 const fallbackMessage = ref("");
 const fallbackType = ref("success");
 
+let fallbackTimer = null;
 function notify(text, type = "success") {
   fallbackMessage.value = text;
   fallbackType.value = ["success", "info", "warning", "error"].includes(type) ? type : "success";
   fallbackVisible.value = true;
+  // 原型 .toast 2600ms 后消失（v-snackbar 原先自带 timeout）。
+  if (fallbackTimer) clearTimeout(fallbackTimer);
+  fallbackTimer = setTimeout(() => {
+    fallbackVisible.value = false;
+  }, 2600);
 }
 
 // 3.8.1：启用计数（工作台同一口径），否则功能格永久“—”。
@@ -150,21 +186,38 @@ function refreshDashboard() {
   dashboardRef.value?.refreshAll?.();
 }
 
-// 3.9.6 P0-7：Dock 上两个跳页签的按钮（手动网盘整理 / 智能体检）。
-// 与工作台 Dock 同一个 handler：dashboardRef.navTo；独立页的
-// DashboardPage 不以内嵌方式挂载，navTo 只写 sessionStorage 指名首屏页签，
-// 跳转靠格子自带的 href（#/plugin-app/CloudSubscribeX/main）——Dock 是
-// <button> 没有 href，这里补一步同款 hash 跳转，不是另写一套接线。
-// 工作台 Dock 的“智能体检”同样只跳驱动页签、不执行体检（H12 属 P3），
-// 本处与工作台保持一致。
-function goWorkbenchTab(tab) {
-  dashboardRef.value?.navTo?.(tab);
+// 3.9.8 Dock 真动作（与工作台同款，原型 §4.2）：手动整理 → L-5 确认 →
+// POST /organize/execute；全量 STRM → L-6 确认 → fullStrm；智能体检 →
+// DoctorDialog。独立入口不加载 tabConfig，转存目录用默认路径展示
+// （工作台用 tabConfig.organize_staging_path 的真实值）。
+const organizeConfirmVisible = ref(false);
+const organizing = ref(false);
+function openManualOrganizeConfirm() {
+  organizeConfirmVisible.value = true;
+}
+async function confirmManualOrganize() {
+  if (organizing.value) return;
+  organizing.value = true;
   try {
-    window.location.hash = "#/plugin-app/CloudSubscribeX/main";
-  } catch (_) {
-    // hash 跳转不可用时忽略，页签指名已写入 sessionStorage。
+    const response = await api.post(`plugin/${pluginId}/organize/execute`, {});
+    if (response?.success === false) throw new Error(response?.message || "手动整理失败");
+    organizeConfirmVisible.value = false;
+    notify(response?.message || "已启动，正在后台执行，进度看日志");
+  } catch (e) {
+    notify(e?.message || "手动整理失败", "error");
+  } finally {
+    organizing.value = false;
   }
 }
+const fullSyncConfirmVisible = ref(false);
+function openFullSyncConfirm() {
+  fullSyncConfirmVisible.value = true;
+}
+async function confirmFullSync() {
+  fullSyncConfirmVisible.value = false;
+  await dashboardRef.value?.fullStrm?.();
+}
+const doctorVisible = ref(false);
 
 // 立即搜索：与工作台同款确认框 + startSync；停止全部不在独立入口提供
 //（无任务管理视图），点按只给提示，不静默失效。
@@ -192,8 +245,15 @@ function notifyStopAll() {
 const configVisible = ref(false);
 const configLoading = ref(false);
 const configData = ref({});
-async function openConfig() {
+// 3.9.8：target = 首页格子/系统状态行指名的 {section, page}（原型
+// openConfig(sec, page)）。经 initial-section/initial-page 直传
+// Config.vue 深链（Config 内做 sec|page → 分组/子页映射与非法值回落）。
+const configInitialSection = ref("");
+const configInitialPage = ref("");
+async function openConfig(target) {
   if (configLoading.value) return;
+  configInitialSection.value = String(target?.section || "");
+  configInitialPage.value = String(target?.page || "");
   configLoading.value = true;
   try {
     const response = await api.get(`plugin/form/${props.pluginId}`);
@@ -227,6 +287,17 @@ function backToOverview() {
   max-height: calc(100dvh - 64px);
   min-height: 0;
   padding: 0;
+}
+
+/* 顶栏按钮里的原型 SVG 图标（.btn svg 在原型 CSS 里是 15px；这里
+   的 svg 包在 span.btn-ico 里，补一层同尺寸约束）。 */
+.btn-ico {
+  display: inline-flex;
+  flex: none;
+}
+.btn-ico svg {
+  width: 15px;
+  height: 15px;
 }
 
 /* 3.8.3：宿主弹窗模式的根高度——与 AppPage.vue 同一根因：宿主弹窗

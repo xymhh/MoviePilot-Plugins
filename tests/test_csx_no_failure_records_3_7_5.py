@@ -127,7 +127,8 @@ def _read(rel_path: str) -> str:
 
 
 def _iter_src_files():
-    for root, _dirs, files in os.walk(SRC_DIR):
+    for root, dirs, files in os.walk(SRC_DIR):
+        # 3.9.8：已叫停的原型直用移植目录 src/prototype/ 已删，无需跳过。
         for name in sorted(files):
             if name.endswith((".vue", ".js")):
                 yield os.path.join(root, name)
@@ -153,7 +154,9 @@ class TestFailureTableFilesGone(unittest.TestCase):
             offenders, [], f"前端仍有失败记录表 / 已删接口残留：{offenders}"
         )
 
-    def test_tabs_have_no_failure_section(self):
+    def test_tabs_have_no_failure_records_section(self):
+        # 3.9.8：已叫停的原型直用移植（PrototypeShell/bridge.js）已从仓库
+        # 删掉，本方法只保留四个页签的失败记录分区检查。
         # 四个页签只留配置（+ 搜索 / 订阅各自的入口与运行卡），不得再有
         # “失败记录”分区；“失败记录”只允许出现在 3.7.5 删除注释里。
         for name in ("SearchTab", "SubscribeTab", "DownloadTab", "OrganizeTab"):

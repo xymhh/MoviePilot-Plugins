@@ -1,48 +1,47 @@
-<!-- 3.8.0：115STRM 式毛玻璃窗口壳（复刻原型）。
-  结构照 115STRM 的 .csx-window：顶部 aurora 光晕 → 顶栏（圆角图标 +
-  标题 + 徽标 + 副标题；右侧操作区）→ 内容区 → 底部 Dock（slot footer）。
-  样式全部来自 styles/csx-theme.css（.csx-window / .csx-aurora /
-  .csx-window-header / .csx-header-brand / .csx-window-body /
-  .csx-window-footer），本文件只补少量布局，不新增全局选择器。 -->
+<!-- 3.9.8：首页/工作台壳按复刻原型重写（移植规格 §2.1/§2.2 H-1/H-7）。
+  结构照原型 #view-home：.window（玻璃 + ::before 120px 蓝粉渐变顶光，
+  样式在 styles/csx-prototype.css）→ header.topbar（.app-ico 云图标 +
+  h1 标题 + 绿徽章“已启用” + .sub 副标题；右侧 actions slot + 关闭 ×）
+  → 内容区（.csx-window-body，唯一滚动区）→ footer.dock（#footer slot，
+  单行横向滚动，样式即原型 .dock）。
+  与原型的两处有意偏差（宿主适配，非原型缺失）：
+  - .window 的演示尺寸（width min(1280px,100vw-24px) / height 85vh）不
+    适用宿主弹窗/整页挂载：本文件 scoped 样式把它改成 width/height 100%，
+    高度由 AppPage/AppPageDashboard 的 calc(100dvh-64px/48px) 根约束给；
+    玻璃、圆角 22px、阴影、顶光全部保留原型值。
+  - 顶栏只有“已启用”徽章：原型 H-1 如此，3.9.7 的“任务运行中”蓝徽章是
+    线上多余项，已删（taskRunning prop 同步删除；运行态仍在系统状态卡
+    与进行中任务里可见）。图标不再走 Vuetify v-icon / mdi，改用原型
+    P 对象逐字照抄的描边 SVG（cloud / x），避免图标库口径漂移。
+  主题：useCsxHostTheme 走 SDK environment 快照 + subscribe，把
+  light/dark 映射到原型变量上（内联写到本根元素，弹层开着切主题也
+  原地跟上；见该 composable 的 3.9.8 注释）。 -->
 <template>
-  <div ref="windowRef" class="csx-scope csx-window">
-    <div class="csx-aurora" aria-hidden="true" />
-    <header class="csx-window-header">
-      <div class="csx-header-brand">
-        <span class="csx-squircle-icon">
-          <v-icon :icon="icon" size="21" />
-        </span>
-        <div class="csx-header-titles">
-          <div class="csx-header-title">
-            <span>{{ title }}</span>
-            <span v-if="enabled" class="csx-badge csx-badge--green">
-              <span class="csx-badge-dot" />
-              已启用
-            </span>
-            <span v-if="taskRunning" class="csx-badge csx-badge--blue">
-              <span class="csx-badge-dot" />
-              任务运行中
-            </span>
-          </div>
-          <div v-if="subtitle" class="csx-header-subtitle">{{ subtitle }}</div>
-        </div>
+  <div ref="windowRef" class="csx-scope window">
+    <header class="topbar">
+      <div class="app-ico" v-html="ico('cloud')" />
+      <div class="titles">
+        <h1>
+          {{ title }}
+          <span v-if="enabled" class="badge green">已启用</span>
+        </h1>
+        <div v-if="subtitle" class="sub">{{ subtitle }}</div>
       </div>
-      <div class="csx-window-header-actions">
+      <div class="actions">
         <slot name="actions" />
         <button
           v-if="onClose"
           type="button"
-          class="csx-btn csx-btn--ghost csx-btn--icon"
+          class="btn ghost icon"
           aria-label="关闭"
-          @click="onClose">
-          <v-icon size="18" icon="mdi-close" />
-        </button>
+          @click="onClose"
+          v-html="ico('x')" />
       </div>
     </header>
-    <div ref="bodyRef" class="csx-window-body">
+    <div ref="bodyRef" class="csx-window-body scroll">
       <slot />
     </div>
-    <footer v-if="$slots.footer" class="csx-window-footer">
+    <footer v-if="$slots.footer" class="dock">
       <slot name="footer" />
     </footer>
   </div>
@@ -52,22 +51,26 @@
 import { ref } from "vue"
 import { useCsxHostTheme } from "../composables/useCsxHostTheme.js"
 
+// 原型 P 对象（csx-fu-ke-yuan-xing.html）描边 SVG，路径一字未改；
+// 本壳只用 cloud（顶栏图标）与 x（关闭按钮）。
+const ICONS = {
+  cloud: '<path d="M7 18a4.5 4.5 0 1 1 .6-8.96A5.5 5.5 0 0 1 18.3 11 3.8 3.8 0 0 1 17.5 18H7z"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+}
+function ico(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`
+}
+
 const props = defineProps({
   title: { type: String, default: "网盘订阅助手" },
   subtitle: { type: String, default: "" },
-  icon: { type: String, default: "mdi-cloud-sync-outline" },
   enabled: { type: Boolean, default: true },
-  taskRunning: { type: Boolean, default: false },
   onClose: { type: Function, default: null },
   // 3.8.5：父级入口把宿主官方 SDK v1 经 :host-sdk 传下来；主题同步改走
   // SDK 的 environment 能力。不传时靠 inject('moviepilot:sdk')。
   hostSdk: { type: Object, default: null },
 })
 
-// 3.8.3：宿主主题同步——三重信号（Vuetify useTheme() / html[data-theme]
-// / v-theme--dark 类）变化时把 data-csx-theme / data-csx-transparent
-// 写到窗口根元素上，主题的暗色/透明覆盖才能生效（联邦 CSS 过滤会删掉
-// `html[...]` 开头的选择器，不能直接依赖它）。
 // 3.8.5：信号源改为官方 SDK v1 environment（见 useCsxHostTheme.js），
 // 三重信号只在 SDK 不可用时作 fallback；显式 hostSdk 优先于 inject。
 const windowRef = ref(null)
@@ -83,10 +86,21 @@ defineExpose({ scrollBodyToTop })
 </script>
 
 <style scoped>
-.csx-window-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+/* 宿主适配：原型 .window 的演示尺寸（min(1280px,100vw-24px) / 85vh）
+   不适用——宿主弹窗/整页挂载要求窗壳填满父级给的高度（AppPage 的
+   calc(100dvh-64px)，弹窗模式 calc(100dvh-48px)）。只改尺寸，
+   玻璃 blur(22px) saturate(170%)、圆角 22px、阴影、::before 顶光
+   全部留在 styles/csx-prototype.css 的原型值上不动。 */
+.window {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+}
+
+/* 原型 .dock 的按钮不换行：footer slot 里的按钮在 390px 窄屏下也不
+   被压扁，超宽部分横向滚动（原型 .dock 自带 overflow-x:auto；
+   这里只补按钮不收缩，与 3.9.5 的修复同一口径）。 */
+.dock > button {
   flex-shrink: 0;
 }
 </style>

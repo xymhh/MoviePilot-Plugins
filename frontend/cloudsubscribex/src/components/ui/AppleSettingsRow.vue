@@ -1,27 +1,32 @@
+<!-- 3.9.8：字段行壳按复刻原型 .srow 重做（原 .csx-srow-* 自研类已删）：
+  左 .meta（标题 .lt + 说明 .ld）右 .ctl；wideControl → 原型 .srow.wide
+  （控件 flex:1 1 240px / max-width:340px，≤599px 占满，由原型 CSS 接管）；
+  vertical / noBorder / subtray 是原型之外的既有用法规格，保留 props 与
+  slot，用少量 scoped 样式补齐（不另起视觉体系）。 -->
 <template>
-  <div class="csx-srow-wrap" :class="{ 'csx-srow-wrap--no-border': noBorder }">
-    <div class="csx-srow" :class="{ 'csx-srow--vertical': vertical, 'csx-srow--wide-control': wideControl }">
-      <div v-if="title || description || $slots.label" class="csx-srow-meta">
-        <div class="csx-srow-title">
-          <slot name="label">
-            <span>{{ title }}</span>
-          </slot>
-          <slot name="badge" />
-        </div>
-        <div v-if="description || $slots.description" class="csx-srow-desc">
-          <slot name="description">{{ description }}</slot>
-        </div>
+  <div
+    class="srow"
+    :class="{ wide: wideControl, 'srow--vertical': vertical, 'srow--no-border': noBorder, 'srow--wrap': $slots.subtray }">
+    <div v-if="title || description || $slots.label" class="meta">
+      <div class="lt">
+        <slot name="label">
+          <span>{{ title }}</span>
+        </slot>
+        <slot name="badge" />
       </div>
-
-      <div class="csx-srow-control" :class="{ 'csx-srow-control--full': vertical }">
-        <slot />
+      <div v-if="description || $slots.description" class="ld">
+        <slot name="description">{{ description }}</slot>
       </div>
     </div>
 
-    <!-- Smooth Spring Expandable Child Sub-Tray -->
-    <div v-if="$slots.subtray" class="csx-subtray" :class="{ 'csx-subtray--open': subtrayOpen }">
-      <div class="csx-subtray-inner">
-        <div class="csx-subtray-content">
+    <div class="ctl" :class="{ 'ctl--full': vertical }">
+      <slot />
+    </div>
+
+    <!-- 子托盘（原型之外，调用方既有用法保留）：展开时 0fr→1fr 平滑展开 -->
+    <div v-if="$slots.subtray" class="subtray" :class="{ 'subtray--open': subtrayOpen }">
+      <div class="subtray-inner">
+        <div class="subtray-content">
           <slot name="subtray" />
         </div>
       </div>
@@ -59,139 +64,59 @@ defineProps({
 </script>
 
 <style scoped>
-.csx-srow-wrap {
-  min-width: 0;
-  max-width: 100%;
-  border-bottom: 1px solid var(--csx-border-hairline);
-}
-
-.csx-srow-wrap:last-child,
-.csx-srow-wrap--no-border {
-  border-bottom: none;
-}
-
-.csx-srow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 16px;
-  min-height: 52px;
-}
-
-.csx-srow--vertical {
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 10px;
-}
-
-.csx-srow-meta {
-  flex: 1 1 0%;
-  min-width: 0;
-}
-
-.csx-srow--vertical .csx-srow-meta {
-  flex: 0 0 auto;
-  width: 100%;
-}
-
-.csx-srow-title {
-  font-size: 0.875rem;
-  font-weight: 560;
-  color: var(--csx-text-primary);
-  display: flex;
-  align-items: center;
+/* 原型 .srow 本身不提供这三种形态，只补布局，不补视觉 token。 */
+.srow--wrap {
   flex-wrap: wrap;
-  gap: 8px;
-  line-height: 1.35;
 }
 
-.csx-srow-desc {
-  font-size: 0.76rem;
-  color: var(--csx-text-secondary);
-  margin-top: 3px;
-  line-height: 1.45;
-}
-
-.csx-srow-control {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.csx-srow--wide-control .csx-srow-control {
-  flex: 0 1 340px;
-  min-width: 220px;
-}
-
-.csx-srow--wide-control .csx-srow-control > * {
-  width: 100%;
-}
-
-.csx-srow-control--full {
-  flex: 0 0 auto;
+.srow--vertical {
   flex-direction: column;
   align-items: stretch;
-  justify-content: flex-start;
-  width: 100%;
-  min-width: 0;
   gap: 10px;
 }
 
-.csx-srow-control--full > * {
+.srow--vertical .meta {
+  flex: 0 0 auto;
   width: 100%;
 }
 
-/* Smooth CSS Grid 0fr -> 1fr Spring Sub-Tray */
-.csx-subtray {
+.srow--no-border {
+  border-top: none;
+}
+
+.ctl--full {
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+}
+
+.ctl--full > * {
+  width: 100%;
+}
+
+.subtray {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.32s var(--csx-spring);
-  background: var(--csx-bg-inset);
+  transition: grid-template-rows 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  background: var(--inset);
+  flex-basis: 100%;
 }
 
-.csx-subtray--open {
+.subtray--open {
   grid-template-rows: 1fr;
-  border-top: 1px solid var(--csx-border-hairline);
+  border-top: 1px solid var(--hair2);
 }
 
-.csx-subtray-inner {
+.subtray-inner {
   overflow: hidden;
 }
 
-.csx-subtray-content {
+.subtray-content {
   padding: 13px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-@media (max-width: 680px) {
-  .csx-srow {
-    padding: 11px 13px;
-    gap: 10px;
-  }
-
-  .csx-srow--wide-control {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .csx-srow--wide-control .csx-srow-meta {
-    flex: 0 0 auto;
-  }
-
-  .csx-srow--wide-control .csx-srow-control {
-    flex: 0 0 auto;
-    min-width: 0;
-    width: 100%;
-  }
-
-  .csx-subtray-content {
-    padding: 11px 13px;
-  }
 }
 </style>

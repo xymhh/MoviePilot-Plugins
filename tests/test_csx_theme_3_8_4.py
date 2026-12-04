@@ -65,7 +65,11 @@ FIXED_ROOTS = {
 # 3.8.4 之前就已正确的 scope 根（回归锁全仓扫到时一并覆盖，数对不上
 # 即扫描本身漏了或有人新增未注册的根）。
 # 3.9.7 P1-11：缓存清理页 CacheCleanupSection 新增 1 个 csx-scope 根。
-EXPECTED_SCOPE_ROOT_COUNT = 13
+# 3.9.8：新增 19 个——Teleport 弹层根 13 个（8 个 dialogs SHEET +
+# TgMonitor ×2 + DownloadTransferPage + SearchChannelsPage 的 .overlay，
+# 各自绑 :data-csx-theme="themeMode"）与工作台 6 个页签根（.tab-pane，
+# 工作台 scope 内的普通子节点，靠继承同步）。总数 13 + 19 = 32。
+EXPECTED_SCOPE_ROOT_COUNT = 32
 
 
 def _read(path: str) -> str:
@@ -78,7 +82,7 @@ def _src(relpath: str) -> str:
 
 
 def _scope_roots(source: str) -> list:
-    """返回文件里所有带 csx-scope class 的标签：(ref 名或 None)。"""
+    """返回文件里所有带 csx-scope class 的标签：(ref 名或 None, class 列表)。"""
     # 注释里的示例标签不算：先剥掉 HTML 注释。
     source = re.sub(r"<!--.*?-->", "", source, flags=re.DOTALL)
     roots = []
@@ -90,7 +94,7 @@ def _scope_roots(source: str) -> list:
         if "csx-scope" not in class_match.group(1).split():
             continue
         ref_match = re.search(r'ref="([^"]+)"', text)
-        roots.append(ref_match.group(1) if ref_match else None)
+        roots.append((ref_match.group(1) if ref_match else None, class_match.group(1).split()))
     return roots
 
 
@@ -106,11 +110,25 @@ class TestNestedScopeRootsRegistered(unittest.TestCase):
                     continue
                 path = os.path.join(dirpath, filename)
                 source = _read(path)
-                for ref in _scope_roots(source):
+                for ref, classes in _scope_roots(source):
                     total += 1
                     relpath = os.path.relpath(path, REPO_ROOT)
                     if not ref:
-                        unregistered.append(f"{relpath}：csx-scope 根没有 ref")
+                        # 3.9.8：无 ref 的根有两类。Teleport 弹层（.overlay）
+                        # 靠本文件调 useCsxHostTheme()（有参无参皆可）并给根绑
+                        # :data-csx-theme="themeMode" 同步；工作台页签根
+                        #（.tab-pane）是工作台 scope 内的普通子节点，靠继承
+                        # 同步，不另注册。
+                        if "tab-pane" in classes:
+                            continue
+                        if (
+                            "useCsxHostTheme(" in source
+                            and ':data-csx-theme="themeMode"' in source
+                        ):
+                            continue
+                        unregistered.append(
+                            f"{relpath}：无 ref 的 csx-scope 根未同步主题"
+                        )
                         continue
                     # 3.8.5：入口调用多了可选第二参 props.hostSdk（显式传入
                     # 官方 SDK），正则允许有或无第二参；内层根仍是单参调用。
@@ -242,11 +260,11 @@ class TestVersion384Consistent(unittest.TestCase):
         # 值与发版说明键改为 3.8.6；断言词改为 3.8.6 说明里实际有的词。
         # 3.9.7：值翻到 3.9.7；发版说明键仍取 v3.8.6（词“搜索顺序”在内）。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.7"', version_py)
+        self.assertIn('VERSION = "3.9.8"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.7")
+        self.assertEqual(entry["version"], "3.9.8")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("搜索顺序", notes)

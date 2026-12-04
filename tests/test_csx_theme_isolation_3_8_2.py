@@ -72,6 +72,8 @@ REQUIRED_V_UTILITY_VARS = (
 )
 
 # 含 v-dialog 的文件：相对路径 -> useCsxHostTheme 的相对 import。
+# 3.9.8：9 个弹层已换成原型 SHEET（见 SHEET_DIALOG_FILES），只剩
+# 这 10 个文件仍用 v-dialog（共 11 个）。
 DIALOG_FILES = {
     "components/config/ConfigAutoSubscribeTestDialog.vue": "../../composables/useCsxHostTheme.js",
     "components/config/ConfigResourcePreviewDialog.vue": "../../composables/useCsxHostTheme.js",
@@ -81,6 +83,14 @@ DIALOG_FILES = {
     "components/config/MultiSelectDialogField.vue": "../../composables/useCsxHostTheme.js",
     "components/dashboard/channel/ChannelEditDialog.vue": "../../../composables/useCsxHostTheme.js",
     "components/dashboard/ChannelManager.vue": "../../composables/useCsxHostTheme.js",
+    "components/AppPageDashboard.vue": "../composables/useCsxHostTheme.js",
+    "components/PluginWorkbench.vue": "../composables/useCsxHostTheme.js",
+}
+
+# 已换成原型 SHEET 的弹层：相对路径 -> useCsxHostTheme 的相对 import。
+# 形态：Teleport 到 body，.overlay 自带 csx-scope + data-csx-theme
+#（与 dialogContentClass 同款隔离，只是换成了原型弹层）。
+SHEET_DIALOG_FILES = {
     "components/dialogs/ConfirmDialog.vue": "../../composables/useCsxHostTheme.js",
     "components/dialogs/QrCodeDialog.vue": "../../composables/useCsxHostTheme.js",
     "components/dialogs/DirectoryDialog.vue": "../../composables/useCsxHostTheme.js",
@@ -89,9 +99,7 @@ DIALOG_FILES = {
     "components/dialogs/OfflineTasksDialog.vue": "../../composables/useCsxHostTheme.js",
     "components/dialogs/OfflineTasksPanel.vue": "../../composables/useCsxHostTheme.js",
     "components/dialogs/CsxDirSelectorDialog.vue": "../../composables/useCsxHostTheme.js",
-    "components/AppPageDashboard.vue": "../composables/useCsxHostTheme.js",
     "components/TgMonitor.vue": "../composables/useCsxHostTheme.js",
-    "components/PluginWorkbench.vue": "../composables/useCsxHostTheme.js",
 }
 
 # 独立挂载点：根节点必须在 .csx-scope 内并同步宿主主题。渠道管理
@@ -290,7 +298,29 @@ class TestDialogOverlayScope(unittest.TestCase):
                 source,
                 f"{relpath} 应解构 dialogContentClass",
             )
-        self.assertEqual(total, 22, "v-dialog 总数应是 22 个")
+        self.assertEqual(total, 11, "v-dialog 总数应是 11 个（3.9.8 另 9 个已换原型 SHEET）")
+
+    def test_sheet_dialogs_carry_own_scope(self):
+        # 3.9.8：换成原型 SHEET 的弹层不再 teleport 出 scope 靠
+        # dialogContentClass 兜底——Teleport 到 body 的 .overlay 根节点
+        # 自带 csx-scope + data-csx-theme（themeMode 同步），同款隔离。
+        for relpath, import_path in SHEET_DIALOG_FILES.items():
+            source = _src(relpath)
+            self.assertNotIn("<v-dialog", source, f"{relpath} 已换原型 SHEET，不应再有 v-dialog")
+            self.assertIn('Teleport to="body"', source, f"{relpath} 弹层应 Teleport 到 body")
+            self.assertIn("overlay csx-scope", source, f"{relpath} 弹层根节点应自带 csx-scope")
+            self.assertIn(':data-csx-theme="themeMode"', source, f"{relpath} 弹层应同步宿主主题")
+            self.assertIn('role="dialog"', source, f"{relpath} 弹层应有 dialog 角色")
+            self.assertIn(
+                f'import {{ useCsxHostTheme }} from "{import_path}"',
+                source,
+                f"{relpath} 应 import useCsxHostTheme",
+            )
+            self.assertIn(
+                "const { themeMode } = useCsxHostTheme",
+                source,
+                f"{relpath} 应解构 themeMode",
+            )
 
     def test_dialog_overlay_dark_rules_exist_in_theme(self):
         theme = _read(THEME_CSS)
@@ -334,7 +364,11 @@ class TestBentoNoStretchBlank(unittest.TestCase):
     def test_system_card_no_longer_claims_blank_is_kept(self):
         card = _read(os.path.join(SRC, "components/dashboard/SystemStatusCard.vue"))
         self.assertNotIn("按原型保留，不加填充内容", card, "系统卡不得再称空白是原型固有而保留")
-        self.assertIn("align-items: start", card, "系统卡注释应写明修法是 bento 取消拉伸")
+        # 3.9.8：修法说明随卡片注释一起退役，修法本身仍在主题的
+        # .csx-bento 规则里（bento 取消拉伸）。
+        theme = _read(THEME_CSS)
+        bento = theme.split(".csx-bento {")[1].split("}")[0]
+        self.assertIn("align-items: start", bento, "bento 不得等高拉伸（align-items: start）")
 
 
 class TestBuiltThemeCss(unittest.TestCase):
@@ -355,11 +389,11 @@ class TestVersion383Consistent(unittest.TestCase):
         # 3.8.6：沿 3.8.5 的先例（旧文件版本断言跟当前版本走，名不变），
         # 值与发版说明键改为 3.8.6；断言词改为 3.8.6 说明里实际有的词。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.7"', version_py)
+        self.assertIn('VERSION = "3.9.8"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.7")
+        self.assertEqual(entry["version"], "3.9.8")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("复刻原型", notes)

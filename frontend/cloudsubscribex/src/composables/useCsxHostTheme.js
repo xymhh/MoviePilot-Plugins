@@ -177,12 +177,77 @@ function syncStateFromDom() {
   applyToAllRoots();
 }
 
+// 3.9.8：SDK environment → 原型变量映射。原型深色档在
+// csx-prototype.css 里只挂在 `@media (prefers-color-scheme: dark)` 下，
+// 与 SDK 的 theme 快照无关：宿主切深色但系统是浅色时，原型类
+// （.window/.card/.btn/.badge/.banner 等用的 --bg/--card/--text…）
+// 仍走浅色值——3.9.5“弹层开着切主题不原地变色”的同类问题。
+// styles/* 不在本轮改动范围，改不了那条媒体查询；改由本 composable
+// 在每次同步时把原型变量以内联样式写到每个已登记的 scope 根元素上
+// （内联样式优先级高于样式表里的媒体查询，SDK 快照即唯一真相；
+// light 档也显式写全 15 个量，SDK 说浅色时系统深色不再反向覆盖）。
+// 色值一字不改照抄移植规格 §1.1（浅色）/ §1.2（深色）；其余 7 个
+// 深色不变的变量（--blue/--blue-strong/--pink/--pink2/--green/
+// --amber/--red）不写——样式表里的浅色定义继续生效。
+// 注意：原型另有 6 处深色单点改色（.btn.danger/.badge.green/.amber/
+// .red/.card-in 内顶光/.banner/.toast）是选择器内改色、不是变量，
+// 内联变量覆盖不到它们——3.9.8 已在 csx-prototype.css 末尾追加
+// .csx-scope[data-csx-theme="dark"] 覆盖区（值照抄原型深色值），
+// 与本 composable 写到根元素的 data-csx-theme 同步，不再跟系统
+// 媒体查询。applyToRoot() 在写内联变量的同一处给根元素设置
+// data-csx-theme="light"/"dark"，light 时覆盖区选择器全不命中。
+// 弹层开着切主题也能原地跟上：弹层根同样经 useCsxHostTheme 登记在
+// _roots 里，applyToAllRoots() 在 SDK subscribe 回调里立即重写。
+const PROTO_VARS_LIGHT = {
+  "--ink-blue": "#0369a1",
+  "--pink-ink": "#be185d",
+  "--bg": "#f6f9fc",
+  "--card": "#ffffff",
+  "--text": "#0f172a",
+  "--text2": "rgba(15,23,42,.62)",
+  "--text3": "rgba(15,23,42,.42)",
+  "--tray": "rgba(91,207,250,.07)",
+  "--inset": "rgba(15,23,42,.045)",
+  "--hair": "rgba(15,23,42,.09)",
+  "--hair2": "rgba(15,23,42,.06)",
+  "--card-shadow": "0 1px 2px rgba(15,23,42,.05),0 8px 24px -12px rgba(3,105,161,.18)",
+  "--glass": "rgba(246,249,252,.72)",
+  "--field-bg": "#ffffff",
+  "--seg-bg": "rgba(15,23,42,.06)",
+};
+const PROTO_VARS_DARK = {
+  "--ink-blue": "#7dd3fc",
+  "--pink-ink": "#f9a8c9",
+  "--bg": "#0b1220",
+  "--card": "#16202f",
+  "--text": "#f1f5f9",
+  "--text2": "rgba(241,245,249,.66)",
+  "--text3": "rgba(241,245,249,.44)",
+  "--tray": "rgba(91,207,250,.08)",
+  "--inset": "rgba(255,255,255,.06)",
+  "--hair": "rgba(255,255,255,.12)",
+  "--hair2": "rgba(255,255,255,.07)",
+  "--card-shadow": "0 1px 2px rgba(0,0,0,.4),0 10px 26px -12px rgba(0,0,0,.6)",
+  "--glass": "rgba(11,18,32,.66)",
+  "--field-bg": "#0e1624",
+  "--seg-bg": "rgba(255,255,255,.08)",
+};
+
 function applyToRoot(rootRef) {
   const el = rootRef?.value;
   if (!el || el.nodeType !== 1) return;
   el.setAttribute("data-csx-theme", _state.theme);
   if (_state.transparent) el.setAttribute("data-csx-transparent", "true");
   else el.removeAttribute("data-csx-transparent");
+  // 3.9.8：SDK 主题 → 原型变量（见上方注释；light/dark 两档都显式写）。
+  const vars = _state.theme === "dark" ? PROTO_VARS_DARK : PROTO_VARS_LIGHT;
+  for (const [name, value] of Object.entries(vars)) {
+    try {
+      el.style.setProperty(name, value);
+    } catch (_) {
+      // 极少数宿主环境 style.setProperty 抛错时不阻断主题同步。
+    }
+  }
 }
 
 function applyToAllRoots() {

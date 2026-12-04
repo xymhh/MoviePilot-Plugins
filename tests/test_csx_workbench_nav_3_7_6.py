@@ -25,7 +25,7 @@
 - 页面顶部加真实留白（.cloud-app-page padding-top：桌面 16px、≤959px 12px）；
   .workspace-pane 顶部 4px → 16px（≤959px 12px），与 .dashboard-page 同档。
 - v-tabs 整条删，导航只走仪表盘格子；MAIN_TABS 顺序校验、mainTab、
-  watch(mainTab) 滚动置顶、onDashboardNavigate 保留。
+  watch(mainTab) 滚动置顶、openConfig 接线保留。
 - 每页签标题行：左“‹ 返回仪表盘”（点回 mainTab='dashboard'），中页签标题，
   右本页独有操作——搜索页手动添加、下载页暂停/恢复转存，其余页签只有
   返回 + 标题。
@@ -103,9 +103,10 @@ def _pane_body(template: str, value: str) -> str:
 
 class TestHeaderCsxWindow(unittest.TestCase):
     def test_header_is_csx_window_with_badges_and_two_actions(self):
-        # 3.8.0：顶栏改走 115STRM 式毛玻璃窗口壳 CsxWindow（复刻原型）：
-        # 圆角图标 + 标题 + 已启用/任务运行中徽标 + 副标题；右侧只留
+        # 3.9.8：顶栏改走 115STRM 式毛玻璃窗口壳 CsxWindow（复刻原型）：
+        # 圆角图标 + 标题 + 已启用徽标 + 副标题；右侧只留
         # 刷新状态 / 配置中心两个操作；关闭由 CsxWindow 的 on-close 接管。
+        # “任务运行中”徽标已按移植规格 §2.2 H-1 删除（taskRunning 接线一并删）。
         workbench = _read(WORKBENCH)
         template = _template(workbench)
         self.assertIn("<CsxWindow", template, "工作台应挂 CsxWindow 窗口壳")
@@ -113,11 +114,13 @@ class TestHeaderCsxWindow(unittest.TestCase):
         self.assertIn(
             'subtitle="点击任意状态或功能模块即可直达对应配置分组"', template
         )
-        self.assertIn(':task-running="taskRunning"', template)
-        # 已启用 / 任务运行中徽标由 CsxWindow 渲染（enabled 默认开）。
+        self.assertNotIn(':task-running="taskRunning"', template, "3.9.8 顶栏已删任务运行中徽标")
+        self.assertNotIn("taskRunning", workbench, "3.9.8 taskRunning 接线已删")
+        # 已启用徽标由 CsxWindow 渲染（enabled 默认开）；任务运行中徽标已删
+        #（只剩头注释里 H-1 删除记录一行说明，模板里不再渲染）。
         window = _read(os.path.join(COMPONENTS, "CsxWindow.vue"))
         self.assertIn("已启用", window, "已启用徽标保留")
-        self.assertIn("任务运行中", window, "任务运行中徽标保留")
+        self.assertNotIn("任务运行中", _template(window), "3.9.8 任务运行中徽标已删")
         actions = template.split("<template #actions>", 1)[1].split(
             "</template>", 1
         )[0]
@@ -262,7 +265,7 @@ class TestTabsBarDeleted(unittest.TestCase):
         self.assertIn("dashboardRef.value?.refreshAll?.()", workbench)
         page = _read(os.path.join(COMPONENTS, "dashboard", "DashboardPage.vue"))
         self.assertIn(
-            "defineExpose({ refreshAll, refreshing, navTo, fullStrm, fullStrmRunning, requestImmediateSearch })",
+            "defineExpose({ refreshAll, refreshing, navTo, navToConfig, fullStrm, fullStrmRunning, requestImmediateSearch })",
             page,
         )
 
@@ -273,11 +276,13 @@ class TestTabsBarDeleted(unittest.TestCase):
             workbench,
             "MAIN_TABS 顺序校验保留",
         )
-        self.assertIn("function onDashboardNavigate(value)", workbench)
-        self.assertIn(
-            "mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB",
-            workbench,
-        )
+        # 3.9.8：格子导航改走 open-config（DashboardPage navTo →
+        # emit("open-config") → 工作台 openConfig 置 configInitialSection/Page），
+        # 不再切工作台页签（onDashboardNavigate/DEFAULT_TAB 已删）。
+        self.assertNotIn("function onDashboardNavigate(value)", workbench)
+        self.assertNotIn("DEFAULT_TAB", workbench)
+        self.assertIn("async function openConfig(target)", workbench)
+        self.assertIn('configInitialSection.value = String(target?.section', workbench)
         watch_body = workbench.split("watch(mainTab, (tab, prev) => {")[1].split("\n})")[0]
         self.assertIn('tab === "dashboard" || prev === "dashboard"', watch_body)
         self.assertIn("workspaceBodyRef.value.scrollTop = 0", watch_body)
@@ -319,13 +324,16 @@ class TestPaneNavBars(unittest.TestCase):
                 bar_html,
                 f"{value} 页返回按钮应点回 mainTab='dashboard'",
             )
-            self.assertIn("csx-squircle-icon", bar_html, f"{value} 页应有圆角图标")
+            # 3.9.8：导航栏图标是原型 .ni（ico() 描边 SVG），返回按钮是
+            # 原型 .btn primary sm（文字按钮，无 mdi-arrow-left）。
+            self.assertIn('class="ni ', bar_html, f"{value} 页应有原型图标盒")
             self.assertIn(
-                "csx-btn--primary csx-btn--sm",
+                'class="btn primary sm"',
                 bar_html,
                 f"{value} 页返回仪表盘应为 primary sm",
             )
-            self.assertIn("mdi-arrow-left", bar_html)
+            self.assertNotIn("mdi-arrow-left", bar_html, f"{value} 页返回按钮不再用 mdi 箭头")
+            self.assertNotIn("csx-squircle-icon", bar_html, "3.9.8 已删圆角图标类")
 
     def test_search_nav_bar_has_manual_add(self):
         workbench = _read(WORKBENCH)
@@ -390,8 +398,9 @@ class TestDashboardWiring(unittest.TestCase):
         ).group(0)
         self.assertIn('@stop-all="confirmStopSync"', dashboard_tag)
         self.assertIn('@open-config="openConfig"', dashboard_tag)
-        # 既有接线不动。
-        self.assertIn('@navigate="onDashboardNavigate"', dashboard_tag)
+        # 既有接线不动；@navigate 已随 onDashboardNavigate 删除（格子导航
+        # 改走 open-config）。
+        self.assertNotIn('@navigate="onDashboardNavigate"', dashboard_tag)
         self.assertIn('@open-cache="cacheVisible = true"', dashboard_tag)
         self.assertIn('@immediate-search="openImmediateSearchConfirm"', dashboard_tag)
 
@@ -405,7 +414,7 @@ class TestDashboardWiring(unittest.TestCase):
             "cacheVisible",
             "clearCache",
             "function openManualDialog()",
-            "function openConfig()",
+            "async function openConfig(target)",
             "function confirmStopSync()",
             "function stopConfirmed()",
             "function toggleTransferPause()",
@@ -469,11 +478,12 @@ class TestCrossRoadBindings(unittest.TestCase):
 class TestNavigationPath(unittest.TestCase):
     def test_tiles_enter_tab_and_back_returns_to_dashboard(self):
         workbench = _read(WORKBENCH)
-        # 格子进页签：onDashboardNavigate 写 mainTab；返回按钮置回 dashboard。
-        self.assertIn(
-            "mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB",
-            workbench,
-        )
+        # 3.9.8：格子进配置——DashboardPage navTo → emit("open-config") →
+        # 工作台 openConfig 置 configInitialSection/Page 并打开配置中心；
+        # 返回按钮置回 dashboard。
+        self.assertIn("async function openConfig(target)", workbench)
+        self.assertIn('configInitialSection.value = String(target?.section', workbench)
+        self.assertNotIn("function onDashboardNavigate(value)", workbench)
         template = _template(workbench)
         # 3.9.0 左侧导航栏另有 1 个同样的 @click（ws-nav-home），故原文
         # 出现 8 次；此处只数 7 个页签导航栏的 title 属性。

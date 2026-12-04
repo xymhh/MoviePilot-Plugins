@@ -64,6 +64,23 @@ CONFIG_VUE = os.path.join(
     "components",
     "Config.vue",
 )
+PROTO_CSS = os.path.join(
+    REPO_ROOT,
+    "frontend",
+    "cloudsubscribex",
+    "src",
+    "styles",
+    "csx-prototype.css",
+)
+ROW_VUE = os.path.join(
+    REPO_ROOT,
+    "frontend",
+    "cloudsubscribex",
+    "src",
+    "components",
+    "ui",
+    "AppleSettingsRow.vue",
+)
 VERSION_PY = os.path.join(
     REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py"
 )
@@ -461,41 +478,47 @@ class TestFoldMemoryReusesExistingMechanism(unittest.TestCase):
         self.assertIn("!g.defaultCollapsed", first.group(1))
 
     def test_detail_renders_as_native_tooltip(self):
-        # detail 不新发明弹窗：行 hover 时原生 title tooltip 展示。
+        # 3.9.8：字段 detail tooltip 已随复刻原型退役——原型 .srow 只
+        # 展示 hint（.ld），字段定义里也不再有 detail；组 detail
+        # tooltip 保留（组头 .gsub 仍挂 :title="group.detail"）。
         source = _read(SECTION_VUE)
-        self.assertIn(':title="field.detail || undefined"', source)
         self.assertIn(':title="group.detail || undefined"', source)
+        self.assertNotIn(':title="field.detail || undefined"', source)
+        self.assertNotIn(':title="field.detail', _read(ROW_VUE))
+        fields = _read(FIELDS_JS)
+        self.assertNotIn("detail:", fields, "3.9.8 字段定义已无 detail")
 
 
 class TestRowMetricsUnified(unittest.TestCase):
     """行高/留白统一：--csx-config-* 变量是唯一来源，两处共用。"""
 
     def test_row_metrics_come_from_shared_variables(self):
-        # 3.8.1：组间分隔变量 --csx-config-divider-margin 已随 v-divider
-        # 删除而退役（组间距改 --csx-config-group-gap 22px）；其余统一
-        # 变量仍在，行内边距改 16px 横向（与卡片内边距对齐）。
+        # 3.9.8：行高/留白改由原型 CSS 给（.srow 52px / 12px 16px，
+        # .sgroup 组距 22px）；ConfigSection 里只剩 3 个变量定义，
+        # 且已无消费处（原型 CSS 用字面值），其余变量与旧行/组样式块
+        # 一并退役——见汇报（定义残留待清理，非行为回归）。
         source = _read(SECTION_VUE)
         for var in (
             "--csx-config-row-pad-y:",
             "--csx-config-row-gap:",
-            "--csx-config-row-label-gap:",
             "--csx-config-group-gap:",
-            "--csx-config-row-pad-y-mobile:",
-            "--csx-config-row-gap-mobile:",
         ):
             self.assertIn(var, source, f"缺统一变量：{var}")
-        self.assertNotIn("--csx-config-divider-margin", source, "分隔变量已随 v-divider 删除")
-        for selector, expected in (
-            (".config-field-row", "padding: var(--csx-config-row-pad-y) 16px"),
-            (".config-field-row", "gap: var(--csx-config-row-gap)"),
-            (".config-field-label", "gap: var(--csx-config-row-label-gap)"),
-            (".config-group", "margin-bottom: var(--csx-config-group-gap)"),
+        for gone in (
+            "--csx-config-row-label-gap:",
+            "--csx-config-row-pad-y-mobile:",
+            "--csx-config-row-gap-mobile:",
+            "--csx-config-divider-margin",
         ):
-            block = re.search(
-                re.escape(selector) + r"\s*\{([^}]*)\}", source, re.S
-            )
-            self.assertIsNotNone(block, f"找不到样式块：{selector}")
-            self.assertIn(expected, block.group(1))
+            self.assertNotIn(gone, source, f"已退役变量不得残留：{gone}")
+        for selector in (".config-field-row", ".config-field-label", ".config-group"):
+            self.assertNotIn(selector, source, f"旧行/组样式块已删：{selector}")
+        proto = _read(PROTO_CSS)
+        srow = re.search(r"\.srow\{(.*?)\}", proto, re.S)
+        self.assertIsNotNone(srow, "原型应有 .srow 规则")
+        self.assertIn("min-height:52px", srow.group(1))
+        self.assertIn("padding:12px 16px", srow.group(1))
+        self.assertIn(".sgroup{ margin-bottom:22px; }", proto)
 
     def test_tab_section_has_no_own_row_metrics(self):
         # TabConfigSection 只挂载 ConfigSection，不自带行样式；
@@ -560,34 +583,28 @@ class TestMobileNavSingleRow(unittest.TestCase):
         return sidebar.split("@media (max-width: 768px)", 1)[1]
 
     def test_single_row_no_wrap_and_scrollable(self):
-        # 单行不换行、超宽可横滑；两行旧结构（分组行/子项行）已删干净。
+        # 3.9.8：单行不换行、超宽可横滑；胶囊页签（mobile-nav-tabs）已删，
+        # 同一 .nav 在原型 CSS ≤960px 媒体查询里改横向，两行旧结构已删干净。
         sidebar = _read(SIDEBAR_VUE)
-        self.assertIn("mobile-nav-tabs", sidebar)
+        self.assertIn('class="nav"', sidebar)
+        self.assertIn('class="nav-item"', sidebar)
+        self.assertNotIn("mobile-nav-tabs", sidebar)
         self.assertNotIn("mobile-nav-groups", sidebar)
         self.assertNotIn("mobile-nav-items", sidebar)
         self.assertNotIn("mobile-group-tab", sidebar)
         self.assertNotIn("mobile-group-click", sidebar)
-        mobile = self._mobile_css()
-        tabs = re.search(r"\.mobile-nav-tabs \{(.*?)\}", mobile, re.S)
-        self.assertIsNotNone(tabs, "移动端缺 .mobile-nav-tabs 规则")
-        self.assertIn("flex-wrap: nowrap", tabs.group(1))
-        self.assertIn("overflow-x: auto", tabs.group(1))
-        self.assertIn("scrollbar-width: none", tabs.group(1))
-        # 胶囊不压缩、不换行：原型同款一排胶囊。
-        capsule = re.search(
-            r"\.sidebar-nav-item--mobile \{(.*?)\}", mobile, re.S
-        )
-        self.assertIsNotNone(capsule)
-        self.assertIn("flex: 0 0 auto", capsule.group(1))
-        self.assertIn("white-space: nowrap", capsule.group(1))
-        self.assertIn("border-radius: 999px", capsule.group(1))
-        self.assertIn("height: 44px", capsule.group(1))
+        proto = _read(PROTO_CSS)
+        self.assertIn(".nav{ flex-direction:row; overflow-x:auto;", proto)
+        self.assertIn("scrollbar-width:none", proto)
+        self.assertIn(".nav-item{ flex:none; }", proto)
+        self.assertIn(".nav-item .nn{ white-space:nowrap; }", proto)
 
     def test_seven_module_capsules_in_one_row(self):
-        # 七个模块（常用 + 6 任务组）平铺进同一个容器：侧栏直接按
-        # navGroups 顺序展平，每组一项，不再分两行。
+        # 3.9.8：导航只剩 6 个任务组（常用设置已从导航移除，见
+        # test_nav_is_seven_groups_common_first）；侧栏直接按
+        # navItems 展平进同一个 .nav，不再分两行、不再分移动端分支。
         # createConfigSections 只产 6 个任务组；常用设置由 Config.vue
-        # 的 buildCommonSection 另建、navGroups 里排第一（7 = 6 + 1）。
+        # 的 buildCommonSection 另建、但不再进导航（6 = 6 + 0）。
         data = _assembly_data()
         values = [s["value"] for s in data["sections"]]
         self.assertEqual(
@@ -599,31 +616,32 @@ class TestMobileNavSingleRow(unittest.TestCase):
         )
         config = _read(CONFIG_VUE)
         self.assertIn("buildCommonSection", config)
-        self.assertRegex(
-            config,
-            r'name: "常用设置",\s*items: \["common"\]',
-            "navGroups 第一组应是常用设置（common），与 6 任务组凑满 7 胶囊",
+        self.assertNotIn(
+            'name: "常用设置",',
+            re.search(
+                r"const navGroups = computed\(\(\) => \{(.*?)\n\}\);",
+                config,
+                re.S,
+            ).group(1),
+            "3.9.8 常用设置已从导航移除",
         )
         sidebar = _read(SIDEBAR_VUE)
-        mobile_branch = sidebar.split("<template v-else>", 1)[1].split(
-            "</nav>", 1
-        )[0]
-        self.assertIn('class="mobile-nav-tabs"', mobile_branch)
-        self.assertIn('v-for="group in navGroups"', mobile_branch)
-        self.assertIn('v-for="section in group.items"', mobile_branch)
+        self.assertIn('class="nav"', sidebar)
+        self.assertIn('v-for="section in navItems"', sidebar)
         self.assertIn(
             "@click=\"emit('nav-click', section.value, $event)\"",
-            mobile_branch,
+            sidebar,
         )
+        self.assertNotIn("<template v-else>", sidebar, "3.9.8 已无移动端分支模板")
 
     def test_active_tab_scrolls_into_view_on_switch_and_entry(self):
-        # 点页签：Config.vue 的 onNavClick 把被点胶囊滚到行中央；
+        # 点页签：Config.vue 的 onNavClick 把被点项滚到行中央；
         # 从首页格子进入（无点击事件）：侧栏监听 activeTab 变化，
         # 同样把激活项滚到行中央（inline center，原型同款）。
+        # 3.9.8：滚动目标是同一 .nav 里的 .nav-item（mobileNavTabsRef 已删）。
         sidebar = _read(SIDEBAR_VUE)
         self.assertIn("scrollActiveNavItemIntoView", sidebar)
-        self.assertIn("mobileNavTabsRef", sidebar)
-        self.assertIn('ref="mobileNavTabsRef"', sidebar)
+        self.assertIn('ref="navRef"', sidebar)
         self.assertIn('inline: "center"', sidebar)
         self.assertRegex(
             sidebar,
@@ -639,29 +657,30 @@ class TestMobileNavSingleRow(unittest.TestCase):
         self.assertIn('inline: "center"', nav_click.group(1))
 
     def test_search_box_above_tabs_full_width(self):
-        # 3.8.1：搜索框改原生 .csx-search-box（主题样式），仍在页签上方
-        # 通栏：模板里 .csx-search-box 在 mobile-nav-tabs 之前；
-        # 窄屏下侧栏满宽，搜索框随之满宽。
+        # 3.9.8：搜索框改原型 .search-box（35px），仍在导航上方：
+        # 模板里 .search-box 在 <nav class="nav"> 之前；窄屏下侧栏
+        # 在原型 CSS ≤960px 里满宽（width:auto），搜索框随之满宽。
         sidebar = _read(SIDEBAR_VUE)
         self.assertLess(
-            sidebar.index("csx-search-box"),
-            sidebar.index("mobile-nav-tabs"),
-            "搜索框须在页签容器之前（页签上方）",
+            sidebar.index('class="search-box"'),
+            sidebar.index('class="nav"'),
+            "搜索框须在导航之前（导航上方）",
         )
-        mobile = self._mobile_css()
-        self.assertIn("width: 100% !important", mobile)
-        search = re.search(r"\.csx-search-box \{(.*?)\}", mobile, re.S)
-        self.assertIsNotNone(search, "移动端缺 .csx-search-box 规则")
-        self.assertIn("margin: 2px 10px 4px", search.group(1))
+        proto = _read(PROTO_CSS)
+        search = re.search(r"\.search-box\{(.*?)\}", proto, re.S)
+        self.assertIsNotNone(search, "原型缺 .search-box 规则")
+        self.assertIn("height:35px", search.group(1))
+        self.assertIn(".sidebar{ width:auto;", proto)
 
     def test_desktop_sidebar_unchanged(self):
-        # 3.8.1：桌面端左侧边栏改走主题 .csx-nav（分组标题 .csx-nav-group-title
-        # + 40px 项 .csx-nav-item），分组层级结构与 props 原样保留。
+        # 3.9.8：桌面端左侧边栏改走原型 .nav（40px 项 .nav-item + 计数
+        # .nav-count），分组层级结构与 props 原样保留；移动端分支已删，
+        # 桌面/移动共用同一 .nav。
         sidebar = _read(SIDEBAR_VUE)
-        self.assertIn('v-if="!isMobile"', sidebar)
-        self.assertIn("csx-nav-group", sidebar)
-        self.assertIn("csx-nav-group-title", sidebar)
-        self.assertIn("csx-nav-item", sidebar)
+        self.assertNotIn('v-if="!isMobile"', sidebar, "3.9.8 已无移动端分支")
+        self.assertIn('class="nav"', sidebar)
+        self.assertIn('class="nav-item"', sidebar)
+        self.assertIn('class="nav-count"', sidebar)
         config = _read(CONFIG_VUE)
         self.assertIn(':nav-groups="navGroups"', config)
         self.assertIn(':active-tab="activeTab"', config)

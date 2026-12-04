@@ -1,12 +1,9 @@
+<!-- 3.9.8：页签内嵌的配置段。复刻原型设置组形态——外层只留原型 .sgroup 壳，
+  字段渲染仍复用 Config.vue 同款 ConfigSection（字段定义与设置弹窗同一来源，
+  tabFields.js 的 TAB_LAYOUT），只换挂载点。props/emits 与 tabConfigHandlers
+  注入不变；本文件不自带行样式（行样式唯一来源是 ConfigSection 的
+  --csx-config-* 变量 + 原型 .srow/.switch/.field 类）。 -->
 <template>
-  <!-- #46 §6：页签内嵌的配置段。复用 Config.vue 同款 ConfigSection，
-    字段定义与设置弹窗同一来源（tabFields.js 的 TAB_LAYOUT），只换挂载点。
-    特殊操作由 PluginWorkbench 通过 tabConfigHandlers 提供：
-    - 代理测试 / 账户刷新 / 目录选择 / 复制 / 动态选项在页签内直接可用；
-    - 扫码登录、搜索源测试、榜单测试、HDHive OAuth 仍需在设置页完成，
-      这里只给提示，不静默失效。
-    - 3.7.7：行高/留白不在此文件定义——ConfigSection 的 --csx-config-*
-      变量是设置弹窗与七页签的唯一来源，本文件不自带行样式，两处天然一致。 -->
   <div class="tab-config-section">
     <ConfigSection
       :section="section"

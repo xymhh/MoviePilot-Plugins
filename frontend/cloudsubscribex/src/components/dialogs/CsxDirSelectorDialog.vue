@@ -1,171 +1,143 @@
+<!-- 3.9.8：目录选择器（原型 L-4）——.overlay/.sheet.wide + .crumbs
+  面包屑 / 输入路径双模式 + .finder 文件夹列表，不再用 v-dialog/v-card。
+  Teleport 到 body，避免被页签滚动容器裁剪。目录数据走真实接口
+  （useDirSelector：GET /cloud/directories 或 /local/directories），
+  本文件不写死目录树。props/emits 不变。 -->
 <template>
-  <v-dialog v-model="dirDialog.show" max-width="680" :content-class="'csx-dir-dialog ' + dialogContentClass">
-    <v-card flat class="csx-sheet csx-sheet--workspace">
-      <div class="csx-sheet-header">
-        <div class="csx-sheet-title">
-          <v-icon
-            :icon="dirDialog.isLocal ? 'mdi-folder-search-outline' : 'mdi-cloud-search-outline'"
-            :color="dirDialog.isLocal ? 'primary' : 'secondary'"
-            size="20" />
-          <span>{{ dirDialog.isLocal ? "选择本地目录" : "选择 115 网盘目录" }}</span>
-          <span class="csx-badge" :class="dirDialog.isLocal ? 'csx-badge--blue' : 'csx-badge--pink'">
+  <Teleport to="body">
+    <div
+      v-if="dirDialog.show"
+      class="overlay csx-scope"
+      :data-csx-theme="themeMode"
+      @click.self="$emit('close')">
+      <div class="sheet wide" role="dialog" aria-modal="true">
+        <div class="sheet-head">
+          <h3>{{ dirDialog.isLocal ? "选择本地目录" : "选择 115 网盘目录" }}</h3>
+          <span :class="['badge', dirDialog.isLocal ? 'blue' : 'pink']">
             {{ dirDialog.isLocal ? "Local" : "115 Cloud" }}
           </span>
-        </div>
-
-        <div class="csx-dir-head-tools">
+          <span class="spacer" />
           <button
             type="button"
-            class="csx-btn csx-btn--subtle csx-btn--sm"
+            class="btn subtle sm"
             :title="editPathMode ? '切换为面包屑导航' : '手动输入或粘贴完整路径'"
             @click="editPathMode = !editPathMode">
-            <v-icon size="14" :icon="editPathMode ? 'mdi-apple-finder' : 'mdi-form-textbox'" />
-            <span>{{ editPathMode ? "面包屑" : "输入路径" }}</span>
+            {{ editPathMode ? "面包屑" : "输入路径" }}
           </button>
-          <button type="button" class="csx-btn csx-btn--ghost csx-btn--icon" aria-label="关闭" @click="$emit('close')">
-            <v-icon size="18" icon="mdi-close" />
-          </button>
-        </div>
-      </div>
-
-      <div class="csx-sheet-body">
-        <!-- Finder Breadcrumbs OR Direct Path Input -->
-        <div v-if="editPathMode" class="csx-dir-path-input">
-          <v-text-field
-            v-model="dirDialog.currentPath"
-            label="当前目录完整路径（按回车跳转）"
-            variant="outlined"
-            density="compact"
-            hide-details
-            @keyup.enter="$emit('load-dir')">
-            <template #append-inner>
-              <button type="button" class="csx-btn csx-btn--tonal csx-btn--sm" @click="$emit('load-dir')">跳转</button>
-            </template>
-          </v-text-field>
+          <button type="button" class="btn ghost icon sm" aria-label="关闭" @click="$emit('close')">✕</button>
         </div>
 
-        <div v-else class="csx-crumb-bar">
-          <button
-            type="button"
-            class="csx-crumb"
-            :class="{ 'csx-crumb--active': breadcrumbs.length === 0 }"
-            @click="jumpToCrumb(rootToken)">
-            <v-icon size="14" :icon="dirDialog.isLocal ? 'mdi-harddisk' : 'mdi-cloud-outline'" />
-            <span>{{ rootToken }}</span>
-          </button>
+        <div class="sheet-body">
+          <!-- 面包屑导航 / 直接输入路径（原型 L-4 双模式） -->
+          <div v-if="editPathMode" class="csx-dir-path-input">
+            <input
+              v-model="dirDialog.currentPath"
+              class="field mono"
+              type="text"
+              placeholder="当前目录完整路径（按回车跳转）"
+              @keyup.enter="$emit('load-dir')" />
+            <button type="button" class="btn tonal sm" @click="$emit('load-dir')">跳转</button>
+          </div>
 
-          <template v-for="(crumb, idx) in breadcrumbs" :key="crumb.fullPath">
-            <span class="csx-crumb-sep">›</span>
+          <div v-else class="crumbs">
             <button
               type="button"
-              class="csx-crumb"
-              :class="{ 'csx-crumb--active': idx === breadcrumbs.length - 1 }"
-              @click="jumpToCrumb(crumb.fullPath)">
-              {{ crumb.label }}
+              :class="{ active: breadcrumbs.length === 0 }"
+              @click="jumpToCrumb(rootToken)">
+              {{ rootToken }}
             </button>
-          </template>
-        </div>
+            <template v-for="(crumb, idx) in breadcrumbs" :key="crumb.fullPath">
+              <span class="sep">›</span>
+              <button type="button" @click="jumpToCrumb(crumb.fullPath)">
+                {{ crumb.label }}
+              </button>
+            </template>
+          </div>
 
-        <!-- Instant Client-side Folder Filter -->
-        <div class="csx-dir-filter">
-          <v-icon size="16" icon="mdi-magnify" class="csx-dir-filter-icon" />
-          <input
-            v-model="filterQuery"
-            type="text"
-            class="csx-dir-filter-input"
-            placeholder="在当前目录下筛选文件夹..." />
-          <button
-            v-if="filterQuery"
-            type="button"
-            class="csx-dir-filter-clear"
-            aria-label="清空筛选"
-            @click="filterQuery = ''">
-            <v-icon size="14" icon="mdi-close-circle" />
-          </button>
-        </div>
+          <!-- 当前目录内即时筛选文件夹 -->
+          <div class="search-box csx-dir-filter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
+            <input
+              v-model="filterQuery"
+              type="text"
+              placeholder="在当前目录下筛选文件夹..." />
+            <button
+              v-if="filterQuery"
+              type="button"
+              class="btn ghost icon sm"
+              aria-label="清空筛选"
+              @click="filterQuery = ''">
+              ✕
+            </button>
+          </div>
 
-        <!-- Loading State -->
-        <div v-if="dirDialog.loading" class="csx-dir-loading">
-          <v-progress-circular indeterminate color="primary" size="32" />
-          <span>正在读取目录列表...</span>
-        </div>
+          <!-- 加载态 -->
+          <div v-if="dirDialog.loading" class="csx-dir-loading">
+            <div class="progress"><i class="indeterminate" /></div>
+            <span>正在读取目录列表...</span>
+          </div>
 
-        <!-- Finder Folder List -->
-        <div v-else class="csx-finder-box">
-          <button v-if="canGoUp" type="button" class="csx-finder-row csx-finder-row--up" @click="handleNavigateUp">
-            <span class="csx-finder-row-left">
-              <span class="csx-folder-badge csx-folder-badge--up">
-                <v-icon size="16" icon="mdi-arrow-up" />
-              </span>
-              <span class="csx-finder-name">返回上级目录</span>
-            </span>
-            <span class="csx-mono csx-finder-hint">..</span>
-          </button>
+          <!-- Finder 文件夹列表 -->
+          <div v-else class="finder">
+            <button v-if="canGoUp" type="button" class="frow up" @click="handleNavigateUp">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6" /></svg>
+              <span>返回上级目录</span>
+            </button>
 
-          <button
-            v-for="(item, index) in filteredItems"
-            :key="item.path || index"
-            type="button"
-            class="csx-finder-row"
-            :disabled="!item.is_dir"
-            @click="handleSelectDir(item)">
-            <span class="csx-finder-row-left">
-              <span class="csx-folder-badge" :class="dirDialog.isLocal ? '' : 'csx-folder-badge--cloud'">
-                <v-icon size="16" :icon="item.is_dir ? 'mdi-folder' : 'mdi-file-outline'" />
-              </span>
-              <span class="csx-finder-name">{{ item.name }}</span>
-            </span>
-            <v-icon size="16" icon="mdi-chevron-right" class="csx-finder-chevron" />
-          </button>
+            <button
+              v-for="(item, index) in filteredItems"
+              :key="item.path || index"
+              type="button"
+              class="frow"
+              :disabled="!item.is_dir"
+              @click="handleSelectDir(item)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11z" /></svg>
+              <span>{{ item.name }}</span>
+            </button>
 
-          <div v-if="!filteredItems.length" class="csx-finder-empty">
-            <v-icon size="28" icon="mdi-folder-open-outline" class="mb-1 opacity-50" />
-            <div>{{ filterQuery ? "没有匹配筛选条件的子目录" : "当前目录没有子文件夹或访问受限" }}</div>
+            <div v-if="!filteredItems.length" class="empty">
+              {{ filterQuery ? "没有匹配筛选条件的子目录" : "当前目录没有子文件夹或访问受限" }}
+            </div>
+          </div>
+
+          <div
+            v-if="disableRoot && dirDialog.currentPath === '/' && !dirDialog.isLocal"
+            class="banner warn flat">
+            <span>115离线下载不支持选择根目录，请选择或进入一个子目录。</span>
+          </div>
+
+          <div v-if="dirDialog.error" class="banner error flat">
+            <span>{{ dirDialog.error }}</span>
           </div>
         </div>
 
-        <div
-          v-if="disableRoot && dirDialog.currentPath === '/' && !dirDialog.isLocal"
-          class="csx-callout csx-callout--warn mt-3">
-          <v-icon size="18" color="warning" icon="mdi-alert-circle-outline" />
-          <span>115离线下载不支持选择根目录，请选择或进入一个子目录。</span>
-        </div>
-
-        <div v-if="dirDialog.error" class="csx-callout csx-callout--error mt-3">
-          <v-icon size="18" color="error" icon="mdi-close-circle-outline" />
-          <span>{{ dirDialog.error }}</span>
-        </div>
-      </div>
-
-      <div class="csx-sheet-footer">
-        <button type="button" class="csx-btn csx-btn--subtle" @click="$emit('close')">取消</button>
-
-        <div class="csx-dir-footer-right">
-          <span class="csx-dir-selected-preview csx-mono" :title="dirDialog.currentPath">
+        <div class="sheet-foot">
+          <button type="button" class="btn subtle sm" @click="$emit('close')">取消</button>
+          <span class="spacer" />
+          <span class="csx-dir-selected-preview mono" :title="dirDialog.currentPath">
             {{ dirDialog.currentPath || "/" }}
           </span>
           <button
             type="button"
-            class="csx-btn csx-btn--primary"
+            class="btn primary sm"
             :disabled="
               !dirDialog.currentPath ||
               dirDialog.loading ||
               (disableRoot && dirDialog.currentPath === '/' && !dirDialog.isLocal)
             "
             @click="$emit('confirm')">
-            <v-icon size="16" icon="mdi-check" />
-            <span>选择当前目录</span>
+            选择当前目录
           </button>
         </div>
       </div>
-    </v-card>
-  </v-dialog>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
 import { ref, computed, watch } from "vue"
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
-const { dialogContentClass } = useCsxHostTheme()
+const { themeMode } = useCsxHostTheme()
 
 const props = defineProps({
   dirDialog: { type: Object, required: true },
@@ -239,219 +211,43 @@ const handleSelectDir = (item) => {
 </script>
 
 <style scoped>
-.csx-dir-head-tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .csx-dir-path-input {
-  margin-bottom: 10px;
-}
-
-.csx-crumb-bar {
   display: flex;
+  gap: 8px;
   align-items: center;
-  gap: 4px;
-  padding: 6px 10px;
-  border-radius: 11px;
-  background: var(--csx-bg-inset);
-  border: 1px solid var(--csx-border-hairline);
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
   margin-bottom: 10px;
-  scrollbar-width: none;
 }
-
-.csx-crumb-bar::-webkit-scrollbar {
-  display: none;
-}
-
-.csx-crumb {
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: var(--csx-text-secondary);
-  font-family: var(--csx-font-mono);
-  font-size: 0.77rem;
-  padding: 4px 8px;
-  border-radius: 7px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-
-.csx-crumb:hover {
-  background: var(--csx-bg-hover);
-  color: var(--csx-text-primary);
-}
-
-.csx-crumb--active {
-  background: rgba(91, 207, 250, 0.18);
-  color: var(--csx-blue-ink);
-  font-weight: 620;
-}
-
-.csx-crumb-sep {
-  color: var(--csx-text-tertiary);
-  font-size: 0.8rem;
+.csx-dir-path-input .field {
+  flex: 1;
+  min-width: 0;
 }
 
 .csx-dir-filter {
-  position: relative;
-  display: flex;
-  align-items: center;
   margin-bottom: 10px;
 }
-
-.csx-dir-filter-icon {
-  position: absolute;
-  left: 11px;
-  color: var(--csx-text-tertiary);
-  pointer-events: none;
-}
-
-.csx-dir-filter-input {
-  width: 100%;
-  padding: 8px 32px 8px 34px;
-  border-radius: 10px;
-  border: 1px solid var(--csx-border-hairline);
-  background: var(--csx-bg-card);
-  color: var(--csx-text-primary);
-  font-family: var(--csx-font-sans);
-  font-size: 0.82rem;
-  outline: none;
-  transition:
-    border-color 0.18s ease,
-    box-shadow 0.18s ease;
-}
-
-.csx-dir-filter-input:focus {
-  border-color: var(--csx-blue);
-  box-shadow: 0 0 0 3px rgba(91, 207, 250, 0.2);
-}
-
-.csx-dir-filter-clear {
-  position: absolute;
-  right: 8px;
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: var(--csx-text-tertiary);
-  cursor: pointer;
-  display: flex;
+.csx-dir-filter input {
+  min-height: 0;
 }
 
 .csx-dir-loading {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: 10px;
   padding: 36px 16px;
   font-size: 0.82rem;
-  color: var(--csx-text-secondary);
+  color: var(--text2);
+}
+.csx-dir-loading .progress > i.indeterminate {
+  width: 40% !important;
+  animation: csx-dir-indeterminate 1.4s ease-in-out infinite alternate;
+}
+@keyframes csx-dir-indeterminate {
+  from { margin-left: 0; }
+  to { margin-left: 60%; }
 }
 
-.csx-finder-box {
-  border-radius: 13px;
-  background: var(--csx-bg-card);
-  border: 1px solid var(--csx-border-hairline);
-  max-height: 300px;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: 5px;
-}
-
-.csx-finder-row {
-  width: 100%;
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: var(--csx-text-primary);
-  padding: 8px 10px;
-  min-height: 40px;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  cursor: pointer;
-  text-align: left;
-  transition:
-    background-color 0.14s ease,
-    transform 0.1s var(--csx-press);
-}
-
-.csx-finder-row:hover:not(:disabled) {
-  background: linear-gradient(135deg, rgba(91, 207, 250, 0.12) 0%, rgba(245, 171, 185, 0.09) 100%);
-}
-
-.csx-finder-row:active:not(:disabled) {
-  transform: scale(0.99);
-}
-
-.csx-finder-row-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.csx-folder-badge {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: rgba(91, 207, 250, 0.16);
-  color: var(--csx-blue-ink);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.csx-folder-badge--cloud {
-  background: rgba(245, 171, 185, 0.2);
-  color: var(--csx-pink-ink);
-}
-
-.csx-folder-badge--up {
-  background: var(--csx-bg-seg-track);
-  color: var(--csx-text-secondary);
-}
-
-.csx-finder-name {
-  font-size: 0.84rem;
-  font-weight: 520;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.csx-finder-hint,
-.csx-finder-chevron {
-  color: var(--csx-text-tertiary);
-  font-size: 0.75rem;
-  flex-shrink: 0;
-}
-
-.csx-finder-empty {
-  padding: 28px 12px;
-  text-align: center;
-  font-size: 0.8rem;
-  color: var(--csx-text-secondary);
-}
-
-.csx-dir-footer-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
+.sheet-foot .spacer {
+  flex: 1;
 }
 
 .csx-dir-selected-preview {
@@ -460,16 +256,12 @@ const handleSelectDir = (item) => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.75rem;
-  color: var(--csx-text-secondary);
+  color: var(--text2);
 }
 
 @media (max-width: 599px) {
   .csx-dir-selected-preview {
     display: none;
-  }
-
-  .csx-dir-filter-input {
-    font-size: 16px;
   }
 }
 </style>

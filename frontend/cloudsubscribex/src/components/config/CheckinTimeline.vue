@@ -4,15 +4,14 @@
       <div class="checkin-matrix">
         <div class="checkin-matrix-head checkin-provider-cell">
           <span>渠道</span>
-          <v-btn
-            icon="mdi-refresh"
-            variant="text"
-            size="x-small"
-            density="compact"
-            class="checkin-head-refresh"
+          <button
+            type="button"
+            class="mini-btn checkin-head-refresh"
             title="刷新签到记录"
-            :loading="checkinRefreshing"
-            @click.stop="loadHistories(true)" />
+            :disabled="checkinRefreshing"
+            @click.stop="loadHistories(true)">
+            <v-icon icon="mdi-refresh" size="13" />
+          </button>
         </div>
         <div class="checkin-matrix-head checkin-summary-cell">签到天数</div>
         <div class="checkin-matrix-head checkin-summary-cell">当前积分</div>
@@ -611,27 +610,19 @@ onMounted(() => loadHistories(false));
 </script>
 
 <style scoped>
+/* 3.9.8：签到时间线仍是 7 天矩阵（原型 S12 的 3 行点阵是同一份 7 天数据
+   的简化版；矩阵另带签到天数/积分/逐日状态与点击补签，全部保留），只把
+   颜色 token 从 Vuetify 主题变量换成原型 --csx-* / 原型变量（绿/红/琥珀/
+   蓝/文字/细边），结构与交互不动。 */
 .checkin-timeline {
   min-width: 0;
 }
 
 .checkin-matrix-scroll {
   overflow-x: auto;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border: 1px solid var(--hair2);
   border-radius: 10px;
-  background: rgb(var(--v-theme-surface));
-}
-
-:global(html[data-theme="transparent"]) .checkin-matrix-scroll,
-:global(html[data-theme="glass"]) .checkin-matrix-scroll,
-:global(html[data-theme-preference="transparent"]) .checkin-matrix-scroll,
-:global(html[class*="transparent-glass"]) .checkin-matrix-scroll,
-:global(html[data-glass-appearance]) .checkin-matrix-scroll,
-:global(.v-theme--transparent) .checkin-matrix-scroll {
-  /* 外层 .config-shell 已有毛玻璃，内层再叠加 backdrop-filter 会在半透明主题下逐帧重算，
-     签到时间线一打开就要连续刷新多次，实测会明显卡顿。这里只保留透色与描边。 */
-  background: rgba(var(--v-theme-surface), var(--transparent-opacity, 0.65)) !important;
-  border-color: rgba(var(--v-border-color), 0.16) !important;
+  background: var(--card);
 }
 
 .checkin-matrix {
@@ -646,15 +637,15 @@ onMounted(() => loadHistories(false));
   display: flex;
   align-items: center;
   justify-content: center;
-  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-  color: rgba(var(--v-theme-on-surface), 0.62);
+  border-bottom: 1px solid var(--hair2);
+  color: var(--text2);
   font-size: 0.75rem;
   font-weight: 600;
 }
 
 .checkin-matrix-row {
   min-height: 48px;
-  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.06);
+  border-bottom: 1px solid var(--hair2);
 }
 
 .checkin-provider-cell {
@@ -669,14 +660,7 @@ onMounted(() => loadHistories(false));
 .checkin-head-refresh {
   width: 20px !important;
   height: 20px !important;
-  min-width: 20px !important;
   margin-left: 4px;
-  color: rgba(var(--v-theme-on-surface), 0.5) !important;
-  transition: all 0.15s ease;
-}
-
-.checkin-head-refresh:hover {
-  color: rgb(var(--v-theme-primary)) !important;
 }
 
 .checkin-summary-cell {
@@ -684,7 +668,7 @@ onMounted(() => loadHistories(false));
   align-items: center;
   justify-content: center;
   padding: 0 6px;
-  color: rgba(var(--v-theme-on-surface), 0.76);
+  color: var(--text2);
   font-size: 0.72rem;
   white-space: nowrap;
 }
@@ -710,28 +694,28 @@ onMounted(() => loadHistories(false));
 }
 
 .checkin-status-chip--success {
-  background: rgba(var(--v-theme-success), 0.12);
-  color: rgb(var(--v-theme-success));
+  background: rgba(52, 199, 89, 0.12);
+  color: var(--green);
 }
 
 .checkin-status-chip--already {
-  background: rgba(var(--v-theme-primary), 0.1);
-  color: rgb(var(--v-theme-primary));
+  background: rgba(46, 184, 240, 0.1);
+  color: var(--ink-blue);
 }
 
 .checkin-status-chip--retry {
-  background: rgba(var(--v-theme-warning), 0.14);
-  color: rgb(var(--v-theme-warning));
+  background: rgba(255, 159, 10, 0.14);
+  color: var(--amber);
 }
 
 .checkin-status-chip--error {
-  background: rgba(var(--v-theme-error), 0.1);
-  color: rgb(var(--v-theme-error));
+  background: rgba(255, 59, 48, 0.1);
+  color: var(--red);
 }
 
 .checkin-status-chip--running {
-  background: rgba(var(--v-theme-primary), 0.1);
-  color: rgb(var(--v-theme-primary));
+  background: rgba(46, 184, 240, 0.1);
+  color: var(--ink-blue);
 }
 
 .checkin-status-chip--running .v-icon {
@@ -762,7 +746,7 @@ onMounted(() => loadHistories(false));
 }
 
 .checkin-status-dot:focus-visible {
-  box-shadow: 0 0 0 3px rgba(var(--v-theme-primary), 0.22);
+  box-shadow: 0 0 0 3px rgba(46, 184, 240, 0.22);
 }
 
 .checkin-tooltip {
@@ -781,64 +765,64 @@ onMounted(() => loadHistories(false));
 }
 
 .checkin-tooltip-status--success {
-  color: rgb(var(--v-theme-success));
+  color: var(--green);
 }
 
 .checkin-tooltip-status--already {
-  color: rgb(var(--v-theme-primary));
+  color: var(--ink-blue);
 }
 
 .checkin-tooltip-status--retry {
-  color: rgb(var(--v-theme-warning));
+  color: var(--amber);
 }
 
 .checkin-tooltip-status--error {
-  color: rgb(var(--v-theme-error));
+  color: var(--red);
 }
 
 .checkin-tooltip-meta {
-  color: rgba(var(--v-theme-on-surface), 0.62);
+  color: var(--text2);
   font-size: 0.7rem;
 }
 
 .checkin-tooltip-message {
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px solid rgba(var(--v-theme-on-surface), 0.14);
-  color: rgba(var(--v-theme-on-surface), 0.78);
+  border-top: 1px solid var(--hair2);
+  color: var(--text);
   font-size: 0.7rem;
   line-height: 1.4;
 }
 
 .checkin-status-dot--success {
-  color: rgb(var(--v-theme-success));
-  border-color: rgba(var(--v-theme-success), 0.42);
-  background: rgba(var(--v-theme-success), 0.12);
+  color: var(--green);
+  border-color: rgba(52, 199, 89, 0.42);
+  background: rgba(52, 199, 89, 0.12);
 }
 
 .checkin-status-dot--already {
-  color: rgb(var(--v-theme-primary));
-  border-color: rgba(var(--v-theme-primary), 0.42);
-  background: rgba(var(--v-theme-primary), 0.1);
+  color: var(--ink-blue);
+  border-color: rgba(46, 184, 240, 0.42);
+  background: rgba(46, 184, 240, 0.1);
 }
 
 .checkin-status-dot--error {
-  color: rgb(var(--v-theme-error));
-  border-color: rgba(var(--v-theme-error), 0.44);
-  background: rgba(var(--v-theme-error), 0.1);
+  color: var(--red);
+  border-color: rgba(255, 59, 48, 0.44);
+  background: rgba(255, 59, 48, 0.1);
 }
 
 .checkin-status-dot--retry {
-  color: rgb(var(--v-theme-warning));
-  border-color: rgba(var(--v-theme-warning), 0.48);
-  background: rgba(var(--v-theme-warning), 0.12);
+  color: var(--amber);
+  border-color: rgba(255, 159, 10, 0.48);
+  background: rgba(255, 159, 10, 0.12);
 }
 
 .checkin-status-dot--empty {
   cursor: default;
-  color: rgba(var(--v-theme-on-surface), 0.38);
-  border-color: rgba(var(--v-theme-on-surface), 0.16);
-  background: rgba(var(--v-theme-on-surface), 0.04);
+  color: var(--text3);
+  border-color: var(--hair2);
+  background: var(--inset);
 }
 
 .checkin-status-dot--clickable {
@@ -846,17 +830,17 @@ onMounted(() => loadHistories(false));
 }
 
 .checkin-status-dot--clickable:hover {
-  border-color: rgba(var(--v-theme-primary), 0.5);
-  background: rgba(var(--v-theme-primary), 0.1);
-  color: rgb(var(--v-theme-primary));
+  border-color: rgba(46, 184, 240, 0.5);
+  background: rgba(46, 184, 240, 0.1);
+  color: var(--ink-blue);
   transform: scale(1.08);
 }
 
 .checkin-status-dot--running {
   cursor: wait;
-  border-color: rgba(var(--v-theme-primary), 0.46);
-  background: rgba(var(--v-theme-primary), 0.1);
-  color: rgb(var(--v-theme-primary));
+  border-color: rgba(46, 184, 240, 0.46);
+  background: rgba(46, 184, 240, 0.1);
+  color: var(--ink-blue);
 }
 
 .checkin-status-dot--running .v-icon {
@@ -870,10 +854,10 @@ onMounted(() => loadHistories(false));
 }
 
 :global(.checkin-status-tooltip) {
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  background: rgb(var(--v-theme-surface)) !important;
-  box-shadow: 0 6px 20px rgba(var(--v-theme-on-surface), 0.14) !important;
-  color: rgb(var(--v-theme-on-surface)) !important;
+  border: 1px solid var(--hair);
+  background: var(--card) !important;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14) !important;
+  color: var(--text) !important;
   opacity: 1 !important;
 }
 </style>

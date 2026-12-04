@@ -1,16 +1,25 @@
+<!-- 3.9.8：网盘驱动页签——复刻原型网盘驱动页（S7：115 账号 /
+  上传引擎 / 上传调参 / 熔断与退避 / 上传代理 / 驱动测试 6 组）。
+  体检卡（DoctorPanel）用原型双层卡 .card/.card-in 包起来；
+  驱动配置走 TabConfigSection（字段定义与设置弹窗同一来源）；
+  最后一组“驱动测试”用原型 .sgroup/.srow + .btn tonal，
+  点按复用顶部体检面板的健康检查与 115 登录校验
+  （DoctorPanel.runAndExpand，GET /doctor；独立 POST /drive/test
+  端点不存在，见移植规格 §3.6 缺口 1）。props/emits 不变。 -->
 <template>
-  <div class="tab-pane drive-tab">
-    <!-- #46 §6：体检由「更多」菜单弹窗移到本页卡片（DoctorPanel），
-      菜单入口已取消，不两处并存。 -->
-    <v-card variant="outlined">
-      <DoctorPanel ref="doctorRef" :api="api" :plugin-id="pluginId" :auto-run="active" collapsible default-collapsed />
-    </v-card>
+  <div class="tab-pane drive-tab csx-scope">
+    <div class="card">
+      <div class="card-in">
+        <DoctorPanel ref="doctorRef" :api="api" :plugin-id="pluginId" :auto-run="active" collapsible default-collapsed />
+      </div>
+    </div>
 
-    <section aria-label="网盘驱动配置" class="mt-4">
-      <div class="text-subtitle-1 mb-2">网盘驱动配置</div>
-      <!-- 驱动 schema 是后端动态下发的（DriverRegistry.get_driver_schemas()，
-        经 ui_options），只换挂载点；背压阈值等新字段由驱动实施方在
-        definition.py 加 FieldSpec，本页动态渲染，不重复加。 -->
+    <section aria-label="网盘驱动配置">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3" /><circle cx="16.8" cy="15.5" r="1.3" fill="currentColor" stroke="none" /><path d="M7 9.5h6" /></svg></span>
+        <h3>网盘驱动配置</h3>
+        <span class="gsub">115 账号 · 上传引擎 · 熔断与退避</span>
+      </div>
       <TabConfigSection
         :api="api"
         :section="section"
@@ -21,28 +30,32 @@
         @save="emit('save')" />
     </section>
 
-    <!-- 3.9.1：原型驱动页最后一组——复用顶部体检面板已有的健康检查
-      与 115 登录校验（DoctorPanel.runAndExpand），不新增后端端点。 -->
-    <AppleSettingsGroup title="驱动测试" icon="mdi-stethoscope" class="mt-4">
-      <AppleSettingsRow title="测试驱动" description="模拟一次连通性与读写测试" :no-border="true">
-        <v-btn
-          variant="tonal"
-          color="primary"
-          size="small"
-          :loading="testingDrive"
-          :disabled="testingDrive"
-          @click="testDrive">
-          测试驱动
-        </v-btn>
-      </AppleSettingsRow>
-    </AppleSettingsGroup>
+    <div class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 15a8.5 8.5 0 1 1 15 0" /><path d="M12 14l4-5" /><circle cx="12" cy="14.5" r="1.2" fill="currentColor" stroke="none" /></svg></span>
+        <h3>驱动测试</h3>
+      </div>
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">测试驱动</div>
+          <div class="ld">模拟一次连通性与读写测试（复用智能体检）</div>
+        </div>
+        <div class="ctl">
+          <button
+            type="button"
+            class="btn tonal sm"
+            :disabled="testingDrive"
+            @click="testDrive">
+            {{ testingDrive ? "测试中…" : "测试驱动" }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import {ref} from "vue";
-import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue";
-import AppleSettingsRow from "../ui/AppleSettingsRow.vue";
 import DoctorPanel from "../dialogs/DoctorPanel.vue";
 import TabConfigSection from "./TabConfigSection.vue";
 
@@ -71,3 +84,12 @@ async function testDrive() {
   }
 }
 </script>
+
+<style scoped>
+.drive-tab section {
+  margin-top: 22px;
+}
+.drive-tab .sgroup {
+  margin-top: 22px;
+}
+</style>

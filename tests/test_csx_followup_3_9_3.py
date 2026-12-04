@@ -182,13 +182,15 @@ class TestDriveTestGroupLocation(unittest.TestCase):
 
     def test_drive_test_group_unconditional_in_drive_tab(self):
         template = _template(_read(DRIVE_TAB))
-        match = re.search(
-            r"<AppleSettingsGroup title=\"驱动测试\"[^>]*>", template
-        )
-        self.assertIsNotNone(match, "DriveTab 应有“驱动测试”组")
+        # 3.9.8：最后一组“驱动测试”是原型 .sgroup/.srow（<h3>驱动测试</h3> +
+        # 测试驱动按钮），不再是 AppleSettingsGroup 组件。
+        self.assertIn("<h3>驱动测试</h3>", template, "DriveTab 应有“驱动测试”组")
+        pos = template.index("<h3>驱动测试</h3>")
+        start = template.rindex('<div class="sgroup">', 0, pos)
+        block = template[start:pos]
         # 组标签本身不带 v-if / v-show：不是被条件隐藏，是常渲染。
-        self.assertNotIn("v-if", match.group(0))
-        self.assertNotIn("v-show", match.group(0))
+        self.assertNotIn("v-if", block)
+        self.assertNotIn("v-show", block)
         self.assertIn("测试驱动", template, "组内应有“测试驱动”按钮")
 
     def test_drive_test_group_absent_from_settings_drive_list_by_design(self):
@@ -260,9 +262,13 @@ class TestDownloadSheetState(unittest.TestCase):
     def test_sheet_dialog_renders_qr_placeholder(self):
         source = _read(TRANSFER_PAGE)
         template = _template(source)
-        self.assertIn('<v-dialog v-model="sheetVisible"', template, "弹层应由 sheetVisible 控制")
-        self.assertIn('<v-card v-if="sheetDrive"', template, "弹层内容应由 sheetDrive 控制")
-        dialog_pos = template.index('<v-dialog v-model="sheetVisible"')
+        # 3.9.8：凭证弹层是原型 SHEET（Teleport + .overlay/.sheet，非 v-dialog），
+        # 由 sheetVisible && sheetDrive 控制。
+        self.assertIn('v-if="sheetVisible && sheetDrive"', template, "弹层应由 sheetVisible/sheetDrive 控制")
+        self.assertIn('<div class="sheet wide" role="dialog"', template, "弹层应是原型 SHEET")
+        self.assertNotIn("<v-dialog", template, "3.9.8 已不用 v-dialog")
+        self.assertNotIn("<v-card", template, "3.9.8 已不用 v-card")
+        dialog_pos = template.index('v-if="sheetVisible && sheetDrive"')
         qr_pos = template.index('v-html="sheetQrSvg"')
         self.assertLess(dialog_pos, qr_pos, "扫码占位图应在凭证弹层内")
         self.assertIn("sheetQrSvg", template, "占位图应由 sheetQrSvg 渲染")
@@ -275,7 +281,7 @@ class TestDownloadSheetState(unittest.TestCase):
         # 115 行确实存在：DRIVES 里有 115，行才能被点开。
         self.assertRegex(
             _script(source),
-            r"value: \"115\",\s*\n\s*title: \"115\"",
+            r"value: \"115\",\s*\n\s*title: \"115网盘\"",
             "DRIVES 应含 115 行",
         )
 
@@ -309,9 +315,10 @@ class TestOrganizeIntervalAlwaysRendered(unittest.TestCase):
     def test_number_branch_wires_disabled_in_renderer(self):
         # 只改字段定义不够：ConfigSection 的 number 分支此前是唯一没接
         # :disabled 的分支，字段的 disabled 会被静默忽略。
+        # 3.9.8：number 分支是原生 input（.num-wrap 内），仍接 :disabled。
         source = _read(CONFIG_SECTION)
         number_branch = re.search(
-            r"<v-text-field\s*\n\s*v-else-if=\"field\.type === 'number'\"(.*?)/>",
+            r"<div v-else-if=\"field\.type === 'number'\" class=\"num-wrap\">(.*?)</div>",
             source, flags=re.DOTALL,
         )
         self.assertIsNotNone(number_branch, "ConfigSection 应有 number 分支")

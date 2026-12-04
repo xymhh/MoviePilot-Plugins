@@ -1,19 +1,18 @@
+<!-- 3.9.8：网盘搜索页签——复刻原型搜索渠道页（扁平 6 组，见
+  SearchChannelsPage：搜索缓存 / 搜索渠道 / 搜索顺序 / 搜索代理 /
+  搜索性能 / 故障熔断）。本页只挂 SearchChannelsPage + 保存条；
+  标题行用原型 .sgroup-head。props/emits 与 tabHandlers 注入不变。
+  扫码登录 / 源测试 / 榜单测试 / HDHive 授权仍需在设置页完成，这里
+  经 tabConfigHandlers.settingsNotice 给提示，不静默失效；去频道
+  监控切工作台渠道管理页。 -->
 <template>
-  <div class="tab-pane search-tab">
-    <!-- 3.7.6：顶部的“搜索入口”卡已删（手动添加改由工作台路放搜索页
-      标题行；立即搜索只在首页底部快捷行，不再重复）。本页只留网盘搜索配置。 -->
-    <!-- 3.7.5：搜索失败记录表已删（表组件与数据层一并删除，后端失败记录
-      接口亦删，洗版入口除外）。 -->
-    <!-- 3.8.6：复刻原型搜索页——直接挂 SearchChannelsPage（搜索缓存 /
-      搜索渠道 / 搜索顺序 / 通用设置扁平 6 组，源行点开是 SHEET），
-      不再走 TabConfigSection → ConfigSection 的横向 subtab 条。
-      section.subtabs 数据仍保留（SearchChannelsPage 用它建源列表），
-      只改渲染。扫码登录 / 源测试 / 榜单测试 / HDHive 授权仍需在设置页
-      完成，这里经 tabConfigHandlers.settingsNotice 给提示，不静默失效；
-      去频道监控切工作台渠道管理页。 -->
-
-    <section aria-label="网盘搜索配置" class="mt-4">
-      <div class="text-subtitle-1 mb-2">网盘搜索配置</div>
+  <div class="tab-pane search-tab csx-scope">
+    <section aria-label="网盘搜索配置">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></span>
+        <h3>网盘搜索配置</h3>
+        <span class="gsub">15 个搜索源 · 点开任一源，设置它自己的配置</span>
+      </div>
       <SearchChannelsPage
         :api="api"
         :plugin-id="pluginId"

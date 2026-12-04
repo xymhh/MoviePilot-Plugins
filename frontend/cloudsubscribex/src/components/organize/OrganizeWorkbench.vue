@@ -1,213 +1,298 @@
-<!-- 3.8.0：网盘整理工作台（复刻原型，115STRM 式“目录任务”）。
+<!-- 3.9.8：网盘整理工作台（复刻原型 S6，115STRM 式“目录任务”）。
+  五组扁平列表（原型顺序）：
+  ①网盘整理（总开关 organize_enabled）②整理任务（源目录 + 目标说明 +
+  2 开关 + 扫描→预览→执行流程机）③目录对（电影/剧集各带手动整理，
+  按 pair.key 分发）④待整理与未识别目录（每行 ▶ 手动整理该目录）
+  ⑤定时整理（间隔 + 立即执行）。
   - 源目录选择器（只源目录，不要目标目录选择器——目标就是 MP 媒体库
     目录配置里已有的）；目录对卡片（电影/剧集，源
     /Alist/影视/moviepilot/转存/ → 目标 …/媒体库/电影|剧集，带手动
     整理按钮）。
   - 外面只留 2 个开关：随视频搬字幕（organize_include_subtitles）、
     整理后清理空目录（organize_staging_cleanup）。
-  - 3.9.1：补“待整理与未识别目录”组（原型）：转存/电视剧与
-    转存/电影两行，每行右侧 ▶ 直接手动整理该目录（POST
-    /organize/scan，source_path=<目录>，auto_execute=true）；
-    未识别目录字段绑 organize_quarantine_dir（默认“_未识别”，
-    只存值、后端 OrganizeService 按配置值隔离）；＋ 添加待整理路径
-    （本页会话内追加，不写配置）。
   - 定时改间隔（organize_schedule_interval_hours，默认 24 小时）+
     组内立即执行按钮；执行入口只在 Dock、每目录行 ▶、手动整理入口，
     本页不另设底部“立即执行”按钮。
   - 无记录区（整理记录由 MP 自己的媒体整理历史接管；单次执行的
     成功/跳过/失败汇总照常显示）。
   - 3.9.6 P0-1：目录对按 pair.key 分发——电影只扫转存/电影、剧集只扫
-    转存/电视剧（runPair 复用 runDir 的 /organize/scan，按
-    source_path 只扫该子目录；后端 start_scan 本来就接受任意
-    source_path，无需加媒体类型过滤参数，service.py 未动）。
+    转存/电视剧（确认后调 runDir 的 /organize/scan，按 source_path
+    只扫该子目录；后端 start_scan 本来就接受任意 source_path，无需加
+    媒体类型过滤参数，service.py 未动）。
   - 3.9.6 P0-9：首组“启用网盘整理”总开关（organize_enabled，默认
     True）；关时手动入口前端守卫拒绝，后端 organize_staging /
     organize_scan / organize_execute 与定时入口同样返回明确错误。
+  - 3.9.8：每目录行 ▶ 与目录对手动整理按原型 L-5 先开确认弹层
+    （ConfirmDialog：路径 + “整理在后台执行，本弹窗不会显示实时进度。”），
+    确认后才调 /organize/scan（auto_execute=true）。
   - 端点（registration.py 已核实）：扫描 /organize/scan →
     执行 /organize/execute → 状态 /organize/status（POST）、
     一键 /organize/staging（execute=true）、停止 /organize/stop。
     不调 /organize/history（无记录区）。 -->
 <template>
   <div ref="organizeScopeRef" class="csx-scope organize-workbench">
-    <!-- 3.9.6 P0-9：整理总开关（原型第一组）。键未保存时按默认 True 计
+    <!-- ① 网盘整理：总开关（原型第一组）。键未保存时按默认 True 计
       （config.organize_enabled !== false），与后端兜底一致。 -->
-    <AppleSettingsGroup title="网盘整理" icon="mdi-folder-move-outline">
-      <AppleSettingsRow title="启用网盘整理" description="把待整理目录里的文件按识别结果归入媒体库" no-border>
-        <v-switch
-          :model-value="config.organize_enabled !== false"
-          color="primary"
-          density="compact"
-          hide-details
-          @update:model-value="config.organize_enabled = $event" />
-      </AppleSettingsRow>
-    </AppleSettingsGroup>
-
-    <AppleSettingsGroup
-      title="源目录"
-      icon="mdi-folder-search-outline"
-      footer-note="扫描只读；执行时只重命名和移动，不删除网盘文件。目标目录就是 MP 媒体库目录配置里已有的，不另选。">
-      <div class="source-dir-row">
-        <v-text-field
-          :model-value="sourceDir"
-          label="待整理目录（115）"
-          variant="outlined"
-          density="compact"
-          hide-details
-          readonly
-          @click="browseSourceDir" />
-        <v-btn variant="outlined" prepend-icon="mdi-folder-search-outline" @click="browseSourceDir">浏览选择</v-btn>
-        <v-btn variant="outlined" prepend-icon="mdi-magnify" :loading="scanning" @click="scanPreview">扫描预览</v-btn>
+    <div class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11z" /></svg></span>
+        <h3>网盘整理</h3>
       </div>
-    </AppleSettingsGroup>
-
-    <AppleSettingsGroup
-      title="目录对"
-      icon="mdi-folder-move-outline"
-      footer-note="电影只扫转存/电影、剧集只扫转存/电视剧（/organize/scan 按 source_path 只扫该目录）；目标由 MP 媒体库目录配置决定，本页不另选目标。">
-      <AppleSettingsRow
-        v-for="pair in dirPairs"
-        :key="pair.key"
-        :title="`${pair.title}：${pair.source} → ${pair.target}`"
-        :description="pair.note"
-        :no-border="pair.key === dirPairs[dirPairs.length - 1].key">
-        <v-btn
-          variant="tonal"
-          color="primary"
-          prepend-icon="mdi-play"
-          :loading="runningPair === pair.key"
-          :disabled="running"
-          @click="runPair(pair)">
-          手动整理
-        </v-btn>
-      </AppleSettingsRow>
-    </AppleSettingsGroup>
-
-    <AppleSettingsGroup
-      title="待整理与未识别目录"
-      icon="mdi-folder-outline"
-      footer-note="每行右侧 ▶ 可直接手动整理该目录">
-      <AppleSettingsRow
-        v-for="dir in pendingDirs"
-        :key="dir"
-        :title="dir"
-        :no-border="dir === pendingDirs[pendingDirs.length - 1]">
-        <v-btn
-          icon="mdi-play"
-          variant="text"
-          size="small"
-          density="compact"
-          :loading="runningDir === dir"
-          :disabled="running"
-          title="手动整理该目录"
-          @click="runDir(dir)" />
-      </AppleSettingsRow>
-      <div class="quarantine-add-row">
-        <v-btn variant="text" size="small" prepend-icon="mdi-plus" @click="addPendingDir">＋ 添加待整理路径</v-btn>
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">启用网盘整理</div>
+          <div class="ld">把待整理目录里的文件按识别结果归入媒体库</div>
+        </div>
+        <div class="ctl">
+          <label class="switch">
+            <input
+              type="checkbox"
+              :checked="config.organize_enabled !== false"
+              @change="config.organize_enabled = $event.target.checked" />
+            <span class="tr" />
+          </label>
+        </div>
       </div>
-      <div class="quarantine-row">
-        <v-text-field
-          :model-value="quarantineDir"
-          label="未识别目录"
-          variant="outlined"
-          density="compact"
-          hide-details
-          @update:model-value="config.organize_quarantine_dir = $event" />
-        <v-btn variant="outlined" prepend-icon="mdi-folder-search-outline" @click="browseQuarantineDir">浏览网盘</v-btn>
+    </div>
+
+    <!-- ② 整理任务：扫描 → 预览 → 执行，全程在本组内完成。 -->
+    <div class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></span>
+        <h3>整理任务</h3>
+        <span class="gsub">扫描 → 预览 → 执行，全程在本卡内完成</span>
       </div>
-      <div class="csx-callout csx-callout--info">
-        <v-icon size="18" color="info" icon="mdi-information-outline" />
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">源目录</div>
+          <div class="ld">目标目录：媒体库（按影视分类：剧集 / 电影），沿用 MoviePilot 媒体库目录配置，无需在此选择。</div>
+        </div>
+      </div>
+      <div class="srow">
+        <div class="dir-line">
+          <span class="pv mono" :title="sourceDir">{{ sourceDir }}</span>
+          <button type="button" class="btn subtle sm" @click="browseSourceDir">选择目录</button>
+          <button type="button" class="btn tonal sm" :disabled="scanning || running" @click="scanPreview">
+            {{ scanning ? "扫描中…" : "开始扫描" }}
+          </button>
+        </div>
+      </div>
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">随视频搬字幕</div>
+          <div class="ld">同目录、同季集或同文件名的字幕跟视频一起改名并移动</div>
+        </div>
+        <div class="ctl">
+          <label class="switch">
+            <input
+              type="checkbox"
+              :checked="Boolean(config.organize_include_subtitles)"
+              @change="config.organize_include_subtitles = $event.target.checked" />
+            <span class="tr" />
+          </label>
+        </div>
+      </div>
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">整理后清理空目录</div>
+          <div class="ld">整理成功后清掉待整理目录里的空子目录</div>
+        </div>
+        <div class="ctl">
+          <label class="switch">
+            <input
+              type="checkbox"
+              :checked="Boolean(config.organize_staging_cleanup)"
+              @change="config.organize_staging_cleanup = $event.target.checked" />
+            <span class="tr" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 流程机：scanning / preview / running / done（进度条无后端百分比时
+        只作进行中指示，不编百分比数字）。 -->
+      <div v-if="flowStage === 'scanning' || flowStage === 'running'" class="org-flow">
+        <div class="progress"><i class="indeterminate" /></div>
+        <div class="org-flow-note">{{ flowStage === "scanning" ? "正在扫描源目录…" : "正在后台执行整理…" }}</div>
+      </div>
+      <div v-if="preview" class="org-flow">
+        <div class="org-flow-head">
+          <span>扫描预览 · 待整理 {{ previewCount }} 项</span>
+          <button type="button" class="btn primary sm" :disabled="executing || running" @click="executePreview">
+            {{ executing ? "执行中…" : "执行整理" }}
+          </button>
+          <button type="button" class="btn ghost sm" @click="preview = null">重新扫描</button>
+        </div>
+        <div v-if="previewGroups.length" class="org-preview-groups">
+          <div v-for="(group, index) in previewGroups" :key="index" class="scan-group">
+            <div class="sg-t">{{ groupTitle(group) }}</div>
+            <div class="sg-d">{{ groupDesc(group) }}</div>
+          </div>
+        </div>
+        <ul v-else-if="previewItems.length" class="preview-list">
+          <li v-for="(item, index) in previewItems" :key="index" class="mono">{{ itemName(item) }}</li>
+        </ul>
+      </div>
+      <div v-if="summary" class="org-flow">
+        <div class="summary-nums">
+          <div class="sum-box"><div class="n">{{ summary.success ?? 0 }}</div><div class="l">成功</div></div>
+          <div class="sum-box"><div class="n">{{ summary.skipped ?? 0 }}</div><div class="l">跳过</div></div>
+          <div class="sum-box"><div class="n">{{ summary.failed ?? 0 }}</div><div class="l">失败</div></div>
+        </div>
+        <div v-if="summary.message" class="org-flow-note">{{ summary.message }}</div>
+        <div v-if="running" class="org-flow-actions">
+          <button type="button" class="btn danger sm" :disabled="stopping" @click="stopOrganize">
+            {{ stopping ? "停止中…" : "停止" }}
+          </button>
+        </div>
+      </div>
+      <div v-if="errorMessage" class="banner error flat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.8 19.5h18.4L12 4z" /><path d="M12 10v4.2" /><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none" /></svg>
+        <span>{{ errorMessage }}</span>
+      </div>
+    </div>
+
+    <!-- ③ 目录对：电影/剧集各带手动整理（按 pair.key 分发，3.9.6 P0-1）。 -->
+    <div class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11z" /></svg></span>
+        <h3>目录对</h3>
+        <span class="gsub">电影只整电影目录、剧集只整剧集目录</span>
+      </div>
+      <div v-for="pair in dirPairs" :key="pair.key" class="srow">
+        <div class="meta">
+          <div class="lt">{{ pair.title }}：{{ pair.source }} → {{ pair.target }}</div>
+          <div class="ld">{{ pair.note }}</div>
+        </div>
+        <div class="ctl">
+          <button
+            type="button"
+            class="btn tonal sm"
+            :disabled="running"
+            @click="askRunPair(pair)">
+            {{ runningPair === pair.key ? "整理中…" : "手动整理" }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ④ 待整理与未识别目录：每行右侧 ▶ 可直接手动整理该目录。 -->
+    <div class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11z" /></svg></span>
+        <h3>待整理与未识别目录</h3>
+        <span class="gsub">每行右侧 ▶ 可直接手动整理该目录</span>
+      </div>
+      <div v-for="dir in pendingDirs" :key="dir" class="srow">
+        <div class="meta">
+          <div class="lt mono">{{ dir }}</div>
+        </div>
+        <div class="ctl">
+          <button
+            type="button"
+            class="play-btn"
+            :disabled="running"
+            :title="`手动整理 ${dir}`"
+            :aria-label="`手动整理 ${dir}`"
+            @click="askRunDir(dir)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" stroke="none" /></svg>
+          </button>
+        </div>
+      </div>
+      <div class="srow">
+        <button type="button" class="btn ghost sm" @click="addPendingDir">＋ 添加待整理路径</button>
+      </div>
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">未识别目录</div>
+          <div class="ld">未识别文件会先移动到未识别目录，不会直接删除。</div>
+        </div>
+        <div class="ctl">
+          <input
+            class="field"
+            type="text"
+            :value="quarantineDir"
+            aria-label="未识别目录"
+            @input="config.organize_quarantine_dir = $event.target.value" />
+          <button type="button" class="btn subtle sm" @click="browseQuarantineDir">浏览网盘</button>
+        </div>
+      </div>
+      <div class="banner info flat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none" /></svg>
         <span>未识别文件会先移动到未识别目录，不会直接删除。</span>
       </div>
-      <div class="csx-callout csx-callout--warn">
-        <v-icon size="18" color="warning" icon="mdi-alert-circle-outline" />
+      <div class="banner warn flat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.8 19.5h18.4L12 4z" /><path d="M12 10v4.2" /><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none" /></svg>
         <span>待整理目录与媒体库目录不要重叠，重叠会造成重复扫描。</span>
       </div>
-    </AppleSettingsGroup>
+    </div>
 
-    <AppleSettingsGroup title="整理选项" icon="mdi-tune">
-      <AppleSettingsRow title="随视频搬字幕" description="同目录、同季集或同文件名的字幕跟视频一起改名并移动" no-border>
-        <v-switch
-          :model-value="Boolean(config.organize_include_subtitles)"
-          color="primary"
-          density="compact"
-          hide-details
-          @update:model-value="config.organize_include_subtitles = $event" />
-      </AppleSettingsRow>
-      <AppleSettingsRow title="整理后清理空目录" description="整理成功后清掉待整理目录里的空子目录" no-border>
-        <v-switch
-          :model-value="Boolean(config.organize_staging_cleanup)"
-          color="primary"
-          density="compact"
-          hide-details
-          @update:model-value="config.organize_staging_cleanup = $event" />
-      </AppleSettingsRow>
-    </AppleSettingsGroup>
-
-    <AppleSettingsGroup
-      title="定时整理"
-      icon="mdi-calendar-clock-outline"
-      footer-note="间隔模式；组内立即执行不等定时、不走扫描预览。">
-      <div class="schedule-row">
-        <v-switch
-          :model-value="Boolean(config.organize_schedule_enabled)"
-          color="primary"
-          density="compact"
-          hide-details
-          label="启用定时整理"
-          @update:model-value="config.organize_schedule_enabled = $event" />
-        <v-text-field
-          :model-value="config.organize_schedule_interval_hours ?? 24"
-          label="执行间隔（小时）"
-          type="number"
-          min="1"
-          max="168"
-          variant="outlined"
-          density="compact"
-          hide-details
-          :disabled="!config.organize_schedule_enabled"
-          @update:model-value="config.organize_schedule_interval_hours = Number($event) || 24" />
-        <v-btn color="primary" variant="flat" :loading="running" @click="runNow">立即执行</v-btn>
+    <!-- ⑤ 定时整理：间隔模式；组内立即执行不等定时、不走扫描预览。 -->
+    <div class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg></span>
+        <h3>定时整理</h3>
+        <span class="gsub">按间隔自动跑一轮整理</span>
       </div>
-      <div v-if="scheduleNote" class="csx-callout csx-callout--info">
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">启用定时整理</div>
+        </div>
+        <div class="ctl">
+          <label class="switch">
+            <input
+              type="checkbox"
+              :checked="Boolean(config.organize_schedule_enabled)"
+              @change="config.organize_schedule_enabled = $event.target.checked" />
+            <span class="tr" />
+          </label>
+        </div>
+      </div>
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">执行间隔</div>
+          <div class="ld">默认 24 小时；修改后需保存并重启插件生效</div>
+        </div>
+        <div class="ctl">
+          <div class="num-wrap">
+            <input
+              class="field"
+              type="number"
+              min="1"
+              max="168"
+              :value="config.organize_schedule_interval_hours ?? 24"
+              :disabled="!config.organize_schedule_enabled"
+              aria-label="执行间隔（小时）"
+              @input="config.organize_schedule_interval_hours = Number($event.target.value) || 24" />
+            <span class="unit">小时</span>
+          </div>
+        </div>
+      </div>
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">立即执行</div>
+          <div class="ld">一键直接跑一轮，不等定时、不走扫描预览</div>
+        </div>
+        <div class="ctl">
+          <button type="button" class="btn primary sm" :disabled="running" @click="runNow">
+            {{ running ? "执行中…" : "立即执行" }}
+          </button>
+        </div>
+      </div>
+      <div v-if="scheduleNote" class="banner info flat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none" /></svg>
         <span>{{ scheduleNote }}</span>
       </div>
-    </AppleSettingsGroup>
-
-    <AppleBentoCard v-if="preview" title="扫描预览" icon="mdi-magnify">
-      <div class="preview-summary">
-        <span>待整理 {{ previewCount }} 项</span>
-        <v-btn
-          variant="outlined"
-          size="small"
-          color="primary"
-          :loading="executing"
-          :disabled="running"
-          @click="executePreview">
-          执行整理
-        </v-btn>
-        <v-btn variant="text" size="small" @click="preview = null">关闭预览</v-btn>
-      </div>
-      <ul v-if="previewItems.length" class="preview-list">
-        <li v-for="(item, index) in previewItems" :key="index" class="csx-mono">{{ itemName(item) }}</li>
-      </ul>
-    </AppleBentoCard>
-
-    <AppleBentoCard v-if="summary" title="本次整理汇总" icon="mdi-check-circle-outline">
-      <div class="summary-row">
-        <span>成功 {{ summary.success ?? 0 }}</span>
-        <span>跳过 {{ summary.skipped ?? 0 }}</span>
-        <span>失败 {{ summary.failed ?? 0 }}</span>
-        <v-btn v-if="running" variant="text" size="small" color="error" :loading="stopping" @click="stopOrganize">
-          停止
-        </v-btn>
-      </div>
-      <div v-if="summary.message" class="summary-message">{{ summary.message }}</div>
-    </AppleBentoCard>
-
-    <div v-if="errorMessage" class="csx-callout csx-callout--error">
-      <v-icon size="18" color="error" icon="mdi-close-circle-outline" />
-      <span>{{ errorMessage }}</span>
     </div>
+
+    <!-- L-5 手动整理确认弹层（原型）：确认后才调 /organize/scan。 -->
+    <ConfirmDialog
+      v-model="confirmVisible"
+      title="手动网盘整理"
+      body="整理在后台执行，本弹窗不会显示实时进度。"
+      confirm-text="确认执行"
+      @confirm="confirmManualOrganize">
+      <div class="dir-line"><span class="pv mono">{{ confirmPath }}</span></div>
+    </ConfirmDialog>
 
     <CsxDirSelectorDialog
       :dir-dialog="dirDialog"
@@ -221,9 +306,7 @@
 
 <script setup>
 import { computed, ref } from "vue"
-import AppleBentoCard from "../ui/AppleBentoCard.vue"
-import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue"
-import AppleSettingsRow from "../ui/AppleSettingsRow.vue"
+import ConfirmDialog from "../dialogs/ConfirmDialog.vue"
 import CsxDirSelectorDialog from "../dialogs/CsxDirSelectorDialog.vue"
 import { useDirSelector } from "../../composables/useDirSelector.js"
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
@@ -277,6 +360,41 @@ function addPendingDir() {
       const value = String(path || "").replace(/\/+$/, "")
       if (value && !pendingDirs.value.includes(value)) extraPendingDirs.value.push(value)
     },
+  })
+}
+
+// 3.9.8：L-5 手动整理确认（原型）。▶ / 手动整理先开确认弹层，确认后
+// 才按目录调 runDir；总开关守卫在开弹层前就拦（关时不弹确认、直接报错）。
+const confirmVisible = ref(false)
+const confirmPath = ref("")
+const confirmPairKey = ref("")
+
+function askRunDir(dir) {
+  if (!guardOrganizeEnabled()) return
+  if (running.value) return
+  confirmPath.value = dir
+  confirmPairKey.value = ""
+  confirmVisible.value = true
+}
+
+function askRunPair(pair) {
+  if (!guardOrganizeEnabled()) return
+  if (running.value) return
+  confirmPath.value = pair.sourcePath
+  confirmPairKey.value = pair.key
+  confirmVisible.value = true
+}
+
+function confirmManualOrganize() {
+  const path = confirmPath.value
+  const pairKey = confirmPairKey.value
+  confirmVisible.value = false
+  confirmPath.value = ""
+  confirmPairKey.value = ""
+  if (!path) return
+  if (pairKey) runningPair.value = pairKey
+  void runDir(path).finally(() => {
+    runningPair.value = ""
   })
 }
 
@@ -371,6 +489,15 @@ const summary = ref(null)
 const errorMessage = ref("")
 const scheduleNote = ref("")
 
+// 流程机阶段（原型 orgStage）：idle / scanning / preview / running / done。
+const flowStage = computed(() => {
+  if (scanning.value) return "scanning"
+  if (preview.value) return "preview"
+  if (running.value) return "running"
+  if (summary.value) return "done"
+  return "idle"
+})
+
 const previewCount = computed(() => {
   if (!preview.value) return 0
   const data = preview.value.data || preview.value
@@ -380,13 +507,33 @@ const previewCount = computed(() => {
   return 0
 })
 
+const previewGroups = computed(() => {
+  if (!preview.value) return []
+  const data = preview.value.data || preview.value
+  return Array.isArray(data.groups) ? data.groups.slice(0, 50) : []
+})
+
 const previewItems = computed(() => {
   if (!preview.value) return []
   const data = preview.value.data || preview.value
   if (Array.isArray(data.items)) return data.items.slice(0, 50)
-  if (Array.isArray(data.groups)) return data.groups.slice(0, 50)
   return []
 })
+
+function groupTitle(group) {
+  return group?.title || group?.name || group?.target_path || group?.source_path || "一组待整理文件"
+}
+
+function groupDesc(group) {
+  const count = group?.count ?? group?.total ?? (Array.isArray(group?.items) ? group.items.length : null)
+  const size = group?.size || group?.total_size
+  const target = group?.target_path || group?.target || ""
+  const parts = []
+  if (count != null) parts.push(`${count} 个文件`)
+  if (size) parts.push(String(size))
+  if (target) parts.push(`目标 ${target}`)
+  return parts.join(" · ") || group?.desc || ""
+}
 
 function itemName(item) {
   if (typeof item === "string") return item
@@ -468,20 +615,6 @@ async function executePreview() {
   }
 }
 
-async function runPair(pair) {
-  // 3.9.6 P0-1：按 pair.key 分发——电影只扫转存/电影、剧集只扫
-  // 转存/电视剧。复用 runDir 的 /organize/scan（source_path 只扫该
-  // 子目录，auto_execute=true），不再两行同跑 /organize/staging 整库。
-  // 总开关守卫在 runDir 里（关时提示并拒绝，不设 running）。
-  if (running.value) return
-  runningPair.value = pair.key
-  try {
-    await runDir(pair.sourcePath)
-  } finally {
-    runningPair.value = ""
-  }
-}
-
 async function runNow() {
   if (!guardOrganizeEnabled()) return
   if (running.value) return
@@ -525,37 +658,42 @@ async function stopOrganize() {
 .organize-workbench {
   display: flex;
   flex-direction: column;
-  gap: 14px;
 }
 
-.source-dir-row,
-.schedule-row,
-.quarantine-row {
+/* 整理任务流程区：进度条 / 预览头 / 汇总与操作。 */
+.org-flow {
+  padding: 12px 16px;
+  border-top: 1px solid var(--hair2);
+}
+.org-flow:first-child {
+  border-top: none;
+}
+.org-flow-note {
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--text2);
+  line-height: 1.55;
+}
+.org-flow-head {
   display: flex;
-  gap: 10px;
   align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
+  font-size: 0.84rem;
+  font-weight: 580;
 }
-
-.source-dir-row > :first-child,
-.schedule-row > :nth-child(2),
-.quarantine-row > :first-child {
-  flex: 1 1 220px;
+.org-flow-head > span {
+  flex: 1;
   min-width: 0;
 }
-
-.quarantine-add-row {
-  padding: 2px 16px 8px;
-}
-
-.preview-summary,
-.summary-row {
+.org-flow-actions {
+  margin-top: 10px;
   display: flex;
-  gap: 14px;
-  align-items: center;
-  flex-wrap: wrap;
+  gap: 8px;
 }
-
+.org-preview-groups {
+  margin-top: 10px;
+}
 .preview-list {
   margin: 10px 0 0;
   padding-left: 18px;
@@ -565,9 +703,13 @@ async function stopOrganize() {
   line-height: 1.6;
 }
 
-.summary-message {
-  margin-top: 8px;
-  font-size: 0.81rem;
-  color: var(--csx-text-secondary);
+/* 进行中指示：后端不返回百分比，不编数字；条带左右滑动表示进行中。 */
+.progress > i.indeterminate {
+  width: 40% !important;
+  animation: csx-org-indeterminate 1.4s ease-in-out infinite alternate;
+}
+@keyframes csx-org-indeterminate {
+  from { margin-left: 0; }
+  to { margin-left: 60%; }
 }
 </style>

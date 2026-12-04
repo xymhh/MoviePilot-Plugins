@@ -74,6 +74,7 @@ ACCOUNT_CARD = os.path.join(DASHBOARD_DIR, "AccountCard.vue")
 SYSTEM_STATUS_CARD = os.path.join(DASHBOARD_DIR, "SystemStatusCard.vue")
 STATS_GRID = os.path.join(DASHBOARD_DIR, "StatsGrid.vue")
 THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
+PROTO_CSS = os.path.join(SRC, "styles", "csx-prototype.css")
 
 NARROW_QUERY = "(max-width: 959px)"
 
@@ -190,7 +191,7 @@ class TestDashboardOwnsItsGutter(unittest.TestCase):
         self.assertEqual(sides["right"], 16)
         self.assertIn("padding:", body, "应写 padding 简写（上/左右/下一次写死）")
         page = _read(DASHBOARD_PAGE)
-        self.assertIn('class="csx-bento csx-scope"', _template(page), "仪表盘根应是主题 Bento 网格")
+        self.assertIn('class="bento"', _template(page), "仪表盘根应是原型 Bento 网格")
 
     def test_dashboard_page_narrow_gutter_12px(self):
         # 3.8.1：窄屏横向留白改由主题 .csx-window-body 给：≤768px
@@ -336,17 +337,19 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
     def test_sections_follow_upstream_order(self):
         # 上游 Page.vue 自上而下：账户 7/5 + 系统状态 → 功能 tile →
         # FUSE + 同步删除历史 → 路径拓扑；CSX 对应：账户/系统 → 八模块
-        # 格子 → 统计 → 进行中。3.8.1：底部 Dock 不在 DashboardPage 里，
-        # 改由工作台 #footer 槽在仪表盘页提供（手动网盘整理/立即搜索/
-        # 全量生成STRM/智能体检 + 快捷任务栏）。
+        # 格子 → 路径配置拓扑 → 提示横幅。3.9.8（移植规格 §2.2 H-8）：
+        # 统计 StatsGrid 与进行中 RuntimeCard 已从首页移除。
+        # 3.8.1：底部 Dock 不在 DashboardPage 里，改由工作台 #footer 槽
+        # 在仪表盘页提供（手动网盘整理/立即搜索/全量生成STRM/智能体检
+        # + 快捷任务栏）。
         page = _read(DASHBOARD_PAGE)
         template = _template(page)
         order = [
             ("<AccountCard", "账户卡"),
             ("<SystemStatusCard", "系统状态卡"),
             ("<ModuleNavCard", "八模块导航格子"),
-            ("<StatsGrid", "转存统计"),
-            ("<RuntimeCard", "进行中任务"),
+            ('class="card span12"', "路径配置拓扑"),
+            ('class="banner info"', "提示横幅"),
         ]
         positions = []
         for marker, label in order:
@@ -356,8 +359,10 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
         self.assertEqual(
             positions,
             sorted(positions),
-            "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中",
+            "首页节顺序应为：账户/系统 → 格子 → 拓扑 → 提示横幅",
         )
+        for gone in ("<StatsGrid", "<RuntimeCard"):
+            self.assertNotIn(gone, template, f"3.9.8 首页已移除：{gone}")
         self.assertNotIn("dashboard-quick-row", template, "3.8.1 快捷行已移出仪表盘，改工作台 Dock")
         self.assertNotIn("<HistoryTable", template, "3.7.5 最近转存已删")
         self.assertNotIn("频道与渠道", template, "3.7.6 频道与渠道摘要卡已删")
@@ -366,9 +371,9 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
             self.assertIn(label, workbench, f"工作台 Dock 应含「{label}」")
 
     def test_account_system_row_still_7_5_side_by_side(self):
-        # 3.8.1：上游 ROW 1：7/5 分栏改 Bento 网格跨度——账户卡
-        # .csx-span7、系统状态卡 .csx-span5（各卡 AppleBentoCard 上
-        # 的 class），≤900px 都折成 span 12 上下堆叠。
+        # 3.9.8：上游 ROW 1：7/5 分栏改原型 Bento 网格跨度——账户卡
+        # .card.span7、系统状态卡 .card.span5（各卡根 div 上的原型类），
+        # ≤900px 都折成 span 12 上下堆叠。
         page = _read(DASHBOARD_PAGE)
         template = _template(page)
         self.assertNotIn("<v-row", template, "3.7.6 首行不再用 v-row")
@@ -379,15 +384,15 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
             template.index("<AccountCard"), template.index("<SystemStatusCard"),
             "账号在前（宽左）、状态在后（窄右），顺序不能反",
         )
-        self.assertIn('class="csx-span7"', _read(ACCOUNT_CARD), "账户卡仍是 7 份")
-        self.assertIn('class="csx-span5"', _read(SYSTEM_STATUS_CARD), "系统状态卡仍是 5 份")
-        theme = _read(THEME_CSS)
-        self.assertIn("grid-column: span 7", _rule_body(theme, ".csx-span7") or "")
-        self.assertIn("grid-column: span 5", _rule_body(theme, ".csx-span5") or "")
-        bodies = _media_bodies(theme, "(max-width: 900px)")
+        self.assertIn('class="card span7"', _read(ACCOUNT_CARD), "账户卡仍是 7 份")
+        self.assertIn('class="card span5"', _read(SYSTEM_STATUS_CARD), "系统状态卡仍是 5 份")
+        proto = _read(PROTO_CSS)
+        self.assertIn("grid-column:span 7", _rule_body(proto, ".span7") or "")
+        self.assertIn("grid-column:span 5", _rule_body(proto, ".span5") or "")
+        bodies = _media_bodies(proto, "(max-width:900px)")
         self.assertTrue(bodies, "应有 ≤900px 媒体查询")
         self.assertTrue(
-            any("grid-column: span 12" in body for body in bodies),
+            any("grid-column:span 12" in body for body in bodies),
             "≤900px 下 span7/span5 应上下堆叠",
         )
 
@@ -418,9 +423,11 @@ class TestKeptBehavior373(unittest.TestCase):
         self.assertIn("overflow: visible", scroll)
 
     def test_dashboard_tab_first_and_default_unchanged(self):
-        # 3.7.6：v-tabs 整条删，导航只走仪表盘格子——MAIN_TABS 顺序校验
-        # 保留，仪表盘是逻辑首位、默认 mainTab 是 dashboard；每页签顶部
-        # 有标题行（返回仪表盘 + 页签标题），格子点按经 onDashboardNavigate 切页签。
+        # 3.9.8：v-tabs 整条删，导航只走仪表盘格子——MAIN_TABS 顺序校验
+        # 保留，仪表盘是逻辑首位、默认 mainTab 是 dashboard；格子点按
+        # 经 DashboardPage navTo → emit("open-config") 进配置中心对应子页，
+        # 工作台 openConfig(target) 置 configInitialSection/Page；每页签顶部
+        # 有标题行（返回仪表盘 + 页签标题）。
         workbench = _read(WORKBENCH)
         template = _template(workbench)
         self.assertNotIn("<v-tabs", template, "3.7.6 页签切换条已删")
@@ -432,8 +439,12 @@ class TestKeptBehavior373(unittest.TestCase):
         )
         self.assertIn('ref(props.navKey === "channels" ? "channels" : "dashboard")', workbench)
         self.assertIn('"csxMainTab"', workbench)
-        self.assertIn("function onDashboardNavigate(value)", workbench)
-        self.assertIn("mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB", workbench)
+        self.assertNotIn("function onDashboardNavigate(value)", workbench, "3.9.8 格子导航改走 open-config，不再切工作台页签")
+        self.assertNotIn("DEFAULT_TAB", workbench, "3.9.8 已删 DEFAULT_TAB")
+        self.assertIn("async function openConfig(target)", workbench)
+        self.assertIn('configInitialSection.value = String(target?.section', workbench)
+        page = _read(DASHBOARD_PAGE)
+        self.assertIn('emit("open-config", { section, page })', page, "格子点按进配置中心对应子页")
         # 仪表盘 pane 在七页签 pane 之前（逻辑首位），七页签 pane 按 MAIN_TABS 顺序排列。
         positions = [
             template.index(f"v-show=\"mainTab === '{value}'\"")
@@ -462,10 +473,10 @@ class TestKeptBehavior373(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.8.6 升版：version.py / package.v3.json 与本文件断言一起翻到 3.8.6。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.7"', version_py)
+        self.assertIn('VERSION = "3.9.8"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.7")
+        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.8")
         notes = package["CloudSubscribeX"]["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 

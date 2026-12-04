@@ -39,6 +39,7 @@ def _read(rel_path: str) -> str:
 SECTION = _read(os.path.join("components", "config", "ConfigSection.vue"))
 CONFIG = _read(os.path.join("components", "Config.vue"))
 SIDEBAR = _read(os.path.join("components", "config", "ConfigSidebar.vue"))
+PROTO_CSS = _read(os.path.join("styles", "csx-prototype.css"))
 
 
 def _style_block(source: str, selector: str) -> str:
@@ -85,25 +86,18 @@ class TestSettingsGroupCards(unittest.TestCase):
     """3.7.5：每组是扁平列表（无卡片样式），组间画分隔线（3.7.3 卡片作废）。"""
 
     def test_group_renders_as_flat_list(self):
-        self.assertIn('<section class="config-group">', SECTION)
-        group = _style_block(SECTION, ".config-group")
-        self.assertIn("background: transparent", group)
-        self.assertIn("border: none", group)
-        self.assertIn("border-radius: 0", group)
-        self.assertIn("padding: 0", group)
-        self.assertIn("box-sizing: border-box", group)
-        self.assertIn("max-width: 100%", group)
-        self.assertIn("min-width: 0", group)
-        self.assertNotIn("border-radius: 12px", group)
-        self.assertNotIn("padding: 14px 16px 16px", group)
+        # 3.9.8：每组是原型 .sgroup 扁平列表（只有 margin-bottom:22px 组距，
+        # 无卡片样式），组头在行之上。
+        self.assertIn('<section v-else class="sgroup">', SECTION)
+        self.assertNotIn('<section class="config-group">', SECTION)
+        self.assertIn(".sgroup{ margin-bottom:22px; }", PROTO_CSS, "组间只有 22px 间距，无卡片样式")
 
     def test_divider_between_groups(self):
-        # 3.8.1：组间不再画 v-divider 分隔——组与组之间 22px 间距
-        #（--csx-config-group-gap），分隔线与 .config-group-divider 一并删除。
+        # 3.9.8：组间不再画 v-divider 分隔——组与组之间 22px 间距
+        #（原型 .sgroup margin-bottom），分隔线与 .config-group-divider 一并删除。
         self.assertNotIn("<v-divider", SECTION)
         self.assertNotIn("config-group-divider", SECTION)
-        group = _style_block(SECTION, ".config-group")
-        self.assertIn("margin-bottom: var(--csx-config-group-gap)", group)
+        self.assertIn(".sgroup{ margin-bottom:22px; }", PROTO_CSS)
 
     def test_no_global_css_added(self):
         # §8.3 合规：只允许 scoped/局部覆盖，不新增全局 CSS。
@@ -142,12 +136,16 @@ class TestGroupFoldDefaultExpanded(unittest.TestCase):
         self.assertIn('role="button"', SECTION)
         self.assertIn(':aria-expanded="isGroupExpanded(group)"', SECTION)
         self.assertIn('@click="toggleGroup(group)"', SECTION)
+        # 3.9.8：字段行是原型 .srow（AppleSettingsRow），组折叠只 v-show
+        # 包一层 div，不再有 v-row 字段行。
         self.assertIn(
-            '<v-row v-show="isGroupExpanded(group)" dense class="config-fields-row csx-bezel">',
+            '<div v-show="isGroupExpanded(group)">',
             SECTION,
-        )  # 3.8.1：字段行外层改主题 .csx-bezel（托盘底 + 18px 圆角）
+        )
+        self.assertIn("<AppleSettingsRow", SECTION)
+        self.assertNotIn("config-fields-row", SECTION)
         self.assertIn(
-            ':icon="isGroupExpanded(group) ? \'mdi-chevron-down\' : \'mdi-chevron-right\'"',
+            ':icon="isGroupExpanded(group)? \'mdi-chevron-down\': \'mdi-chevron-right\'"',
             SECTION,
         )
 
@@ -169,25 +167,18 @@ class TestNarrowScreenNoOverflow(unittest.TestCase):
     """390px 窄屏：设置内容左右留白、无横向溢出（静态断言兜底）。"""
 
     def test_mobile_content_padding_keeps_side_margin(self):
-        mobile = _media_block(CONFIG, "@media (max-width: 768px)")
-        window_section = _style_block(mobile, ".config-window-section")
-        # 左右各 12px：390px 屏上内容离视口边 12px，不贴边。
-        self.assertIn("padding: 8px 12px 16px", window_section)
-        # 3.8.1：搜索框改原生 .csx-search-box（主题样式），移动端
-        # 侧栏搜索框满宽置顶，边距 2px 10px 4px。
-        sidebar_mobile = _media_block(SIDEBAR, "@media (max-width: 768px)")
-        sidebar_search = _style_block(sidebar_mobile, ".csx-search-box")
-        self.assertIn("margin: 2px 10px 4px", sidebar_search)
-        actions = _style_block(mobile, ".config-actions")
-        self.assertIn("padding-inline: 12px", actions)
+        # 3.9.8：窄屏内容区留白在原型 CSS——≤960px 时 .stage-scroll
+        # padding 14px 12px 22px，左右各 12px，不贴边；Dock 700px 下
+        # padding 10px 12px。
+        self.assertIn(".stage-scroll{ padding:14px 12px 22px; }", PROTO_CSS)
+        self.assertIn(".dock{ padding:10px 12px; }", PROTO_CSS)
+        self.assertIn('class="search-box"', SIDEBAR, "侧栏搜索框仍在")
 
     def test_mobile_group_has_no_card_padding(self):
-        mobile = _media_block(SECTION, "@media (max-width: 720px)")
-        group = _style_block(mobile, ".config-group")
-        # 3.7.5 扁平列表：组无卡片内边距，字段离视口边只剩内容区 12px。
-        self.assertIn("padding: 0", group)
-        self.assertIn("border-radius: 0", group)
-        self.assertNotIn("padding: 12px 12px 14px", group)
+        # 3.9.8：.sgroup 在任何宽度下都没有卡片内边距——原型 CSS 里它
+        # 只有 margin-bottom:22px；字段离视口边只剩内容区 12px。
+        self.assertIn(".sgroup{ margin-bottom:22px; }", PROTO_CSS)
+        self.assertNotIn("padding: 12px 12px 14px", PROTO_CSS)
 
     def test_no_horizontal_overflow_sources(self):
         # 内容区与卡片不得撑出父级宽度。
@@ -197,30 +188,28 @@ class TestNarrowScreenNoOverflow(unittest.TestCase):
         self.assertIn("overflow: hidden", tab_content)
         section_scroll = _style_block(SECTION, ".config-section-scroll")
         self.assertIn("overflow-x: hidden", section_scroll)
-        # 3.8.1：字段行外层即主题 .csx-bezel，v-row dense 的 -4px 横向
-        # 负边距已收掉（margin-inline: 0），卡片不再比容器宽 8px。
-        fields_row = _style_block(SECTION, ".config-fields-row")
-        self.assertIn("margin-inline: 0", fields_row)
-        self.assertIn("width: 100%", fields_row)
-        # 字段列占满行宽、自身不设最小宽；xs 下单列。
-        self.assertIn(':cols="12"', SECTION)
-        field_col = _style_block(SECTION, ".config-field-col")
-        self.assertIn("min-width: 0", field_col)
-        # 渠道下拉菜单不得撑出视口（3.7.0 已修，锁定不回归）。
-        dropdown = _style_block(SECTION, ".subtab-dropdown-menu")
-        self.assertIn("max-width: calc(100vw - 24px)", dropdown)
+        # 3.9.8：v-row 字段行已删（无 -4px 负边距源头），字段列与渠道
+        # 下拉一并删除；segbar 自带横向滚动兜底。
+        self.assertNotIn("<v-row", SECTION)
+        self.assertNotIn("<v-col", SECTION)
+        self.assertNotIn("config-fields-row", SECTION)
+        self.assertNotIn("config-field-col", SECTION)
+        self.assertNotIn("subtab-dropdown-menu", SECTION)
+        self.assertIn(".seg{", PROTO_CSS)
+        self.assertIn("overflow-x:auto", PROTO_CSS)
 
     def test_mobile_nav_not_lost(self):
-        # 移动端不用抽屉：单行横滑页签（3.7.7 原型定版）保留，
-        # 导航不得在窄屏下丢失；分组行/子项行两行已并掉。
-        self.assertIn("mobile-nav-tabs", SIDEBAR)
+        # 3.9.8：移动端胶囊页签（mobile-nav-tabs）已删，导航就是侧栏
+        # .nav——≤960px 时原型 CSS 把它改成单行横滑（flex-direction:row +
+        # overflow-x:auto），导航不得在窄屏下丢失。
+        self.assertIn('class="nav"', SIDEBAR)
+        self.assertIn('class="nav-item"', SIDEBAR)
+        self.assertNotIn("mobile-nav-tabs", SIDEBAR)
         self.assertNotIn("mobile-nav-groups", SIDEBAR)
         self.assertNotIn("mobile-nav-items", SIDEBAR)
         self.assertNotIn("mobile-group-tab", SIDEBAR)
-        mobile_sidebar = _media_block(SIDEBAR, "@media (max-width: 768px)")
-        self.assertIn(".mobile-nav-tabs", mobile_sidebar)
-        self.assertNotIn(".mobile-nav-groups", mobile_sidebar)
-        self.assertNotIn(".mobile-nav-items", mobile_sidebar)
+        self.assertIn(".nav{ flex-direction:row; overflow-x:auto;", PROTO_CSS)
+        self.assertIn(".nav-item{ flex:none; }", PROTO_CSS)
 
 
 class TestSettingsStructureUnchanged(unittest.TestCase):
@@ -228,29 +217,33 @@ class TestSettingsStructureUnchanged(unittest.TestCase):
 
     def test_desktop_sidebar_plus_content_layout(self):
         # 桌面端左侧边栏 + 右侧内容：flex 行布局，侧栏 236px 固定宽
-        # （3.8.0 复刻原型：左栏 236px）。
+        # （3.8.0 复刻原型：左栏 236px，宽度在原型 CSS .sidebar 里）。
         layout = _style_block(CONFIG, ".config-layout")
         self.assertIn("flex-direction: row", layout)
-        sidebar = _style_block(SIDEBAR, ".config-sidebar")
-        self.assertIn("width: 236px", sidebar)
-        self.assertIn("flex: 0 0 236px", sidebar)
+        self.assertIn("width:236px; flex:none;", PROTO_CSS, "侧栏 236px 固定宽")
         self.assertIn('<main class="config-main">', CONFIG)
 
     def test_nav_groups_and_common_kept(self):
-        # 3.8.0：6 个任务组改名重组（基础设置/订阅同步/网盘管理/
-        # STRM生成/其他功能/系统配置），常用设置仍排第一。
-        for name in ("常用设置", "基础设置", "订阅同步", "网盘管理", "STRM生成", "其他功能", "系统配置"):
+        # 3.9.8（移植规格 §2.3 C-2）：导航只剩 6 个任务组（基础设置/
+        # 订阅同步/网盘管理/STRM生成/其他功能/系统配置），“常用设置”
+        # 已从导航移除；buildCommonSection 仍保留（供可能恢复时用），
+        # 不再进导航。
+        for name in ("基础设置", "订阅同步", "网盘管理", "STRM生成", "其他功能", "系统配置"):
             self.assertIn(f'name: "{name}"', CONFIG)
+        self.assertNotIn('name: "常用设置"', CONFIG, "3.9.8 常用设置已从导航移除")
+        self.assertIn("buildCommonSection", CONFIG, "常用组 builder 仍保留")
         self.assertIn('value: "common"', CONFIG)
 
     def test_search_and_shortcuts_kept(self):
-        # 3.8.1：搜索框改原生 .csx-search-box（侧栏顶部，ConfigSidebar），
-        # 与 Config.vue 共用同一个 searchQuery；⌘K 聚焦侧栏搜索框。
-        self.assertIn("csx-search-box", SIDEBAR)
-        self.assertIn('placeholder="搜索设置 (⌘K)"', SIDEBAR)
+        # 3.9.8：搜索框改原型 .search-box（侧栏顶部，ConfigSidebar），
+        # 占位“搜索功能、路径或配置 (⌘K)”；与 Config.vue 共用同一个
+        # searchQuery，结果由 searchResults 计算下拉；⌘K 聚焦侧栏搜索框。
+        self.assertIn('class="search-box"', SIDEBAR)
+        self.assertIn('placeholder="搜索功能、路径或配置 (⌘K)"', SIDEBAR)
         self.assertNotIn("config-search-bar", CONFIG)
         self.assertIn("searchQuery", CONFIG)
-        self.assertIn("isSearching", CONFIG)
+        self.assertIn("searchResults", CONFIG)
+        self.assertNotIn("isSearching", CONFIG, "3.9.8 整区搜索已改侧栏下拉")
         shortcuts = _function_body(CONFIG, "handleConfigShortcuts")
         self.assertIn('key === "s"', shortcuts)
         self.assertIn('key === "k"', shortcuts)

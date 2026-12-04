@@ -23,6 +23,7 @@ def _read(rel):
 
 CONFIG = "frontend/cloudsubscribex/src/components/Config.vue"
 SIDEBAR = "frontend/cloudsubscribex/src/components/config/ConfigSidebar.vue"
+PROTO_CSS = "frontend/cloudsubscribex/src/styles/csx-prototype.css"
 WIZARD = "frontend/cloudsubscribex/src/components/config/ConfigWizard.vue"
 ENTRY_CHECK = "scripts/check_frontend_entry.py"
 
@@ -92,10 +93,11 @@ class CommonSectionTest(unittest.TestCase):
         config = _read(CONFIG)
         self.assertIn('value: "common"', config)
         self.assertIn('title: "常用设置"', config)
-        # 导航最前面：常用设置单独成组排第一，默认打开它。
-        self.assertIn('name: "常用设置"', config)
-        self.assertIn('items: ["common"]', config)
-        self.assertIn('const activeTab = ref("common")', config)
+        # 3.9.8（移植规格 §2.3 C-2）：常用设置仍由 buildCommonSection 定义、
+        # 在 allSections 里排第一，但已从导航移除；默认分组改成 basic。
+        self.assertNotIn('name: "常用设置"', config, "3.9.8 常用设置已从导航移除")
+        self.assertNotIn('items: ["common"]', config)
+        self.assertIn('const activeTab = ref(initialDeepLink.section || "basic")', config)
         # 常用设置不是高级 section，默认可见（buildCommonSection 返回体里无 advanced）。
         body = re.search(
             r"function buildCommonSection\(list\) \{(.*?)return \{",
@@ -173,22 +175,24 @@ class CommonSectionTest(unittest.TestCase):
 
 class MobileNavLayoutTest(unittest.TestCase):
     def test_active_nav_item_scrolls_into_view(self):
-        # 3.7.7：单行横滑页签——点页签/从首页格子进入时，当前页签
-        # 自动滚到行中央（inline center，原型同款）。
+        # 3.9.8：单行横滑导航——点导航项/从首页格子进入时，当前项
+        # 自动滚到行中央（inline center，原型同款）；滚动目标是同一
+        # .nav 里的 .nav-item（mobileNavTabsRef 已删，改 navRef）。
         sidebar = _read(SIDEBAR)
-        self.assertIn("mobileNavTabsRef", sidebar)
-        self.assertIn('ref="mobileNavTabsRef"', sidebar)
         self.assertIn("scrollActiveNavItemIntoView", sidebar)
+        self.assertIn('ref="navRef"', sidebar)
+        self.assertNotIn("mobileNavTabsRef", sidebar)
         self.assertIn('inline: "center"', sidebar)
-        self.assertIn("scroll-padding-inline: 10px", sidebar)
 
     def test_single_row_nav_tightened(self):
-        # 单行横滑页签收紧间距，省纵向空间；gap 不动。
-        # 3.7.0：高度不再收紧——v1.29.3 的 30px/40px 低于移动端触摸目标
-        # 下限，改为 44px（页签胶囊与此前分组 tab 同高）。
-        sidebar = _read(SIDEBAR)
-        self.assertIn("height: 44px", sidebar)  # 分组 tab：30px → 44px
-        self.assertIn("gap: 4px", sidebar)
+        # 单行横滑导航收紧间距，省纵向空间。
+        # 3.9.8：导航项高 40px、组 gap 3px（原型值；旧 44px/4px 已随
+        # 胶囊页签删除而退役，见汇报）。
+        proto = _read(PROTO_CSS)
+        nav_item = re.search(r"\.nav-item\{(.*?)\}", proto, re.S)
+        self.assertIsNotNone(nav_item)
+        self.assertIn("min-height:40px", nav_item.group(1))
+        self.assertIn(".nav{ display:flex; flex-direction:column; gap:3px; }", proto)
 
     def test_show_advanced_toggle_removed(self):
         # 3.7.7：全局“显示高级设置”开关已删——高级字段改随所在组收进
