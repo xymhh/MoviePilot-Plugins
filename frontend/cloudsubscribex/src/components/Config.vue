@@ -358,7 +358,7 @@
 </template>
 
 <script setup>
-import {computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
+import {computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {useDisplay} from "vuetify";
 // 3.8.1：复刻主题进联邦图（见 src/theme.js；main.js 只覆盖本地预览）。
 import "../theme.js";
@@ -1922,8 +1922,18 @@ async function testAutoSubscribe(provider) {
 
 const sidebarRef = ref(null)
 const stageScrollRef = ref(null)
+// 3.9.11：切页/切子页后回顶——3.9.10 之前这里调 nextTick 却没 import，
+// 每次切页都抛 ReferenceError（开发模式下还会把同批渲染任务冲掉，
+// 视图停在旧页），回顶从未执行过；且复位目标 .stage-scroll 在移动端
+// 根本不是滚动体（≤960px 下真正的滚动体是宿主弹窗的
+// .v-overlay__content，见文件末尾 ≤960px 块），旧页滚过的位置会
+// 带到新页（“切换后卡中部”的另一半原因）。新做法：回顶弹窗内容盒
+// （configRootRef.closest 找到宿主 overlay，不越界查全局），
+// .stage-scroll 的复位保留（桌面端它仍是滚动链上的一环）。
 watch([activeTab, configSubView], () => {
   nextTick(() => {
+    const overlayContent = configRootRef.value?.closest?.(".v-overlay__content")
+    if (overlayContent) overlayContent.scrollTop = 0
     if (stageScrollRef.value) stageScrollRef.value.scrollTop = 0
   })
 })
@@ -2175,24 +2185,45 @@ watch(
   }
 }
 
-/* 3.9.10（D lane）：补 C lane 指出的配置弹窗滚动缺口——≤700px 改走
-   文档滚动（与 csx-prototype.css / csx-theme.css 的 3.9.10 区同一做法）：
-   .config-shell/.config-layout/.config-main 的 flex:1 + overflow:hidden +
-   定高（height:100%）全部解除，内容自然撑开；本文件 ≤959px 规则重新接回
-   的内层滚动（.config-tab-content height:100% + overflow:hidden、
-   .config-section-scroll overflow-y:auto）也在此释放——同选择器、本块
-   在后，≤700px 时以后出现的本规则为准。Dock 吸底走原型 .dock
-   （csx-prototype.css 3.9.10 区 position:sticky bottom:0），这里不重复写。
-   未决（不在插件 CSS 射程内）：v-overlay 内容盒的 overflow:hidden
-   !important——:global(.v-overlay__content) 规则会被 vuetify-filter 按裸
-   .v- 选择器剥掉，进不了 dist；本层仍受宿主 overlay 限制，须真机验证。
-   桌面端（>700px）保持窗口式布局与内层滚动不变。 */
-@media (max-width: 700px) {
+/* 3.9.11：3.9.10（D lane）的 ≤700px“文档滚动”在宿主弹窗语境下是死路，
+   本块改为 ≤960px、把滚动体真正交还给弹窗内容盒——
+   (1) 断点：Howard 真机 886×1920 物理像素 ≈ 390 CSS px（DPR ~2.27，
+   见 tests/test_csx_mobile_3_9_9.py），≤700px 本该覆盖手机；但折叠屏/
+   平板宽度会落在 701–960px 档，那里 ≤700px 不生效、:fullscreen 又是
+   xs（<600px）才开，弹窗仍走 3.9.5 内层滚动；宿主自己的
+   PluginConfigDialog 是 !mdAndUp（<960px）全屏，本块与它对齐到 ≤960px，
+   全移动档同一套机制，不再按宽度分两套滚动。
+   (2) 根因：3.9.10 只释放了 .config-shell/.config-layout/.config-main
+   等内层，漏了最外层 .cloud-subscribe-config——它仍是
+   height:min(800px,100dvh-56px)（≤768px 时 height:100%）+
+   overflow:hidden 的定高裁剪盒；实测 390×844 下其 scrollHeight
+   1246px 被裁、内层滚动体全是 overflow:visible（scrollTop 置 600
+   纹丝不动）、弹窗内容盒 scrollHeight == 自身高度 844（无物可滚）、
+   文档又被 Vuetify 的 v-overlay-scroll-blocked（html{position:fixed}）
+   冻住——四层锁死，页面停顶部、上下都不动、Dock 截断末行。本块把根
+   节点也放成 height:auto + overflow:visible，内容自然撑开后宿主
+   .v-overlay__content（全屏时 overflow-y:auto、height:100%）成为
+   唯一滚动体；Dock 用 position:sticky bottom:0 吸底（原型 ≤700px
+   同款，见 csx-prototype.css 3.9.10 区），不再被内容顶出视口。
+   (3) 本块在本文件最后、同选择器、后出现，压过上面的 ≤959px 内层滚动
+   规则与 ≤768px 的 height:100%；桌面端（>960px）保持窗口式布局与
+   内层滚动不变。首页（CsxWindow）不动——它的 ≤700px 释放仍在
+   csx-prototype.css，与本块互不相干。 */
+@media (max-width: 960px) {
+  .cloud-subscribe-config {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
   .config-shell {
     height: auto;
     max-height: none;
     flex: none;
     overflow: visible;
+    border-radius: 0;
+    border: none;
   }
   .config-layout {
     height: auto;
@@ -2200,6 +2231,11 @@ watch(
     overflow: visible;
   }
   .config-main {
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+  .config-main-body > .stage-scroll {
     flex: none;
     height: auto;
     overflow: visible;
@@ -2212,6 +2248,11 @@ watch(
     flex: none;
     height: auto;
     overflow: visible;
+  }
+  .config-main .dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
   }
 }
 </style>
