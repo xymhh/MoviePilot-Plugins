@@ -342,7 +342,7 @@ class TestConfigDialogScroll(unittest.TestCase):
         match = re.search(r"\.stage-scroll\s*\{([^}]*)\}", proto)
         self.assertIsNotNone(match, "原型 CSS 缺少 .stage-scroll 基规则")
         self.assertIn("overflow-y:auto", match.group(1).replace(" ", ""),
-                      "弹窗内滚动只靠 .stage-scroll（原型基规则 overflow-y:auto）")
+                        "弹窗内滚动只靠 .stage-scroll（原型基规则 overflow-y:auto）")
 
     def test_workbench_mount_still_uses_outer_scroll(self):
         # 3.9.12：ConfigSection 自带的 ≤959px 释放块已删；两层容器只做
@@ -350,7 +350,7 @@ class TestConfigDialogScroll(unittest.TestCase):
         # .workspace-pane :deep 覆盖（不动）。
         section_source = _read(CONFIG_SECTION)
         self.assertNotIn("@media (max-width: 959px)", section_source,
-                         "ConfigSection 的 ≤959px 块已删")
+                        "ConfigSection 的 ≤959px 块已删")
         css = _style_text(section_source)
         tab = _rule_body(css, ".config-tab-content")
         self.assertIsNotNone(tab)
@@ -386,7 +386,7 @@ class TestConfigDialogScroll(unittest.TestCase):
         match = re.search(r"\.stage-scroll\s*\{([^}]*)\}", proto)
         self.assertIsNotNone(match, "原型 CSS 缺少 .stage-scroll 基规则")
         self.assertIn("overflow-y:auto", match.group(1).replace(" ", ""),
-                      "桌面端内部滚动只剩 .stage-scroll")
+                        "桌面端内部滚动只剩 .stage-scroll")
 
     def test_dialog_heights_unchanged(self):
         config = _read(CONFIG_VUE)

@@ -457,16 +457,16 @@ class TestConfigAreaRootCauseFix(unittest.TestCase):
         scroll = re.search(r"\.config-section-scroll\s*\{([^}]*)\}", section)
         self.assertIsNotNone(scroll, "ConfigSection 缺少 .config-section-scroll 基规则")
         self.assertIn("flex: none", scroll.group(1),
-                      "ConfigSection 仍保留结构（供设置弹窗）：.config-section-scroll 是 flex:none")
+                        "ConfigSection 仍保留结构（供设置弹窗）：.config-section-scroll 是 flex:none")
         self.assertIn("height: auto", scroll.group(1),
-                      "ConfigSection 仍保留结构（供设置弹窗）：.config-section-scroll 是 height:auto")
+                        "ConfigSection 仍保留结构（供设置弹窗）：.config-section-scroll 是 height:auto")
         self.assertIn("overflow: visible", scroll.group(1),
-                      "ConfigSection 仍保留结构（供设置弹窗）：.config-section-scroll 是 overflow:visible")
+                        "ConfigSection 仍保留结构（供设置弹窗）：.config-section-scroll 是 overflow:visible")
         self.assertNotIn("overflow-y", scroll.group(1),
-                         ".config-section-scroll 不得再是滚动体（唯一滚动体是 .stage-scroll）")
+                        ".config-section-scroll 不得再是滚动体（唯一滚动体是 .stage-scroll）")
         # 3.6.5 的 ≤959px 特例已随 3.9.12 删除（弹窗移动端不再走它）。
         self.assertNotIn("@media (max-width: 959px)", section,
-                         "3.9.12：#46 的 ≤959px 释放块已删")
+                        "3.9.12：#46 的 ≤959px 释放块已删")
 
     def test_detail_dialog_uses_same_workbench(self):
         # 插件详情弹窗与主页是同一 PluginWorkbench（AppPage 按 onClose

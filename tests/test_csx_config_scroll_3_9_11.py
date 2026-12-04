@@ -165,7 +165,7 @@ class TestConfigDialogScrollChain3911(unittest.TestCase):
         self.assertIn("display: grid", layout, "手机端 .config-layout 须改 display:grid")
         areas = re.findall(r'"([^"]+)"', layout)
         self.assertEqual(areas, ["topbar", "sidebar", "segbar", "stage", "dock"],
-                         f"网格区域顺序须是顶栏→侧栏→segbar→内容→Dock，实为 {areas}")
+                        f"网格区域顺序须是顶栏→侧栏→segbar→内容→Dock，实为 {areas}")
         main = _rule_body(block, ".config-main")
         self.assertIsNotNone(main, "≤960px 块缺少 .config-main")
         self.assertIn("display: contents", main, "手机端 .config-main 须改 display:contents")
@@ -212,7 +212,7 @@ class TestConfigDialogScrollChain3911(unittest.TestCase):
         root = _base_rule_body(style, ".cloud-subscribe-config")
         self.assertIsNotNone(root, "缺少行首的 .cloud-subscribe-config 基规则")
         self.assertIn("height:min(800px", root.replace(" ", ""),
-                      "桌面端根节点定高须保留")
+                        "桌面端根节点定高须保留")
         self.assertIn("overflow: hidden", root, "桌面端根节点 overflow:hidden 须保留")
         shell = _base_rule_body(style, ".config-shell")
         self.assertIsNotNone(shell, "缺少行首的 .config-shell 基规则")
@@ -228,14 +228,14 @@ class TestConfigDialogScrollChain3911(unittest.TestCase):
         # 3.9.9 的 ≤960px 纵向 flex-direction:column 已由网格重排取代。
         block960 = _media_block(style, "max-width: 960px")
         self.assertIn("grid-template-areas", block960,
-                      "≤960px 下 .config-layout 须用网格区域重排，不再是 flex-direction:column")
+                        "≤960px 下 .config-layout 须用网格区域重排，不再是 flex-direction:column")
         self.assertNotIn("flex-direction: column", block960,
-                         "≤960px 块不得再有 flex-direction:column（3.9.9 纵向块已删）")
+                        "≤960px 块不得再有 flex-direction:column（3.9.9 纵向块已删）")
 
     def test_no_vuetify_override_inside_mobile_block(self):
         block = _media_block(_style_body(_read(CONFIG_VUE)), "max-width: 960px")
         self.assertNotIn(".v-", block,
-                         "≤960px 块不得写 .v- 开头的 override（联邦门禁会剥掉，进不了 dist）")
+                        "≤960px 块不得写 .v- 开头的 override（联邦门禁会剥掉，进不了 dist）")
 
 
 class TestConfigDialogFullscreen3911(unittest.TestCase):
@@ -245,13 +245,13 @@ class TestConfigDialogFullscreen3911(unittest.TestCase):
         for path in (WORKBENCH, APP_PAGE_DASHBOARD):
             source = _read(path)
             self.assertIn(':fullscreen="isMobile"', source,
-                          f"{path} 配置弹窗须保留 :fullscreen 绑定")
+                        f"{path} 配置弹窗须保留 :fullscreen 绑定")
             self.assertIn("smAndDown", source,
-                          f"{path} isMobile 须用 smAndDown（<960px），xs 只覆盖 <600px")
+                        f"{path} isMobile 须用 smAndDown（<960px），xs 只覆盖 <600px")
             self.assertNotIn("display.xs.value", source,
-                             f"{path} isMobile 不得再只用 display.xs")
+                            f"{path} isMobile 不得再只用 display.xs")
             self.assertIn("window.innerWidth <= 960", source,
-                          f"{path} 全屏断点须覆盖正好 960px 的 1px 缝")
+                        f"{path} 全屏断点须覆盖正好 960px 的 1px 缝")
 
     def test_dialog_shell_unchanged(self):
         for path in (WORKBENCH, APP_PAGE_DASHBOARD):
@@ -269,8 +269,8 @@ class TestTabSwitchScrollReset3911(unittest.TestCase):
         self.assertIsNotNone(match, "Config.vue 缺少 vue import")
         imports = script[: match.start()]
         self.assertIn("nextTick", imports,
-                      "watch([activeTab, configSubView]) 调 nextTick 却没 import，"
-                      "每次切页都抛 ReferenceError")
+                        "watch([activeTab, configSubView]) 调 nextTick 却没 import，"
+                        "每次切页都抛 ReferenceError")
 
     def test_scroll_reset_targets_stage_scroll(self):
         """3.9.12：切页/切子页后回顶——滚动体是内层 .stage-scroll
@@ -279,11 +279,11 @@ class TestTabSwitchScrollReset3911(unittest.TestCase):
         宿主齿轮直挂 ./Config 时根本没有 overlay 内容盒。"""
         config = _read(CONFIG_VUE)
         self.assertIn('stageScrollRef.value?.scrollTo({top: 0, behavior: "smooth"})', config,
-                      "切页/切子页后须调内层 .stage-scroll scrollTo 回顶")
+                        "切页/切子页后须调内层 .stage-scroll scrollTo 回顶")
         self.assertNotIn('closest?.(".v-overlay__content")', config,
-                      "回顶不得再找宿主弹窗内容盒（只在自有 v-dialog 全屏链成立）")
+                        "回顶不得再找宿主弹窗内容盒（只在自有 v-dialog 全屏链成立）")
         self.assertNotIn("overlayContent.scrollTop = 0", config,
-                         "弹窗内容盒 scrollTop 复位已删")
+                        "弹窗内容盒 scrollTop 复位已删")
 
 
 class TestVersion3911(unittest.TestCase):

@@ -137,7 +137,7 @@ class TestStageScrollOnlyScrollBody3912(unittest.TestCase):
         body = match.group(1)
         for prop in ("flex:1", "overflow-y:auto", "min-height:0"):
             self.assertIn(prop, body.replace(" ", ""),
-                          f".stage-scroll 基规则缺少 {prop}：它必须是内层滚动体")
+                        f".stage-scroll 基规则缺少 {prop}：它必须是内层滚动体")
 
     def test_root_fixed_height_92dvh_at_960px(self):
         block = _media_block(_style_body(_read(CONFIG_VUE)), "max-width: 960px")
@@ -185,7 +185,7 @@ class TestMobileGridOrder3912(unittest.TestCase):
         self.assertIsNotNone(match, "≤960px 块缺少 grid-template-areas")
         areas = re.findall(r'"([^"]+)"', match.group(1))
         self.assertEqual(areas, ["topbar", "sidebar", "segbar", "stage", "dock"],
-                         f"网格区域顺序须是顶栏→侧栏→segbar→内容→Dock，实为 {areas}")
+                        f"网格区域顺序须是顶栏→侧栏→segbar→内容→Dock，实为 {areas}")
 
     def test_config_main_display_contents_only_mobile(self):
         """display:contents 只在 ≤960px 块内：桌面端 .config-main 仍是
@@ -200,7 +200,7 @@ class TestMobileGridOrder3912(unittest.TestCase):
         self.assertIsNotNone(body, "≤960px 块缺少 .config-main")
         self.assertIn("display: contents", body, "手机端 .config-main 须改 display:contents")
         self.assertEqual(_strip_comments(style).count("display: contents"), 1,
-                         "display:contents 全文件只应出现 1 次（仅 ≤960px 块），桌面端基规则不得有")
+                        "display:contents 全文件只应出现 1 次（仅 ≤960px 块），桌面端基规则不得有")
 
     def test_stage_row_minmax_zero(self):
         block = _media_block(_style_body(_read(CONFIG_VUE)), "max-width: 960px")
@@ -235,7 +235,7 @@ class TestNavSeg3912(unittest.TestCase):
     def test_segmented_control_mounted_in_sidebar(self):
         sidebar = _read(CONFIG_SIDEBAR)
         self.assertIn('import AppleSegmentedControl from "../ui/AppleSegmentedControl.vue"',
-                      sidebar, "侧栏须引入 AppleSegmentedControl")
+                        sidebar, "侧栏须引入 AppleSegmentedControl")
         self.assertIn("<AppleSegmentedControl", sidebar, "侧栏须挂载分段器")
         self.assertIn('class="nav-seg"', sidebar, "分段器须带 .nav-seg 类")
         self.assertIn(':model-value="activeTab"', sidebar, "分段器须绑同一 activeTab")
@@ -268,7 +268,7 @@ class TestPageInfoCardAndGroupCard3912(unittest.TestCase):
     def test_info_card_renders_from_page_description(self):
         section = _read(CONFIG_SECTION)
         self.assertIn('v-if="pageDescription" class="banner info flat page-info-card"',
-                      section, "子页顶部须有信息卡（banner info 蓝卡），由 pageDescription 控制渲染")
+                        section, "子页顶部须有信息卡（banner info 蓝卡），由 pageDescription 控制渲染")
         self.assertIn("const pageDescription = computed(", section, "须有 pageDescription 计算属性")
 
     def test_page_description_fallback_chain(self):
@@ -279,7 +279,7 @@ class TestPageInfoCardAndGroupCard3912(unittest.TestCase):
         self.assertIn("firstField?.hint", section, "其次取第一组第一个字段的 hint")
         self.assertIn("first.hint", section, "再取第一组 group 的 hint")
         self.assertIn('if (props.hideInfoCard) return ""', section,
-                      "hideInfoCard 时信息卡须不渲染（内嵌片段不抢页顶）")
+                        "hideInfoCard 时信息卡须不渲染（内嵌片段不抢页顶）")
 
     def test_hide_info_card_prop_and_bindings(self):
         """内嵌到手写页的 ConfigSection 片段（搜索缓存/代理/性能/熔断、
@@ -289,9 +289,9 @@ class TestPageInfoCardAndGroupCard3912(unittest.TestCase):
         页中 115 蓝 banner）。"""
         section = _read(CONFIG_SECTION)
         self.assertIn("hideInfoCard: { type: Boolean, default: false }", section,
-                      "须有 hideInfoCard prop，默认 false")
+                        "须有 hideInfoCard prop，默认 false")
         self.assertEqual(_read(DOWNLOAD_TRANSFER).count(':hide-info-card="true"'), 1,
-                         "下载转存页的内层 ConfigSection 须关信息卡")
+                        "下载转存页的内层 ConfigSection 须关信息卡")
         self.assertGreaterEqual(_read(SEARCH_CHANNELS).count(':hide-info-card="true"'), 4,
                                 "搜索渠道页的内层 ConfigSection 片段须关信息卡")
 
@@ -300,14 +300,14 @@ class TestPageInfoCardAndGroupCard3912(unittest.TestCase):
         样式定义挂在 .csx-scope 下（联邦门禁：裸 .sgroup-card 会命中宿主）。"""
         for path in (CONFIG_SECTION, DOWNLOAD_TRANSFER, SEARCH_CHANNELS, APPLE_GROUP):
             self.assertIn('<div class="sgroup-card">', _read(path),
-                          f"{os.path.basename(path)} 每组须包进 .sgroup-card")
+                        f"{os.path.basename(path)} 每组须包进 .sgroup-card")
         css = _read(PROTOTYPE_CSS)
         match = re.search(r"\.csx-scope \.sgroup-card\s*\{([^}]*)\}", css)
         self.assertIsNotNone(match, "原型 CSS 缺少 .csx-scope .sgroup-card 规则")
         self.assertIn("background:var(--card)", match.group(1).replace(" ", ""),
-                      ".sgroup-card 须用 var(--card) 底")
+                        ".sgroup-card 须用 var(--card) 底")
         self.assertIn("border-radius:14px", match.group(1).replace(" ", ""),
-                      ".sgroup-card 须是 14px 圆角")
+                        ".sgroup-card 须是 14px 圆角")
 
 
 class TestOverlayDeadRulesRemoved3912(unittest.TestCase):
@@ -321,7 +321,7 @@ class TestOverlayDeadRulesRemoved3912(unittest.TestCase):
         config = _read(CONFIG_VUE)
         marker = ":global(.v-overlay__content:has(.cloud-subscribe-config))"
         self.assertEqual(config.count(marker), 1,
-                         f"只应剩 1 条 {marker}（≤768px 尺寸规则），两条 overflow 死规则须删掉")
+                        f"只应剩 1 条 {marker}（≤768px 尺寸规则），两条 overflow 死规则须删掉")
         idx = config.find(marker)
         brace = config.find("{", idx)
         depth = 0
@@ -341,7 +341,7 @@ class TestOverlayDeadRulesRemoved3912(unittest.TestCase):
     def test_scroll_reset_no_longer_targets_overlay(self):
         config = _read(CONFIG_VUE)
         self.assertNotIn('const overlayContent = configRootRef.value?.closest?.(".v-overlay__content")',
-                         config, "3.9.11 的弹窗内容盒回顶代码已删（宿主齿轮直挂时根本没有 overlay 内容盒）")
+                        config, "3.9.11 的弹窗内容盒回顶代码已删（宿主齿轮直挂时根本没有 overlay 内容盒）")
         self.assertNotIn("overlayContent.scrollTop = 0", config, "弹窗内容盒 scrollTop 复位已删")
 
 
@@ -351,9 +351,9 @@ class TestScrollResetTargetsStageScroll3912(unittest.TestCase):
     def test_main_tab_switch_scrolls_stage_scroll(self):
         config = _read(CONFIG_VUE)
         self.assertIn('stageScrollRef.value?.scrollTo({top: 0, behavior: "smooth"})', config,
-                      "切页/切子页后须调内层 .stage-scroll scrollTo 回顶")
+                        "切页/切子页后须调内层 .stage-scroll scrollTo 回顶")
         self.assertIn("watch([activeTab, configSubView]", config,
-                      "回顶须挂在主页签 + 二级子页签的 watch 上")
+                        "回顶须挂在主页签 + 二级子页签的 watch 上")
 
     def test_third_level_subtab_scrolls_stage_scroll(self):
         """三级子页签切页回顶——115STRM 没有第三级，这是 CSX 自己的补齐：
@@ -362,12 +362,12 @@ class TestScrollResetTargetsStageScroll3912(unittest.TestCase):
         不到滚动体时不做事。"""
         section = _read(CONFIG_SECTION)
         self.assertIn('tabContentRef.value?.closest?.(".stage-scroll")?.scrollTo({top: 0, behavior: "smooth"})',
-                      section, "三级子页签须经最近祖先 .stage-scroll 回顶")
+                        section, "三级子页签须经最近祖先 .stage-scroll 回顶")
         self.assertIn("function scrollStageToTop()", section, "须有 scrollStageToTop")
         watch_idx = section.find("watch(activeSubtab")
         self.assertGreater(watch_idx, 0, "须有 activeSubtab 的 watch")
         self.assertIn("scrollStageToTop()", section[watch_idx : watch_idx + 400],
-                      "三级子页签切换时须调 scrollStageToTop")
+                        "三级子页签切换时须调 scrollStageToTop")
 
 
 class TestVersion3912(unittest.TestCase):

@@ -287,7 +287,7 @@ class TestMobileLayout(unittest.TestCase):
         # 内层唯一滚动体 .stage-scroll；ConfigSection 两层容器只做
         # min-height:0 + overflow:visible。
         self.assertNotIn("@media (max-width: 959px)", section,
-                         "3.6.5 的 ≤959px 外层滚动规则已随 3.9.12 删除")
+                        "3.6.5 的 ≤959px 外层滚动规则已随 3.9.12 删除")
         scroll = re.search(r"\.config-section-scroll\s*\{([^}]*)\}", section)
         self.assertIsNotNone(scroll, "缺少 .config-section-scroll 基规则")
         self.assertIn("overflow: visible", scroll.group(1))

@@ -511,7 +511,7 @@ class TestWindowShellAndMobileScroll3910(unittest.TestCase):
         self.assertIn("display: grid", layout, "手机端 .config-layout 须改 display:grid")
         areas = re.findall(r'"([^"]+)"', layout)
         self.assertEqual(areas, ["topbar", "sidebar", "segbar", "stage", "dock"],
-                         f"网格区域顺序须是顶栏→侧栏→segbar→内容→Dock，实为 {areas}")
+                        f"网格区域顺序须是顶栏→侧栏→segbar→内容→Dock，实为 {areas}")
         main = _last_rule_body(block, ".config-main")
         self.assertIsNotNone(main, "Config.vue ≤960px 缺少 .config-main 规则体")
         self.assertIn("display: contents", main, "手机端 .config-main 须改 display:contents")
