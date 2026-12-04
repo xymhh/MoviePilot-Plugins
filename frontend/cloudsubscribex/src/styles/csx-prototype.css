@@ -34,9 +34,11 @@
    --------------------------------------------------------------------------
    其余提醒：.window/.btn/.badge/.hidden 等仍是裸类选择器（按任务要求
    原样保留，门禁不拦这类选择器）；移植工只在 .csx-scope 根容器内使用
-   它们，不得把原型类挂到宿主元素上。Tailwind 工具类见 tailwind.config.js。
+   它们，不得把原型类挂到宿主元素上。3.9.10：Tailwind 已下线
+   （tailwind.config.js / tailwind.css 与 postcss 链一并删除），模板与
+   自研 CSS 均不使用 Tailwind 工具类。
    本文件刻意不走 prettier：任何格式化都会破坏与原型的逐字节一致。
-   引入顺序（main.js）：tailwind.css → 本文件 → csx-theme.css。
+   引入顺序（main.js）：本文件 → csx-theme.css。
    ========================================================================== */
 
       .csx-scope{
@@ -602,8 +604,12 @@
    (3) 顶栏标题断行：正文 `.topbar h1` 是 flex + flex-wrap:wrap，
    标题文本是匿名 flex 项，窄屏下先被压到 1 字宽再逐字断行
    （“网盘订/阅助手”）。修：h1 改 nowrap，标题文本包 span 后
-   nowrap + flex:none，徽章 flex:none；≤599px 顶栏不换行，
-   两操作按钮只留图标（文字用 title 属性保留，见 CsxWindow）。
+   nowrap + flex:none，徽章 flex:none。
+   3.9.10（C lane）已废止本区原先的补救：≤599px 顶栏不换行 +
+   操作按钮只留图标（见下文被删的两条规则）——原型空间验证的
+   做法是操作区整行换行到第二行（3.9.10 区 @media ≤700px），
+   标题行只剩图标 + 标题 + 徽标，按钮恢复文字，顶栏总高约
+   104–110px；nowrap + 图标化与该做法冲突，故删除。
    (4) Dock 截断：正文 `.dock` 虽有 overflow-x:auto，但无
    min-width:0 / width 约束，宿主弹窗内容盒比视口窄时 Dock 跟着
    窗体变宽，内容不溢出 Dock 本身、滚动不触发，末尾按钮落在
@@ -635,13 +641,82 @@
   .tile{ flex-wrap:wrap; row-gap:4px; padding:9px 10px; }
   .tile .tn{ flex:1 1 auto; }
   .tile .badge{ padding:2px 7px; font-size:.7rem; }
-  .topbar{ flex-wrap:nowrap; gap:8px; }
   .topbar h1{ font-size:.95rem; }
-  /* 窄屏顶栏操作按钮只留图标：标题 6 字 + 已启用徽章 + 两图标
-     在 390px 下约 300px 可放下；文字由按钮 title 属性保留。 */
-  .topbar .actions .btn:not(.icon){ min-width:30px; width:30px; padding:4px 0; }
-  .topbar .actions .btn > span:not(.btn-ico){ display:none; }
+  /* 3.9.10：删 3.9.9 的 `.topbar{flex-wrap:nowrap}` 与操作按钮图标化
+     两条规则（`.actions .btn:not(.icon)` 缩 30px + 藏 span 文本）——
+     与 3.9.10 区“操作区整行换行”冲突：按钮已有整行宽度，文字须保留。 */
   .dock{ padding:10px 12px; gap:6px; }
   .dock .btn{ padding:6px 12px; font-size:.8rem; }
   .dock .dock-note{ display:none; }
+}
+
+/* ==========================================================================
+   3.9.10 C lane — 自研 CSS 收敛 + 手机端窗口 / 文档滚动（原型空间验证版）。
+   只改样式，不改 Vue 逻辑、不改后端、不增删改配置键。
+   类名映射（任务书的 .p115-* 是 115STRM 侧名字，插件内活用的等价类）：
+     .p115-window      → .window（CsxWindow.vue 根，class="csx-scope window"）
+     .p115-scroll      → .scroll（同 .csx-window-body，CsxWindow 内容区）
+     .p115-config-body → .config-body（Config.vue .config-layout）
+     .p115-stage       → .stage（Config.vue .config-main-body）
+     .p115-stage-scroll→ .stage-scroll
+     .p115-dock        → .dock（CsxWindow footer / 配置页底部栏）
+     .p115-actions     → .topbar .actions
+   本区新增规则一律挂在 .csx-scope 下（窗口本身用 .csx-scope.window，
+   其余用 .csx-scope 后代选择器）；正文逐字节区一行未动。
+   --------------------------------------------------------------------------
+   (1) 窗口外壳 flex:none：桌面固定高度（正文 .window height:85vh）
+   不得再被父级 flex 压掉。CsxWindow.vue scoped 的 .window{height:100%}
+   仍以父级定高为准，这里只锁 flex，不动高度。
+   (2) ≤700px 文档滚动：窗口自然高度（height:auto、overflow:visible），
+   .scroll / .config-body / .stage / .stage-scroll 全部解除 flex/overflow
+   约束，文档成为唯一滚动体；.dock 改 position:sticky、bottom:0 吸底。
+   桌面端（>700px）保持窗口式布局与内层滚动不变。
+   height/overflow/flex 上的 !important 只为压过 CsxWindow.vue scoped
+   的 .window{height:100%; max-height:100%}（特异度 0,2,0，高于本区
+   同类裸类规则）；只在 ≤700px 内生效，桌面端无影响。
+   (3) 窄屏顶栏：.topbar .actions 在 ≤700px 整行换行（flex-basis:100%），
+   标题行只剩图标 + 标题 + 徽标、正常横排；顶栏总高约 104–110px
+   （padding 12+8，标题行 38，行间距 12，按钮行 34），与原型空间
+   验证值同一量级（~122px）。3.9.9 的 nowrap + 按钮图标化已删除，
+   标题不竖排的保护（h1 nowrap、.csx-title-text nowrap）保留。
+   未决（不在本 lane 文件射程内，见汇报）：Config.vue scoped 的
+   .config-shell/.config-layout/.config-main（flex:1 1 auto +
+   overflow:hidden + 定高）与 v-overlay 内容盒的 overflow:hidden
+   !important 仍把配置弹窗锁在窗口式内层滚动——本区对 .config-body /
+   .stage / .stage-scroll 的释放只在非弹窗挂载时生效；弹窗链须 Vue
+   lane 接。另宿主整页 ≤700px 时是否可文档滚动，须真机验证。
+   ========================================================================== */
+.csx-scope.window{ flex:none; }
+
+@media (max-width:700px){
+  .csx-scope.window{
+    width:100%; height:auto !important; max-height:none !important;
+    overflow:visible !important; flex:none !important;
+  }
+  .csx-scope .view{
+    flex:none !important; height:auto !important; overflow:visible !important;
+  }
+  .csx-scope .scroll{
+    flex:none !important; height:auto !important; min-height:0;
+    overflow:visible !important;
+  }
+  .csx-scope .config-body{
+    flex:none !important; height:auto !important; overflow:visible !important;
+  }
+  .csx-scope .stage{
+    flex:none !important; height:auto !important; overflow:visible !important;
+  }
+  .csx-scope .stage-scroll{
+    flex:none !important; height:auto !important; overflow:visible !important;
+  }
+  /* Dock 吸底：sticky bottom:0，随文档滚动吸在视口底部；横向仍可滚动
+     （正文 overflow-x:auto 保留，3.9.5 单行 Dock 不动）。 */
+  .csx-scope .dock{
+    position:sticky; bottom:0; z-index:5;
+  }
+  /* 窄屏顶栏：操作区整行换行到第二行，标题与徽标正常横排。 */
+  .csx-scope .topbar{ flex-wrap:wrap; }
+  .csx-scope .topbar .actions{
+    flex:1 1 100%; margin-left:0; justify-content:flex-end; flex-wrap:wrap;
+  }
 }

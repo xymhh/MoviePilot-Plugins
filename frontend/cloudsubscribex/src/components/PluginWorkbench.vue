@@ -11,7 +11,7 @@
     subtitle="点击任意状态或功能模块即可直达对应配置分组"
     :enabled="tabConfig.enabled !== false"
     :on-close="isHostDialogPage ? closeHostDialog : null"
-    :class="['cloud-app-page', { 'is-host-dialog-page': isHostDialogPage }]">
+    :class="['cloud-app-page']">
     <template #actions>
       <button type="button" class="btn subtle sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
         <span class="btn-ico" v-html="ico('refresh')" />
@@ -1199,87 +1199,17 @@ async function clearCache(categories) {
    全站唯一实际滚动区是 CsxWindow 的 .csx-window-body（顶栏固定在它之外
    的外层 flex 列里，不跟内容走）；.workspace-body 在它里面按内容撑开，
    不内滚；不锁 html/body 滚动，表格与卡片内部不另设滚动区。
-   3.8.1：.cloud-app-page 不再叠加 gap/padding-top——它直接落在
-   .csx-window 根元素上，16px 顶衬 + 12px 三段间距会把窗壳顶出内边距，
-   窗口自己的 flex 列（header/body/footer）已够用。 */
+   3.9.10：.cloud-app-page 只剩中性盒模型——它直接落在 CsxWindow 根
+   元素上；窗壳的 flex 列与固定高度（桌面 85vh / 手机 100dvh、
+   flex:none）由原型 .window 与 styles 文件统一给，本文件不再写
+   display:flex / height:100% / Vuetify 主题色去覆盖它（scoped 特异
+   度会把 C lane 的固定高度堵死）；颜色由 .csx-scope 的原型 token 给。
+   3.9.8 前的自带顶栏（.app-header/.app-identity/.enabled-chip 等）
+   已随顶栏搬进 CsxWindow 删除，对应旧样式一并清掉。 */
 .cloud-app-page {
-  display: flex;
   box-sizing: border-box;
   min-width: 0;
-  height: 100%;
-  max-height: 100%;
   min-height: 0;
-  flex-direction: column;
-  color: rgb(var(--v-theme-on-background));
-}
-
-.cloud-app-page.is-host-dialog-page {
-  height: 100%;
-  max-height: 100%;
-}
-
-.close-action {
-  flex: 0 0 auto;
-}
-
-.app-header,
-.app-identity {
-  display: flex;
-  align-items: center;
-}
-
-.app-header {
-  flex: 0 0 auto;
-  justify-content: space-between;
-  gap: 16px;
-  min-width: 0;
-  /* 3.7.3：顶栏左右留白——外层 AppPage 的 padding: 0 与本组件此前无
-     padding，让顶栏在窄屏下贴边；gutter 与内容区一致（16px，≤959px 12px），
-     不靠宿主 Vuetify .v-container（生产构建不带 vuetify/styles）。 */
-  padding-inline: 16px;
-}
-
-.app-identity {
-  min-width: 0;
-  gap: 10px;
-  flex: 1 1 auto;
-}
-
-.identity-text {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.identity-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* 3.7.5：顶栏已启用徽标——success tonal chip + 6px 绿圆点（115STRM
-   首页截图同款）；版本 chip 与副文已删，对应旧样式一并清掉。 */
-.enabled-chip {
-  flex-shrink: 0;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.enabled-dot {
-  width: 6px;
-  height: 6px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: rgb(var(--v-theme-success));
-  flex-shrink: 0;
-}
-
-.app-identity h1 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 650;
-  line-height: 1.3;
-  letter-spacing: 0;
 }
 
 .workspace-body {
@@ -1370,49 +1300,6 @@ async function clearCache(categories) {
   height: 15px;
 }
 
-.pane-nav-action-btn {
-  min-height: 36px;
-  padding-inline: 10px;
-  font-size: 0.85rem;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.dialog-card {
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16);
-}
-
-@media (max-width: 959px) {
-  /* 3.8.1：.cloud-app-page 不再叠加 gap/padding-top（见主样式注释）；
-     顶栏留白由 .csx-window-header 的 padding 给，不再这里补。 */
-  .app-header {
-    align-items: flex-start;
-    padding-inline: 12px;
-  }
-}
-
-@media (max-width: 600px) {
-  .app-header {
-    align-items: center;
-    gap: 8px;
-  }
-
-  .app-identity {
-    flex: 1 1 auto;
-    gap: 6px;
-    overflow: hidden;
-    min-width: 0;
-  }
-
-  .app-identity h1 {
-    font-size: 0.95rem;
-  }
-
-  .app-identity p {
-    display: none;
-  }
-}
-
 /* 3.7.6：页签切换条已删（3.7.2 的移动端页签箭头 / 44px 触控规则随之
    清掉）；保存条 safe-area 与窄屏 gutter 保留。 */
 @media (max-width: 959px) {
@@ -1420,12 +1307,6 @@ async function clearCache(categories) {
     /* 3.8.1：横向留白由窗体给，这里只补纵向；底部 72px 预留随
        in-flow Dock 不再需要（Dock 在窗体页脚，不会盖住内容）。 */
     padding: 8px 0 4px;
-  }
-  .app-header {
-    gap: 8px;
-  }
-  .app-identity p {
-    display: none;
   }
 }
 </style>

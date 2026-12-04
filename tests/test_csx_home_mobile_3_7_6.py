@@ -300,7 +300,7 @@ class TestModuleTilesEnabledOnly376(unittest.TestCase):
         self.assertIn("ico(tileIcon(item.value))", template, "tile 图标仍是 18px 原型 SVG")
         proto = _read(PROTO_CSS)
         self.assertIn(".tile .ti{ width:18px; height:18px;", proto, "tile 图标仍是 18px")
-        self.assertIn("grid-template-columns: repeat(auto-fill, minmax(195px, 1fr))", theme, "桌面 tile 网格不动")
+        self.assertIn("grid-template-columns: repeat(auto-fill, minmax(min(195px, 100%), 1fr))", theme, "桌面 tile 网格不动")
         self.assertIn("repeat(2, minmax(0, 1fr))", theme, "≤599px 仍是 2 列")
 
 

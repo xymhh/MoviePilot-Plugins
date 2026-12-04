@@ -214,17 +214,31 @@ class TestWorkbenchGutters(unittest.TestCase):
         workbench = _read(WORKBENCH)
         style = _style_text(workbench)
         # 3.7.6：页签切换条已删，.workspace-tabs-wrap 不再有样式规则。
-        # 3.8.1：顶栏横向 gutter 仍写死 16px（.app-header padding-inline）；
-        # 七页签 pane 不再写横向 padding（横向留白由 .csx-window-body 的
-        # 16px 给，只补纵向 10px 0 8px）；.cloud-app-page 不再叠加
-        # gap/padding-top。
+        # 3.9.10：顶栏已搬进 CsxWindow（header.topbar，样式在原型
+        # csx-prototype.css，不再是工作台 scoped 的 .app-header）；
+        # 顶栏横向 gutter 仍显式写死（原型 .topbar padding 14px 18px
+        # 10px，左右 18px）；七页签 pane 与仪表盘共用主题
+        # .csx-window-body 的 16px 横向 gutter（pane 只补纵向
+        # 10px 0 8px，不再自写横向，不与窗体叠加）；.cloud-app-page
+        # 不再叠加 gap/padding-top。
+        # 注意：顶栏 18px 与窗体 16px 不再是同一数值——原型顶栏与窗体
+        # 各按原型值写死，本测试只锁“各自显式、单处给、不叠加”，
+        # 不再断言两者数值相等。
         self.assertNotIn(".workspace-tabs-wrap", workbench, "3.7.6 页签切换条已删")
-        header = _rule_body(style, ".app-header")
-        self.assertIsNotNone(header, "顶栏（.app-header）应有样式规则")
+        self.assertIsNone(_rule_body(style, ".app-header"), "3.9.10 旧顶栏样式已随顶栏搬走")
+        proto = _read(PROTO_CSS)
+        header = _rule_body(proto, ".topbar")
+        self.assertIsNotNone(header, "顶栏（原型 .topbar）应有样式规则")
         sides = _padding_sides(header)
         self.assertIn("left", sides, "顶栏必须显式声明横向 padding")
-        self.assertEqual(sides["left"], 16, "顶栏桌面横向 gutter 应为 16px")
-        self.assertEqual(sides["right"], 16)
+        self.assertEqual(sides["left"], 18, "顶栏桌面横向 gutter 应为原型 18px")
+        self.assertEqual(sides["right"], 18)
+        theme = _read(THEME_CSS)
+        window_body = _rule_body(theme, ".csx-window-body")
+        self.assertIsNotNone(window_body, "窗体（.csx-window-body）应有样式规则")
+        window_sides = _padding_sides(window_body)
+        self.assertEqual(window_sides["left"], 16, "页签与面板共用的窗体横向 gutter 应为 16px")
+        self.assertEqual(window_sides["right"], 16)
         pane = _rule_body(style, ".workspace-pane")
         self.assertIsNotNone(pane, "七页签 pane（.workspace-pane）应有样式规则")
         self.assertIn("padding: 10px 0 8px", pane, "pane 只补纵向，横向由窗体给")
@@ -238,16 +252,24 @@ class TestWorkbenchGutters(unittest.TestCase):
         style = _style_text(workbench)
         bodies = _media_bodies(style, NARROW_QUERY)
         self.assertTrue(bodies, "应有 ≤959px 媒体查询")
-        # 3.7.6：页签栏已删，不再断言其窄屏 padding。3.8.1：顶栏窄屏
-        # 横向 gutter 仍是 12px（.app-header padding-inline）；pane
+        # 3.7.6：页签栏已删，不再断言其窄屏 padding。3.9.10：顶栏窄屏
+        # 横向 gutter 仍是 12px（原型 .topbar ≤700px 规则）；pane
         # 只补纵向（8px 0 4px）；.cloud-app-page 不再叠加顶部留白。
         self.assertNotIn(".workspace-tabs-wrap", workbench, "3.7.6 页签切换条已删")
+        # 3.9.10：顶栏已搬出工作台（旧 .app-header 规则已删），≤959px
+        # 下的顶栏横向 padding 改由原型 .topbar 给：桌面 18px 一直
+        # 用到 700px，≤700px 收成 12px（原型 @media (max-width:700px)，
+        # padding 12px 12px 8px）；390px 下顶栏左右仍留 12px，不贴边。
+        self.assertIsNone(_rule_body(style, ".app-header"), "3.9.10 旧顶栏样式已随顶栏搬走")
+        proto = _read(PROTO_CSS)
+        narrow_topbar = _media_bodies(proto, "max-width:700px")
+        self.assertTrue(narrow_topbar, "原型应有 ≤700px 媒体查询")
         sides: dict[str, float] = {}
-        for media_body in bodies:
-            rule = _rule_body(media_body, ".app-header")
+        for media_body in narrow_topbar:
+            rule = _rule_body(media_body, ".topbar")
             if rule is not None:
                 sides.update(_padding_sides(rule))
-        self.assertIn("left", sides, "≤959px 下顶栏仍须显式横向 padding")
+        self.assertIn("left", sides, "≤700px 下顶栏仍须显式横向 padding")
         self.assertEqual(sides["left"], 12, "390px 下顶栏左右留 12px，不贴边")
         self.assertEqual(sides["right"], 12)
         panes = [
@@ -404,7 +426,7 @@ class TestHomeSectionOrder115Strm(unittest.TestCase):
         self.assertIn('<ModuleNavCard :items="moduleNavItems"', page)
         self.assertIn('@navigate="navTo"', page, "格子点按仍经 navTo 切页签")
         theme = _read(THEME_CSS)
-        self.assertIn("grid-template-columns: repeat(auto-fill, minmax(195px, 1fr))", theme)
+        self.assertIn("grid-template-columns: repeat(auto-fill, minmax(min(195px, 100%), 1fr))", theme)
 
 
 class TestKeptBehavior373(unittest.TestCase):
@@ -473,10 +495,10 @@ class TestKeptBehavior373(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.8.6 升版：version.py / package.v3.json 与本文件断言一起翻到 3.8.6。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.9"', version_py)
+        self.assertIn('VERSION = "3.9.10"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.9")
+        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.10")
         notes = package["CloudSubscribeX"]["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 

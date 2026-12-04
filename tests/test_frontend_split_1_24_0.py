@@ -112,18 +112,30 @@ class ConfigSplitTest(unittest.TestCase):
         self.assertIn('@click="emit(\'nav-click\'', sidebar)
 
     def test_dialog_children_own_their_dialogs(self):
+        # 3.9.10：四个子弹层已改原型自研弹层（Teleport 到 body +
+        # .overlay 壳 + 各自专属 .sheet，不再是 v-dialog 的 *-dialog
+        # 根类）。每子弹层仍拥有自己的弹层壳与内容接线。
         source_test = _config_child("ConfigSourceTestDialog.vue")
-        self.assertIn('class="source-test-dialog"', source_test)
+        self.assertNotIn("<v-dialog", source_test, "搜索测试弹窗已换原型 SHEET")
+        self.assertIn('Teleport to="body"', source_test)
+        self.assertIn('class="sheet source-test-sheet"', source_test)
         self.assertIn("search-tmdb", source_test)
         self.assertIn("tmdbCandidates", source_test)
         autosub = _config_child("ConfigAutoSubscribeTestDialog.vue")
-        self.assertIn('class="auto-subscribe-test-dialog"', autosub)
+        self.assertNotIn("<v-dialog", autosub, "榜单测试弹窗已换原型 SHEET")
+        self.assertIn('Teleport to="body"', autosub)
+        self.assertIn('class="sheet auto-subscribe-test-sheet"', autosub)
         self.assertIn("providerName", autosub)
         preview = _config_child("ConfigResourcePreviewDialog.vue")
-        self.assertIn('class="resource-preview-dialog"', preview)
+        self.assertNotIn("<v-dialog", preview, "资源预览弹窗已换原型 SHEET")
+        self.assertIn('Teleport to="body"', preview)
+        self.assertIn('class="sheet source-preview-sheet"', preview)
         self.assertIn("previewBreadcrumbs", preview)
         self.assertIn("function formatPreviewSize", preview)
         unlock = _config_child("ConfigUnlockDialog.vue")
+        self.assertNotIn("<v-dialog", unlock, "解锁确认弹窗已换原型 SHEET")
+        self.assertIn('Teleport to="body"', unlock)
+        self.assertIn('class="sheet unlock-sheet"', unlock)
         self.assertIn("unlockItem", unlock)
         self.assertIn("confirm-unlock", unlock)
 

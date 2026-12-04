@@ -61,6 +61,10 @@ COMPONENTS = os.path.join(
     REPO_ROOT, "frontend", "cloudsubscribex", "src", "components"
 )
 WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
+CSX_WINDOW = os.path.join(COMPONENTS, "CsxWindow.vue")
+PROTO_CSS = os.path.join(
+    REPO_ROOT, "frontend", "cloudsubscribex", "src", "styles", "csx-prototype.css"
+)
 
 # 3.7.7：七模块标题统一 4 字（Howard 22:31 反馈标题字数不一看着别扭）。
 TAB_TITLES = {
@@ -165,14 +169,37 @@ class TestHeaderCsxWindow(unittest.TestCase):
         )
 
     def test_title_no_longer_truncated(self):
+        # 3.9.10：标题已搬进 CsxWindow 的原型顶栏（header.topbar），
+        # 不再是工作台 scoped 的 .app-identity h1。防截断的方向也
+        # 反过来了：旧行为是标题可换行、不得省略；新行为是标题文本
+        # 包进 .csx-title-text 后强制 nowrap + flex:none（窄屏下
+        # 也不逐字竖排），徽章/操作区换行承接宽度——标题本身仍不
+        # 省略：.csx-title-text 与 .topbar h1 里都没有 ellipsis。
         workbench = _read(WORKBENCH)
         self.assertNotIn("text-truncate", workbench, "标题截断类已去掉")
-        style = _style(workbench)
-        h1_rule = re.search(r"\.app-identity h1\s*\{([^}]*)\}", style)
-        self.assertIsNotNone(h1_rule, "标题样式规则仍在")
-        self.assertNotIn("white-space: nowrap", h1_rule.group(1), "标题不再强制不换行")
-        self.assertNotIn(
-            "text-overflow: ellipsis", h1_rule.group(1), "标题不再省略"
+        window = _read(CSX_WINDOW)
+        self.assertIn(
+            '<span class="csx-title-text">', _template(window), "顶栏标题应包在 .csx-title-text 里"
+        )
+        proto = _read(PROTO_CSS)
+        title_rule = re.search(r"\.csx-title-text\s*\{([^}]*)\}", proto)
+        self.assertIsNotNone(title_rule, "原型应有 .csx-title-text 规则")
+        self.assertIn("white-space:nowrap", title_rule.group(1), "标题不换行（防逐字竖排）")
+        self.assertIn("flex:none", title_rule.group(1), "标题不被顶栏 flex 压扁")
+        self.assertNotIn("text-overflow", title_rule.group(1), "标题不省略")
+        self.assertNotIn("overflow:hidden", title_rule.group(1), "标题不裁切")
+        h1_rules = re.findall(r"\.topbar h1\s*\{([^}]*)\}", proto)
+        self.assertTrue(h1_rules, "原型应有 .topbar h1 规则")
+        wrap_rules = [body for body in h1_rules if "flex-wrap" in body]
+        self.assertTrue(wrap_rules, "原型应有 .topbar h1 的 flex-wrap 规则")
+        self.assertIn(
+            "flex-wrap:nowrap",
+            wrap_rules[-1],
+            "标题行最后生效的 flex-wrap 应是不换行（防逐字竖排）",
+        )
+        self.assertTrue(
+            all("text-overflow" not in body for body in h1_rules),
+            "标题行任何一档都不省略",
         )
         # 3.9.5：七页签导航栏标题（.pane-nav-title）按设计省略，与顶栏
         # 标题不截断是两回事，不再全文件禁 ellipsis。

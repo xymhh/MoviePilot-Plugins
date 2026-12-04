@@ -156,17 +156,29 @@ class HomeScrollTests(unittest.TestCase):
         )
 
     def test_window_body_is_scroll_region_on_mobile(self):
-        # 3.8.1：移动端 500px 下同理。
-        value = _effective_overflow_y(THEME, ".csx-window-body", 500)
-        self.assertIn(
-            value,
-            ("auto", "scroll"),
-            f"移动端唯一滚动区必须是 overflow-y: auto/scroll，现为 {value}",
+        # 3.9.10（C lane，原型空间验证版）：移动端 ≤700px 改走文档滚动，
+        # 内层滚动区全部解除——.csx-window-body 与 .csx-stage-scroll 在
+        # 500px 下都是 overflow: visible，文档是唯一滚动区；桌面端
+        # （1200px）内层滚动不变，仍是 overflow-y: auto。
+        self.assertEqual(
+            _effective_overflow_y(THEME, ".csx-window-body", 500),
+            "visible",
+            "移动端 ≤700px 下窗体内容区解除内层滚动，文档滚动",
+        )
+        self.assertEqual(
+            _effective_overflow_y(THEME, ".csx-stage-scroll", 500),
+            "visible",
+            "移动端 ≤700px 下设置滚动区解除内层滚动",
         )
         self.assertEqual(
             _effective_overflow_y(STYLE, ".workspace-body", 500),
             "visible",
             "移动端工作区主体只撑开，不内滚",
+        )
+        self.assertEqual(
+            _effective_overflow_y(THEME, ".csx-window-body", 1200),
+            "auto",
+            "桌面端内层滚动不变，唯一滚动区仍是 .csx-window-body",
         )
 
     def test_no_bento_scroll_region_remains(self):

@@ -6,8 +6,10 @@
   单行横向滚动，样式即原型 .dock）。
   与原型的两处有意偏差（宿主适配，非原型缺失）：
   - .window 的演示尺寸（width min(1280px,100vw-24px) / height 85vh）不
-    适用宿主弹窗/整页挂载：本文件 scoped 样式把它改成 width/height 100%，
-    高度由 AppPage/AppPageDashboard 的 calc(100dvh-64px/48px) 根约束给；
+    直接适用宿主弹窗/整页挂载：窗壳固定高度（桌面 85vh / 手机
+    100dvh、flex:none）由 styles 文件统一给（3.9.10 C lane），本文件
+    不再用 scoped 样式写死 width/height:100% 去覆盖它；挂载根高度
+    仍由 AppPage/AppPageDashboard 的 calc(100dvh-64px/48px) 给。
     玻璃、圆角 22px、阴影、顶光全部保留原型值。
   - 顶栏只有“已启用”徽章：原型 H-1 如此，3.9.7 的“任务运行中”蓝徽章是
     线上多余项，已删（taskRunning prop 同步删除；运行态仍在系统状态卡
@@ -86,15 +88,15 @@ defineExpose({ scrollBodyToTop })
 </script>
 
 <style scoped>
-/* 宿主适配：原型 .window 的演示尺寸（min(1280px,100vw-24px) / 85vh）
-   不适用——宿主弹窗/整页挂载要求窗壳填满父级给的高度（AppPage 的
-   calc(100dvh-64px)，弹窗模式 calc(100dvh-48px)）。只改尺寸，
-   玻璃 blur(22px) saturate(170%)、圆角 22px、阴影、::before 顶光
-   全部留在 styles/csx-prototype.css 的原型值上不动。 */
+/* 3.9.10：窗壳尺寸不再由本文件 scoped 样式定——原型 .window
+   （styles/csx-prototype.css）与宿主适配的固定高度（桌面 85vh /
+   手机 100dvh、flex:none）由 styles 文件统一给；本文件此前写死
+   的 width/height:100% 会以 scoped 特异度压住 styles 的规则，
+   把 C lane 的固定高度堵死，故删掉，只留 min-width:0（3.9.9：
+   宿主弹窗内容盒比视口窄时，窗壳不得被内容最小宽顶宽，否则顶栏
+   / Dock 的可见宽失真、Dock 横向滚动触发不了）。玻璃、圆角 22px、
+   阴影、::before 顶光全部留在原型 CSS 的值上不动。 */
 .window {
-  width: 100%;
-  height: 100%;
-  max-height: 100%;
   /* 3.9.9：宿主弹窗内容盒比视口窄时，窗壳不得被内容最小宽顶宽——
      顶栏/Dock 的可见宽以此为准，否则 Dock 滚动触发不了、末尾按钮
      落在视口外被裁（手机 886×1920 复现 (4)）。 */

@@ -40,9 +40,15 @@
       </span>
     </button>
 
-    <!-- 弹窗多选选择器 -->
-    <v-dialog v-model="dialogVisible" max-width="620" scrollable :content-class="dialogContentClass">
-      <v-card class="multi-select-dialog rounded-xl overflow-hidden">
+    <!-- 弹窗多选选择器（3.9.10：原型自研弹层 Teleport + .overlay/.sheet，
+      v-dialog/v-card 外壳已删；旧 max-width="620" 的等宽在 sheet 上保留） -->
+    <Teleport to="body">
+      <div
+        v-if="dialogVisible"
+        class="overlay csx-scope"
+        :data-csx-theme="themeMode"
+        @click.self="dialogVisible = false">
+        <div class="sheet multi-select-sheet" role="dialog" aria-modal="true">
         <div class="sheet-head">
           <v-icon :icon="field.icon || 'mdi-checkbox-multiple-marked-outline'" size="18" />
           <h3>{{ field.label }}</h3>
@@ -175,15 +181,16 @@
             确定
           </button>
         </div>
-      </v-card>
-    </v-dialog>
+      </div>
+    </div>
+  </Teleport>
   </div>
 </template>
 
 <script setup>
 import {computed, ref} from "vue";
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
-const { dialogContentClass } = useCsxHostTheme();
+const { themeMode } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: {
@@ -460,10 +467,14 @@ function clearSelection() {
 </script>
 
 <style scoped>
-/* 3.9.8：多选弹窗按复刻原型 .sheet 样式重做（.sheet-head 渐变头 +
-   .sheet-body + .sheet-foot 玻璃底；触发器 .field、已选 .chip、徽章
-   .badge、按钮 .btn/.mini-btn）。选项双列网格与全选/反选/清空、
-   自定义添加与临时勾选逻辑全部保留；v-dialog 外壳不变。 */
+/* 3.9.10：多选弹窗改原型自研弹层（Teleport + .overlay/.sheet；
+   v-dialog/v-card 外壳已删，旧 max-width="620" 的等宽在
+   .multi-select-sheet 里保留）。触发器 .field、已选 .chip、徽章
+   .badge、按钮 .btn/.mini-btn。选项双列网格与全选/反选/清空、
+   自定义添加与临时勾选逻辑全部保留。 */
+.multi-select-sheet {
+  width: min(620px, 100%);
+}
 .multi-select-dialog-field {
   width: 100%;
 }

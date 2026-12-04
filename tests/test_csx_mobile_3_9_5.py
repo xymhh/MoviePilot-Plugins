@@ -267,9 +267,23 @@ class TestPaneNavBar(unittest.TestCase):
         back = _rule_body(css, ".pane-nav-bar > .btn")
         self.assertIsNotNone(back, "导航栏按钮应有 flex-shrink 规则")
         self.assertIn("flex-shrink: 0", back, "返回按钮不被挤")
-        action = _rule_body(css, ".pane-nav-action-btn")
-        self.assertIsNotNone(action, "应有 .pane-nav-action-btn 规则")
-        self.assertIn("flex-shrink: 0", action, "本页操作按钮不被挤")
+        # 3.9.10：A lane 重写 CheckinDashboard 时删了 .pane-nav-action-btn
+        # 死样式——本页操作按钮不再有专属类，直接用原型 .btn（仍是
+        # .pane-nav-bar 的直接子元素，.pane-nav-bar > .btn 的
+        # flex-shrink: 0 照样兜住它们，不被挤）。
+        self.assertNotIn(".pane-nav-action-btn", css, "死样式 .pane-nav-action-btn 应已清掉")
+        template = _template(_read(WORKBENCH))
+        for value, label, handler in (
+            ("search", "手动添加", "openManualDialog()"),
+            ("download", "暂停转存", "toggleTransferPause"),
+        ):
+            pane = _pane_block(template, value)
+            bar = re.search(
+                r'<div class="pane-nav-bar">(.*?)</div>', pane, flags=re.DOTALL
+            ).group(1)
+            self.assertIn('class="btn tonal sm"', bar, f"{value} 页操作按钮仍是原型 .btn")
+            self.assertIn(label, bar, f"{value} 页操作按钮 {label} 不动")
+            self.assertIn(handler, bar, f"{value} 页操作按钮接线不动")
 
     def test_page_actions_preserved(self):
         template = _template(_read(WORKBENCH))
@@ -380,10 +394,10 @@ class TestConfigDialogScroll(unittest.TestCase):
 class TestVersion395Consistent(unittest.TestCase):
     def test_version_3_9_5_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.9"', version_py)
+        self.assertIn('VERSION = "3.9.10"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.9")
+        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.10")
         notes = package["CloudSubscribeX"]["history"]["v3.9.5"]
         self.assertNotRegex(notes, r"['`]", "发版说明不得含英文单引号、反引号")
         self.assertNotIn("$(", notes, "发版说明不得含 $(")
