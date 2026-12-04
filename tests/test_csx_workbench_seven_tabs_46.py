@@ -58,25 +58,30 @@ TAB_COUNTS = {
     # 3.9.6 P0：整理总开关 organize_enabled 新进整理页签（organize
     # 14→15），下载来源策略 platform_download_strategy 新进订阅页签
     # 接管设置组（subscribe 112→113）；总数 247→249，去重后 242→244。
-    "subscribe": 113,
+    # 3.9.7 P1：洗版 11 键订阅→渠道管理（subscribe 113→102、
+    # channels 15→26）；媒体扩展名 2 键下载→基础页（download 34→32）；
+    # 总数 249→247，去重后 244→242。
+    "subscribe": 102,
     # 3.9.2：下载转存扁平 6 组——转存目录 2 键与本地路径与 STRM 3 键
     # 本就在整理/STRM 页，复用进下载页签，下载 29→34，总数 242→247，
     # 去重后仍 242（见 test_counts_union_and_zero_loss）。
-    "download": 34,
+    # 3.9.7 P1-13：媒体扩展名 2 键移回基础页，下载 34→32。
+    "download": 32,
     "organize": 15,
     "strm": 26,
     "drive": 34,
-    "channels": 15,
+    "channels": 26,
 }
 
 # 设置弹窗 6 组计数（3.8.0 新分组，见 tests/test_config_regroup_1_29_5.py）。
+# 3.9.7 P1：与 regroup 测试同一组数（见该文件的 TASK_COUNTS 注释）。
 TASK_COUNTS = {
-    "basic": 7,
-    "subscribe-sync": 149,
-    "drive-mgmt": 47,
+    "basic": 10,
+    "subscribe-sync": 139,
+    "drive-mgmt": 39,
     "strm-gen": 26,
-    "other": 15,
-    "system": 9,
+    "other": 26,
+    "system": 22,
 }
 
 # 不进任何页签、只留在设置页的键（通知与 Webhook）。
@@ -90,6 +95,15 @@ CONFIG_ONLY_KEYS = [
     "webhook_url",
     "webhook_method",
     "webhook_timeout",
+    # 3.9.7 P1：系统配置新增 5 键 + 媒体扩展名 2 键只留设置页
+    #（见 tabFields.js 的 TAB_CONFIG_ONLY_KEYS）。
+    "storage_module",
+    "log_level",
+    "doctor_run",
+    "diagnostic_export",
+    "drive_test",
+    "video_extensions",
+    "subtitle_extensions",
 ]
 
 
@@ -272,9 +286,10 @@ class TestSevenTabsStructure(unittest.TestCase):
         self.assertIn("goTab", dashboard)
 
     def test_version_stays_3_8_2(self):
-        # 3.9.6 升版：version.py 唯一事实来源翻到 3.9.6，旧版本不得残留。
+        # 3.9.7 升版：version.py 唯一事实来源翻到 3.9.7，旧版本不得残留。
         version = _read(VERSION_PY)
-        self.assertIn('"3.9.6"', version)
+        self.assertIn('"3.9.7"', version)
+        self.assertNotIn('"3.9.6"', version)
         self.assertNotIn('"3.9.5"', version)
         self.assertNotIn('"3.9.1"', version)
         self.assertNotIn('"3.9.0"', version)
@@ -373,8 +388,8 @@ class TestTabFieldUnion(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TAB_COUNTS)
-        self.assertEqual(data["tabTotal"], 249)
-        self.assertEqual(data["tabUnique"], 244)
+        self.assertEqual(data["tabTotal"], 247)
+        self.assertEqual(data["tabUnique"], 242)
         self.assertEqual(data["configOnly"], sorted(CONFIG_ONLY_KEYS))
         # 设置弹窗 6 组计数未动（TASK_LAYOUT 是注册表，页签只是第二种呈现）。
         self.assertEqual(data["configCounts"], TASK_COUNTS)
@@ -396,7 +411,8 @@ class TestTabFieldUnion(unittest.TestCase):
         self.assertEqual(home["resource_type_order"], "search")
         self.assertEqual(home["auto_subscribe_enabled"], "subscribe")
         self.assertEqual(home["auto_subscribe_douban_enabled"], "subscribe")
-        self.assertEqual(home["enable_cloud_upgrade"], "subscribe")
+        # 3.9.7 P1-14：洗版移回其他功能（渠道管理页签）。
+        self.assertEqual(home["enable_cloud_upgrade"], "channels")
         # 3.8.0：漏斗已删，funnel_enabled 不再有页签归属。
         self.assertNotIn("funnel_enabled", home)
         self.assertEqual(home["subscribe_filter_mode"], "subscribe")

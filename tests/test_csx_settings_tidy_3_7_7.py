@@ -70,12 +70,14 @@ VERSION_PY = os.path.join(
 PACKAGE_V3 = os.path.join(REPO_ROOT, "package.v3.json")
 
 TASK_COUNTS = {
-    "basic": 7,
-    "subscribe-sync": 149,
-    "drive-mgmt": 47,
+    # 3.9.7 P1：总数 253→262（去重 253→258；跨组复用 4 键不变）——
+    # 见 tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS 注释。
+    "basic": 10,
+    "subscribe-sync": 139,
+    "drive-mgmt": 39,
     "strm-gen": 26,
-    "other": 15,
-    "system": 9,
+    "other": 26,
+    "system": 22,
 }
 
 # #46 移入 v3 p115 definition.py 的 8 个动态上传字段（静态 232 之外的
@@ -205,8 +207,9 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             counts[section["value"]] = len(keys)
             all_keys.extend(keys)
         self.assertEqual(counts, TASK_COUNTS)
-        self.assertEqual(len(all_keys), 253)
-        self.assertEqual(len(set(all_keys)), 253)
+        # 3.9.7 P1：总数 253→262，去重 253→258（4 键跨组复用）。
+        self.assertEqual(len(all_keys), 262)
+        self.assertEqual(len(set(all_keys)), 258)
 
     def test_dynamic_upload_keys_still_in_v3_p115_definition(self):
         path = os.path.join(
@@ -222,8 +225,9 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             self.assertIn(f'key="{key}"', source, f"动态上传字段丢失：{key}")
 
     def test_tabs_cover_same_static_keys(self):
-        # 七页签字段并集 + TAB_CONFIG_ONLY_KEYS（9 键，只留设置页）= 251
+        # 七页签字段并集 + TAB_CONFIG_ONLY_KEYS（16 键，只留设置页）= 258
         # 静态；页签本身不新增字段（见 tabFields.js 头注释）。
+        # 3.9.7 P1：设置独占由 9 键增至 16 键（系统新增 5 键 + 媒体扩展名 2 键）。
         data = _assembly_data()
         tab_keys = {
             f["key"]
@@ -239,8 +243,8 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             for f in g["fields"]
             if f["key"]
         }
-        self.assertEqual(len(tab_keys | dialog_keys), 253)
-        self.assertEqual(len(tab_keys), 253 - 9)
+        self.assertEqual(len(tab_keys | dialog_keys), 258)
+        self.assertEqual(len(tab_keys), 258 - 16)
 
 
 class TestHintOneSentence(unittest.TestCase):
@@ -345,6 +349,10 @@ class TestAdvancedGroupsRestored(unittest.TestCase):
                     group["title"].startswith("高级 · "),
                     f"组标题仍带“高级 · ”前缀：{group['title']}",
                 )
+                # 3.9.7 P1-11 例外：唯一允许默认折叠的是数据增强页
+                # “请求超时（高级）”（5 个细分超时键收进本组高级折叠）。
+                if group["title"] == "请求超时（高级）":
+                    continue
                 self.assertFalse(
                     group["defaultCollapsed"],
                     f"组仍默认折叠：{group['title']}",
@@ -366,9 +374,13 @@ class TestAdvancedGroupsRestored(unittest.TestCase):
 
     def test_all_advanced_fields_inside_expanded_groups(self):
         # 高级字段仍在原组里，但组是展开的——高级项可见，不再藏进折叠组。
+        # 3.9.7 P1-11 例外：数据增强页“请求超时（高级）”折叠组里的 5 个
+        # 细分超时键是高级字段（drive 来源），按任务书收进本组高级折叠。
         data = _assembly_data()
         for section in data["sections"] + data["tabs"]:
             for group in section["groups"]:
+                if group["title"] == "请求超时（高级）":
+                    continue
                 for field in group["fields"]:
                     if field["advanced"]:
                         self.assertFalse(

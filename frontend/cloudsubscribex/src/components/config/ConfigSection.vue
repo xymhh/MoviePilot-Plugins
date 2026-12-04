@@ -473,6 +473,33 @@
                     </v-btn>
                     <span v-if="field.hint" class="text-caption text-medium-emphasis">{{ field.hint }}</span>
                   </div>
+                  <!-- 3.9.7 P1-11/P1-15：体检按钮字段（智能体检 / 驱动测试）——
+                    只发事件，由挂载方打开已有的 DoctorDialog（复用体检，
+                    不新开后端端点）；按钮文案取 field.label。 -->
+                  <div v-else-if="field.type === 'doctor'" class="d-flex align-center flex-wrap ga-2">
+                    <v-btn
+                      :color="field.color || 'primary'"
+                      :variant="field.variant || 'tonal'"
+                      :prepend-icon="field.icon || 'mdi-heart-pulse'"
+                      @click="emit('open-doctor')">
+                      {{ field.buttonText || field.label }}
+                    </v-btn>
+                    <span v-if="field.hint" class="text-caption text-medium-emphasis">{{ field.hint }}</span>
+                  </div>
+                  <!-- 3.9.7 P1-11：诊断导出按钮字段——GET 诊断包并下载为 JSON
+                    文件（与 cleanup-residue 同款：组件内自含调用 + notify）。 -->
+                  <div v-else-if="field.type === 'diagnostic-export'" class="d-flex align-center flex-wrap ga-2">
+                    <v-btn
+                      color="primary"
+                      variant="tonal"
+                      :prepend-icon="field.icon || 'mdi-download'"
+                      :loading="diagnosticExporting"
+                      :disabled="diagnosticExporting"
+                      @click="exportDiagnostic(field)">
+                      {{ field.buttonText || field.label }}
+                    </v-btn>
+                    <span v-if="field.hint" class="text-caption text-medium-emphasis">{{ field.hint }}</span>
+                  </div>
                   <CheckinTimeline
                     v-else-if="field.type === 'checkin-timeline'"
                     :api="api"
@@ -589,6 +616,43 @@ async function cleanupResidue(field) {
   }
 }
 
+const diagnosticExporting = ref(false)
+async function exportDiagnostic(field) {
+  if (diagnosticExporting.value) return
+  diagnosticExporting.value = true
+  try {
+    const endpoint =
+      field?.endpoint || "plugin/CloudSubscribeX/diagnostic/export"
+    const result = await props.api.get(endpoint)
+    if (result?.success === false) throw new Error(result?.message || "导出诊断包失败")
+    const data = result?.data?.data || result?.data || result
+    const stamp = new Date()
+    const pad = (n) => String(n).padStart(2, "0")
+    const name =
+      `csx-diagnostic-${data?.version || "unknown"}-` +
+      `${stamp.getFullYear()}${pad(stamp.getMonth() + 1)}${pad(stamp.getDate())}-` +
+      `${pad(stamp.getHours())}${pad(stamp.getMinutes())}${pad(stamp.getSeconds())}.json`
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type: "application/json"})
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    emit("notify", "诊断包已导出", "success")
+  } catch (error) {
+    emit(
+      "notify",
+      error?.response?.data?.message || error.message || String(error),
+      "error",
+    )
+  } finally {
+    diagnosticExporting.value = false
+  }
+}
+
 function getAccountInfo(field) {
   if (field.data && typeof field.data === "object" && Object.keys(field.data).length > 0) {
     return field.data;
@@ -623,6 +687,7 @@ const emit = defineEmits([
   "load-options",
   "refresh-options",
   "notify",
+  "open-doctor",
 ])
 const hasText = (value) => Boolean(String(value || "").trim())
 
@@ -761,6 +826,7 @@ function isFieldEmbedded(group, field) {
 const ROW_EXCLUDED_FIELD_TYPES = new Set([
   "account", "info", "media-library-webhook", "test-source",
   "test-auto-subscribe", "hdhive-oauth", "cleanup-residue",
+  "doctor", "diagnostic-export",
   "checkin-timeline", "region-media-map", "priority-order",
   "online-documents",
 ])
@@ -1056,6 +1122,7 @@ function fieldDefaultValue(field) {
 const NON_VALUE_FIELD_TYPES = new Set([
   "account", "test-source", "test-auto-subscribe", "hdhive-oauth",
   "info", "checkin-timeline", "media-library-webhook", "cleanup-residue",
+  "doctor", "diagnostic-export",
 ])
 
 function isFieldChanged(field) {

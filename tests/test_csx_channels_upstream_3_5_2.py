@@ -428,12 +428,12 @@ class TestChannelBehaviourKept(unittest.TestCase):
                 "(s.groups || []).flatMap((g) => g.fields || []).length])),\n"
                 "  totalKeys: allKeys.length,\n"
                 "  uniqueKeys: new Set(allKeys).size,\n"
-                "  sortedKeys: [...allKeys].sort(),\n"
+                "  sortedKeys: [...new Set(allKeys)].sort(),\n"
                 "}));\n"
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS, "6 个任务组设置数变了")
-        self.assertEqual(data["totalKeys"], len(BASELINE_KEYS))  # #46 后 240→232
+        self.assertEqual(data["totalKeys"], 262)  # 3.9.7 P1：4 键跨组复用，总数 262，去重后 258
         self.assertEqual(data["uniqueKeys"], len(BASELINE_KEYS))
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
 

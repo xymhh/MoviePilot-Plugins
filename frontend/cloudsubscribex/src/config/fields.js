@@ -12,6 +12,7 @@ import {createCheckinSection} from "./fields/checkin.js";
 import {createTgMonitorSection} from "./fields/tg.js";
 import {createStrmSection} from "./fields/strm.js";
 import {createEmbyProxySection} from "./fields/emby.js";
+import {createSystemSection} from "./fields/system.js";
 
 // 3.8.0：设置页 6 组按 115STRM 风格重排（基础设置 / 订阅同步 /
 // 网盘管理 / STRM生成 / 其他功能 / 系统配置）；静态项现为 251
@@ -51,14 +52,21 @@ const TRACKING_BASIC_KEYS = [
   "subscribe_skip_season_zero",
   "subscribe_season_limit",
 ];
+// 3.9.7 P1-13：基础页“提供方设置”组的 3 键搬到订阅同步“提供方”组
+//（审计 B6/B7：基础页错位 + 与订阅管理页签重复）。tabFields.js 的
+// SUBSCRIBE_PROVIDER_KEYS 另有 cloud_drive（工作台订阅页签用）；
+// 设置弹窗里 cloud_drive 的归属仍是网盘管理“转存目标”，这里不重复列——
+// basic_keys 统计要求同一源内无重复键。
+const SUBSCRIBE_PROVIDER_KEYS = ["mp_base_url", "period_episode_rules", "media_server_ignore_paths"];
+
+// 3.9.7 P1-13：基础设置只留全局运行 4 键。mp_base_url /
+// period_episode_rules / media_server_ignore_paths 不再进基础页——
+// 它们搬到订阅同步“提供方”组（见 SUBSCRIBE_PROVIDER_KEYS）。
 const BASIC_SETUP_KEYS = [
   "enabled",
   "show_sidebar_nav",
   "agent_enabled",
   "direct_transfer_enabled",
-  "mp_base_url",
-  "period_episode_rules",
-  "media_server_ignore_paths",
 ];
 // transfer 里属于整理的 6 键（tabFields.js 的 ORGANIZE_TRANSFER_KEYS
 // 同一份列表，归网盘管理“整理开关”组）。
@@ -125,6 +133,27 @@ export const DRIVE_TIMEOUT_KEYS = [
   "timeout_slow_read",
   "timeout_slow_write",
 ];
+// 3.9.7 P1-11：请求超时控制从网盘管理移回数据增强页。原型只有 4 项，
+// 后端 9 键一个不丢，按以下映射分两组：
+// - 主组 4 项：启用 / 普通连接超时 / 普通读写超时 / 慢速读写超时。
+//   “普通读写超时”与“慢速读写超时”各只对应读方向（read 默认 60 /
+//   300），写方向（write 默认同值）是独立键，见高级折叠组——字段系
+//   统一键一值，无法用一个控件同时写两个键，不做假同步。
+// - 高级折叠组 5 项：普通连接池超时 / 普通写入超时 / 慢操作连接超时 /
+//   慢操作连接池超时 / 慢操作写入超时（原型外细分，后端真实字段）。
+export const DRIVE_TIMEOUT_MAIN_KEYS = [
+  "timeout_enabled",
+  "timeout_default_connect",
+  "timeout_default_read",
+  "timeout_slow_read",
+];
+export const DRIVE_TIMEOUT_EXTRA_KEYS = [
+  "timeout_default_pool",
+  "timeout_default_write",
+  "timeout_slow_connect",
+  "timeout_slow_pool",
+  "timeout_slow_write",
+];
 
 // 已按原型组拆分的驱动键（兜底 source 用 exclude 剔掉它们，只收动态新字段）。
 export const DRIVE_PICKED_KEYS = [
@@ -141,7 +170,18 @@ const TASK_LAYOUT = [
     value: "basic",
     title: "基础设置",
     icon: "mdi-cog-outline",
-    sources: [{from: "basic", keys: BASIC_SETUP_KEYS}],
+    sources: [
+      {from: "basic", keys: BASIC_SETUP_KEYS},
+      // 3.9.7 P1-13：账号凭证 / 直链与 STRM / 媒体扩展名回基础页。
+      // account_info + cookies 在驱动页 115账号组里也保留（原型两页
+      // 都有 115 凭证入口；同一 key 两处共用同一份定义与值）。
+      // strm_base_url / strm_url_template 在 STRM 生成页生成设置组里
+      // 也保留（原型两页都有）。通知模板例外：不搬回基础页，2026-12-02
+      // 定稿“通知模板用 MP 自带的”优先于原型（见任务书 P1-13）。
+      {from: "drive", keys: ["account_info", "cookies"], groupTitle: "账号凭证"},
+      {from: "strm", keys: ["strm_base_url", "strm_url_template"], groupTitle: "直链与 STRM"},
+      {from: "transfer", keys: ["video_extensions", "subtitle_extensions"], groupTitle: "媒体扩展名"},
+    ],
   },
   {
     value: "subscribe-sync",
@@ -149,16 +189,25 @@ const TASK_LAYOUT = [
     icon: "mdi-sync",
     sources: [
       {from: "basic", keys: TRACKING_BASIC_KEYS},
+      // 3.9.7 P1-13：提供方组（原基础页“提供方设置”3 键）——接管相关
+      // 之后、榜单源之前，与工作台订阅页签的提供方组同名同义。
+      {from: "basic", keys: SUBSCRIBE_PROVIDER_KEYS, groupTitle: "提供方"},
       {from: "subscribe"},
       {from: "subsources"},
       {from: "search"},
-      {from: "upgrade"},
-      // transfer 整组搬迁，只剔掉另有归属的 10 键（整理 6 + STRM 3 +
-      // 跨盘缓存目录 1）；下载转存页属订阅同步分类，见
-      // components/config/DownloadTransferPage.vue。
+      // 3.9.7 P1-14：洗版移回其他功能，不再收进订阅同步。
+      // transfer 整组搬迁，只剔掉另有归属的 12 键（整理 6 + STRM 3 +
+      // 跨盘缓存目录 1 + 媒体扩展名 2，见基础页）；下载转存页属订阅
+      // 同步分类，见 components/config/DownloadTransferPage.vue。
       {
         from: "transfer",
-        exclude: [...ORGANIZE_TRANSFER_KEYS, ...STRM_TRANSFER_KEYS, "cross_transfer_download_path"],
+        exclude: [
+          ...ORGANIZE_TRANSFER_KEYS,
+          ...STRM_TRANSFER_KEYS,
+          "cross_transfer_download_path",
+          "video_extensions",
+          "subtitle_extensions",
+        ],
       },
     ],
     // 子页签取 search（通用设置在首位）与 subsources（榜单源）两路并集。
@@ -179,7 +228,9 @@ const TASK_LAYOUT = [
       {from: "drive", keys: DRIVE_TUNING_KEYS, groupTitle: "上传调参"},
       {from: "drive", keys: DRIVE_BREAKER_KEYS, groupTitle: "熔断与退避"},
       {from: "drive", keys: DRIVE_PROXY_KEYS, groupTitle: "上传代理"},
-      {from: "drive", keys: DRIVE_TIMEOUT_KEYS},
+      // 3.9.7 P1-11：请求超时控制移回系统配置·数据增强页，不再挂网盘管理。
+      // 3.9.7 P1-15：驱动测试组进设置弹窗（复用体检，不新开后端端点）。
+      {from: "system", keys: ["drive_test"], groupTitle: "驱动测试"},
       // 兜底：后端动态 schema 里本表未列的新字段仍进网盘管理（用动态组
       // 自身标题，不丢字段、不重复——已拆分的键由 exclude 剔掉）。
       {from: "drive", exclude: DRIVE_PICKED_KEYS},
@@ -228,13 +279,40 @@ const TASK_LAYOUT = [
     value: "other",
     title: "其他功能",
     icon: "mdi-dots-horizontal",
-    sources: [{from: "tg"}, {from: "checkin"}],
+    sources: [
+      // 3.9.7 P1-16：频道监控恢复独立组（启用开关不再塞进 TG 账号组）。
+      {from: "tg", keys: ["tg_monitor_enabled"], groupTitle: "频道监控"},
+      {from: "tg", exclude: ["tg_monitor_enabled"]},
+      {from: "checkin"},
+      // 3.9.7 P1-14：洗版归属移回其他功能；P1-16：恢复独立“网盘洗版”组
+      // （只有启用开关，原型洗版页第一组），其余 4 组原样跟在后面。
+      {from: "upgrade", keys: ["enable_cloud_upgrade"], groupTitle: "网盘洗版"},
+      {from: "upgrade", exclude: ["enable_cloud_upgrade"]},
+    ],
   },
   {
     value: "system",
     title: "系统配置",
     icon: "mdi-cog-transfer-outline",
-    sources: [{from: "notify", keys: NOTIFY_SYSTEM_KEYS}],
+    sources: [
+      // 3.9.7 P1-11：系统配置 3 子页——缓存清理是组件页（见 Config.vue
+      // 的 CacheCleanupSection，不占字段组）；数据增强与高级配置如下。
+      // 消息通知 + Webhook 无原型子页可归，留在高级配置子页（见
+      // TASK_SUBVIEW_TITLES 的 advanced 默认桶）；通知模板 3 键按
+      // 2026-12-02 定稿保留在系统配置，不搬回基础页。
+      {from: "system", keys: ["storage_module"], groupTitle: "存储模块"},
+      {from: "drive", keys: DRIVE_TIMEOUT_MAIN_KEYS, groupTitle: "请求超时控制"},
+      {
+        from: "drive",
+        keys: DRIVE_TIMEOUT_EXTRA_KEYS,
+        groupTitle: "请求超时（高级）",
+        // 唯一一处 defaultCollapsed（见 tests/test_config_regroup_1_29_5.py
+        // 的 carve-out）：原型外 5 项细分默认折叠，主组 4 项常显。
+        defaultCollapsed: true,
+      },
+      {from: "system", keys: ["log_level", "doctor_run", "diagnostic_export"], groupTitle: "高级配置"},
+      {from: "notify", keys: NOTIFY_SYSTEM_KEYS},
+    ],
   },
 ];
 
@@ -263,6 +341,9 @@ export function assembleTaskSection(task, legacy) {
         if (group.tab) target.tab = group.tab;
         if (group.beforeTabs) target.beforeTabs = true;
         if (group.hideHeading) target.hideHeading = true;
+        // 3.9.7 P1-11：source 可声明 defaultCollapsed（目前唯一用处
+        // 是请求超时高级折叠组；ConfigSection 按此默认折叠该组）。
+        if (source.defaultCollapsed) target.defaultCollapsed = true;
         groupsByTitle.set(title, target);
         groups.push(target);
       }
@@ -299,7 +380,7 @@ export function assembleTaskSection(task, legacy) {
 export function createLegacySections(options, config = {}) {
   const cloudDriveItems = createCloudDriveItems(options);
   const resourceTypeItems = createResourceTypeItems(options);
-  // 字段定义的唯一来源：13 个旧 section 创建函数（调用顺序与 v1.29.4 一致，
+  // 字段定义的唯一来源：14 个旧 section 创建函数（调用顺序与 v1.29.4 一致，
   // 只产出定义，不再直接决定页面分组）。
   return {
     basic: createBasicSection(cloudDriveItems, options),
@@ -315,6 +396,90 @@ export function createLegacySections(options, config = {}) {
     search: createSearchSection(resourceTypeItems, options),
     upgrade: createUpgradeSection(options),
     notify: createNotifySection(options),
+    system: createSystemSection(),
+  };
+}
+
+// 3.9.7 P1-10：设置弹窗 6 组 16 子页的 segbar 定义（复刻原型左栏 6 组
+// 16 子页；订阅同步的 4 子页仍在 tabFields.js 的 SUBSCRIBE_SYNC_SUBVIEWS，
+// 不两处手抄）。原型单页分组（基础设置）不渲染 segbar——见原型
+// renderSegbar：pages.length <= 1 时 segbar 隐藏；这里仍列出单项，
+// 供 Config.vue 统一取“当前分组第一子页”用。
+export const TASK_SUBVIEWS = Object.freeze({
+  basic: Object.freeze([{value: "main", label: "基础设置", icon: "mdi-cog-outline"}]),
+  "drive-mgmt": Object.freeze([
+    {value: "organize", label: "网盘整理", icon: "mdi-folder-move-outline"},
+    {value: "drive", label: "网盘驱动", icon: "mdi-cloud-cog-outline"},
+  ]),
+  "strm-gen": Object.freeze([
+    {value: "gen", label: "STRM生成", icon: "mdi-file-video-outline"},
+    {value: "clean", label: "分享清理", icon: "mdi-trash-can-outline"},
+    {value: "emby", label: "Emby反代", icon: "mdi-server"},
+  ]),
+  other: Object.freeze([
+    {value: "channel", label: "渠道管理", icon: "mdi-telegram"},
+    {value: "signin", label: "签到服务", icon: "mdi-calendar-check-outline"},
+    {value: "upgrade", label: "洗版", icon: "mdi-auto-fix"},
+  ]),
+  system: Object.freeze([
+    {value: "cache", label: "缓存清理", icon: "mdi-trash-can-outline"},
+    {value: "enhance", label: "数据增强", icon: "mdi-database"},
+    {value: "advanced", label: "高级配置", icon: "mdi-tune-vertical"},
+  ]),
+});
+
+// 各子页按分组标题切片的显式归属。只列需要“挑出来”的子页；其余子页
+// （drive / gen / signin / advanced / main）取本分组未被挑走的全部
+// 分组——动态组（如签到渠道组）标题事先未知，落默认桶不丢失。
+// clean / cache 是组件页（ShareCleanupSection / CacheCleanupSection），
+// 不占 ConfigSection 分组，这里不列。
+const TASK_SUBVIEW_TITLES = Object.freeze({
+  "drive-mgmt": Object.freeze({
+    organize: Object.freeze(["网盘整理", "整理范围", "定时整理", "整理开关"]),
+  }),
+  "strm-gen": Object.freeze({
+    emby: Object.freeze(["Emby反代", "反代设置", "媒体信息"]),
+  }),
+  other: Object.freeze({
+    channel: Object.freeze(["频道监控", "TG 账号", "监控频道", "画质偏好（全局）"]),
+    upgrade: Object.freeze(["网盘洗版", "洗版功能", "入库择优（按体积）", "洗版范围", "洗版参数"]),
+  }),
+  system: Object.freeze({
+    enhance: Object.freeze(["存储模块", "请求超时控制", "请求超时（高级）"]),
+  }),
+});
+
+export function taskSubViewsFor(sectionValue) {
+  return TASK_SUBVIEWS[sectionValue] || [];
+}
+
+export function taskSubSection(section, subviewValue) {
+  if (!section) return null;
+  const subviews = taskSubViewsFor(section.value);
+  const subview = subviews.find((item) => item.value === subviewValue) || null;
+  // clean / cache 是组件页（ShareCleanupSection / CacheCleanupSection），
+  // 不占 ConfigSection 分组：这里只返回空分组壳，Config.vue 按子页值
+  // 挂组件，不按分组渲染。
+  if (subviewValue === "clean" || subviewValue === "cache") {
+    return {
+      value: `${section.value}-${subviewValue}`,
+      title: subview?.label || section.title,
+      icon: subview?.icon || section.icon,
+      groups: [],
+    };
+  }
+  const claimed = new Set(
+    Object.values(TASK_SUBVIEW_TITLES[section.value] || {}).flatMap((titles) => titles),
+  );
+  const wanted = TASK_SUBVIEW_TITLES[section.value]?.[subviewValue];
+  const groups = (section.groups || []).filter((group) =>
+    wanted ? wanted.includes(group?.title) : !claimed.has(group?.title),
+  );
+  return {
+    value: `${section.value}-${subviewValue}`,
+    title: subview?.label || section.title,
+    icon: subview?.icon || section.icon,
+    groups,
   };
 }
 

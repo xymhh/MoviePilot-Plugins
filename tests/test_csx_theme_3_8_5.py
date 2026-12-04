@@ -366,11 +366,11 @@ class TestBuiltDarkTokens(unittest.TestCase):
 class TestVersion385Consistent(unittest.TestCase):
     def test_version_3_8_5_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.6"', version_py)
+        self.assertIn('VERSION = "3.9.7"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.6")
+        self.assertEqual(entry["version"], "3.9.7")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("订阅管理", notes)

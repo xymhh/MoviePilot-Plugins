@@ -68,13 +68,15 @@ PACKAGE_V3 = os.path.join(REPO_ROOT, "package.v3.json")
 # （同时在整理页）；去重后总数仍 242，见
 # tests/test_csx_download_flat_3_9_2.py。
 TAB_COUNTS_386 = {
+    # 3.9.7 P1：洗版 11 键订阅→渠道管理（subscribe 113→102、
+    # channels 15→26）；媒体扩展名 2 键下载→基础页（download 34→32）。
     "search": 12,
-    "subscribe": 113,
-    "download": 34,
+    "subscribe": 102,
+    "download": 32,
     "organize": 15,
     "strm": 26,
     "drive": 34,
-    "channels": 15,
+    "channels": 26,
 }
 
 EXPECTED_TAB_GROUPS = {
@@ -86,6 +88,9 @@ EXPECTED_TAB_GROUPS = {
         "订阅范围",
         "选源与跳过",
         "提供方",
+        # 3.9.7 P1-16：榜单恢复独立组（只有启用开关），排在提供方之后、
+        # 运行设置之前。
+        "榜单自动订阅",
         "运行设置",
         "代理服务器",
     ],
@@ -117,7 +122,8 @@ EXPECTED_TAB_GROUPS = {
         "上传代理",
         "请求超时",
     ],
-    "channels": ["频道监控", "TG账号", "监控频道", "画质偏好（全局）", "签到详情", "统一调度"],
+    # 3.9.7 P1-14：洗版 5 组移回渠道管理页签（网盘洗版独立组 + 其余 4 组）。
+    "channels": ["频道监控", "TG账号", "监控频道", "画质偏好（全局）", "签到详情", "统一调度", "网盘洗版", "洗版功能", "入库择优（按体积）", "洗版范围", "洗版参数"],
 }
 
 
@@ -377,8 +383,10 @@ class TestTabSectionsPrototypeGroups(unittest.TestCase):
         # 3.9.2：下载页签复用 5 键（STRM 3 + 整理 2），总数 242 → 247，
         # 去重后仍 242。3.9.6 P0：organize_enabled + platform_download_strategy
         # 各新进 1 键，总数 247 → 249，去重后 242 → 244。
-        self.assertEqual(data["tabTotal"], 249)
-        self.assertEqual(data["tabUnique"], 244)
+        # 3.9.7 P1：洗版 11 键订阅→渠道管理、媒体扩展名 2 键下载→基础页，
+        # 总数 249 → 247，去重后 244 → 242。
+        self.assertEqual(data["tabTotal"], 247)
+        self.assertEqual(data["tabUnique"], 242)
 
     def test_group_titles_match_prototype(self):
         data = _run_node(
@@ -452,10 +460,10 @@ class TestVersion392(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'VERSION = "([^"]+)"', version_py)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "3.9.6")
+        self.assertEqual(match.group(1), "3.9.7")
         package = json.loads(_read(PACKAGE_V3))
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.6")
+        self.assertEqual(entry["version"], "3.9.7")
         note = entry["history"]["v3.9.2"]
         self.assertNotIn("'", note, "history notes 不得含英文单引号")
         self.assertNotIn("`", note, "history notes 不得含反引号")

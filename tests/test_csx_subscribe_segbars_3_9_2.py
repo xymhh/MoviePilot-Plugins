@@ -124,7 +124,13 @@ class TestSubscribeSyncSubViewsShared(unittest.TestCase):
     def test_config_uses_shared_subviews_not_local_copy(self):
         config = _read(CONFIG_VUE)
         self.assertIn("SUBSCRIBE_SYNC_SUBVIEWS", config)
-        self.assertIn(":items=\"SUBSCRIBE_SYNC_SUBVIEWS\"", config)
+        # 3.9.7 P1-10：segbar 通用化——:items 绑 currentSubViews 计算属性；
+        # 订阅同步时它返回共用的 SUBSCRIBE_SYNC_SUBVIEWS（仍无本地手抄）。
+        self.assertIn(':items="currentSubViews"', config)
+        self.assertIn(
+            'if (currentSection.value?.value === "subscribe-sync") return SUBSCRIBE_SYNC_SUBVIEWS',
+            config,
+        )
         self.assertNotIn("const CONFIG_SUBVIEWS", config)
         # 仍不得出现 "subscribe" 字面量（见
         # tests/test_config_settings_ui_1_10_5.py）。
@@ -210,9 +216,11 @@ class TestWorkbenchSubscribeSegbar(unittest.TestCase):
         )
         data = _run_node(script)
         self.assertEqual(data["manage"], MANAGE_GROUP_TITLES)
-        self.assertEqual(data["rankGroups"], 27)
+        # 3.9.7 P1-14/P1-16：洗版 4 组移出订阅页签（rank 27→24），
+        # 榜单自动订阅组单拆（已在 rank 内，组数不变）；rank 键 91→80。
+        self.assertEqual(data["rankGroups"], 24)
         self.assertEqual(data["manageKeys"], 22)
-        self.assertEqual(data["rankKeys"], 91)
+        self.assertEqual(data["rankKeys"], 80)
 
 
 class TestSearchOrderSwapSource(unittest.TestCase):
