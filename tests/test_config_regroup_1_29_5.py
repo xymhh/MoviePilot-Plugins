@@ -48,12 +48,18 @@ SECTION_VUE = os.path.join(
 TASK_COUNTS = {
     # 3.8.0：漏斗 11 键删、驱动静态兜底 30 项入、定时 cron 改间隔键净 0，
     # 总数 232→251。订阅同步含搜索（12）+ 榜单源 + 转存控制等。
-    "basic": 7,
-    "subscribe-sync": 149,
-    "drive-mgmt": 47,
+    # 3.9.7 P1：总数 253→262（去重 253→258；跨组复用 4 键不变）——
+    # 基础 7→10（+账号凭证 2、+直链与 STRM 2、+媒体扩展名 2、
+    # −提供方 3）；订阅同步 149→139（−洗版 11、−媒体扩展名 2、
+    # +提供方 3）；网盘管理 47→39（−请求超时 9、+驱动测试 1）；
+    # 其他 15→26（+洗版 11）；系统 9→22（+存储模块 1、+请求超时 9、
+    # +日志级别 1、+体检 1、+诊断导出 1）。
+    "basic": 10,
+    "subscribe-sync": 139,
+    "drive-mgmt": 39,
     "strm-gen": 26,
-    "other": 15,
-    "system": 9,
+    "other": 26,
+    "system": 22,
 }
 
 TASK_TITLES = {
@@ -146,6 +152,9 @@ class TestTaskGroupLayout(unittest.TestCase):
                 notify_keys.extend(keys)
         self.assertEqual(len(basic_keys), len(set(basic_keys)))
         self.assertEqual(len(notify_keys), len(set(notify_keys)))
+        # 3.9.7 P1-13：BASIC_SETUP_KEYS 7→4，但提供方 3 键另立
+        # SUBSCRIBE_PROVIDER_KEYS（订阅同步“提供方”组），basic 源键表
+        # 总数仍是 21；三键在 basic 源内只出现一次，无重复。
         self.assertEqual(len(basic_keys), 21)
         # 阶段 E：notify 组 21→18（3 个无后端消费的模板字段已删）。
         self.assertEqual(len(notify_keys), 18)
@@ -257,10 +266,14 @@ class TestFieldLevelFolding(unittest.TestCase):
         # 3.9.1：markAdvancedGroups 已删除——组不再改名“高级 · 原标题”、
         # 不再默认折叠（复刻原型里这些组都是展开的原名）。锁死删除，
         # 防止有人把改名加折叠机制悄悄加回来。
+        # 3.9.7 P1-11 例外：唯一一处 defaultCollapsed: true 是数据增强页
+        # “请求超时（高级）”折叠组（5 个细分超时键收进本组高级折叠，
+        # 原型 4 项之外的细分项），不是 3.7.7 的改名加折叠机制。
         source = _read(FIELDS_JS)
         self.assertNotIn("function markAdvancedGroups(groups)", source)
-        self.assertNotIn("defaultCollapsed: true", source)
         self.assertNotIn("高级 · ${group.title}", source)
+        self.assertEqual(source.count("defaultCollapsed: true"), 1)
+        self.assertIn('groupTitle: "请求超时（高级）"', source)
 
 
 class TestNavGroups(unittest.TestCase):
@@ -290,7 +303,10 @@ class TestOptionScopes(unittest.TestCase):
             # 含连字符的键在 Config.vue 里是引用的（"subscribe-sync":）。
             self.assertTrue(f"{tab}:" in body or f'"{tab}":' in body, tab)
         self.assertIn('other: ["notify", "checkin"]', body)
-        self.assertIn('system: ["notify"]', body)
+        # 3.9.7 P1-10/P1-13：基础设置与系统配置也挂了 115 驱动字段
+        #（账号凭证复制、驱动测试按钮），再加 "drive" scope。
+        self.assertIn('basic: ["base", "drive"]', body)
+        self.assertIn('system: ["notify", "drive"]', body)
         self.assertIn("function optionScopesForTab(", config)
         self.assertNotIn("function optionScopeForTab(", config)
 
@@ -331,11 +347,13 @@ class TestAssemblyRuntime(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 253)
-        self.assertEqual(data["uniqueKeys"], 253)
+        self.assertEqual(data["totalKeys"], 262)
+        self.assertEqual(data["uniqueKeys"], 258)
         # 3.8.0：advanced 36→66——驱动静态兜底 30 项（drive 来源）与
         # 整理/签到/STRM/洗版组随重排进新分组，advanced 口径不变。
-        self.assertEqual(data["advancedCount"], 67)
+        # 3.9.7 P1：67→71——账号凭证 2 键与直链与 STRM 2 键跨组复用
+        #（基础页 + 驱动/STRM 页各出现一次），advanced 各多计一次。
+        self.assertEqual(data["advancedCount"], 71)
         # 同一任务组内子分组标题不重复（ConfigSection 用标题做 v-for key 与折叠键）。
         for value, titles in data["groupTitles"].items():
             self.assertEqual(len(titles), len(set(titles)), f"{value} 有重复子分组标题")
@@ -366,7 +384,20 @@ class TestAssemblyRuntime(unittest.TestCase):
         self.assertEqual(home["search_concurrency"], "subscribe-sync")
         self.assertEqual(home["enabled"], "basic")
         self.assertEqual(home["cron"], "subscribe-sync")
-        self.assertEqual(home["enable_cloud_upgrade"], "subscribe-sync")
+        # 3.9.7 P1-14：洗版移回其他功能。
+        self.assertEqual(home["enable_cloud_upgrade"], "other")
+        # 3.9.7 P1-13：提供方 3 键从基础页搬到订阅同步“提供方”组。
+        self.assertEqual(home["mp_base_url"], "subscribe-sync")
+        self.assertEqual(home["period_episode_rules"], "subscribe-sync")
+        self.assertEqual(home["media_server_ignore_paths"], "subscribe-sync")
+        # 3.9.7 P1-11：系统配置新增键的归属。
+        self.assertEqual(home["storage_module"], "system")
+        self.assertEqual(home["log_level"], "system")
+        self.assertEqual(home["timeout_enabled"], "system")
+        self.assertEqual(home["doctor_run"], "system")
+        self.assertEqual(home["diagnostic_export"], "system")
+        # 3.9.7 P1-15：驱动测试按钮归网盘管理。
+        self.assertEqual(home["drive_test"], "drive-mgmt")
         self.assertEqual(home["auto_subscribe_douban_enabled"], "subscribe-sync")
         self.assertEqual(home["strm_generate_enabled"], "strm-gen")
         # 3.8.0 新入项：驱动静态兜底与间隔键。
@@ -439,15 +470,19 @@ class TestSearchRuntime(unittest.TestCase):
         self.assertEqual(data["pluginKeys"], ["enabled"])
         self.assertEqual(data["strmValue"], "search-results")
         # 3.8.0：漏斗 phase2 键已删，strm 命中由 13 回落至 12；
-        # 分组仍是 3 个（基础设置 / 网盘管理 / STRM生成）。
-        self.assertEqual(data["strmMatchCount"], 12)
-        self.assertEqual(data["strmMatchGroupCount"], 3)
+        # 3.9.7 P1-13：基础页新增“直链与 STRM”组（strm_base_url /
+        # strm_url_template 各多计一次）+ 提供方键 media_server_ignore_paths
+        # 随搬家改在订阅同步“提供方”组命中，命中 12→14；分组仍按
+        # section 计（基础设置 / 订阅同步 / 网盘管理 / STRM生成 = 4 个）。
+        self.assertEqual(data["strmMatchCount"], 14)
+        self.assertEqual(data["strmMatchGroupCount"], 4)
         for title in data["strmGroupTitles"]:
             self.assertIn(" · ", title)
             self.assertTrue(
                 title.startswith("STRM生成 · ")
                 or title.startswith("网盘管理 · ")
-                or title.startswith("基础设置 · "),
+                or title.startswith("基础设置 · ")
+                or title.startswith("订阅同步 · "),
                 title,
             )
         self.assertIsNone(data["noneResult"])

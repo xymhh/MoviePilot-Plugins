@@ -112,6 +112,15 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "一键体检：网盘/搜索/TMDB/私有库/目录健康",
             },
             {
+                # 3.9.7 P1-11：高级配置页「诊断导出」——版本 + 脱敏配置快照
+                # + 最近日志节选 + 体检结果（只读，不含 Cookie/Token 明文）。
+                "path": "/diagnostic/export",
+                "endpoint": self.api_vue_diagnostic_export,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "导出诊断包：版本、脱敏配置快照、最近日志、体检结果",
+            },
+            {
                 "path": "/duplicate/list",
                 "endpoint": self.api_duplicate_list,
                 "methods": ["GET"],

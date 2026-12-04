@@ -2,20 +2,21 @@
 //
 // 与 fields.js 的 TASK_LAYOUT（设置弹窗 6 组）并列的第二种呈现：同样
 // 只按 key 从同一批 legacy 定义里挑字段重组，不复制定义、不新增字段。
-// 因此七页签字段并集 + 下面的 TAB_CONFIG_ONLY_KEYS = 240 项静态，
-// 与 tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS 同一基数。
+// 因此七页签字段并集 + 下面的 TAB_CONFIG_ONLY_KEYS = 258 项静态
+//（页签去重 242 + 设置独占 16），与 tests/test_config_regroup_1_29_5.py
+// 的 TASK_COUNTS 同一基数（262 总数 − 4 跨组复用键）。
 //
 // 分组口径（csx-seven-modules.md）：
 // - 搜索：search 通用设置 + 后端动态搜索渠道 schema；
 // - 订阅：原型订阅管理页（订阅接管 / 接管设置 / 订阅行为 / 订阅范围 /
-//   选源与跳过 / 提供方）+ 榜单自动订阅页（运行设置 / 代理服务器 /
-//   各源可折叠详情组）+ 洗版 upgrade；
+//   选源与跳过 / 提供方）+ 榜单自动订阅页（榜单自动订阅 / 运行设置 /
+//   代理服务器 / 各源可折叠详情组）；洗版已移回渠道管理页签（P1-14）。
 // - 下载：原型扁平 6 组——下载与直存 / 链接直达转存 / 下载支持的网盘
 //   （DownloadTransferPage.vue 手写）+ 转存控制 / 本地路径与 STRM /
 //   转存目录（本表，见 TAB_LAYOUT download 项）；转存结果写入整理历史
 //   （basic 键）放转存控制组首；本地路径与 STRM 含跨盘缓存目录、
-//   本地媒体根路径/刮削与原媒体识别/目录结构 6 键；转存目录 2 键
-//   （organize_staging_path 相关）同时在整理页出现。
+//   本地媒体根路径/刮削与目录结构 4 键（媒体扩展名 2 键已移回基础页）；
+//   转存目录 2 键（organize_staging_path 相关）同时在整理页出现。
 // - 整理：organize.js 全部 8 键 + transfer.js 前部整理开关
 //   （mp_organize_after_share_save / organize_subtitles /
 //   subtitle_traditional_to_simplified / organize_after_upload /
@@ -26,7 +27,8 @@
 // - 网盘驱动：运行设置 5 键 + drive 动态 schema 拆出的 115账号 /
 //   上传引擎 / 上传调参 / 熔断与退避 / 上传代理 / 请求超时；
 //   提供方 3 键已搬到订阅管理页（原型订阅管理页“提供方”组）；
-// - 渠道管理：tg 11 键（频道监控开关单拆一组）+ 签到 checkin 4 键（签到属于渠道管理）。
+// - 渠道管理：tg 11 键（频道监控开关单拆一组）+ 签到 checkin 4 键（签到属于渠道管理）
+//   + 洗版 upgrade（网盘洗版开关单拆一组，其余 4 组原样跟后）。
 //
 // TAB_CONFIG_ONLY_KEYS：通知与 Webhook 9 键不进任何页签，按 #46 任务书
 // 留在设置页（通知不单独成页，模板类配置留在设置里）；
@@ -73,9 +75,6 @@ const DOWNLOAD_TRANSFER_CONTROL_KEYS = [
   "cross_transfer_real_name_retention_hours",
   "cross_transfer_cleanup_residue",
 ];
-
-// 3.9.2：原“媒体与字幕识别”组 2 键，按原型归入“本地路径与 STRM”。
-const DOWNLOAD_MEDIA_KEYS = ["video_extensions", "subtitle_extensions"];
 
 // 3.9.2：原“媒体库目录结构”组 4 键，按原型归入“本地路径与 STRM”
 //（type_folder_info 明写影响本地 STRM 目录层级）。
@@ -140,7 +139,11 @@ const DRIVE_BASIC_KEYS = [
 // 3.9.1：原型网盘驱动页上传分组的键位见 fields.js（DRIVE_*_KEYS，
 // 页签与设置弹窗网盘管理共用同一份键表，不两处手抄）。
 
-// 不进任何页签、只留在设置页的键（通知与 Webhook）。
+// 不进任何页签、只留在设置页的键：通知与 Webhook 9 键 +
+// 3.9.7 P1 新增/移入设置页的 7 键——系统配置新增 5 键
+//（storage_module / log_level / doctor_run / diagnostic_export /
+// drive_test，无对应页签）+ 媒体扩展名 2 键（P1-13 移回基础页，
+// 不再属于下载页签）。
 export const TAB_CONFIG_ONLY_KEYS = [
   "notify",
   "notification_type",
@@ -151,6 +154,13 @@ export const TAB_CONFIG_ONLY_KEYS = [
   "webhook_url",
   "webhook_method",
   "webhook_timeout",
+  "storage_module",
+  "log_level",
+  "doctor_run",
+  "diagnostic_export",
+  "drive_test",
+  "video_extensions",
+  "subtitle_extensions",
 ];
 
 export const TAB_LAYOUT = [
@@ -170,7 +180,8 @@ export const TAB_LAYOUT = [
     icon: "mdi-format-list-checks",
     // 3.8.6：原型订阅管理页顺序——订阅接管 / 接管设置 / 订阅行为 /
     // 订阅范围 / 选源与跳过 / 提供方，再接榜单自动订阅页
-    // （运行设置 / 代理服务器 / 各源可折叠详情组）与洗版组。
+    // （榜单自动订阅 / 运行设置 / 代理服务器 / 各源可折叠详情组）。
+    // 洗版组已移回渠道管理页签（3.9.7 P1-14），不再收进订阅管理。
     // subtabsFrom 已删：榜单源不再走 ConfigSection 横向 tab 条，
     // 各源组直接以可折叠分组扁平列出（与原型同形）。
     sources: [
@@ -198,9 +209,12 @@ export const TAB_LAYOUT = [
       {from: "transfer", keys: SUBSCRIBE_TRANSFER_KEYS, groupTitle: "订阅范围"},
       {from: "transfer", keys: SUBSCRIBE_SOURCE_SKIP_KEYS, groupTitle: "选源与跳过"},
       {from: "basic", keys: SUBSCRIBE_PROVIDER_KEYS, groupTitle: "提供方"},
-      {from: "subscribe"},
+      // 3.9.7 P1-16：榜单恢复独立组（只有启用开关，原型榜单页第一组），
+      // 其余运行设置字段原样跟在后面。
+      {from: "subscribe", keys: ["auto_subscribe_enabled"], groupTitle: "榜单自动订阅"},
+      {from: "subscribe", exclude: ["auto_subscribe_enabled"]},
       {from: "subsources"},
-      {from: "upgrade"},
+      // 3.9.7 P1-14：洗版移回其他功能（渠道管理页签），不再收进订阅管理。
     ],
   },
   {
@@ -219,10 +233,11 @@ export const TAB_LAYOUT = [
       {from: "basic", keys: DOWNLOAD_HISTORY_KEY, groupTitle: "转存控制"},
       {from: "transfer", keys: DOWNLOAD_TRANSFER_CONTROL_KEYS, groupTitle: "转存控制"},
       // 原型“本地路径与 STRM”组顺序：本地下载目录 / 本地媒体根路径 /
-      // 刮削生成 NFO / 图片；媒体识别与目录结构 6 键跟在后面。
+      // 刮削生成 NFO / 图片；目录结构 4 键跟在后面。
       {from: "transfer", keys: ["cross_transfer_download_path"], groupTitle: "本地路径与 STRM"},
       {from: "transfer", keys: STRM_TRANSFER_KEYS, groupTitle: "本地路径与 STRM"},
-      {from: "transfer", keys: DOWNLOAD_MEDIA_KEYS, groupTitle: "本地路径与 STRM"},
+      // 3.9.7 P1-13：媒体扩展名（video/subtitle_extensions）移回基础页，
+      // 不再属于下载页本地路径与 STRM 组（原型下载页无此两项）。
       {from: "transfer", keys: DOWNLOAD_TYPE_FOLDER_KEYS, groupTitle: "本地路径与 STRM"},
       // 原型“转存目录”组：转存目录字段 + 提示横幅（groupHint）。
       // 原型横幅原文 70 字、两句话，超静态说明 40 字/一句话的限，
@@ -338,6 +353,10 @@ export const TAB_LAYOUT = [
         groupTitle: "画质偏好（全局）",
       },
       {from: "checkin"},
+      // 3.9.7 P1-14：洗版归属移回其他功能（渠道管理页签）；P1-16：
+      // 恢复独立“网盘洗版”组（只有启用开关，原型洗版页第一组）。
+      {from: "upgrade", keys: ["enable_cloud_upgrade"], groupTitle: "网盘洗版"},
+      {from: "upgrade", exclude: ["enable_cloud_upgrade"]},
     ],
   },
 ];

@@ -64,7 +64,8 @@ FIXED_ROOTS = {
 
 # 3.8.4 之前就已正确的 scope 根（回归锁全仓扫到时一并覆盖，数对不上
 # 即扫描本身漏了或有人新增未注册的根）。
-EXPECTED_SCOPE_ROOT_COUNT = 12
+# 3.9.7 P1-11：缓存清理页 CacheCleanupSection 新增 1 个 csx-scope 根。
+EXPECTED_SCOPE_ROOT_COUNT = 13
 
 
 def _read(path: str) -> str:
@@ -239,12 +240,13 @@ class TestVersion384Consistent(unittest.TestCase):
     def test_version_3_8_4_consistent(self):
         # 3.8.6：沿 3.8.5 的先例（旧文件版本断言跟当前版本走，名不变），
         # 值与发版说明键改为 3.8.6；断言词改为 3.8.6 说明里实际有的词。
+        # 3.9.7：值翻到 3.9.7；发版说明键仍取 v3.8.6（词“搜索顺序”在内）。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.6"', version_py)
+        self.assertIn('VERSION = "3.9.7"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.6")
+        self.assertEqual(entry["version"], "3.9.7")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("搜索顺序", notes)

@@ -185,16 +185,18 @@ class TestSubscribeSyncSlices(unittest.TestCase):
             "overlap: mk.filter((k) => rk.includes(k)), union: new Set([...mk, ...rk]).size}));\n"
         )
         data = _run_node(script)
-        self.assertEqual(data["groups"], 33)
+        # 3.9.7 P1-14：洗版 4 组移出订阅页签（33→30）；rank 键 91→80、
+        # 并集 113→102（manage 22 键不变）。
+        self.assertEqual(data["groups"], 30)
         self.assertEqual(
             data["manageGroups"],
             ["订阅接管", "接管设置", "订阅行为", "订阅范围", "选源与跳过", "提供方"],
         )
         self.assertEqual(data["manageKeys"], 22)
-        self.assertEqual(data["rankGroups"], 27)
-        self.assertEqual(data["rankKeys"], 91)
+        self.assertEqual(data["rankGroups"], 24)
+        self.assertEqual(data["rankKeys"], 80)
         self.assertEqual(data["overlap"], [])
-        self.assertEqual(data["union"], 113)
+        self.assertEqual(data["union"], 102)
 
     def test_config_mounts_slices_not_full_section(self):
         config = _read(CONFIG_VUE)
@@ -305,13 +307,16 @@ class TestNoAdvancedPrefixLeft(unittest.TestCase):
             "import {createConfigSections} from " + repr(FIELDS_JS) + ";\n"
             "const options = new Proxy({cloud_drive: ''}, { get: (t, k) => (k in t ? t[k] : []) });\n"
             "const all = [...createTabSections(options, {}), ...createConfigSections(options, {})];\n"
-            "const prefixed = all.flatMap((s) => (s.groups || []).filter((g) => (g.title || '').startsWith('高级')).map((g) => g.title));\n"
+            "const prefixed = all.flatMap((s) => (s.groups || []).filter((g) => (g.title || '').startsWith('高级 · ')).map((g) => g.title));\n"
             "const collapsed = all.flatMap((s) => (s.groups || []).filter((g) => g.defaultCollapsed).map((g) => g.title));\n"
             "console.log(JSON.stringify({prefixed, collapsed}));\n"
         )
         data = _run_node(script)
         self.assertEqual(data["prefixed"], [])
-        self.assertEqual(data["collapsed"], [])
+        # 3.9.7 P1-11 例外：唯一一处默认折叠是数据增强页“请求超时（高级）”
+        #（5 个细分超时键收进本组高级折叠）；系统“高级配置”是原型原名
+        #（高级配置页），不是 3.7.7 的“高级 · 原标题”改名机制。
+        self.assertEqual(data["collapsed"], ["请求超时（高级）"])
 
 
 if __name__ == "__main__":

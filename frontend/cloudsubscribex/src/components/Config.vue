@@ -75,9 +75,13 @@
 
           <!-- 3.8.1：订阅同步子页切换条（AppleSegmentedControl）——复刻原型
             .segbar：顶栏之下、内容区之上的独立分段器行（padding 0 22px），
-            不再塞进滚动内容区里。 -->
-          <div v-if="currentSection?.value === 'subscribe-sync'" class="config-segbar">
-            <AppleSegmentedControl v-model="configSubView" :items="SUBSCRIBE_SYNC_SUBVIEWS" />
+            不再塞进滚动内容区里。
+            3.9.7 P1-10：通用化——6 组 16 子页除订阅同步外其余 12 子页
+            也走同一条 segbar（网盘整理/驱动、STRM 生成/分享清理/Emby
+            反代、渠道管理/签到/洗版、缓存清理/数据增强/高级配置）；单页
+            分组（基础设置）按原型不渲染 segbar（pages.length <= 1 时隐藏）。 -->
+          <div v-if="currentSubViews.length > 1" class="config-segbar">
+            <AppleSegmentedControl v-model="configSubView" :items="currentSubViews" />
           </div>
 
           <!-- v1.29.5：设置搜索（仅搜静态项，按 label / key / hint 匹配；有查询时替代下方分组视图）。
@@ -115,6 +119,7 @@
                   @copy-text="copyText"
                   @load-options="loadDynamicOptions"
                   @refresh-options="refreshDynamicOptions"
+                  @open-doctor="doctorVisible = true"
                   @notify="notify" />
               </div>
               <div v-else class="config-search-empty">
@@ -185,7 +190,7 @@
                   @refresh-options="refreshDynamicOptions"
                   @notify="notify"
                   @save="save" />
-                <template v-else-if="currentSection?.value === 'strm-gen'">
+                <template v-else-if="currentSection?.value === 'strm-gen' && configSubView === 'clean'">
                   <ShareCleanupSection
                     :api="api"
                     :plugin-id="pluginId"
@@ -194,32 +199,13 @@
                     @execute-cleanup="shareCleanerRef?.runExecute()">
                     <ShareStrmCleaner ref="shareCleanerRef" :api="api" :plugin-id="pluginId" />
                   </ShareCleanupSection>
-                  <ConfigSection
-                    :section="currentSection"
-                    :config="config"
-                    :options="options"
-                    :api="api"
-                    :refreshing-accounts="refreshingAccounts"
-                    :testing-source="testingSource"
-                    :testing-auto-subscribe="testingAutoSubscribe"
-                    :testing-proxy="testingProxy"
-                    :testing-auto-subscribe-proxy="testingAutoSubscribeProxy"
-                    :hdhive-oauth-action="hdhiveOauthAction"
-                    @scan="openQrCode"
-                    @browse-directory="openDirectoryPicker"
-                    @test-source="openSourceTest"
-                    @test-auto-subscribe="testAutoSubscribe"
-                    @test-proxy="testSearchProxy"
-                    @test-auto-subscribe-proxy="testAutoSubscribeProxy"
-                    @refresh-account="refreshAccount"
-                    @hdhive-oauth-start="startHdhiveOAuth"
-                    @hdhive-oauth-exchange="exchangeHdhiveOAuth"
-                    @checkin-result="handleCheckinResult"
-                    @copy-text="copyText"
-                    @load-options="loadDynamicOptions"
-                    @refresh-options="refreshDynamicOptions"
-                    @notify="notify" />
                 </template>
+                <!-- 3.9.7 P1-11：系统配置·缓存清理子页（banner + 4 卡片）。 -->
+                <CacheCleanupSection
+                  v-else-if="currentSection?.value === 'system' && configSubView === 'cache'"
+                  :api="api"
+                  :plugin-id="pluginId"
+                  @notify="notify" />
                 <ConfigSection
                   v-else-if="currentSection?.value === 'subscribe-sync' && (configSubView === 'manage' || configSubView === 'rank')"
                   :section="subscribeSubSection"
@@ -245,6 +231,37 @@
                   @copy-text="copyText"
                   @load-options="loadDynamicOptions"
                   @refresh-options="refreshDynamicOptions"
+                  @open-doctor="doctorVisible = true"
+                  @notify="notify" />
+                <!-- 3.9.7 P1-10：其余分组的子页（网盘整理/驱动、STRM 生成/
+                  Emby 反代、渠道管理/签到/洗版、数据增强/高级配置、基础设置）
+                  按子页切片渲染，不再扁平拼接整组。 -->
+                <ConfigSection
+                  v-else-if="currentSubSection"
+                  :section="currentSubSection"
+                  :config="config"
+                  :options="options"
+                  :api="api"
+                  :refreshing-accounts="refreshingAccounts"
+                  :testing-source="testingSource"
+                  :testing-auto-subscribe="testingAutoSubscribe"
+                  :testing-proxy="testingProxy"
+                  :testing-auto-subscribe-proxy="testingAutoSubscribeProxy"
+                  :hdhive-oauth-action="hdhiveOauthAction"
+                  @scan="openQrCode"
+                  @browse-directory="openDirectoryPicker"
+                  @test-source="openSourceTest"
+                  @test-auto-subscribe="testAutoSubscribe"
+                  @test-proxy="testSearchProxy"
+                  @test-auto-subscribe-proxy="testAutoSubscribeProxy"
+                  @refresh-account="refreshAccount"
+                  @hdhive-oauth-start="startHdhiveOAuth"
+                  @hdhive-oauth-exchange="exchangeHdhiveOAuth"
+                  @checkin-result="handleCheckinResult"
+                  @copy-text="copyText"
+                  @load-options="loadDynamicOptions"
+                  @refresh-options="refreshDynamicOptions"
+                  @open-doctor="doctorVisible = true"
                   @notify="notify" />
                 <ConfigSection
                   v-else-if="currentSection"
@@ -271,6 +288,7 @@
                   @copy-text="copyText"
                   @load-options="loadDynamicOptions"
                   @refresh-options="refreshDynamicOptions"
+                  @open-doctor="doctorVisible = true"
                   @notify="notify" />
               </div>
             </transition>
@@ -403,13 +421,14 @@ import ConfigSidebar from "./config/ConfigSidebar.vue";
 import DownloadTransferPage from "./config/DownloadTransferPage.vue";
 import SearchChannelsPage from "./config/SearchChannelsPage.vue";
 import ShareCleanupSection from "./config/ShareCleanupSection.vue";
+import CacheCleanupSection from "./config/CacheCleanupSection.vue";
 import ShareStrmCleaner from "./dashboard/ShareStrmCleaner.vue";
 import ConfigSourceTestDialog from "./config/ConfigSourceTestDialog.vue";
 import ConfigAutoSubscribeTestDialog from "./config/ConfigAutoSubscribeTestDialog.vue";
 import ConfigResourcePreviewDialog from "./config/ConfigResourcePreviewDialog.vue";
 import ConfigUnlockDialog from "./config/ConfigUnlockDialog.vue";
 import { canPreviewResource, previewResourceKey } from "../utils/sourceTestHelpers.js";
-import {createConfigSections} from "../config/fields.js";
+import {createConfigSections, taskSubViewsFor, taskSubSection} from "../config/fields.js";
 import {createTabSections, SUBSCRIBE_SYNC_SUBVIEWS, subscribeSyncSubSections} from "../config/tabFields.js";
 import {buildSearchResultSection} from "../config/search.js";
 // 3.8.3：宿主主题同步——暗色/透明覆盖写在 .csx-scope[data-csx-theme]
@@ -576,6 +595,26 @@ const activeTab = ref("common")
 const configSubView = ref("manage")
 // 3.9.2：4 页定义与工作台订阅页签共用 tabFields.js 的
 // SUBSCRIBE_SYNC_SUBVIEWS，不再本地手抄（两处行为一致）。
+const currentSubViews = computed(() => {
+  // 3.9.7 P1-10：通用 segbar 列表。订阅同步沿用现成的
+  // SUBSCRIBE_SYNC_SUBVIEWS（channels / transfer / manage / rank），
+  // 其余分组走 fields.js 的 TASK_SUBVIEWS；单页分组（基础设置）只含
+  // 一个 "main"，segbar 按原型规则不渲染。
+  if (currentSection.value?.value === "subscribe-sync") return SUBSCRIBE_SYNC_SUBVIEWS
+  return taskSubViewsFor(currentSection.value?.value)
+})
+
+const currentSubSection = computed(() => {
+  // 3.9.7 P1-10：当前子页的 ConfigSection 切片；没有子页的分组
+  // （common）返回 null，走模板的整组兜底分支；组件页（clean /
+  // cache）的 taskSubSection 返回空分组壳，模板在它之前已按子页值
+  // 挂了组件，不会走到这里。
+  if (!currentSection.value) return null
+  const views = taskSubViewsFor(currentSection.value.value)
+  if (!views.length) return null
+  return taskSubSection(currentSection.value, configSubView.value)
+})
+
 const subscribeSubSections = computed(() =>
   subscribeSyncSubSections(createTabSections(options, config)),
 )
@@ -590,7 +629,9 @@ const tabDownloadSection = computed(() =>
 function gotoTgMonitor() {
   // TG 频道列表由其他功能 → 频道监控分组维护。
   activeTab.value = "other"
-  configSubView.value = "channels"
+  // 3.9.7 P1-10：其他功能已拆子页——频道监控子页值是 "channel"
+  //（"channels" 是订阅同步的源渠道页，两者不同）。
+  configSubView.value = "channel"
 }
 
 // 3.9.1：STRM 生成页分享清理卡片的 ref（ShareCleanupSection 的
@@ -642,9 +683,17 @@ function restoreConfig() {
 // 不再把组改名“高级 · 原标题”/默认折叠），字段按原名展开渲染；
 // 常用设置取字段与搜索不受影响。
 
+// 3.9.7 P1-10：切换分组时默认跳到该分组第一个子页（订阅同步沿用
+// manage，基础设置是单页 "main"）。不重置会导致留在上一个分组
+// 的子页值（如从其他功能/签到切到网盘整理时仍停留在 signin）。
+function firstSubViewFor(sectionValue) {
+  if (sectionValue === "subscribe-sync") return "manage"
+  return taskSubViewsFor(sectionValue)[0]?.value || "manage"
+}
+
 function onNavClick(val, event) {
   activeTab.value = val;
-  configSubView.value = "manage";
+  configSubView.value = firstSubViewFor(val);
   if (event?.currentTarget) {
     event.currentTarget.scrollIntoView({behavior: "smooth", inline: "center", block: "nearest"});
   }
@@ -655,12 +704,15 @@ function onNavClick(val, event) {
 //（sectionCountsReady）要跟着它变，否则徽标永远等不到加载完成。
 const optionScopeByTab = Object.freeze({
   common: ["base"],
-  basic: ["base"],
+  // 3.9.7 P1-10/P1-13：基础设置也挂了 115 驱动字段（账号凭证复制），
+  // 系统配置的驱动测试按钮同理，所以两页再加 "drive" scope，
+  // 让驱动动态 options（scanProvider / account_key）能加载。
+  basic: ["base", "drive"],
   "subscribe-sync": ["base", "subscriptions", "search"],
   "drive-mgmt": ["drive", "base"],
   "strm-gen": ["base"],
   other: ["notify", "checkin"],
-  system: ["notify"],
+  system: ["notify", "drive"],
 })
 const loadedOptionScopes = ref(new Set())
 const optionScopeRequests = new Map()

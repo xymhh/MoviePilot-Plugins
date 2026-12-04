@@ -99,6 +99,8 @@ PROTOTYPE_CONTROL_KEYS = [
 ]
 
 # 3.9.2 后 3 组的完整键表（真实 tabFields 数据断言，不含 mock）。
+# 3.9.7 P1-13：媒体扩展名 2 键移回基础页，不再属于下载页签
+#（本地路径与 STRM 组 10→8）。
 EXPECTED_CONTROL_KEYS = [
     "platform_transfer_history_enabled",
     "cross_transfer_enabled",
@@ -128,8 +130,6 @@ EXPECTED_LOCALPATH_KEYS = [
     "local_resource_path",
     "nfo_scrape_enabled",
     "image_scrape_enabled",
-    "video_extensions",
-    "subtitle_extensions",
     "type_folder_enabled",
     "type_folder_movie",
     "type_folder_tv",
@@ -246,7 +246,11 @@ class TestDownloadFlatSixGroups(unittest.TestCase):
                          sorted(["local_resource_path", "nfo_scrape_enabled", "image_scrape_enabled"]
                                 + EXPECTED_STAGING_KEYS),
                          "新下载页签只应比旧 29 键多出 STRM 3 键 + 转存目录 2 键")
-        self.assertEqual(set(OLD_DOWNLOAD_KEYS_391) - now, set(), "旧 4 组的键不得丢失")
+        # 3.9.7 P1-13：媒体扩展名 2 键移回基础页——旧 29 键里唯二允许
+        # 从下载页签“丢失”的就是这两项，其余不得丢。
+        self.assertEqual(set(OLD_DOWNLOAD_KEYS_391) - now,
+                         {"video_extensions", "subtitle_extensions"},
+                         "旧 4 组的键除媒体扩展名 2 键（已移回基础页）外不得丢失")
 
     def test_old_group_titles_gone_from_all_tabs(self):
         data = _tab_data()
@@ -321,14 +325,16 @@ class TestDownloadShellRemoved(unittest.TestCase):
 
 
 class TestDownloadCountsWithSharedKeys(unittest.TestCase):
-    """跨页签复用 5 键：总数 242 → 247，去重后仍 242。"""
+    """跨页签复用 5 键：下载页签 32 键（22 + 8 + 2）；全页签总数 247，
+    去重后 242。3.9.7 P1-13：媒体扩展名 2 键移回基础页，下载 34→32，
+    总数 249→247，去重 244→242（两键只在下载页签出现过）。"""
 
     def test_counts_and_duplicated_keys(self):
         data = _tab_data()
         download_total = sum(len(g["keys"]) for g in data["groups"])
-        self.assertEqual(download_total, 34, "下载页签应为 34 键（22 + 10 + 2）")
-        self.assertEqual(data["tabTotal"], 249)
-        self.assertEqual(data["tabUnique"], 244)
+        self.assertEqual(download_total, 32, "下载页签应为 32 键（22 + 8 + 2）")
+        self.assertEqual(data["tabTotal"], 247)
+        self.assertEqual(data["tabUnique"], 242)
         for key, homes in DUPLICATED_KEYS.items():
             self.assertEqual(data["homes"][key], homes, f"{key} 应同时在 {homes}")
 

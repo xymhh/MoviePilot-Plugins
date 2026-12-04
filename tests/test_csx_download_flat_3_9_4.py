@@ -165,7 +165,7 @@ class TestTransferPageUnifiesSixGroups(unittest.TestCase):
             [g["title"] for g in groups], LAST_THREE_TITLES, "后 3 组仍取真实 download 页签分组"
         )
         self.assertEqual(
-            [len(g["keys"]) for g in groups], [22, 10, 2], "后 3 组键数不变（22 + 10 + 2）"
+            [len(g["keys"]) for g in groups], [22, 8, 2], "后 3 组键数不变（22 + 8 + 2；3.9.7 P1-13：媒体扩展名 2 键移回基础页）"
         )
 
     def test_all_mounts_pass_section(self):

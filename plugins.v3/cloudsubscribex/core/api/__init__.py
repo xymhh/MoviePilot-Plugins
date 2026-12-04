@@ -4,6 +4,7 @@ from .account import AccountApi
 from .channels import ChannelsApi
 from .checkin import CheckinApi
 from .config import ConfigApi
+from .diagnostic import DiagnosticApi
 from .doctor import DoctorApi
 from .duplicate import DuplicateApi
 from .media_library import MediaLibraryApi

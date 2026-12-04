@@ -415,6 +415,18 @@ class UIConfig:
             "timeout_slow_pool": 15,
             "timeout_slow_read": 300,
             "timeout_slow_write": 300,
+            # 3.9.7 P1-11：数据增强页存储模块选择（原型分段选择
+            # “115网盘 u115 / 115网盘Plus”，默认 Plus）。本轮只做
+            # 存储 + 下发 + 展示：115 驱动现行实现固定走 Plus
+            # 存储（driver/p115/storage.py，DISK_NAME 115网盘Plus，
+            # u115 只作查询降级），切换到 u115 的执行接线待后续；
+            # 不要把本字段与既有的 u115 降级开关混用。
+            "storage_module": "plus",
+            # 3.9.7 P1-11：高级配置页日志级别（原型 select
+            # DEBUG/INFO/WARNING/ERROR，默认 INFO）。本轮只做存储 +
+            # 下发 + 展示；插件日志走 MP 共享 logger（app.log），
+            # 改全局级别会影响宿主全部日志，执行接线待后续定夺。
+            "log_level": "INFO",
             "search_source_order": ["pansou"],
             # 3.9.1：搜索顺序按复刻原型 12 行（见 search/types.py 的
             # RESOURCE_TYPE_ORDER）；默认只开启其中 6 个（115/123/夸克/

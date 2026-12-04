@@ -217,12 +217,14 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
             data["counts"],
             {
                 # 3.8.0：6 组重组，232 − 11 漏斗键 + 驱动静态 30 = 251。
-                "basic": 7,
-                "subscribe-sync": 149,
-                "drive-mgmt": 47,
+                # 3.9.7 P1：总数 253→262（见 test_config_regroup_1_29_5.py
+                # 的 TASK_COUNTS 注释）。
+                "basic": 10,
+                "subscribe-sync": 139,
+                "drive-mgmt": 39,
                 "strm-gen": 26,
-                "other": 15,
-                "system": 9,
+                "other": 26,
+                "system": 22,
             },
         )
         self.assertEqual(
@@ -230,11 +232,13 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
             ["common", "douban", "maoyan", "tmdb", "mikan", "bangumi", "anilist", "netflix"],
         )
         self.assertEqual(data["otherSubtabs"], [])
-        self.assertEqual(data["totalKeys"], 253)
-        self.assertEqual(data["uniqueKeys"], 253)
+        self.assertEqual(data["totalKeys"], 262)
+        self.assertEqual(data["uniqueKeys"], 258)
         # 静态高级字段：organize 8（v1.30.0 阶段 4 删 organize_source_path）
         # + upgrade 11 + strm 9 + emby 4 + checkin 4 + 3.8.0 驱动静态 30。
-        self.assertEqual(data["advancedKeys"], 67)
+        # 3.9.7 P1：67→71——账号凭证 2 键与直链与 STRM 2 键跨组复用
+        #（基础页 + 驱动/STRM 页各出现一次），advanced 各多计一次。
+        self.assertEqual(data["advancedKeys"], 71)
 
 
 class TestGroupFolding(unittest.TestCase):

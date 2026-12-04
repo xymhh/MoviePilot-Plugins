@@ -59,6 +59,7 @@ from .core.api import (
     ConfigApi,
     CheckinApi,
     DoctorApi,
+    DiagnosticApi,
     MoviePilotRegistration,
     DuplicateApi,
     MediaLibraryApi,
@@ -115,6 +116,7 @@ from .core.services.upload_quota import UploadQuota, clamp_limit_gb
 _COMPONENT_TYPES = (
     PageApi,
     DoctorApi,
+    DiagnosticApi,
     AccountApi,
     ChannelsApi,
     SearchApi,

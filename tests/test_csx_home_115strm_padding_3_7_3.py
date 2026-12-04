@@ -462,10 +462,10 @@ class TestKeptBehavior373(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.8.6 升版：version.py / package.v3.json 与本文件断言一起翻到 3.8.6。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.6"', version_py)
+        self.assertIn('VERSION = "3.9.7"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.6")
+        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.7")
         notes = package["CloudSubscribeX"]["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 

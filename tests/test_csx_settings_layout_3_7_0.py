@@ -284,13 +284,13 @@ class TestSettingsZeroLoss(unittest.TestCase):
                 "(s.groups || []).flatMap((g) => g.fields || []).length])),\n"
                 "  totalKeys: allKeys.length,\n"
                 "  uniqueKeys: new Set(allKeys).size,\n"
-                "  sortedKeys: [...allKeys].sort(),\n"
+                "  sortedKeys: [...new Set(allKeys)].sort(),\n"
                 "}));\n"
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 253)
-        self.assertEqual(data["uniqueKeys"], 253)
+        self.assertEqual(data["totalKeys"], 262)
+        self.assertEqual(data["uniqueKeys"], 258)
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
 
 
