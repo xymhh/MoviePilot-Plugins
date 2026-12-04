@@ -5,14 +5,15 @@
     （顶部蓝粉光晕）与 useThemeAdapter，改成 plain v-container；
     渠道管理组件本身不动，直达地址 #/plugin-app/CloudSubscribeX/channels
     仍能打开。 -->
-  <v-container fluid class="app-page-channels-root">
+  <!-- 3.9.8：v-container → 普通 div（Vuetify 容器不再画这些页）。 -->
+  <div class="app-page-channels-root">
     <!-- 3.8.2：渠道管理无 CsxWindow 壳，在此包一层主题作用域并同步宿主
       主题，否则整页拿宿主 Vuetify 主题色；渠道组件本身保持上游 plain，
       作用域只由挂载壳提供（见 test_csx_channels_upstream_3_5_2）。 -->
     <div ref="channelsScopeRef" class="cloud-channels-page csx-scope">
       <ChannelManager :api="api" :plugin-id="pluginId" :active="true" />
     </div>
-  </v-container>
+  </div>
 </template>
 
 <script setup>

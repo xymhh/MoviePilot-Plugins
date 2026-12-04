@@ -166,11 +166,14 @@ class TestSevenTabsStructure(unittest.TestCase):
         # 没有独立的失败记录页签。
         self.assertNotIn("失败记录", template)
         # 3.7.2：首屏默认仪表盘；只有直达渠道管理才默认渠道页。
-        # 七页签内部默认仍是订阅页（DEFAULT_TAB，见 onDashboardNavigate）。
+        # 3.9.8：七页签内部默认已删（DEFAULT_TAB/onDashboardNavigate
+        # 已删），格子点按改走 open-config 进配置中心对应子页。
         self.assertIn(
             'ref(props.navKey === "channels" ? "channels" : "dashboard")', workbench
         )
-        self.assertIn('const DEFAULT_TAB = "subscribe"', workbench)
+        self.assertNotIn('const DEFAULT_TAB = "subscribe"', workbench, "3.9.8 已删 DEFAULT_TAB")
+        self.assertNotIn("DEFAULT_TAB", workbench)
+        self.assertIn("async function openConfig(target)", workbench)
         # 仪表盘快捷入口经 sessionStorage 指名首屏页签。
         self.assertIn('"csxMainTab"', workbench)
         self.assertIn("MAIN_TABS", workbench)
@@ -225,20 +228,25 @@ class TestSevenTabsStructure(unittest.TestCase):
         # 3.7.5：失败记录表已删，订阅页不再挂 TabFailureTable。
         self.assertNotIn("TabFailureTable", template)
         self.assertIn("TabConfigSection", template)
-        # 运行中任务只在仪表盘看：DashboardPage 仍挂 RuntimeCard。
+        # 3.9.8（移植规格 §2.2 H-8）：运行中任务卡已从首页移除；进行中
+        # 状态改由系统状态卡任务行呈现（:task-active 接 activeTaskCount）。
         dashboard = _read(os.path.join(SRC, "components", "dashboard", "DashboardPage.vue"))
-        self.assertIn("<RuntimeCard", dashboard, "运行中任务只在仪表盘看")
+        self.assertNotIn("<RuntimeCard", dashboard, "3.9.8 首页已移除 RuntimeCard")
+        self.assertIn(':task-active="activeTaskCount > 0"', dashboard, "任务状态仍由系统状态卡呈现")
 
     def test_no_standalone_history_tab_doctor_or_offline_menu(self):
         workbench = _read(WORKBENCH)
         self.assertNotIn("<HistoryTable", workbench)
-        self.assertNotIn("DoctorDialog", workbench)
         self.assertNotIn("OfflineTasksDialog", workbench)
-        self.assertNotIn("doctorVisible", workbench)
         self.assertNotIn("offlineVisible", workbench)
         self.assertNotIn('title="体检"', workbench)
         self.assertNotIn('title="离线任务"', workbench)
         self.assertNotIn("overview?include_runtime=false", workbench)
+        # 3.9.8：DoctorDialog 仍挂在工作台（不是独立页签/菜单）——Dock
+        # “智能体检”按钮与配置页体检事件共用它（GET /doctor）。
+        self.assertIn("<DoctorDialog", workbench, "智能体检仍是弹窗，不是页签")
+        self.assertIn("doctorVisible", workbench)
+        self.assertIn('@click="doctorVisible = true"', workbench, "Dock 智能体检弹 DoctorDialog")
 
     def test_doctor_card_in_drive_tab_offline_panel_in_download_tab(self):
         drive = _read(os.path.join(TABS_DIR, "DriveTab.vue"))
@@ -282,13 +290,19 @@ class TestSevenTabsStructure(unittest.TestCase):
         )
         for value in ("search", "subscribe", "download", "organize", "strm", "drive", "channels"):
             self.assertIn(f'value: "{value}"', dashboard)
-        self.assertIn("csxMainTab", dashboard)
-        self.assertIn("goTab", dashboard)
+        # 3.9.8：页签记忆只在工作台（csxMainTab），仪表盘只发 open-config；
+        # goTab 已删，格子点按经 navTo → navToConfig → open-config。
+        self.assertNotIn("csxMainTab", dashboard, "3.9.8 仪表盘不再碰页签记忆")
+        self.assertNotIn("goTab", dashboard, "3.9.8 goTab 已删")
+        self.assertIn('emit("open-config", { section, page })', dashboard)
+        workbench = _read(WORKBENCH)
+        self.assertIn("csxMainTab", workbench, "页签记忆仍在工作台")
+        self.assertIn('@open-config="openConfig"', workbench)
 
     def test_version_stays_3_8_2(self):
-        # 3.9.7 升版：version.py 唯一事实来源翻到 3.9.7，旧版本不得残留。
+        # 3.9.8 升版：version.py 唯一事实来源翻到 3.9.8，旧版本不得残留。
         version = _read(VERSION_PY)
-        self.assertIn('"3.9.7"', version)
+        self.assertIn('"3.9.8"', version)
         self.assertNotIn('"3.9.6"', version)
         self.assertNotIn('"3.9.5"', version)
         self.assertNotIn('"3.9.1"', version)

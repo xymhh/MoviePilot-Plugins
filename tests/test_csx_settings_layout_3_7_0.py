@@ -47,6 +47,7 @@ SIDEBAR_VUE = os.path.join(
 SECTION_VUE = os.path.join(
     FRONTEND, "src", "components", "config", "ConfigSection.vue"
 )
+PROTO_CSS = os.path.join(FRONTEND, "src", "styles", "csx-prototype.css")
 
 
 def _load_upstream_baseline():
@@ -91,15 +92,15 @@ def _nav_groups_body():
 
 class TestLeftNavStructure(unittest.TestCase):
     def test_nav_is_seven_groups_common_first(self):
-        # 3.8.0：常用设置 + 6 个新任务组直出，不用上游 3 组白名单。
+        # 3.9.8（移植规格 §2.3 C-2）：导航只剩 6 个任务组直出，不用上游
+        # 3 组白名单；“常用设置”已从导航移除（builder 仍保留）。
         body = _nav_groups_body()
         names = re.findall(r'name: "([^"]+)"', body)
         self.assertEqual(
             names,
-            ["常用设置", "基础设置", "订阅同步", "网盘管理", "STRM生成", "其他功能", "系统配置"],
+            ["基础设置", "订阅同步", "网盘管理", "STRM生成", "其他功能", "系统配置"],
         )
         for value in (
-            "common",
             "basic",
             "subscribe-sync",
             "drive-mgmt",
@@ -108,20 +109,22 @@ class TestLeftNavStructure(unittest.TestCase):
             "system",
         ):
             self.assertIn(f'["{value}"]', body)
+        self.assertNotIn('"common"', body, "3.9.8 常用设置已从导航移除")
         for old in ("核心配置", "渠道配置", "服务通知"):
             self.assertNotIn(f'name: "{old}"', body)
 
     def test_sidebar_renders_groups_items_and_count_chips(self):
-        # 3.8.1：桌面端导航改主题 .csx-nav（分组标题 .csx-nav-group-title
-        # + 40px 项 .csx-nav-item + pill 计数 .csx-nav-count）；移动端
-        # 页签仍用 v-chip 计数；sidebar-active-pill 已删（选中态改
-        # .csx-nav-item--active 卡片底 + hair2 边框）。
+        # 3.9.8：桌面端导航改原型 .nav（40px 项 .nav-item + 26px 渐变
+        # 图标盒 .ni + 名称 .nn + 计数 .nav-count）；移动端不再另起
+        # v-chip 页签，同一 .nav 在 ≤960px 横滑；sidebar-active-pill 已删
+        #（选中态改 .nav-item.active 卡片底 + hair2 边框）。
         template = _template(SIDEBAR_VUE)
-        self.assertIn("csx-nav-group-title", template)
-        self.assertIn("csx-nav-item", template)
-        self.assertIn("csx-nav-count", template)
-        self.assertIn("sectionCounts[section.value]", template)
-        self.assertIn("<v-chip", template, "移动端页签仍用 v-chip 计数")
+        self.assertIn('class="nav"', template)
+        self.assertIn('class="nav-item"', template)
+        self.assertIn('class="nav-count"', template)
+        self.assertIn("sectionCountsReady[section.value]", template)
+        self.assertIn("sectionBadge(section)", template)
+        self.assertNotIn("<v-chip", template, "3.9.8 移动端不再用 v-chip 计数")
         self.assertNotIn("sidebar-active-pill", template)
         self.assertIn('aria-label="配置导航"', template)
 
@@ -131,8 +134,8 @@ class TestLeftNavStructure(unittest.TestCase):
         self.assertIn("sectionCountsReady[section.value]", template)
         self.assertEqual(
             template.count("sectionCountsReady[section.value]"),
-            2,
-            "桌面端与移动端两处计数徽标都要受就绪门控",
+            1,
+            "3.9.8：桌面端与移动端已并成同一 .nav，只剩一处计数徽标就绪门控",
         )
         config = _read(CONFIG_VUE)
         self.assertIn(":section-counts-ready=\"sectionCountsReady\"", config)
@@ -153,24 +156,30 @@ class TestLeftNavStructure(unittest.TestCase):
 class TestSingleSectionRendering(unittest.TestCase):
     def test_only_active_section_renders(self):
         template = _template(CONFIG_VUE)
-        self.assertIn('<div :key="activeTab" class="config-window-section">', template)
-        self.assertIn("<ConfigSection", template)
-        # 3.8.0：订阅同步下是三分支互斥渲染——搜索渠道 / 下载转存 /
+        # 3.9.8：内容区是 .stage > .stage-scroll（config-window-section 已删），
+        # 只渲染当前激活分组对应子页。
+        self.assertIn('<div class="stage config-main-body">', template)
+        self.assertIn('<div ref="stageScrollRef" class="stage-scroll">', template)
+        # 3.9.8：订阅同步下是多分支互斥渲染——搜索渠道 / 下载转存 /
         # 配置列表（ConfigSection 只在前两者都不命中时渲染）。
+        self.assertIn("<SearchChannelsPage", template)
         self.assertIn(
-            '<SearchChannelsPage\n                  v-if="currentSection?.value === \'subscribe-sync\' && configSubView === \'channels\'"',
+            'v-if="currentSection?.value === \'subscribe-sync\' && configSubView === \'channels\'"',
             template,
         )
+        self.assertIn("<DownloadTransferPage", template)
         self.assertIn(
-            '<DownloadTransferPage\n                  v-else-if="currentSection?.value === \'subscribe-sync\' && configSubView === \'transfer\'"',
+            'v-else-if="currentSection?.value === \'subscribe-sync\' && configSubView === \'transfer\'"',
             template,
         )
+        self.assertIn("<ConfigSection", template)
         self.assertIn('<ConfigSection\n                  v-else-if="currentSection"', template)
-        self.assertIn('<transition v-else name="fade-slide" mode="out-in">', template)
+        self.assertNotIn("fade-slide", template, "3.9.8 已删 fade-slide 过渡")
         config = _read(CONFIG_VUE)
         self.assertIn("const currentSection = computed(", config)
         self.assertIn("sections.value.find((s) => s.value === activeTab.value)", config)
-        self.assertIn('const activeTab = ref("common")', config)
+        # 3.9.8：默认分组随常用组移除改成 basic（不再是 common）。
+        self.assertIn('const activeTab = ref(initialDeepLink.section || "basic")', config)
 
     def test_csx_overlay_kept(self):
         # CSX 叠加层（上游没有）：⌘S 保存、⌘K 搜索、脏态徽标、搜索框。
@@ -187,81 +196,85 @@ class TestSingleSectionRendering(unittest.TestCase):
 
 class TestMobileLayout(unittest.TestCase):
     def test_mobile_nav_is_horizontal_selector(self):
-        # 小屏：左侧栏变顶部单行横滑页签（3.7.7 原型定版）——七个模块
-        # 一排胶囊，不换行、超宽左右滑；分组行/子项行两行已并掉。
+        # 3.9.8：小屏左侧栏变顶部单行横滑导航——同一 .nav 在原型 CSS
+        # ≤960px 媒体查询里改横向（flex-direction:row + overflow-x:auto），
+        # .config-body 改纵向；胶囊页签（mobile-nav-tabs）已删。
         template = _template(SIDEBAR_VUE)
-        self.assertIn("mobile-nav-tabs", template)
+        self.assertIn('class="nav"', template)
+        self.assertIn('class="nav-item"', template)
+        self.assertNotIn("mobile-nav-tabs", template)
         self.assertNotIn("mobile-nav-groups", template)
         self.assertNotIn("mobile-nav-items", template)
         self.assertNotIn("mobile-group-tab", template)
-        sidebar = _read(SIDEBAR_VUE)
-        self.assertIn("@media (max-width: 768px)", sidebar)
-        mobile = sidebar.split("@media (max-width: 768px)", 1)[1]
-        self.assertIn("overflow-x: auto", mobile)
-        self.assertIn("flex-wrap: nowrap", mobile)
-        self.assertIn("width: 100% !important", mobile)
-        config = _read(CONFIG_VUE)
-        self.assertIn("flex-direction: column !important", config)
+        proto = _read(PROTO_CSS)
+        self.assertIn(".nav{ flex-direction:row; overflow-x:auto;", proto)
+        self.assertIn(".nav-item{ flex:none; }", proto)
+        self.assertIn(".config-body{ flex-direction:column; }", proto)
 
     def test_mobile_touch_targets_44px(self):
-        # 3.7.0：移动端触摸目标 44px（导航胶囊、二级页签、“更多”触发器）。
-        # 3.7.7：分组 tab 已并入单行横滑页签，不再单独存在。
-        sidebar = _read(SIDEBAR_VUE)
-        mobile_item = re.search(
-            r"\.sidebar-nav-item--mobile \{(.*?)\}", sidebar, re.S
-        )
-        self.assertIsNotNone(mobile_item)
-        self.assertIn("height: 44px;", mobile_item.group(1))
-        section = _read(SECTION_VUE)
-        subtab_heights = re.findall(
-            r"\.subtab-item \{(.*?)\}", section, re.S
-        )
-        self.assertTrue(
-            any("height: 44px;" in block for block in subtab_heights),
-            "移动端 .subtab-item 应为 44px",
-        )
-        trigger_heights = re.findall(
-            r"\.subtab-menu-trigger \{(.*?)\}", section, re.S
-        )
-        self.assertTrue(
-            any("height: 44px;" in block for block in trigger_heights),
-            "移动端 .subtab-menu-trigger 应为 44px",
-        )
+        # 3.9.8：主要触摸目标仍是 44px（.tile/.irow 行高 44px，
+        # .srow 行高 52px）；注意原型值：.nav-item 是 40px、.seg pill
+        # 是 30px——这是复刻原型本身的数值（原型 CSS 原样搬进），
+        # 低于旧 44px 下限，属规格口径变化而非移植漏改，见汇报。
+        proto = _read(PROTO_CSS)
+        nav_item = re.search(r"\.nav-item\{(.*?)\}", proto, re.S)
+        self.assertIsNotNone(nav_item)
+        self.assertIn("min-height:40px", nav_item.group(1))
+        tile = re.search(r"\.tile\{(.*?)\}", proto, re.S)
+        self.assertIsNotNone(tile)
+        self.assertIn("min-height:44px", tile.group(1))
+        irow = re.search(r"\.irow\{(.*?)\}", proto, re.S)
+        self.assertIsNotNone(irow)
+        self.assertIn("min-height:44px", irow.group(1))
 
     def test_subtab_bar_scrolls_horizontally(self):
+        # 3.9.8：二级页签改原型 .seg pill 分段器（一条可横滚的 pill，
+        # 箭头/渐变遮罩/“更多”下拉已删）。
         template = _template(SECTION_VUE)
-        self.assertIn("subtab-scroll-container", template)
-        self.assertIn("subtab-arrow-btn", template)
-        self.assertIn("更多 ({{ section.subtabs.length }})", template)
-        section = _read(SECTION_VUE)
-        self.assertIn("overflow-x: auto", section)
-        self.assertIn("scrollBy({left: delta", section)
+        self.assertIn('class="subtab-seg"', template)
+        self.assertIn('class="seg"', template)
+        self.assertNotIn("subtab-scroll-container", template)
+        self.assertNotIn("subtab-arrow-btn", template)
+        self.assertNotIn("更多 ({{ section.subtabs.length }})", template)
+        proto = _read(PROTO_CSS)
+        self.assertIn("overflow-x:auto", proto)
+        self.assertIn("max-width:100%", proto)
 
     def test_no_horizontal_overflow_at_390px(self):
-        # 390px：下拉菜单按视口限宽、长标题省略；三文件均无 fixed 定位。
+        # 3.9.8：二级 Tab 下拉菜单已删（无视口限宽需求）；390px 防溢出
+        # 改由 .seg 横滚兜底 + 内容区 max-width/min-width/overflow-x 守卫；
+        # 三文件均无 fixed 定位。
         section = _read(SECTION_VUE)
-        self.assertIn("max-width: calc(100vw - 24px);", section)
-        title_blocks = re.findall(
-            r"\.subtab-dropdown-title \{(.*?)\}", section, re.S
-        )
-        self.assertTrue(
-            any("text-overflow: ellipsis" in block for block in title_blocks)
-        )
+        self.assertIn("max-width: 100%", section)
+        self.assertIn("min-width: 0", section)
+        self.assertIn("overflow-x: hidden", section)
+        proto = _read(PROTO_CSS)
+        seg = re.search(r"\.seg\{(.*?)\}", proto, re.S)
+        self.assertIsNotNone(seg)
+        self.assertIn("max-width:100%", seg.group(1))
+        self.assertIn("overflow-x:auto", seg.group(1))
         for path in (CONFIG_VUE, SIDEBAR_VUE, SECTION_VUE):
             self.assertNotIn(
                 "position: fixed", _read(path),
                 f"{os.path.basename(path)} 仍有 fixed 定位，可能在窄屏撑出横向滚动",
             )
         sidebar = _read(SIDEBAR_VUE)
-        self.assertIn("max-width: 46vw", sidebar)
+        self.assertNotIn("max-width: 46vw", sidebar, "3.9.8 侧栏下拉限宽已随旧导航删除")
 
     def test_save_bar_static_and_outer_scroll_kept(self):
         # 3.6.5/3.6.6 不回退：保存条静态（非 fixed/sticky）、配置区滚动走外层。
+        # 3.9.8：保存条是原型 .dock（in-flow 页脚，flex:none + border-top，
+        # 无 position），.config-actions 已删。
         config = _read(CONFIG_VUE)
-        actions = re.search(r"\.config-actions \{(.*?)\}", config, re.S)
-        self.assertIsNotNone(actions)
-        self.assertIn("position: relative", actions.group(1))
-        self.assertNotIn("position: sticky", actions.group(1))
+        self.assertNotIn(".config-actions", config, "3.9.8 保存条改原型 .dock")
+        self.assertIn('<footer class="dock">', config, "保存条仍在底部 Dock")
+        proto = _read(PROTO_CSS)
+        dock = re.search(r"\.dock\{(.*?)\}", proto, re.S)
+        self.assertIsNotNone(dock, "原型应有 .dock 规则")
+        self.assertIn("flex:none", dock.group(1))
+        self.assertIn("border-top:1px solid var(--hair2)", dock.group(1))
+        self.assertNotIn("position: fixed", dock.group(1))
+        self.assertNotIn("position: sticky", dock.group(1))
         section = _read(SECTION_VUE)
         outer = re.search(
             r"@media \(max-width: 959px\) \{(.*?)\}\n</style>", section, re.S

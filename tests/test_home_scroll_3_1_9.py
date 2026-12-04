@@ -199,14 +199,15 @@ class HomeScrollTests(unittest.TestCase):
     def test_header_stays_outside_scroll_region(self):
         # 3.7.6：页签切换条已删，不再断言页签栏位置与 sticky；顶栏仍是
         # 滚动区的外层 flex 兄弟、固定不动。3.8.0：顶栏搬进 CsxWindow
-        # 壳（<header class="csx-window-header"> 在 .csx-window-body
+        # 壳（<header class="topbar"> 在 .csx-window-body
         # 之前），工作台只挂 CsxWindow；.workspace-body 只撑开不内滚，
         # 唯一滚动区是主题 .csx-window-body。
+        # 3.9.8：body div 另挂原型 .scroll 类（class="csx-window-body scroll"）。
         window = _read(os.path.join("components", "CsxWindow.vue"))
         template = window.split("<template>", 1)[1]
         self.assertLess(
             template.index("<header"),
-            template.index('class="csx-window-body"'),
+            template.index('class="csx-window-body scroll"'),
             "顶栏应在滚动区之前（同级），不得包进滚动区",
         )
         workbench = WORKBENCH.split("<script")[0]
@@ -223,9 +224,12 @@ class HomeScrollTests(unittest.TestCase):
 
     def test_app_page_renders_workbench_without_window_shell(self):
         # 3.3.0 阶段 0：AppPage 去 .csx-window 窗壳，改成 plain v-container；
-        # 分流逻辑不变，仍渲染 PluginWorkbench。注释里提窗壳名不算。
+        # 3.9.8：v-container 已换成普通 div（宿主 Vuetify 容器样式在生产
+        # 构建里不可靠，3.7.3 已有教训）；分流逻辑不变，仍渲染 PluginWorkbench。
+        # 注释里提窗壳名不算。
         template = re.sub(r"<!--.*?-->", "", APP_PAGE, flags=re.DOTALL)
-        self.assertIn("<v-container", template)
+        self.assertIn("app-page-root", template)
+        self.assertNotIn("<v-container", template, "3.9.8 AppPage 不再用 v-container")
         self.assertNotIn("csx-window", template)
         self.assertNotIn("csx-aurora", template)
         self.assertIn("<PluginWorkbench", template)

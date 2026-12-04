@@ -1,208 +1,122 @@
 <template>
   <div class="multi-select-dialog-field">
-    <!-- 表单外层触发器输入框：严格单行不换行，杜绝标签过多撑破下边缘溢出 -->
-    <v-text-field
-      :model-value="selectedList.length > 0 ? ' ' : ''"
-      :label="hideLabel ? undefined : field.label"
-      :hint="hideLabel ? undefined : field.hint"
-      :persistent-hint="hideLabel ? false : Boolean(field.hint)"
-      :placeholder="selectedList.length === 0 ? (field.placeholder || '点击选择...') : ''"
-      :disabled="disabled"
-      readonly
-      density="compact"
-      variant="outlined"
-      hide-details="auto"
-      class="multi-select-custom-field"
+    <!-- 表单外层触发器：原生 .field 按钮，单行展示已选 .chip，超出用 +N 聚合 -->
+    <button
+      type="button"
+      class="field multi-select-trigger"
       :class="{ 'has-selected': selectedList.length > 0 }"
-      :prepend-inner-icon="field.icon || 'mdi-checkbox-multiple-marked-outline'"
+      :disabled="disabled"
       @click="openDialog">
-      <!-- 左侧已选项目胶囊预览（单行水平流，严格禁止换行溢出，超出用 +N 聚合） -->
-      <template v-if="selectedList.length > 0" #default>
-        <div class="d-flex align-center flex-nowrap ga-1 trigger-chips-wrapper" @click.stop="openDialog">
-          <v-chip
+      <span class="trigger-chips-wrapper">
+        <template v-if="selectedList.length > 0">
+          <span
             v-for="item in visibleChips"
             :key="String(item.value)"
-            size="x-small"
-            variant="tonal"
-            color="primary"
-            class="font-weight-medium my-0 flex-shrink-0 trigger-chip">
+            class="chip on trigger-chip">
             {{ item.title }}
-          </v-chip>
-          <v-chip
-            v-if="remainingCount > 0"
-            size="x-small"
-            variant="tonal"
-            color="secondary"
-            class="font-weight-medium my-0 flex-shrink-0 remaining-chip">
-            +{{ remainingCount }}
-          </v-chip>
-        </div>
-      </template>
-
-      <!-- 右侧统一对齐展示：【清空 x 按钮】+【总数量徽标】+【下拉指示箭头】 -->
-      <template #append-inner>
-        <div class="d-flex align-center ga-1 trigger-append-actions">
-          <!-- 清空 x 按钮 -->
-          <button
-            v-if="selectedList.length > 0 && !disabled"
-            type="button"
-            class="echo-clear-trigger"
-            title="清空已选项"
-            @click.stop="clearSelection">
-            <v-icon icon="mdi-close" size="13" />
-          </button>
-
-          <!-- 总数量徽标 -->
-          <span v-if="selectedList.length > 0" class="echo-count-pill">
-            {{ selectedList.length }} 项
           </span>
-
-          <!-- 下拉小箭头 -->
-          <v-icon
-            icon="mdi-chevron-down"
-            size="16"
-            class="echo-chevron-icon"
-            :class="{ 'echo-chevron-icon--open': dialogVisible }" />
-        </div>
-      </template>
-    </v-text-field>
+          <span v-if="remainingCount > 0" class="badge neutral nodot remaining-chip">
+            +{{ remainingCount }}
+          </span>
+        </template>
+        <span v-else class="trigger-placeholder">{{ field.placeholder || '点击选择...' }}</span>
+      </span>
+      <span class="trigger-append-actions">
+        <span
+          v-if="selectedList.length > 0 && !disabled"
+          class="echo-clear-trigger"
+          title="清空已选项"
+          @click.stop="clearSelection">
+          <v-icon icon="mdi-close" size="13" />
+        </span>
+        <span v-if="selectedList.length > 0" class="badge blue nodot echo-count-pill">
+          {{ selectedList.length }} 项
+        </span>
+        <v-icon
+          icon="mdi-chevron-down"
+          size="16"
+          class="echo-chevron-icon"
+          :class="{ 'echo-chevron-icon--open': dialogVisible }" />
+      </span>
+    </button>
 
     <!-- 弹窗多选选择器 -->
     <v-dialog v-model="dialogVisible" max-width="620" scrollable :content-class="dialogContentClass">
       <v-card class="multi-select-dialog rounded-xl overflow-hidden">
-        <!-- 弹窗顶部 Header：高光渐变顶板、微阴影凸起图标底座、药丸徽标与细腻关闭按钮 -->
-        <div class="dialog-header d-flex align-center px-4 py-3 border-b">
-          <div class="dialog-header-icon mr-3">
-            <v-icon
-              :icon="field.icon || 'mdi-checkbox-multiple-marked-outline'"
-              size="18"
-              color="primary" />
-          </div>
-          <div class="flex-grow-1 overflow-hidden">
-            <div class="dialog-header-title text-subtitle-1 font-weight-bold text-truncate">
-              {{ field.label }}
-            </div>
-            <div class="dialog-header-subtitle text-caption text-medium-emphasis text-truncate">
-              {{ field.hint || (field.allowCustom ? "支持勾选与回车自定义添加" : "支持多选，点击卡片直接勾选或取消") }}
-            </div>
-          </div>
-          <v-chip size="small" variant="tonal" color="primary"
-                  class="font-weight-medium px-2 mr-1 flex-shrink-0 dialog-count-badge">
+        <div class="sheet-head">
+          <v-icon :icon="field.icon || 'mdi-checkbox-multiple-marked-outline'" size="18" />
+          <h3>{{ field.label }}</h3>
+          <span class="sheet-sub">{{ field.hint || (field.allowCustom ? "支持勾选与回车自定义添加" : "支持多选，点击卡片直接勾选或取消") }}</span>
+          <span class="badge blue nodot dialog-count-badge">
             已选择 {{ tempSelection.length }} / {{ normalizedItems.length }} 项
-          </v-chip>
-          <v-btn
-            icon="mdi-close"
-            variant="text"
-            size="small"
-            class="dialog-close-btn ml-1 flex-shrink-0"
-            title="关闭"
-            @click="dialogVisible = false" />
+          </span>
+          <button type="button" class="btn ghost icon" title="关闭" @click="dialogVisible = false">
+            <v-icon icon="mdi-close" size="18" />
+          </button>
         </div>
 
-        <v-divider />
-
         <!-- 工具栏：搜索、自定义输入与批量操作（已移除冗余的顶栏生效标签，界面清爽直接） -->
-        <div class="dialog-toolbar px-4 pt-3 pb-2 d-flex align-center justify-space-between ga-2">
-          <!-- 搜索与自定义输入条 -->
-          <div v-if="showSearch" class="search-box-wrapper flex-grow-1">
-            <v-text-field
+        <div class="dialog-toolbar">
+          <div v-if="showSearch" class="search-box-wrapper">
+            <input
               v-model="searchKeyword"
+              type="text"
+              class="field"
               :placeholder="searchPlaceholder"
-              density="compact"
-              variant="solo-filled"
-              flat
-              rounded="pill"
-              prepend-inner-icon="mdi-magnify"
-              hide-details
-              clearable
-              class="compact-search-input"
               @keydown.enter.prevent="addCustomItem">
-              <!-- 支持自定义添加按钮 -->
-              <template v-if="canAddCustom" #append-inner>
-                <v-btn
-                  size="x-small"
-                  variant="flat"
-                  color="primary"
-                  rounded="pill"
-                  class="px-2 my-n1 font-weight-bold"
-                  title="回车或点击添加为新项并自动勾选"
-                  @click.stop="addCustomItem">
-                  添加
-                </v-btn>
-              </template>
-            </v-text-field>
+            <button
+              v-if="canAddCustom"
+              type="button"
+              class="btn tonal sm"
+              title="回车或点击添加为新项并自动勾选"
+              @click.stop="addCustomItem">
+              添加
+            </button>
           </div>
-          <div v-else class="text-caption text-medium-emphasis">
+          <div v-else class="dialog-toolbar-count">
             共 {{ normalizedItems.length }} 项可选
           </div>
 
-          <!-- 批量操作微胶囊组 -->
-          <div class="toolbar-actions d-flex align-center ga-1 flex-shrink-0">
-            <v-btn
+          <div class="toolbar-actions">
+            <button
               v-if="field.dynamicOptions?.refreshable"
-              icon="mdi-refresh"
-              variant="text"
-              size="small"
-              :loading="Boolean(field.loading)"
+              type="button"
+              class="mini-btn"
+              :disabled="Boolean(field.loading)"
               title="刷新选项列表"
-              @click="refreshOptions" />
-            <v-btn
-              variant="tonal"
-              size="small"
-              rounded="pill"
-              color="primary"
-              class="action-btn px-2 text-caption font-weight-medium"
-              prepend-icon="mdi-check-all"
-              @click="selectAll">
-              全选
-            </v-btn>
-            <v-btn
-              variant="tonal"
-              size="small"
-              rounded="pill"
-              color="primary"
-              class="action-btn px-2 text-caption font-weight-medium"
-              prepend-icon="mdi-swap-horizontal"
-              @click="invertSelection">
-              反选
-            </v-btn>
-            <v-btn
-              variant="tonal"
-              size="small"
-              rounded="pill"
-              color="error"
-              class="action-btn action-btn--clear px-2 text-caption font-weight-medium"
-              prepend-icon="mdi-trash-can-outline"
-              @click="clearTemp">
-              清空
-            </v-btn>
+              @click="refreshOptions">
+              <v-icon icon="mdi-refresh" size="13" />
+            </button>
+            <button type="button" class="btn subtle sm action-btn" @click="selectAll">
+              <v-icon icon="mdi-check-all" size="13" /> 全选
+            </button>
+            <button type="button" class="btn subtle sm action-btn" @click="invertSelection">
+              <v-icon icon="mdi-swap-horizontal" size="13" /> 反选
+            </button>
+            <button type="button" class="btn subtle sm action-btn action-btn--clear" @click="clearTemp">
+              <v-icon icon="mdi-trash-can-outline" size="13" /> 清空
+            </button>
           </div>
         </div>
 
         <!-- 选项列表主体（双列卡片网格布局，消除右侧空洞感） -->
-        <v-card-text class="pt-1 pb-2 px-4">
-          <!-- 空匹配状态 -->
-          <div v-if="field.loading" class="text-center py-8 text-medium-emphasis">
-            <v-progress-circular indeterminate color="primary" size="32" width="3" class="mb-2" />
-            <div class="text-caption">正在加载选项</div>
+        <div class="sheet-body multi-select-body">
+          <div v-if="field.loading" class="multi-select-empty">
+            <v-progress-circular indeterminate color="primary" size="32" width="3" />
+            <div>正在加载选项</div>
           </div>
-          <div v-else-if="filteredItems.length === 0" class="text-center py-8 text-medium-emphasis">
-            <v-icon :icon="field.loadError ? 'mdi-alert-circle-outline' : 'mdi-file-search-outline'" size="36"
-                    class="mb-2 opacity-40" />
-            <div class="text-caption">
-              {{ field.loadError || (field.allowCustom && searchKeyword ? `无匹配项，可按回车添加 "${formattedCustomInput}"` : "没有可选项")
-              }}
+          <div v-else-if="filteredItems.length === 0" class="multi-select-empty">
+            <v-icon :icon="field.loadError ? 'mdi-alert-circle-outline' : 'mdi-file-search-outline'" size="36" />
+            <div>
+              {{ field.loadError || (field.allowCustom && searchKeyword ? `无匹配项，可按回车添加 "${formattedCustomInput}"` : "没有可选项") }}
             </div>
-            <v-btn
+            <button
               v-if="canAddCustom"
-              size="small"
-              variant="tonal"
-              color="primary"
-              prepend-icon="mdi-plus"
-              class="mt-2"
+              type="button"
+              class="btn tonal sm"
               @click="addCustomItem">
               添加 "{{ formattedCustomInput }}" 并勾选
-            </v-btn>
+            </button>
           </div>
 
           <!-- 双列自适应网格 -->
@@ -210,71 +124,57 @@
             <div
               v-for="item in filteredItems"
               :key="String(item.value)"
-              class="option-card d-flex align-center px-3 py-2 rounded-lg cursor-pointer"
+              class="option-card"
               :class="{ 'is-selected': isTempSelected(item.value) }"
               @click="toggleItem(item.value)">
-              <!-- 精准对齐的勾选框图标 -->
               <v-icon
                 :icon="isTempSelected(item.value) ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'"
-                :color="isTempSelected(item.value) ? 'primary' : 'medium-emphasis'"
                 size="20"
-                class="mr-2 flex-shrink-0 option-checkbox" />
+                class="option-checkbox"
+                :class="{ 'is-selected': isTempSelected(item.value) }" />
 
-              <div class="option-info flex-grow-1 overflow-hidden">
-                <div class="d-flex align-center ga-1">
+              <div class="option-info">
+                <div class="option-title-row">
                   <div
-                    class="option-title font-weight-medium text-body-2 text-truncate"
-                    :class="{ 'text-primary font-weight-bold': isTempSelected(item.value) }">
+                    class="option-title"
+                    :class="{ 'is-selected': isTempSelected(item.value) }">
                     {{ item.title }}
                   </div>
-                  <v-chip
-                    v-if="item.isCustom"
-                    size="x-small"
-                    variant="tonal"
-                    color="secondary"
-                    class="px-1 custom-tag">
+                  <span v-if="item.isCustom" class="badge pink nodot custom-tag">
                     自定义
-                  </v-chip>
+                  </span>
                 </div>
-                <div v-if="item.hint" class="option-hint text-caption text-medium-emphasis text-truncate">
+                <div v-if="item.hint" class="option-hint">
                   {{ item.hint }}
                 </div>
               </div>
 
               <!-- 自定义添加项支持从候选池彻底删除 -->
-              <v-btn
+              <button
                 v-if="item.isCustom"
-                icon="mdi-trash-can-outline"
-                size="x-small"
-                variant="text"
-                color="error"
-                class="ml-1 flex-shrink-0 custom-del-btn"
+                type="button"
+                class="mini-btn custom-del-btn"
                 title="删除此自定义项"
-                @click.stop="removeCustomItem(item.value)" />
+                @click.stop="removeCustomItem(item.value)">
+                <v-icon icon="mdi-trash-can-outline" size="13" />
+              </button>
             </div>
           </div>
-        </v-card-text>
-
-        <v-divider />
+        </div>
 
         <!-- 底部操作栏 -->
-        <v-card-actions class="px-4 py-2">
-          <div class="text-caption text-medium-emphasis">
-            已勾选 <span class="font-weight-bold text-primary">{{ tempSelection.length }}</span> 项
+        <div class="sheet-foot">
+          <div class="sheet-foot-note">
+            已勾选 <strong>{{ tempSelection.length }}</strong> 项
           </div>
-          <v-spacer />
-          <v-btn variant="text" size="small" class="px-4" @click="dialogVisible = false">
+          <span class="spacer" />
+          <button type="button" class="btn ghost" @click="dialogVisible = false">
             取消
-          </v-btn>
-          <v-btn
-            color="primary"
-            variant="flat"
-            size="small"
-            class="px-5 font-weight-medium"
-            @click="applySelection">
+          </button>
+          <button type="button" class="btn primary" @click="applySelection">
             确定
-          </v-btn>
-        </v-card-actions>
+          </button>
+        </div>
       </v-card>
     </v-dialog>
   </div>
@@ -560,55 +460,36 @@ function clearSelection() {
 </script>
 
 <style scoped>
+/* 3.9.8：多选弹窗按复刻原型 .sheet 样式重做（.sheet-head 渐变头 +
+   .sheet-body + .sheet-foot 玻璃底；触发器 .field、已选 .chip、徽章
+   .badge、按钮 .btn/.mini-btn）。选项双列网格与全选/反选/清空、
+   自定义添加与临时勾选逻辑全部保留；v-dialog 外壳不变。 */
 .multi-select-dialog-field {
   width: 100%;
 }
 
-/* 触发器输入框样式：继承 Vuetify 统一规范 */
-.multi-select-custom-field {
+.multi-select-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 8px;
   cursor: pointer;
+  text-align: left;
 }
 
-.multi-select-custom-field :deep(.v-field) {
-  cursor: pointer !important;
-}
-
-.multi-select-custom-field :deep(input) {
-  cursor: pointer !important;
-}
-
-.multi-select-custom-field.has-selected :deep(input) {
-  display: none !important;
-  width: 0 !important;
-  opacity: 0 !important;
-  position: absolute !important;
-  pointer-events: none !important;
-}
-
-.multi-select-custom-field :deep(.v-field__field) {
-  overflow: hidden !important;
-}
-
-.multi-select-custom-field :deep(.v-field__input) {
-  overflow: hidden !important;
-  white-space: nowrap !important;
-  flex-wrap: nowrap !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  display: flex !important;
-  align-items: center !important;
+.multi-select-trigger:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .trigger-chips-wrapper {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap !important;
+  flex-wrap: nowrap;
   overflow: hidden;
   white-space: nowrap;
-  pointer-events: none;
-  line-height: 1;
-  width: 100%;
-  max-width: 100%;
   gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
@@ -617,18 +498,18 @@ function clearSelection() {
 .trigger-chip {
   max-width: 240px;
   min-width: 0;
-  display: inline-flex !important;
-  align-items: center;
-}
-
-.trigger-chip :deep(.v-chip__content) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
+  flex-shrink: 0;
 }
+
+.trigger-placeholder {
+  color: var(--text3);
+  font-size: 0.84rem;
+}
+
 .remaining-chip {
-  opacity: 0.85;
   flex-shrink: 0;
 }
 
@@ -636,7 +517,7 @@ function clearSelection() {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-right: 2px;
+  flex-shrink: 0;
 }
 
 .echo-clear-trigger {
@@ -647,143 +528,112 @@ function clearSelection() {
   height: 20px;
   border-radius: 50%;
   border: none;
-  background-color: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.36);
+  background: transparent;
+  color: var(--text3);
   cursor: pointer;
   padding: 0;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  outline: none;
 }
 
 .echo-clear-trigger:hover {
-  color: rgb(var(--v-theme-error));
-  background-color: rgba(var(--v-theme-error), 0.12);
-  transform: scale(1.15);
-}
-
-.echo-clear-trigger:active {
-  transform: scale(0.92);
+  color: var(--red);
+  background: rgba(255, 107, 107, 0.12);
 }
 
 .echo-count-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 11px;
-  background-color: rgba(var(--v-theme-primary), 0.08);
-  border: 1px solid rgba(var(--v-theme-primary), 0.18);
-  color: rgb(var(--v-theme-primary));
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
   white-space: nowrap;
-  user-select: none;
-  line-height: 1;
 }
 
 .echo-chevron-icon {
-  color: rgba(var(--v-theme-on-surface), 0.35);
-  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s ease;
+  color: var(--text3);
+  transition: transform 0.22s ease, color 0.2s ease;
 }
 
 .echo-chevron-icon--open {
   transform: rotate(180deg);
-  color: rgb(var(--v-theme-primary));
-}
-
-/* 弹窗头部 Header 美化 */
-.dialog-header {
-  background: linear-gradient(180deg, rgba(var(--v-theme-primary), 0.05) 0%, rgba(var(--v-theme-surface), 0.8) 100%);
-  min-height: 56px;
-}
-
-.dialog-header-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: rgba(var(--v-theme-primary), 0.1);
-  box-shadow: 0 1px 3px rgba(var(--v-theme-primary), 0.1);
-  flex-shrink: 0;
+  color: var(--ink-blue);
 }
 
 .dialog-count-badge {
-  border-radius: 12px !important;
+  flex-shrink: 0;
 }
 
-.dialog-close-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 30px !important;
-  height: 30px !important;
-  min-width: 30px !important;
-  border-radius: 50% !important;
-  color: rgba(var(--v-theme-on-surface), 0.55) !important;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+.sheet-sub {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.76rem;
+  color: var(--text2);
 }
 
-.dialog-close-btn:hover {
-  color: rgba(var(--v-theme-on-surface), 0.95) !important;
-  background-color: rgba(var(--v-theme-on-surface), 0.08) !important;
-  transform: rotate(90deg);
+.dialog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px 8px;
+  flex: 0 0 auto;
 }
 
-.dialog-close-btn:active {
-  transform: rotate(90deg) scale(0.92);
+.search-box-wrapper {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-/* 搜索框与操作工具栏 */
-.compact-search-input :deep(.v-field) {
-  height: 32px !important;
-  min-height: 32px !important;
+.search-box-wrapper .field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dialog-toolbar-count {
   font-size: 0.8rem;
-  background-color: rgba(var(--v-theme-on-surface), 0.05) !important;
+  color: var(--text2);
 }
 
-.compact-search-input :deep(.v-field__input) {
-  min-height: 32px !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-}
-
-.compact-search-input :deep(.v-field__prepend-inner) {
-  padding-top: 0 !important;
+.toolbar-actions {
+  display: flex;
   align-items: center;
-}
-
-.compact-search-input :deep(.v-field__append-inner) {
-  padding-top: 0 !important;
-  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .action-btn {
-  height: 28px !important;
-  min-height: 28px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 
 .action-btn--clear {
-  color: rgb(var(--v-theme-error)) !important;
-  background-color: rgba(var(--v-theme-error), 0.1) !important;
+  color: var(--red);
 }
 
-.action-btn--clear:hover {
-  color: rgb(var(--v-theme-error)) !important;
-  background-color: rgba(var(--v-theme-error), 0.18) !important;
+.multi-select-body {
+  padding-top: 4px;
+  padding-bottom: 8px;
 }
 
-/* 选项双列网格布局：紧凑饱满、告别单列空洞 */
+.multi-select-empty {
+  text-align: center;
+  padding: 32px 0;
+  color: var(--text2);
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
 .options-grid-container {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 8px;
   max-height: 380px;
   overflow-y: auto;
-  padding: 4px 2px 8px 2px;
+  padding: 4px 2px 8px;
 }
 
 @media (max-width: 520px) {
@@ -793,45 +643,95 @@ function clearSelection() {
 }
 
 .option-card {
-  border: 1px solid rgba(var(--v-border-color), 0.16);
-  background-color: rgb(var(--v-theme-surface));
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  border: 1px solid var(--hair);
+  background: var(--card);
   min-height: 42px;
   box-sizing: border-box;
-  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
   user-select: none;
 }
 
 .option-card:hover {
-  border-color: rgba(var(--v-theme-primary), 0.45);
-  background-color: rgba(var(--v-theme-primary), 0.03);
-  transform: translateY(-1px);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  border-color: rgba(46, 184, 240, 0.45);
+  background: rgba(46, 184, 240, 0.03);
 }
 
 .option-card.is-selected {
-  border-color: rgba(var(--v-theme-primary), 0.75);
-  background-color: rgba(var(--v-theme-primary), 0.07);
+  border-color: rgba(46, 184, 240, 0.75);
+  background: rgba(46, 184, 240, 0.07);
 }
 
 .option-checkbox {
-  transition: transform 0.15s ease;
+  margin-right: 8px;
+  flex-shrink: 0;
+  color: var(--text3);
 }
 
-.option-card:active .option-checkbox {
-  transform: scale(0.9);
+.option-checkbox.is-selected {
+  color: var(--ink-blue);
+}
+
+.option-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.option-title-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.option-title {
+  font-size: 0.85rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.option-title.is-selected {
+  color: var(--ink-blue);
+  font-weight: 700;
+}
+
+.option-hint {
+  font-size: 0.76rem;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .custom-tag {
-  font-size: 0.65rem !important;
-  height: 18px !important;
+  flex-shrink: 0;
 }
 
 .custom-del-btn {
+  margin-left: 4px;
+  flex-shrink: 0;
   opacity: 0.6;
-  transition: opacity 0.2s ease;
 }
 
 .custom-del-btn:hover {
   opacity: 1;
+}
+
+.sheet-foot-note {
+  font-size: 0.8rem;
+  color: var(--text2);
+}
+
+.sheet-foot-note strong {
+  color: var(--ink-blue);
+}
+
+.sheet-foot .spacer {
+  flex: 1;
 }
 </style>

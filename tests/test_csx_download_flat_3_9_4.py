@@ -152,11 +152,12 @@ class TestTransferPageUnifiesSixGroups(unittest.TestCase):
     def test_inner_section_after_third_group_in_template_order(self):
         # 渲染顺序即原型顺序：3 个手写组在前，内层 ConfigSection（后 3 组）
         # 在后；凭证 SHEET 是弹层，不占列表位置。
+        # 3.9.8：手写组是原型 .sgroup + <h3> 标题（AppleSettingsGroup 已删）。
         template = _template(_read(TRANSFER_PAGE))
-        third = template.index('title="下载支持的网盘"')
+        third = template.index("<h3>下载支持的网盘</h3>")
         inner = template.index("<ConfigSection")
         self.assertLess(third, inner, "内层 ConfigSection 应在第 3 组之后")
-        first_three = re.findall(r"<AppleSettingsGroup\s*\n\s*title=\"([^\"]+)\"", template)
+        first_three = re.findall(r"<h3>(下载与直存|链接直达转存|下载支持的网盘)</h3>", template)
         self.assertEqual(
             first_three, ["下载与直存", "链接直达转存", "下载支持的网盘"], "前 3 组标题与顺序不变"
         )
@@ -215,7 +216,8 @@ class TestFoldToolbarCanHide(unittest.TestCase):
             script, r"hideFoldToolbar: \{ type: Boolean, default: false \}"
         )
         template = _template(_read(CONFIG_SECTION))
-        self.assertIn('v-if="visibleGroups.length > 1 && !hideFoldToolbar"', template)
+        # 3.9.8：折叠工具条是原生 div（&& 后无空格是源码现状）。
+        self.assertIn('v-if="visibleGroups.length > 1 &&!hideFoldToolbar"', template)
 
 
 if __name__ == "__main__":

@@ -41,6 +41,7 @@ DASHBOARD_PAGE = os.path.join(DASHBOARD_DIR, "DashboardPage.vue")
 MODULE_NAV_CARD = os.path.join(DASHBOARD_DIR, "ModuleNavCard.vue")
 WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
 THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
+PROTO_CSS = os.path.join(SRC, "styles", "csx-prototype.css")
 CHANNEL_MANAGER = os.path.join(DASHBOARD_DIR, "ChannelManager.vue")
 
 HOME_TWO_FILES = (DASHBOARD_PAGE, MODULE_NAV_CARD)
@@ -217,22 +218,25 @@ class TestChannelCardRemoved376(unittest.TestCase):
         self.assertIn("channels/summary", manager, "ChannelManager 自己的汇总加载不受影响")
 
     def test_home_sections_after_removal(self):
-        # 3.8.1：删卡后首页节顺序：账户/系统 → 格子 → 统计 → 进行中；
+        # 3.9.8（移植规格 §2.2 H-8）：删卡后首页节顺序：账户/系统 →
+        # 格子 → 路径配置拓扑 → 提示横幅；统计与进行中卡已移除；
         # 底部 Dock 不在仪表盘里，改由工作台 #footer 槽提供。
         template = _template(_read(DASHBOARD_PAGE))
         order = [
             ("<AccountCard", "账户卡"),
             ("<SystemStatusCard", "系统状态卡"),
             ("<ModuleNavCard", "八模块导航格子"),
-            ("<StatsGrid", "转存统计"),
-            ("<RuntimeCard", "进行中任务"),
+            ('class="card span12"', "路径配置拓扑"),
+            ('class="banner info"', "提示横幅"),
         ]
         positions = []
         for marker, label in order:
             at = template.find(marker)
             self.assertGreater(at, -1, f"首页应有{label}（{marker}）")
             positions.append(at)
-        self.assertEqual(positions, sorted(positions), "首页节顺序应为：账户/系统 → 格子 → 统计 → 进行中")
+        self.assertEqual(positions, sorted(positions), "首页节顺序应为：账户/系统 → 格子 → 拓扑 → 提示横幅")
+        for gone in ("<StatsGrid", "<RuntimeCard"):
+            self.assertNotIn(gone, template, f"3.9.8 首页已移除：{gone}")
         self.assertNotIn("dashboard-quick-row", template, "3.8.1 快捷行已移出仪表盘，改工作台 Dock")
         workbench = _template(_read(WORKBENCH))
         for label in ("手动网盘整理", "立即搜索", "全量生成STRM", "智能体检"):
@@ -256,11 +260,11 @@ class TestModuleTilesEnabledOnly376(unittest.TestCase):
     def test_tiles_show_enabled_state_only(self):
         card = _read(MODULE_NAV_CARD)
         template = _template(card)
-        # 3.8.1：tile 里不再有 v-chip（卡头“已启用 n / 8”也是 span.csx-badge）；
+        # 3.9.8：tile 里不再有 v-chip（卡头“已启用 n / 8”也是 span.badge）；
         # 未就绪显示中性“加载中”，绝不渲染“—”占位。
-        self.assertEqual(template.count("<v-chip"), 0, "tile 与卡头徽章都是 span.csx-badge，不再有 v-chip")
+        self.assertEqual(template.count("<v-chip"), 0, "tile 与卡头徽章都是 span.badge，不再有 v-chip")
         self.assertIn("已启用 {{ enabledCount }} / {{ items.length }}", template, "卡头徽章保留")
-        self.assertIn("csx-badge", template, "tile 应有主题徽章")
+        self.assertIn("['badge', statusBadgeClass(item.enabled)]", template, "tile 应有原型徽章")
         self.assertIn("已启用", card, "tile 状态应含「已启用」")
         self.assertIn("未启用", card, "tile 状态应含「未启用」")
         self.assertIn('"加载中"', card, "未就绪时应渲染中性“加载中”，不先给错误的「未启用」")
@@ -279,8 +283,8 @@ class TestModuleTilesEnabledOnly376(unittest.TestCase):
         self.assertIn("statusBadgeClass(item.enabled)", card)
 
     def test_tiles_are_uniform_three_part_rows(self):
-        # 3.8.1：图标 + 名称 + 状态三段式，同一高度与内边距；样式全进
-        # 主题（.csx-tile 44px / .csx-tn 0.82rem / .csx-badge），名称
+        # 3.9.8：图标 + 名称 + 状态三段式，同一高度与内边距；样式全进
+        # 原型（.tile 44px / .tn 0.82rem / .badge），名称
         # 字数不一不改名，靠统一样式解决。
         theme = _read(THEME_CSS)
         tile = re.search(r"\.csx-tile\s*\{([^}]*)\}", theme)
@@ -293,7 +297,9 @@ class TestModuleTilesEnabledOnly376(unittest.TestCase):
         self.assertIn("font-size: 0.82rem", name.group(1), "名称字号应写死 0.82rem")
         self.assertIn(".csx-badge", theme)
         template = _template(_read(MODULE_NAV_CARD))
-        self.assertIn('<v-icon :icon="item.icon" size="18"', template, "tile 图标仍是 18px")
+        self.assertIn("ico(tileIcon(item.value))", template, "tile 图标仍是 18px 原型 SVG")
+        proto = _read(PROTO_CSS)
+        self.assertIn(".tile .ti{ width:18px; height:18px;", proto, "tile 图标仍是 18px")
         self.assertIn("grid-template-columns: repeat(auto-fill, minmax(195px, 1fr))", theme, "桌面 tile 网格不动")
         self.assertIn("repeat(2, minmax(0, 1fr))", theme, "≤599px 仍是 2 列")
 
@@ -318,32 +324,40 @@ class TestQuickRowAndStopAll376(unittest.TestCase):
         self.assertIn("flex-wrap: nowrap", footer_rule.group(1), "3.9.5：窄屏 Dock 单行横向滚动、不换行")
 
     def test_stop_all_button_in_running_tasks_header(self):
-        # 3.8.1：仅当 activeTaskCount > 0 时显示；新 emit stop-all，工作台接；
-        # 其余 emits 原样保留。按钮在进行中任务卡的 AppleBentoCard actions
-        # 槽里（.csx-btn--danger sm），不再是旧 dashboard-task-head-actions。
+        # 3.9.8（移植规格 §2.2 H-8）：进行中任务卡已从首页移除，“停止全部”
+        # 按钮随卡删除（触发点暂无）；stop-all 事件名与工作台确认流程保留——
+        # 仪表盘仍声明 stop-all，工作台仍监听并弹确认框（停止全部任务）。
         page = _read(DASHBOARD_PAGE)
         template = _template(page)
-        self.assertIn("停止全部", template, "进行中任务卡头应有停止全部按钮")
-        self.assertIn('v-if="activeTaskCount > 0"', template, "停止全部仅当有进行中任务时显示")
-        self.assertIn("emit('stop-all')", template, "停止全部应发 stop-all 给工作台")
+        self.assertNotIn("停止全部", template, "3.9.8 首页已无停止全部按钮")
+        self.assertIn('"stop-all"', page, "仪表盘仍声明 stop-all 事件")
         for kept in ("navigate", "open-cache", "immediate-search"):
             self.assertIn(f'"{kept}"', page, f"原有 emit 应保留：{kept}")
         self.assertIn('"open-config"', page)
-        self.assertIn('"stop-all"', page)
-        # 按钮在进行中任务卡头里（RuntimeCard 之前、空闲 chip 附近），不在顶栏。
-        stop_at = template.find("停止全部")
-        runtime_at = template.find("<RuntimeCard")
-        self.assertGreater(stop_at, -1)
-        self.assertLess(stop_at, runtime_at, "停止全部应在进行中任务卡头，不在别处")
-        self.assertIn("csx-btn--danger", template, "停止全部是 danger 按钮")
-        self.assertNotIn("dashboard-task-head-actions", _style_text(page), "旧卡头 actions 样式已随 AppleBentoCard 删除")
+        workbench = _read(WORKBENCH)
+        self.assertIn('@stop-all="confirmStopSync"', workbench, "工作台仍监听 stop-all")
+        self.assertIn("function confirmStopSync()", workbench)
+        self.assertIn(":title=\"stoppingTask ? '停止任务' : '停止全部任务'\"", workbench, "停止确认框仍在工作台")
 
     def test_single_task_stop_still_uses_confirm_dialog(self):
-        # 单任务停止仍走本页 ConfirmDialog（sync/task/stop），没被 stop-all 顶掉。
+        # 3.9.8（移植规格 §2.2 H-8）：单任务停止的确认框已随进行中任务卡
+        # 从首页移除；停止路径保留在工作台——ConfirmDialog（停止任务/
+        # 停止全部任务）仍在工作台，sync/task/stop 仍由 useRuntimeData 调。
         page = _read(DASHBOARD_PAGE)
-        self.assertIn("<ConfirmDialog", page)
-        self.assertIn("sync/task/stop", page)
-        self.assertIn("confirmStopTask", page)
+        self.assertNotIn("<ConfirmDialog", page, "3.9.8 首页已无停止确认框")
+        self.assertNotIn("sync/task/stop", page)
+        self.assertNotIn("confirmStopTask", page)
+        workbench = _read(WORKBENCH)
+        self.assertIn("<ConfirmDialog", workbench, "停止确认框仍在工作台")
+        self.assertIn(":title=\"stoppingTask ? '停止任务' : '停止全部任务'\"", workbench)
+        self.assertIn("@confirm=\"stopConfirmed\"", workbench)
+        runtime_data = _read(
+            os.path.join(
+                REPO_ROOT, "frontend", "cloudsubscribex", "src",
+                "composables", "useRuntimeData.js",
+            )
+        )
+        self.assertIn("sync/task/stop", runtime_data, "停止任务仍走已有接口")
 
 
 if __name__ == "__main__":

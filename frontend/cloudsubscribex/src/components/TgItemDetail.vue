@@ -1,13 +1,16 @@
 <!-- #46 三插件整合：从 Lite frontend/cloudsubscribelite/src/components/dashboard/TgItemDetail.vue
-  原样移植（无插件专属引用，逻辑、样式不动）。 -->
+  原样移植（无插件专属引用，逻辑、样式不动）。
+  3.9.8：v-chip/v-btn → 原型 .badge/.btn/.mini-btn，Vuetify 工具类
+  （text-body-2/text-caption/text-medium-emphasis/flex-grow-1）与
+  var(--v-theme-*) 改原型变量。props/emits 与全部 computed 不变。 -->
 <template>
   <!-- v1.28.0：频道监控条目详情（列表视图与「未转存」分组视图共用） -->
   <div class="tg-detail">
-    <div class="tg-detail-title text-body-2">{{ item.title || "（无标题）" }}</div>
+    <div class="tg-detail-title">{{ item.title || "（无标题）" }}</div>
     <dl class="tg-detail-grid">
       <dt>状态</dt>
       <dd>
-        <v-chip size="x-small" variant="tonal" :color="statusTone">{{ statusLabel }}</v-chip>
+        <span :class="['badge', statusBadgeClass]">{{ statusLabel }}</span>
       </dd>
       <template v-if="reasonFull">
         <dt>原因</dt>
@@ -21,71 +24,59 @@
       <dd>{{ subscribeText }}</dd>
       <template v-if="item.match_reason">
         <dt>匹配说明</dt>
-        <dd class="text-medium-emphasis">{{ item.match_reason }}</dd>
+        <dd class="tg-reason-muted">{{ item.match_reason }}</dd>
       </template>
     </dl>
     <div class="tg-detail-links">
       <div v-for="link in item.links || []" :key="link" class="tg-link-row">
         <span class="tg-link-text">{{ link }}</span>
-        <v-btn
-          size="x-small"
-          variant="text"
-          icon="mdi-content-copy"
+        <button
+          type="button"
+          class="mini-btn"
           title="复制链接"
-          @click.stop="$emit('copy', link)" />
-        <v-btn
-          size="x-small"
-          variant="text"
-          icon="mdi-open-in-new"
-          title="打开链接"
-          :href="link"
-          target="_blank"
-          @click.stop />
+          @click.stop="$emit('copy', link)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+        </button>
+        <a class="mini-btn" :href="link" target="_blank" title="打开链接" @click.stop>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4 11 13M9 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></svg>
+        </a>
       </div>
-      <div v-if="!(item.links || []).length" class="text-caption text-medium-emphasis">没有网盘链接</div>
+      <div v-if="!(item.links || []).length" class="tg-detail-empty">没有网盘链接</div>
     </div>
     <div class="tg-detail-actions">
-      <v-btn
+      <button
         v-if="canTransfer"
-        class="tg-transfer-btn"
-        size="small"
-        color="primary"
-        variant="flat"
-        prepend-icon="mdi-cloud-download-outline"
-        :loading="busy"
+        type="button"
+        class="btn primary sm tg-transfer-btn"
+        :disabled="busy"
         @click.stop="$emit('transfer', item)">
-        转存
-      </v-btn>
-      <span v-else-if="transferHint" class="tg-detail-hint text-caption text-medium-emphasis">
+        {{ busy ? "处理中…" : "转存" }}
+      </button>
+      <span v-else-if="transferHint" class="tg-detail-hint">
         {{ transferHint }}
       </span>
-      <v-btn
+      <a
         v-if="item.message_url"
-        size="small"
-        variant="text"
-        prepend-icon="mdi-send-outline"
+        class="btn ghost sm"
         :href="item.message_url"
         target="_blank"
         @click.stop>
         TG 原消息
-      </v-btn>
-      <span class="flex-grow-1" />
-      <v-btn
+      </a>
+      <span class="tg-detail-spacer" />
+      <button
         v-if="item.status !== 'ignored'"
-        size="small"
-        variant="text"
-        prepend-icon="mdi-eye-off-outline"
+        type="button"
+        class="btn ghost sm"
         @click.stop="$emit('ignore', item)">
         忽略
-      </v-btn>
-      <v-btn
-        size="small"
-        variant="text"
-        color="error"
-        prepend-icon="mdi-delete-outline"
+      </button>
+      <button
+        type="button"
+        class="btn danger sm"
         @click.stop="$emit('remove', item)">
         删除
-      </v-btn>
+      </button>
     </div>
   </div>
 </template>
@@ -115,6 +106,14 @@ const STATUS = {
   failed: ["失败", "error"],
 }
 
+// 3.9.8：STATUS 的 Vuetify 色名 → 原型 .badge 色名。
+const BADGE_CLASS = {
+  primary: "blue",
+  success: "green",
+  grey: "neutral",
+  error: "red",
+}
+
 const statusLabel = computed(() => {
   const base = STATUS[props.item.status]?.[0] || props.item.status || "未知"
   if (props.item.status === "failed" && props.item.failure_stage === "postprocess") return "后处理失败"
@@ -122,6 +121,7 @@ const statusLabel = computed(() => {
   return base
 })
 const statusTone = computed(() => STATUS[props.item.status]?.[1] || "grey")
+const statusBadgeClass = computed(() => BADGE_CLASS[statusTone.value] || "neutral")
 
 // 完整原因：不压缩，排障用（列表上的短标签只是摘要）。
 // skipped 条目的 skip_reason 存的是本轮完整原文；其他状态的 skip_reason
@@ -136,8 +136,8 @@ const reasonFull = computed(() => {
 })
 const reasonClass = computed(() =>
   props.item.status === "failed" && props.item.failure_kind !== "interrupted"
-    ? "text-error"
-    : "text-medium-emphasis",
+    ? "tg-reason-error"
+    : "tg-reason-muted",
 )
 const channelText = computed(() => {
   const title = String(props.item.channel_title || "").trim()
@@ -159,12 +159,13 @@ const subscribeText = computed(() => {
 .tg-detail {
   margin: 2px 0 6px;
   padding: 10px 12px;
-  border-left: 2px solid rgba(var(--v-theme-primary), 0.35);
-  background: rgba(var(--v-theme-surface-variant), 0.18);
+  border-left: 2px solid rgba(46, 184, 240, 0.35);
+  background: var(--inset);
   border-radius: 0 6px 6px 0;
   min-width: 0;
 }
 .tg-detail-title {
+  font-size: 0.88rem;
   font-weight: 600;
   line-height: 1.45;
   word-break: break-all;
@@ -180,13 +181,19 @@ const subscribeText = computed(() => {
   line-height: 1.5;
 }
 .tg-detail-grid dt {
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: var(--text2);
   white-space: nowrap;
 }
 .tg-detail-grid dd {
   margin: 0;
   min-width: 0;
   word-break: break-all;
+}
+.tg-reason-error {
+  color: var(--red);
+}
+.tg-reason-muted {
+  color: var(--text2);
 }
 .tg-detail-links {
   margin-top: 8px;
@@ -206,6 +213,10 @@ const subscribeText = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tg-detail-empty {
+  font-size: 12px;
+  color: var(--text2);
+}
 .tg-detail-actions {
   display: flex;
   flex-wrap: wrap;
@@ -215,5 +226,10 @@ const subscribeText = computed(() => {
 }
 .tg-detail-hint {
   padding: 0 4px;
+  font-size: 12px;
+  color: var(--text2);
+}
+.tg-detail-spacer {
+  flex: 1;
 }
 </style>

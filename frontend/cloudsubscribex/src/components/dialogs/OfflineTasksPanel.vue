@@ -1,130 +1,103 @@
+<!-- 3.9.8：离线任务面板——复刻原型卡片/行形态（.card/.card-in/
+  .card-head/.irow/.badge/.btn/.progress），不再用 Vuetify 组件。
+  数据与接口不变：GET /offline、POST /offline/refresh（强制刷新）、
+  POST /offline/retry、POST /offline/delete(_batch)；进行中任务
+  30 秒、空闲 120 秒自动轮询。OfflineTasksDialog.vue 是它的弹窗壳，
+  DownloadTab.vue 直接嵌本面板做下载页常驻列表（同一份逻辑）。 -->
 <template>
-<!-- 离线任务面板：/offline 数据。OfflineTasksDialog.vue 是它的弹窗壳，
-    DownloadTab.vue 直接嵌本面板做下载页常驻列表（同一份逻辑）。 -->
-
-    <v-card class="offline-dialog">
-      <v-card-title class="offline-header d-flex align-center ga-1 px-3 py-2 bg-primary-lighten-5">
-        <div class="offline-heading">
-          <v-icon icon="mdi-cloud-download-outline" class="mr-1" color="primary" size="small" />
-          <span>网盘离线任务</span>
-          <v-chip size="x-small" variant="tonal" class="ml-1">
-            {{ tasks.length }}
-          </v-chip>
-        </div>
+  <div class="card offline-panel">
+    <div class="card-in">
+      <div class="card-head offline-header">
+        <span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5" /><path d="M4 19.5h16" /></svg></span>
+        <h2>网盘离线任务</h2>
+        <span class="badge blue">{{ tasks.length }}</span>
+        <span class="spacer" />
         <div class="offline-header-actions">
-          <v-btn v-if="tasks.length" variant="text" size="small" title="全选或取消全选" @click="toggleSelectAll">
-            <v-icon :icon="allSelected ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'" />
-            <span class="offline-action-label">{{ allSelected ? "取消全选" : "全选" }}</span>
-          </v-btn>
-          <v-btn
+          <button v-if="tasks.length" type="button" class="btn ghost sm" title="全选或取消全选" @click="toggleSelectAll">
+            {{ allSelected ? "取消全选" : "全选" }}
+          </button>
+          <button
             v-if="selectedRetryKeys.length"
-            color="primary"
-            variant="tonal"
-            size="small"
+            type="button"
+            class="btn tonal sm"
             title="重试所选任务"
-            :loading="retrying"
+            :disabled="retrying"
             @click="retryTasks(selectedRetryKeys)">
-            <v-icon icon="mdi-reload" />
-            <span class="offline-action-label">重试（{{ selectedRetryKeys.length }}）</span>
-          </v-btn>
-          <v-btn
+            重试（{{ selectedRetryKeys.length }}）
+          </button>
+          <button
             v-if="selectedKeys.length"
-            color="error"
-            variant="tonal"
-            size="small"
+            type="button"
+            class="btn danger sm"
             title="删除所选任务"
             @click="askDeleteSelected">
-            <v-icon icon="mdi-delete-sweep-outline" />
-            <span class="offline-action-label">删除（{{ selectedKeys.length }}）</span>
-          </v-btn>
-          <v-btn variant="text" size="small" title="刷新任务" :loading="loading" @click="refreshAll">
-            <v-icon icon="mdi-refresh" />
-            <span class="offline-action-label">刷新</span>
-          </v-btn>
-          <v-btn v-if="showClose" variant="text" size="small" title="关闭" @click="emit('close')">
-            <v-icon icon="mdi-close" />
-            <span class="offline-action-label">关闭</span>
-          </v-btn>
+            删除（{{ selectedKeys.length }}）
+          </button>
+          <button type="button" class="btn ghost sm" title="刷新任务" :disabled="loading" @click="refreshAll">
+            {{ loading ? "刷新中…" : "刷新" }}
+          </button>
+          <button v-if="showClose" type="button" class="btn ghost sm" title="关闭" @click="emit('close')">关闭</button>
         </div>
-      </v-card-title>
+      </div>
 
-      <v-card-text class="offline-body pa-3">
-        <v-sheet v-if="quota.total" class="quota-bar border rounded px-3 py-2 mb-3">
-          <div class="d-flex align-center flex-wrap ga-2 text-caption">
-            <v-icon icon="mdi-gauge" color="primary" size="small" />
-            <span class="font-weight-medium">离线额度</span>
+      <div class="card-body offline-body">
+        <div v-if="quota.total" class="quota-bar">
+          <div class="quota-line">
+            <span class="quota-title">离线额度</span>
             <span>剩余 {{ quota.remaining }} / {{ quota.total }}</span>
-            <span class="text-medium-emphasis">已用 {{ quota.used }}</span>
-            <span v-if="quota.max_size_gb" class="text-medium-emphasis">单任务最大 {{ quota.max_size_gb }} GB</span>
+            <span class="quota-dim">已用 {{ quota.used }}</span>
+            <span v-if="quota.max_size_gb" class="quota-dim">单任务最大 {{ quota.max_size_gb }} GB</span>
           </div>
-          <v-progress-linear :model-value="quotaPercent" color="primary" height="4" rounded class="mt-2" />
-        </v-sheet>
-        <v-alert
-          v-if="error"
-          type="error"
-          variant="tonal"
-          density="compact"
-          closable
-          class="mb-3"
-          @click:close="error = ''">
-          {{ error }}
-        </v-alert>
+          <div class="bar"><i :style="{ width: `${quotaPercent}%` }" /></div>
+        </div>
+        <div v-if="error" class="banner error flat">
+          <span>{{ error }}</span>
+          <button type="button" class="btn ghost icon sm" aria-label="关闭" @click="error = ''">✕</button>
+        </div>
 
-        <v-alert
-          v-if="success"
-          type="success"
-          variant="tonal"
-          density="compact"
-          closable
-          class="mb-3"
-          @click:close="success = ''">
-          {{ success }}
-        </v-alert>
+        <div v-if="success" class="banner success flat">
+          <span>{{ success }}</span>
+          <button type="button" class="btn ghost icon sm" aria-label="关闭" @click="success = ''">✕</button>
+        </div>
 
-        <v-skeleton-loader v-if="loading && !tasks.length" type="list-item-three-line@4" />
+        <div v-if="loading && !tasks.length" class="offline-loading">
+          <div class="progress"><i class="indeterminate" /></div>
+          <span>正在加载离线任务…</span>
+        </div>
 
-        <div v-else-if="!tasks.length" class="empty-state text-center text-medium-emphasis">
-          <v-icon icon="mdi-cloud-download-outline" size="44" class="mb-2" />
-          <div class="text-body-2">暂无离线任务</div>
+        <div v-else-if="!tasks.length" class="empty-state">
+          <div class="empty-state-title">暂无离线任务</div>
         </div>
 
         <div v-else class="task-list">
-          <v-sheet
+          <div
             v-for="(task, index) in tasks"
             :key="task.id || `${task.name}-${index}`"
-            class="task-item border"
-            color="surface">
+            class="task-item">
             <div class="task-row">
               <div class="task-leading">
-                <v-checkbox-btn
+                <input
                   v-if="taskSelectionKey(task)"
-                  v-model="selectedKeys"
-                  :value="taskSelectionKey(task)"
-                  density="compact"
-                  aria-label="选择离线任务" />
-                <v-icon :icon="taskIcon(task)" :color="statusColor(task.state, task.failed, task.finalized)" size="20" />
+                  type="checkbox"
+                  :checked="selectedKeys.includes(taskSelectionKey(task))"
+                  aria-label="选择离线任务"
+                  @change="toggleTaskSelection(task)" />
+                <span :class="['task-dot', `is-${statusColor(task.state, task.failed, task.finalized)}`]" />
               </div>
               <div class="task-copy">
                 <div class="task-heading">
-                  <div class="task-name text-body-2 font-weight-medium">
+                  <div class="task-name">
                     {{ task.target_name || task.name || "未命名任务" }}
                   </div>
-                  <v-chip :color="statusColor(task.state, task.failed, task.finalized)" size="x-small" variant="tonal">
+                  <span :class="['badge', STATUS_BADGE[statusColor(task.state, task.failed, task.finalized)] || 'blue']">
                     {{ taskStatusText(task) }}
-                  </v-chip>
-                  <span class="task-percent text-caption">
+                  </span>
+                  <span class="task-percent">
                     {{ formatPercent(progressValue(task)) }}
                   </span>
                 </div>
-                <v-progress-linear
-                  :model-value="progressValue(task)"
-                  :color="statusColor(task.state, task.failed, task.finalized)"
-                  :stream="isStreamingState(task)"
-                  :striped="isStreamingState(task)"
-                  height="4"
-                  rounded
-                  class="my-1" />
-                <div class="task-details text-caption text-medium-emphasis">
+                <div class="progress task-progress"><i :style="{ width: `${progressValue(task)}%` }" /></div>
+                <div class="task-details">
                   <span>{{ formatSize(task.size) }}</span>
                   <span v-if="task.cloud_dir" class="task-directory">
                     {{ task.cloud_dir }}
@@ -133,62 +106,68 @@
                 </div>
               </div>
               <div class="task-actions">
-                <v-btn
+                <button
                   v-if="canRetry(task)"
-                  color="primary"
-                  variant="tonal"
-                  size="x-small"
+                  type="button"
+                  class="btn tonal sm"
                   title="立即重试"
-                  :loading="retryingKey === taskRetryKey(task)"
+                  :disabled="retryingKey === taskRetryKey(task)"
                   @click="retryTasks([taskRetryKey(task)])">
-                  <v-icon icon="mdi-reload" />
-                  <span class="task-action-label">立即重试</span>
-                </v-btn>
-                <v-btn
+                  立即重试
+                </button>
+                <button
                   v-if="taskSelectionKey(task)"
-                  color="error"
-                  variant="text"
-                  size="x-small"
+                  type="button"
+                  class="btn danger sm"
                   title="删除任务"
                   @click="askDelete(task)">
-                  <v-icon icon="mdi-delete-outline" />
-                  <span class="task-action-label">删除任务</span>
-                </v-btn>
+                  删除任务
+                </button>
               </div>
             </div>
-          </v-sheet>
+          </div>
         </div>
-      </v-card-text>
-    </v-card>
+      </div>
+    </div>
+  </div>
 
-  <v-dialog v-model="confirmVisible" max-width="440" persistent :content-class="dialogContentClass">
-    <v-card>
-      <v-card-title class="text-subtitle-1">删除离线任务</v-card-title>
-      <v-card-text>
-        <div>{{ deleteConfirmText }}</div>
-        <v-checkbox
-          v-model="deleteSourceFile"
-          color="error"
-          density="compact"
-          hide-details
-          class="mt-2"
-          label="同时删除网盘原文件"
-        />
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn variant="text" @click="confirmVisible = false">取消</v-btn>
-        <v-btn color="error" :loading="deleting" @click="deleteTask">确认删除</v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
-
+  <Teleport to="body">
+    <div
+      v-if="confirmVisible"
+      class="overlay csx-scope"
+      :data-csx-theme="themeMode">
+      <div class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-head">
+          <h3>删除离线任务</h3>
+          <button type="button" class="btn ghost icon sm" aria-label="关闭" @click="confirmVisible = false">✕</button>
+        </div>
+        <div class="sheet-body">
+          <div>{{ deleteConfirmText }}</div>
+          <label class="delete-source-check">
+            <input v-model="deleteSourceFile" type="checkbox" />
+            <span>同时删除网盘原文件</span>
+          </label>
+        </div>
+        <div class="sheet-foot">
+          <span class="spacer" />
+          <button type="button" class="btn ghost sm" @click="confirmVisible = false">取消</button>
+          <button type="button" class="btn danger sm" :disabled="deleting" @click="deleteTask">
+            {{ deleting ? "删除中…" : "确认删除" }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
-const { dialogContentClass } = useCsxHostTheme();
+const { themeMode } = useCsxHostTheme();
+
+// 3.9.8：Vuetify 颜色名 → 原型 .badge 类（error/success/warning/info
+// 只在 taskStatusText 内部用颜色名，徽标类走这张表）。
+const STATUS_BADGE = { error: "red", success: "green", warning: "amber", info: "blue" };
 
 const props = defineProps({
   api: {type: [Object, Function], required: true},
@@ -406,6 +385,14 @@ function taskSelectionKey(task) {
   return "";
 }
 
+function toggleTaskSelection(task) {
+  const key = taskSelectionKey(task)
+  if (!key) return
+  selectedKeys.value = selectedKeys.value.includes(key)
+    ? selectedKeys.value.filter((k) => k !== key)
+    : [...selectedKeys.value, key]
+}
+
 function toggleSelectAll() {
   selectedKeys.value = allSelected.value ? [] : [...selectableKeys.value];
 }
@@ -479,38 +466,77 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.offline-dialog {
-  max-height: 70vh;
+.offline-panel {
+  margin-bottom: 14px;
+}
+
+.offline-header {
+  flex-wrap: wrap;
+}
+.offline-header .spacer {
+  flex: 1;
+}
+.offline-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .offline-body {
   min-height: 220px;
-  max-height: 56vh;
-  overflow-y: auto;
 }
 
-.offline-header {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  width: 100%;
+.quota-bar {
+  background: var(--inset);
+  border: 1px solid var(--hair2);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
 }
-
-.offline-heading {
+.quota-line {
   display: flex;
   align-items: center;
-  min-width: 0;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.76rem;
+  color: var(--text2);
+}
+.quota-title {
+  font-weight: 620;
+  color: var(--text);
+}
+.quota-dim {
+  color: var(--text3);
+}
+.quota-bar .bar {
+  margin-top: 8px;
 }
 
-.offline-header-actions {
+.offline-loading {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  margin-left: auto;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 8px;
+  font-size: 0.82rem;
+  color: var(--text2);
+}
+.offline-loading .progress > i.indeterminate {
+  width: 40% !important;
+  animation: csx-offline-indeterminate 1.4s ease-in-out infinite alternate;
+}
+@keyframes csx-offline-indeterminate {
+  from { margin-left: 0; }
+  to { margin-left: 60%; }
 }
 
 .empty-state {
   padding: 64px 16px;
+  text-align: center;
+}
+.empty-state-title {
+  font-size: 0.85rem;
+  color: var(--text2);
 }
 
 .task-list {
@@ -520,8 +546,10 @@ onBeforeUnmount(() => {
 }
 
 .task-item {
-  border-radius: 6px;
+  border: 1px solid var(--hair2);
+  border-radius: 12px;
   padding: 8px 10px;
+  background: var(--card);
 }
 
 .task-row {
@@ -536,9 +564,24 @@ onBeforeUnmount(() => {
 .task-leading {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 4px;
+  gap: 6px;
 }
+.task-leading input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #2eb8f0;
+}
+.task-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--seg-bg);
+}
+.task-dot.is-error { background: var(--red); }
+.task-dot.is-success { background: var(--green); }
+.task-dot.is-warning { background: var(--amber); }
+.task-dot.is-info { background: var(--blue-strong); }
 
 .task-copy {
   min-width: 0;
@@ -553,19 +596,24 @@ onBeforeUnmount(() => {
 }
 
 .task-name {
-  min-width: 80px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 0.85rem;
+  font-weight: 560;
 }
 
 .task-percent {
   min-width: 48px;
   text-align: right;
+  font-size: 0.76rem;
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
 }
 
-.task-heading :deep(.v-chip) {
-  justify-self: end;
+.task-progress {
+  margin: 6px 0;
 }
 
 .task-details {
@@ -574,6 +622,8 @@ onBeforeUnmount(() => {
   flex-wrap: nowrap;
   gap: 6px 14px;
   line-height: 1.25;
+  font-size: 0.76rem;
+  color: var(--text2);
 }
 
 .task-directory {
@@ -599,132 +649,40 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+.delete-source-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+.delete-source-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: #ff3b30;
+}
+
+.sheet-foot .spacer {
+  flex: 1;
+}
+
 @media (max-width: 600px) {
-  .offline-dialog {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    min-height: 0;
-    max-height: 86dvh;
-    border-radius: 8px !important;
+  .offline-header-actions .btn {
+    padding: 4px 8px;
   }
-
-  .offline-header {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px !important;
-    padding: 8px 10px !important;
-  }
-
-  .offline-heading {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    min-height: 32px;
-    white-space: nowrap;
-  }
-
-  .offline-heading > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .offline-header-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 2px;
-    margin-left: auto;
-  }
-
-  .offline-header-actions :deep(.v-btn) {
-    min-width: 30px;
-    width: 30px;
-    height: 30px;
-    padding: 0;
-  }
-
-  .offline-action-label {
-    display: none;
-  }
-
-  .offline-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: none;
-    padding: 8px 10px 10px !important;
-  }
-
-  .offline-body > .text-caption {
-    margin-bottom: 8px !important;
-    font-size: 0.7rem !important;
-    line-height: 1.35;
-  }
-
   .task-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
     gap: 4px;
   }
-
   .task-item {
     padding: 6px 8px;
   }
-
-  .task-leading {
-    gap: 0;
-  }
-
-  .task-leading > :deep(.v-icon) {
-    display: none;
-  }
-
-  .task-leading :deep(.v-selection-control) {
-    min-height: 28px;
-  }
-
-  .task-leading :deep(.v-selection-control__wrapper) {
-    width: 28px;
-    height: 28px;
-  }
-
-  .task-heading {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 4px;
-  }
-
-  .task-name {
-    min-width: 0;
-  }
-
-  .task-details {
-    flex-wrap: nowrap;
-    gap: 8px;
-    overflow: hidden;
-    font-size: 0.7rem !important;
-  }
-
-  .task-directory {
-    flex: 1 1 auto;
-  }
-
   .task-actions {
-    grid-column: 3;
     flex-direction: column;
     gap: 0;
-    margin: 0;
   }
-
-  .task-action-label {
-    display: none;
-  }
-
-  .task-actions :deep(.v-btn) {
-    min-width: 30px;
-    width: 30px;
-    height: 28px;
-    padding: 0;
+  .task-details {
+    font-size: 0.7rem;
   }
 }
 </style>

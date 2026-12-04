@@ -1,6 +1,8 @@
 import {defineConfig} from "vite";
 import vue from "@vitejs/plugin-vue";
 import federation from "@originjs/vite-plugin-federation";
+import tailwindcss from "tailwindcss";
+import autoprefixer from "autoprefixer";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import fs from "node:fs";
@@ -63,6 +65,12 @@ export default defineConfig({
     css: {
         postcss: {
             plugins: [
+                // 3.9.8：Tailwind v3（配置见 tailwind.config.js：preflight 关、
+                // important 挂 .csx-scope）。必须放在 vuetify-filter 之前，
+                // 让过滤器对 Tailwind 产物同样生效；另：css.postcss 在此
+                // 内联指定后 postcss.config.js 不会被加载，故不另建该文件。
+                tailwindcss(),
+                autoprefixer(),
                 {
                     // §8.3：联邦插件不得打包/发布 Vuetify、MDI 全局基础样式。
                     // 官方文档推荐配置（Plugin_Development.md §8.3）的两段逻辑：

@@ -1,87 +1,81 @@
+<!-- 3.9.8：扫码登录弹层——复刻原型 L-3 扫码登录形态
+  （.overlay/.sheet + .drive-qr-wrap/.drive-qr + .sheet-foot），不再用
+  v-dialog/v-card。真码流程不变：GET /qrcode 取码（GET
+  plugin/{id}/qrcode?provider&client_type）→ POST /qrcode/check
+  轮询（3 秒起步、失败指数退避、上限 5 次）→ 成功 emit('success',
+  {provider, credentials})，凭证由挂载方写回配置并刷新账号。
+  加载中只显示“正在获取二维码…”进行中指示，不放占位假码；取码失败
+  只显示失败文案与刷新按钮，不伪造二维码。 -->
 <template>
-  <v-dialog :model-value="modelValue" max-width="450" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
-    <v-card>
-      <v-card-title class="text-subtitle-1 d-flex align-center px-3 py-2 bg-primary-lighten-5">
-        <v-icon icon="mdi-qrcode" class="mr-2" color="primary" size="small" />
-        <span>{{ providerName }}扫码登录</span>
-      </v-card-title>
-
-      <v-card-text class="text-center py-4">
-        <v-alert
-          v-if="error"
-          type="error"
-          density="compact"
-          class="mb-3 mx-3"
-          variant="tonal"
-          closable
-          @click:close="error = false">
-          {{ statusText }}
-        </v-alert>
-
-        <div v-if="loading" class="d-flex flex-column align-center py-3">
-          <v-progress-circular indeterminate color="primary" class="mb-3" />
-          <div>正在获取二维码...</div>
+  <Teleport to="body">
+    <div
+      v-if="modelValue"
+      class="overlay csx-scope"
+      :data-csx-theme="themeMode"
+      @click.self="close">
+      <div class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-head">
+          <h3>{{ providerName }}扫码登录</h3>
+          <button type="button" class="btn ghost icon sm" aria-label="关闭" @click="close">✕</button>
         </div>
 
-        <div v-else-if="qrCode" class="d-flex flex-column align-center">
-          <template v-if="channels.length">
-            <div class="mb-2 font-weight-medium">扫码渠道</div>
-            <v-chip-group v-model="channel" class="channel-list mb-3" mandatory selected-class="text-primary">
-              <v-chip
-                v-for="item in channels"
-                :key="item.value"
-                :value="item.value"
-                variant="outlined"
-                color="primary"
-                size="small">
-                {{ item.title }}
-              </v-chip>
-            </v-chip-group>
-          </template>
-          <v-card flat class="border pa-2 mb-2 qr-card">
-            <img :src="qrCode" :alt="`${providerName}登录二维码`" />
-          </v-card>
-          <div v-if="session?.user_code" class="d-flex align-center ga-2 text-body-2 mb-2">
-            <span class="text-medium-emphasis">授权码</span>
-            <v-code class="px-2 py-1">{{ session.user_code }}</v-code>
+        <div class="sheet-body">
+          <div v-if="error" class="banner error flat">
+            <span>{{ statusText }}</span>
           </div>
-          <div class="text-body-2 text-medium-emphasis mb-1">
-            {{ scanHint }}
+
+          <div v-if="loading" class="drive-qr-wrap">
+            <div class="progress qr-loading-bar"><i class="indeterminate" /></div>
+            <div class="drive-qr-tip">正在获取二维码...</div>
           </div>
-          <div class="text-subtitle-2 font-weight-medium text-primary">
-            {{ statusText }}
+
+          <div v-else-if="qrCode" class="drive-qr-wrap">
+            <template v-if="channels.length">
+              <div class="drive-qr-tip">扫码渠道</div>
+              <div class="chips">
+                <button
+                  v-for="item in channels"
+                  :key="item.value"
+                  type="button"
+                  :class="['chip', { on: channel === item.value }]"
+                  @click="channel = item.value">
+                  {{ item.title }}
+                </button>
+              </div>
+            </template>
+            <div class="drive-qr">
+              <img :src="qrCode" :alt="`${providerName}登录二维码`" />
+            </div>
+            <div v-if="session?.user_code" class="qr-user-code">
+              <span>授权码</span>
+              <code class="mono">{{ session.user_code }}</code>
+            </div>
+            <div class="drive-qr-tip">{{ scanHint }}</div>
+            <div class="drive-qr-sub">{{ statusText }}</div>
+          </div>
+
+          <div v-else class="drive-qr-wrap">
+            <div class="drive-qr-tip">二维码获取失败</div>
+            <div class="drive-qr-sub">请点击刷新按钮重试</div>
           </div>
         </div>
 
-        <div v-else class="d-flex flex-column align-center py-3">
-          <v-icon icon="mdi-qrcode-off" size="64" color="grey" class="mb-3" />
-          <div class="text-subtitle-1">二维码获取失败</div>
-          <div class="text-body-2 text-medium-emphasis">请点击刷新按钮重试</div>
+        <div class="sheet-foot">
+          <button type="button" class="btn ghost sm" @click="close">关闭</button>
+          <span class="spacer" />
+          <button type="button" class="btn tonal sm" :disabled="loading" @click="loadQrCode">
+            {{ loading ? "获取中…" : "刷新二维码" }}
+          </button>
         </div>
-      </v-card-text>
-
-      <v-divider />
-      <v-card-actions class="px-3 py-2">
-        <v-btn color="grey" variant="text" size="small" prepend-icon="mdi-close" @click="close">关闭</v-btn>
-        <v-spacer />
-        <v-btn
-          color="primary"
-          variant="text"
-          size="small"
-          prepend-icon="mdi-refresh"
-          :disabled="loading"
-          @click="loadQrCode">
-          刷新二维码
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
-const { dialogContentClass } = useCsxHostTheme();
+const { themeMode } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: Boolean,
@@ -235,15 +229,37 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.channel-list {
-  max-width: 100%;
-  overflow-x: auto;
+.qr-loading-bar {
+  width: 188px;
+}
+.qr-loading-bar > i.indeterminate {
+  width: 40% !important;
+  animation: csx-qr-indeterminate 1.4s ease-in-out infinite alternate;
+}
+@keyframes csx-qr-indeterminate {
+  from { margin-left: 0; }
+  to { margin-left: 60%; }
 }
 
-.qr-card img {
+.drive-qr img {
   display: block;
-  width: min(220px, 70vw);
-  aspect-ratio: 1;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
+}
+
+.qr-user-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text2);
+}
+.qr-user-code code {
+  background: var(--inset);
+  border: 1px solid var(--hair2);
+  border-radius: 7px;
+  padding: 2px 8px;
+  font-size: 0.82rem;
 }
 </style>

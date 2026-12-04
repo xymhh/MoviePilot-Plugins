@@ -7,6 +7,14 @@
 // 随暴露 chunk 下发；main.js 的 import 保留（本地预览 + 旧测断言）。
 // 注意：主题选择器不得含 html[/body/:root 开头的部分——vite 的
 // PostCSS vuetify-filter 会整条删掉这类规则（暗色覆盖曾因此丢失）。
+// 3.9.8：原型类（.window/.topbar/.card/.btn/.badge/.tile/.dock 等）
+// 与 Tailwind 工具层同样只在 main.js 里被 import，联邦图里没有——
+// 首页/工作台壳改用原型类后，生产构建会再次出现“本地有样式、线上
+// 全无样式”。因此这里按 main.js 同一顺序补上两层：tailwind.css 在前、
+// csx-prototype.css 在后、csx-theme.css 最后，不得颠倒，不得让
+// Tailwind 默认值覆盖原型变量。
+import "./styles/tailwind.css";
+import "./styles/csx-prototype.css";
 import "./styles/csx-theme.css";
 
 export default true;

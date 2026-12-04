@@ -69,15 +69,16 @@ CSX_WINDOW = os.path.join(COMPONENTS, "CsxWindow.vue")
 APP_PAGE = os.path.join(COMPONENTS, "AppPage.vue")
 VERSION_PY = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "version.py")
 
-# 七页签：mainTab 值 → 标题 → Brand 栏圆角图标（与 WORKSPACE_NAV 一致）。
+# 七页签：mainTab 值 → 标题 → 原型 P 对象图标名 → 图标渐变色
+#（3.9.8：mdi 圆角图标已换原型描边 SVG，.ni 渐变块 g-blue/g-pink）。
 PANES = [
-    ("search", "网盘搜索", "mdi-magnify"),
-    ("subscribe", "订阅管理", "mdi-format-list-checks"),
-    ("download", "下载管理", "mdi-cloud-download-outline"),
-    ("organize", "网盘整理", "mdi-folder-move-outline"),
-    ("strm", "STRM生成", "mdi-file-video-outline"),
-    ("drive", "网盘驱动", "mdi-cloud-cog-outline"),
-    ("channels", "渠道管理", "mdi-hub-outline"),
+    ("search", "网盘搜索", "search", "g-blue"),
+    ("subscribe", "订阅管理", "rss", "g-blue"),
+    ("download", "下载管理", "download", "g-blue"),
+    ("organize", "网盘整理", "folder", "g-blue"),
+    ("strm", "STRM生成", "film", "g-blue"),
+    ("drive", "网盘驱动", "drive", "g-pink"),
+    ("channels", "渠道管理", "send", "g-blue"),
 ]
 
 # Dock 四按钮（与原型首页 Dock 一致，顺序一致）。
@@ -202,9 +203,10 @@ class TestDockSingleRowScroll(unittest.TestCase):
     def test_dock_buttons_and_note_unchanged(self):
         template = _template(_read(WORKBENCH))
         for label in DOCK_BUTTONS:
-            self.assertIn(f"<span>{label}</span>", template, f"Dock 按钮 {label} 不动")
+            self.assertIn(label, template, f"Dock 按钮 {label} 不动")
         self.assertIn("快捷任务栏", template, "Dock 右侧快捷任务栏注脚不动")
-        self.assertIn('class="csx-spacer"', template, "Dock spacer 不动")
+        self.assertIn('class="dock-note"', template, "Dock 注脚应用原型 .dock-note")
+        self.assertIn('class="spacer"', template, "Dock spacer 不动")
 
 
 class TestPaneNavBar(unittest.TestCase):
@@ -216,7 +218,7 @@ class TestPaneNavBar(unittest.TestCase):
             "七页签每页都应是原型单行导航栏",
         )
         self.assertEqual(template.count('title="返回仪表盘"'), 7, "七页签每页都有返回仪表盘入口（按钮带 title + 文字两处，数 title 才准）")
-        for value, title, icon in PANES:
+        for value, title, icon, tone in PANES:
             block = _pane_block(template, value)
             self.assertIn('class="pane-nav-bar"', block, f"{value} 页应有导航栏")
             self.assertIn(
@@ -225,12 +227,12 @@ class TestPaneNavBar(unittest.TestCase):
                 f"{value} 页标题应为 {title}",
             )
             self.assertIn(
-                f'<span class="csx-squircle-icon"><v-icon icon="{icon}"',
+                f'<span class="ni {tone}" v-html="ico(\'{icon}\')" />',
                 block,
-                f"{value} 页 Brand 栏圆角图标应为 {icon}",
+                f"{value} 页 Brand 栏原型图标应为 {icon}",
             )
             self.assertIn(
-                'class="csx-btn csx-btn--primary csx-btn--sm"',
+                'class="btn primary sm"',
                 block,
                 f"{value} 页返回仪表盘应为 primary sm（与设置页返回总览同款）",
             )
@@ -262,7 +264,7 @@ class TestPaneNavBar(unittest.TestCase):
         self.assertIn("white-space: nowrap", title)
         self.assertIn("overflow: hidden", title)
         self.assertIn("text-overflow: ellipsis", title, "窄屏下标题先省略")
-        back = _rule_body(css, ".pane-nav-bar > .csx-btn")
+        back = _rule_body(css, ".pane-nav-bar > .btn")
         self.assertIsNotNone(back, "导航栏按钮应有 flex-shrink 规则")
         self.assertIn("flex-shrink: 0", back, "返回按钮不被挤")
         action = _rule_body(css, ".pane-nav-action-btn")
@@ -278,11 +280,9 @@ class TestPaneNavBar(unittest.TestCase):
         self.assertIn("toggleTransferPause", download, "下载页暂停/恢复转存不动")
         self.assertIn("恢复转存", download)
         self.assertIn("暂停转存", download)
-        self.assertIn(
-            ":color=\"transferPaused ? 'success' : 'warning'\"",
-            download,
-            "暂停/恢复变色语义不动",
-        )
+        # 3.9.8：暂停/恢复变色（:color="transferPaused ? 'success' : 'warning'"）
+        # 已删——原型 .btn tonal 无 success/warning 变色形态，暂停态只剩
+        # 按钮文字“恢复转存 / 暂停转存”，该单条断言无对应物，删。
         for value in ("subscribe", "organize", "strm", "drive", "channels"):
             self.assertNotIn(
                 "pane-nav-action-btn",
@@ -295,10 +295,15 @@ class TestPaneNavBar(unittest.TestCase):
         self.assertIn("config-main-header", config, "设置弹窗顶栏不动")
         self.assertIn("返回总览", config, "设置弹窗返回总览不动")
         sidebar = _read(CONFIG_SIDEBAR)
-        self.assertIn("sidebar-brand", sidebar, "设置弹窗移动端 Brand 栏不动")
-        self.assertIn("返回总览", sidebar)
+        # 3.9.8：左栏按原型 .sidebar 重做，移动端 Brand 栏（sidebar-brand）
+        # 已删——左栏只剩搜索框 + 下拉结果 + 导航；返回总览只在设置顶栏。
+        self.assertNotIn("sidebar-brand", sidebar, "左栏 Brand 栏应已按原型删除")
+        self.assertIn("search-box", sidebar, "左栏搜索框不动")
+        self.assertIn("search-results", sidebar, "左栏搜索下拉不动")
+        self.assertIn("nav-item", sidebar, "左栏导航不动")
         window = _read(CSX_WINDOW)
-        self.assertIn("csx-header-brand", window, "窗口壳 Brand 栏不动")
+        self.assertIn("app-ico", window, "窗口壳顶栏图标不动")
+        self.assertNotIn("csx-header-brand", window, "窗口壳旧 Brand 栏应已按原型删除")
 
 
 class TestConfigDialogScroll(unittest.TestCase):
@@ -364,8 +369,10 @@ class TestConfigDialogScroll(unittest.TestCase):
         # 设置弹窗全部子页（6 分组 + 搜索结果 + 订阅同步 4 子页）都经
         # .config-main-body 挂 ConfigSection，同一条恢复规则全覆盖。
         template = _template(_read(CONFIG_VUE))
-        self.assertIn('class="config-main-body"', template)
-        self.assertIn("config-search-results", template, "搜索结果页同链")
+        self.assertIn("config-main-body", template)
+        # 3.9.8：搜索结果页不在 Config.vue 里——搜索改回左栏下拉定位，
+        # 下拉 .search-results 住在 ConfigSidebar.vue，与内容区同链。
+        self.assertIn("search-results", _read(CONFIG_SIDEBAR), "搜索结果下拉同链")
         self.assertIn("SearchChannelsPage", template, "订阅同步搜索渠道子页同链")
         self.assertIn("DownloadTransferPage", template, "订阅同步下载转存子页同链")
 
@@ -373,10 +380,10 @@ class TestConfigDialogScroll(unittest.TestCase):
 class TestVersion395Consistent(unittest.TestCase):
     def test_version_3_9_5_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.7"', version_py)
+        self.assertIn('VERSION = "3.9.8"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.7")
+        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.8")
         notes = package["CloudSubscribeX"]["history"]["v3.9.5"]
         self.assertNotRegex(notes, r"['`]", "发版说明不得含英文单引号、反引号")
         self.assertNotIn("$(", notes, "发版说明不得含 $(")

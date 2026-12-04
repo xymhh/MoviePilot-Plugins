@@ -41,14 +41,15 @@ SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
 # frontend/cloudsubscribelite/src 下同名文件的 backdrop-filter 行逐行一致）。
 # 3.7.5：HistoryTable.vue 的 blur(1px) 行随失败记录表删除，不再钉住。
 EXPECTED_BACKDROP_LINES = {
-    os.path.join("components", "config", "AccountInfo.vue"): [
-        "  backdrop-filter: blur(10px) !important;",
-    ],
-    os.path.join("components", "config", "CheckinTimeline.vue"): [
-        "  /* 外层 .config-shell 已有毛玻璃，内层再叠加 backdrop-filter 会在半透明主题下逐帧重算，",
-    ],
+    # 3.9.8：两处上游 blur 行已随移植删除——账户卡改成原型 .card（无
+    # 自带 backdrop-filter），毛玻璃只剩窗口 / Dock 级（原型 CSS 的
+    # .window blur(22px) 与 .dock blur(18px)，见本类 test_window_dock_keep_glass）；
+    # CheckinTimeline 的“不叠加 blur”注释也随重写删除。仍逐行钉住两文件
+    # 不得再出现 backdrop-filter，防止有人把旧 blur 加回来。
+    os.path.join("components", "config", "AccountInfo.vue"): [],
+    os.path.join("components", "config", "CheckinTimeline.vue"): [],
     # 3.7.4：StatsGrid 的 blur(8px) 随渐变卡一起删除——该卡已改为不透明
-    # outlined 紧凑数值行，半透明底没了，blur 无附着对象；其余 2 处仍钉住上游原文。
+    # outlined 紧凑数值行，半透明底没了，blur 无附着对象。
 }
 CHANNEL_DIR = os.path.join(SRC, "components", "dashboard", "channel")
 
@@ -284,7 +285,9 @@ class TestNoSelfStyledClasses(unittest.TestCase):
         """3 处 backdrop-filter 是 odomu 1.7.x 原样移植的上游行，不是 CSX 自研：
         删了反而偏离上游，所以留着并钉住原文。Lite 前端已随 #46 下线，比对
         源改为本文件顶部的 EXPECTED_BACKDROP_LINES（与 3.5.1 时 Lite 同名
-        文件的行逐行一致）；3.7.4 起 StatsGrid 的 1 处随渐变卡删除，不再钉住。"""
+        文件的行逐行一致）；3.7.4 起 StatsGrid 的 1 处随渐变卡删除，不再钉住。
+        3.9.8：AccountInfo 与 CheckinTimeline 的两处也已随移植删除（见
+        EXPECTED_BACKDROP_LINES 注释），毛玻璃只剩窗口 / Dock 级。"""
         for rel, expected_lines in EXPECTED_BACKDROP_LINES.items():
             csx_lines = [
                 line for line in _read(os.path.join(SRC, rel)).splitlines()
@@ -293,6 +296,12 @@ class TestNoSelfStyledClasses(unittest.TestCase):
             self.assertEqual(
                 csx_lines, expected_lines, f"{rel} 的 backdrop-filter 偏离上游原文"
             )
+
+    def test_window_dock_keep_glass(self):
+        # 3.9.8：卡片级 blur 删后，毛玻璃只剩原型 CSS 的窗口 / Dock 两级。
+        proto = _read(os.path.join(SRC, "styles", "csx-prototype.css"))
+        self.assertIn("backdrop-filter:blur(22px) saturate(170%)", proto, "窗口应保留毛玻璃")
+        self.assertIn("backdrop-filter:blur(18px) saturate(160%)", proto, "Dock 应保留毛玻璃")
 
 
 class TestNativeVuetifyReplacements(unittest.TestCase):

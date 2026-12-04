@@ -1,5 +1,5 @@
-<!-- 3.9.7 P1-11：系统配置·缓存清理子页（复刻原型 cache 页：info 横幅 +
-  4 张卡片，各一张卡 + 同名按钮）。4 卡全部接现有清理后端，不新开端点：
+<!-- 3.9.8：系统配置·缓存清理子页按复刻原型 S14 重做（info 横幅 + 4 张缓存卡，
+  .cache-grid 2 列自适应，每卡标题 + 描述 + 同名 subtle block 按钮）：
   - 清理搜索缓存 → POST cache/clear {categories: ["search"]}
     （搜索结果 + Magnet 元数据缓存）；
   - 清理转存残留 → POST residue/cleanup（跨盘传输半截文件，与
@@ -15,34 +15,29 @@
   12→13，见最终报告）。 -->
 <template>
   <div ref="cacheCleanupScopeRef" class="csx-scope cache-cleanup-section">
-    <div class="csx-callout csx-callout--info">
-      <v-icon size="18" color="info" icon="mdi-information-outline" />
+    <div class="banner info flat">
+      <v-icon size="16" icon="mdi-information-outline" />
       <span>清理缓存不会删除媒体文件与订阅数据，只清掉可重新生成的中间结果。</span>
     </div>
 
-    <AppleSettingsGroup
-      v-for="card in cards"
-      :key="card.key"
-      :title="card.title"
-      icon="mdi-broom">
-      <AppleSettingsRow :title="card.button" :description="card.desc" :no-border="true">
-        <v-btn
-          variant="tonal"
-          size="small"
-          :loading="running === card.key"
+    <div class="cache-grid">
+      <div v-for="card in cards" :key="card.key" class="cache-card">
+        <h4>{{ card.title }}</h4>
+        <p>{{ card.desc }}</p>
+        <button
+          type="button"
+          class="btn subtle block"
           :disabled="running !== ''"
           @click="runCard(card)">
-          {{ card.button }}
-        </v-btn>
-      </AppleSettingsRow>
-    </AppleSettingsGroup>
+          {{ running === card.key ? "清理中…" : card.button }}
+        </button>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref } from "vue"
-import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue"
-import AppleSettingsRow from "../ui/AppleSettingsRow.vue"
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
 
 const props = defineProps({
@@ -113,11 +108,5 @@ async function runCard(card) {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.csx-callout {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
 }
 </style>

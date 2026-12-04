@@ -46,6 +46,8 @@ VERSION_PY = os.path.join(
 )
 # 3.8.1：布局与断点数值只在主题文件里（组件只挂类名）。
 THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
+# 3.9.8：原型类与断点数值在原型 CSS 里（csx-prototype.css）。
+PROTO_CSS = os.path.join(SRC, "styles", "csx-prototype.css")
 
 NEW_COMPONENTS = ("AccountCard.vue", "SystemStatusCard.vue", "ModuleNavCard.vue")
 
@@ -88,34 +90,34 @@ class TestNewComponentsExist(unittest.TestCase):
 
 class TestHomeLayoutGrid(unittest.TestCase):
     def test_account_system_row_is_7_5(self):
-        # 3.8.1：首行是 Bento 网格（.csx-bento，主题 gap 14px）；账户卡
-        # span7、系统状态卡 span5（类名挂在各自 AppleBentoCard 上）；
+        # 3.9.8：首行是原型 Bento 网格（.bento，原型 CSS gap 14px）；账户卡
+        # span7、系统状态卡 span5（类名挂在各自卡根 div 上）；
         # ≤900px 时 span7/span5/span6 均改为 span 12（上下堆叠）。
         page = _read_dashboard("DashboardPage.vue")
-        self.assertIn("csx-bento", page, "首页根节点应是 Bento 网格")
+        self.assertIn('class="bento"', page, "首页根节点应是 Bento 网格")
         self.assertNotIn("<v-row", page, "3.8.1 首行不再用 v-row")
         self.assertNotIn("<v-col", page, "3.8.1 首行不再用 v-col")
         account = _read_dashboard("AccountCard.vue")
-        self.assertIn("csx-span7", account, "账户卡应占 7 列")
+        self.assertIn('class="card span7"', account, "账户卡应占 7 列")
         status = _read_dashboard("SystemStatusCard.vue")
-        self.assertIn("csx-span5", status, "系统状态卡应占 5 列")
-        theme = _read_repo("frontend/cloudsubscribex/src/styles/csx-theme.css")
-        self.assertIn(".csx-span7 { grid-column: span 7; }", theme)
-        self.assertIn(".csx-span5 { grid-column: span 5; }", theme)
-        self.assertIn("@media (max-width: 900px)", theme, "≤900px 应折列")
-        folded = theme.split("@media (max-width: 900px)")[1].split("}")[0]
-        self.assertIn("grid-column: span 12", folded, "≤900px 时 span7/span5 应改为 span 12")
+        self.assertIn('class="card span5"', status, "系统状态卡应占 5 列")
+        proto = _read_repo("frontend/cloudsubscribex/src/styles/csx-prototype.css")
+        self.assertIn(".span7{ grid-column:span 7; }", proto)
+        self.assertIn(".span5{ grid-column:span 5; }", proto)
+        self.assertIn("@media (max-width:900px)", proto, "≤900px 应折列")
+        folded = proto.split("@media (max-width:900px)")[1].split("}")[0]
+        self.assertIn("grid-column:span 12", folded, "≤900px 时 span7/span5 应改为 span 12")
 
     def test_home_uses_plain_vuetify(self):
-        # 3.8.1 翻转：首页不再是 plain Vuetify——Bento 网格 + 双层卡 +
-        # 主题类（csx-theme.css）；v-container/v-row/v-col 不再出现。
+        # 3.9.8 翻转：首页不再是 plain Vuetify——原型 Bento 网格 + 原型
+        # 双层卡（.card/.card-in）；v-container/v-row/v-col 不再出现。
         source = _read_dashboard("DashboardPage.vue")
         for tag in ("<v-container", "<v-row", "<v-col"):
             self.assertNotIn(tag, source, f"3.8.1 首页不再用 plain Vuetify 容器 {tag}")
-        self.assertIn("csx-bento", source, "首页应用 Bento 网格")
-        self.assertIn("AppleBentoCard", source, "首页应用双层卡")
+        self.assertIn('class="bento"', source, "首页应用 Bento 网格")
+        self.assertNotIn("AppleBentoCard", source, "3.9.8 首页不再用双层卡组件，卡是原型 div")
         self.assertTrue(
-            os.path.exists(THEME_CSS), "3.8.1 应有复刻主题 styles/csx-theme.css"
+            os.path.exists(PROTO_CSS), "3.9.8 应有原型样式 styles/csx-prototype.css"
         )
 
     def test_no_window_shell_or_fixed_dock(self):
@@ -188,8 +190,9 @@ class TestStatsGridOverviewKeys(unittest.TestCase):
         self.assertIn("stat.title", grid)
         self.assertIn("stat.value", grid)
         page = _read_dashboard("DashboardPage.vue")
-        self.assertIn("<StatsGrid", page)
-        self.assertIn(':stats="overview.stats', page, "StatsGrid 应接 /overview 的 stats")
+        # 3.9.8（移植规格 §2.2 H-8）：StatsGrid 已从首页移除；数据仍走 /overview。
+        self.assertNotIn("<StatsGrid", page, "3.9.8 首页已移除 StatsGrid")
+        self.assertNotIn(':stats="overview.stats', page, "3.9.8 首页不再把 stats 传给 StatsGrid")
         self.assertIn("plugin/${pluginId}/overview", page, "首页统计应走 /overview")
 
 
@@ -200,11 +203,11 @@ class TestAccountCard(unittest.TestCase):
         page = _read_dashboard("DashboardPage.vue")
         self.assertIn("ui_options?scope=drive", page)
         self.assertIn("data.account", page)
-        # 3.8.1：头像改 44px 渐变环（.csx-avatar）、VIP 徽章改 .csx-badge
-        #（粉）、存储条改 .csx-bar；不再用 v-avatar/v-chip/v-progress-linear。
-        self.assertIn("csx-avatar", card, "账户卡头像应是 44px 渐变环")
-        self.assertIn("csx-badge", card, "VIP 徽章应是 .csx-badge")
-        self.assertIn("csx-bar", card, "存储占用应用 .csx-bar")
+        # 3.9.8：头像改 44px 渐变环（.avatar）、VIP 徽章改 .badge
+        #（粉）、存储条改 .bar；不再用 v-avatar/v-chip/v-progress-linear。
+        self.assertIn('class="avatar"', card, "账户卡头像应是 44px 渐变环")
+        self.assertIn('class="badge pink"', card, "VIP 徽章应是 .badge（粉）")
+        self.assertIn('class="bar"', card, "存储占用应用 .bar")
         self.assertNotIn("<v-avatar", card, "账户卡不得再用 v-avatar")
         self.assertNotIn("<v-chip", card, "账户卡不得再用 v-chip")
         self.assertNotIn("<v-progress-linear", card, "存储占用不得再用 v-progress-linear")
@@ -214,8 +217,15 @@ class TestAccountCard(unittest.TestCase):
 
     def test_account_card_refresh_uses_existing_endpoint(self):
         page = _read_dashboard("DashboardPage.vue")
-        self.assertIn("account/refresh", page, "刷新走已有的 account/refresh")
-        self.assertIn("drive:${providerKey.value}", page)
+        # 3.9.8：账户卡头不再放刷新按钮，刷新走顶栏 refreshAll → loadAccount
+        #（重拉 ui_options?scope=drive）；account/refresh 端点本身仍在，
+        # 由工作台（换盘/重登后）调，不再由首页拼 drive:<盘> key 直调。
+        self.assertIn("function refreshAll()", page, "刷新走 refreshAll")
+        self.assertIn("void loadAccount()", page, "refreshAll 重拉账户快照")
+        self.assertIn("const providerKey = computed(", page)
+        self.assertNotIn("drive:${providerKey.value}", page, "3.9.8 首页不再拼 drive:<盘> key 调 account/refresh")
+        workbench = _read_repo("frontend/cloudsubscribex/src/components/PluginWorkbench.vue")
+        self.assertIn("account/refresh", workbench, "account/refresh 端点仍由工作台调用")
 
     def test_account_card_has_no_new_backend_endpoint(self):
         page = _read_dashboard("DashboardPage.vue")
@@ -228,10 +238,10 @@ class TestSystemStatusCard(unittest.TestCase):
         card = _read_dashboard("SystemStatusCard.vue")
         for label in ("插件状态", "115 客户端状态", "任务状态"):
             self.assertIn(label, card, f"系统状态缺 {label} 行")
-        # 3.8.1：三行是可点 .csx-irow（44px 行 + 徽章 + 右箭头），
-        # 徽章是 .csx-badge，不再用 v-list/v-chip。
-        self.assertIn("csx-irow", card, "系统状态应用可点 .csx-irow")
-        self.assertIn("csx-badge", card, "系统状态行徽章应是 .csx-badge")
+        # 3.9.8：三行是可点 .irow（44px 行 + 徽章 + 右箭头），
+        # 徽章是原型 .badge，不再用 v-list/v-chip。
+        self.assertIn('class="irow clickable"', card, "系统状态应用可点 .irow")
+        self.assertIn("['badge', ", card, "系统状态行徽章应是原型 .badge")
         self.assertNotIn("<v-list", card, "系统状态不得再用 v-list")
         self.assertNotIn("<v-chip", card, "系统状态不得再用 v-chip")
 
@@ -251,14 +261,18 @@ class TestModuleNavCard(unittest.TestCase):
         # 3.8.1：8 格（七模块 + 签到服务，签到属于渠道管理，点按进渠道页）。
         for value in ("search", "subscribe", "download", "organize", "strm", "drive", "channels", "checkin"):
             self.assertIn(f'value: "{value}"', page, f"八格缺 {value}")
-        self.assertIn("csxMainTab", page)
-        self.assertIn("goTab", page)
+        # 3.9.8：页签记忆只在工作台（csxMainTab），仪表盘只发 open-config，
+        # 不再自己切页签（无 goTab）。
+        self.assertNotIn("csxMainTab", page, "3.9.8 仪表盘不再碰页签记忆")
+        self.assertNotIn("goTab", page, "3.9.8 仪表盘不再自己切页签")
+        workbench = _read_repo("frontend/cloudsubscribex/src/components/PluginWorkbench.vue")
+        self.assertIn("csxMainTab", workbench, "页签记忆仍在工作台")
         card = _read_dashboard("ModuleNavCard.vue")
         self.assertIn("v-for=\"item in items\"", card)
-        self.assertIn("csx-tile", card, "tile 应挂 .csx-tile")
-        self.assertIn("csx-badge", card, "tile 徽章应是 .csx-badge")
+        self.assertIn('class="tile"', card, "tile 应挂 .tile")
+        self.assertIn("['badge', statusBadgeClass(item.enabled)]", card, "tile 徽章应是原型 .badge")
         self.assertNotIn("<v-chip", card, "tile 不得再用 v-chip")
-        self.assertIn(":href=\"item.href", card, "tile 应可点击跳转")
+        self.assertIn("@click=\"emit('navigate', item.value)\"", card, "tile 点按发 navigate")
 
     def test_module_nav_counts_from_existing_state(self):
         page = _read_dashboard("DashboardPage.vue")
@@ -273,7 +287,7 @@ class TestModuleNavCard(unittest.TestCase):
         self.assertNotIn("recentHistory", page)
         self.assertIn("accountConnected", page)
         card = _read_dashboard("ModuleNavCard.vue")
-        self.assertIn("csx-badge", card, "格子状态徽章应是 .csx-badge")
+        self.assertIn("['badge', statusBadgeClass(item.enabled)]", card, "格子状态徽章应是原型 .badge")
         self.assertIn('"已启用"', card)
         self.assertIn('"未启用"', card)
         self.assertIn('"加载中"', card, "未就绪时应显示“加载中”")
@@ -290,7 +304,7 @@ class TestModuleNavCard(unittest.TestCase):
         narrowest = theme.split("@media (max-width: 370px)")[1].split("@media")[0]
         self.assertIn("minmax(0, 1fr)", narrowest)
         card = _read_dashboard("ModuleNavCard.vue")
-        self.assertIn("csx-tiles", card, "功能格应挂 .csx-tiles")
+        self.assertIn('class="tiles"', card, "功能格应挂 .tiles")
 
     def test_module_nav_tile_touch_target(self):
         # 3.8.1：tile 触摸目标在主题 .csx-tile（min-height 44px）。
@@ -331,16 +345,23 @@ class TestHistoryOnHome(unittest.TestCase):
 
     def test_runtime_card_kept_with_stop(self):
         page = _read_dashboard("DashboardPage.vue")
-        self.assertIn("<RuntimeCard", page)
-        self.assertIn(":runtime=\"overview.runtime", page, "任务列表数据源是 /overview runtime")
-        self.assertIn("sync/task/stop", page, "停止任务走已有接口")
+        # 3.9.8（移植规格 §2.2 H-8）：RuntimeCard 已从首页移除；停止任务
+        # 的接线保留——仪表盘仍声明 stop-all 事件，工作台仍监听并调
+        # useRuntimeData 的 sync/task/stop，触发点随卡删除暂无。
+        self.assertNotIn("<RuntimeCard", page, "3.9.8 首页已移除 RuntimeCard")
+        self.assertNotIn(":runtime=\"overview.runtime", page, "3.9.8 首页不再把 runtime 传给 RuntimeCard")
+        self.assertIn('"stop-all"', page, "仪表盘仍声明 stop-all 事件")
+        workbench = _read_repo("frontend/cloudsubscribex/src/components/PluginWorkbench.vue")
+        self.assertIn('@stop-all="confirmStopSync"', workbench, "工作台仍监听 stop-all")
+        runtime_data = _read_repo("frontend/cloudsubscribex/src/composables/useRuntimeData.js")
+        self.assertIn("sync/task/stop", runtime_data, "停止任务仍走已有接口")
 
 
 class TestVersionUntouched(unittest.TestCase):
     def test_version_3_8_0_consistent(self):
         # 3.8.6 升版：网盘搜索按复刻原型重做。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.9.7"', version)
+        self.assertIn('"3.9.8"', version)
         self.assertNotIn('"3.8.5"', version)
 
     def test_no_package_or_version_file_change_markers(self):

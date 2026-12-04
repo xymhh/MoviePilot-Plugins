@@ -103,12 +103,14 @@ class TestDockFlexPreconditions(unittest.TestCase):
         # CsxWindow：footer 是 body 的兄弟（在滚动容器外），不是 body 的子节点——
         # 否则 Dock 会随内容滚动，滚到底才出现、平时看不见。
         template = _template(_read(CSX_WINDOW))
-        body_open = template.index('class="csx-window-body"')
+        # 3.9.8：body 是原型 .scroll 修饰的 .csx-window-body，footer 是
+        # 原型 .dock（#footer slot）。
+        body_open = template.index('class="csx-window-body scroll"')
         footer_open = template.index("<footer")
         self.assertLess(body_open, footer_open, "footer 应在 body 之后")
         between = template[body_open:footer_open]
         self.assertIn("</div>", between, "body 的 div 应在 footer 之前闭合（footer 在滚动容器外）")
-        self.assertIn('<footer v-if="$slots.footer" class="csx-window-footer">', template)
+        self.assertIn('<footer v-if="$slots.footer" class="dock">', template)
 
     def test_window_is_flex_column_with_hidden_overflow(self):
         theme = _read(THEME_CSS)

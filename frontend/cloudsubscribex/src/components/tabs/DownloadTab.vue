@@ -1,25 +1,28 @@
+<!-- 3.9.8：下载页签——复刻原型下载转存页（S5 扁平 6 组，全在
+  DownloadTransferPage 里）+ 离线任务常驻列表（OfflineTasksPanel）。
+  标题行与提示横幅用原型 .sgroup-head / .banner；props/emits 不变。
+  3.9.8：凭证弹层的“测试连接”经 @refresh-account 接真实
+  POST /account/refresh（key=drive:<盘>），这里把 tabHandlers
+  的 refreshAccount 绑给 DownloadTransferPage。 -->
 <template>
-  <div class="tab-pane download-tab">
-    <!-- #46 §6：离线任务由「更多」菜单弹窗改为本页常驻（OfflineTasksPanel）。 -->
+  <div class="tab-pane download-tab csx-scope">
     <OfflineTasksPanel
       v-if="offlineSupported"
       :api="api"
       :plugin-id="pluginId"
       :active="active"
       :show-close="false" />
-    <v-alert v-else type="info" variant="tonal" density="compact">
-      当前网盘驱动不支持离线任务。
-    </v-alert>
+    <div v-else class="banner info flat">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none" /></svg>
+      <span>当前网盘驱动不支持离线任务。</span>
+    </div>
 
-    <!-- 3.7.6：只读状态卡已删；阈值仍是驱动页的配置字段，不受
-      影响。本页只留离线任务 + 下载转存（原型扁平 6 组）。 -->
-
-    <!-- 3.7.5：下载失败记录表已删（表组件与数据层一并删除，后端失败记录
-      接口亦删，洗版入口除外）。 -->
-    <!-- 3.9.4：下载转存页扁平 6 组全在 DownloadTransferPage 里（内层
-      ConfigSection 渲染后 3 组），本页只挂它 + 保存栏；原来另挂的
-      TabConfigSection（后 3 组）已收进组件内，不再两处拼接。 -->
-    <section aria-label="下载转存" class="mt-4">
+    <section aria-label="下载转存">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5" /><path d="M4 19.5h16" /></svg></span>
+        <h3>下载转存</h3>
+        <span class="gsub">CSX 只负责下载与分享直存，不自己上传到 115</span>
+      </div>
       <DownloadTransferPage
         :api="api"
         :plugin-id="pluginId"
@@ -74,5 +77,12 @@ const emit = defineEmits([
 const tabHandlers = inject("tabConfigHandlers", {
   notify: () => {},
   settingsNotice: () => {},
+  refreshAccount: () => {},
 })
 </script>
+
+<style scoped>
+.download-tab section {
+  margin-top: 22px;
+}
+</style>

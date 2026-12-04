@@ -503,14 +503,17 @@ class DirectoryPickerWiringTests(unittest.TestCase):
         section = _read(
             "frontend/cloudsubscribex/src/components/config/ConfigSection.vue"
         )
+        # 3.9.8：目录字段是原生 input + .btn 按钮（缩进比旧 v-text-field
+        # 分支浅 8 格），5 个实参与旧版一致（key / driveProvider /
+        # 是否本地目录 / directoryDefaultPath）。
         self.assertIn(
             "@click=\"emit(\n"
-            "                            'browse-directory',\n"
-            "                            field.key,\n"
-            "                            field.driveProvider,\n"
-            "                            field.type === 'local-directory',\n"
-            "                            field.directoryDefaultPath,\n"
-            "                          )\"",
+            "                    'browse-directory',\n"
+            "                    field.key,\n"
+            "                    field.driveProvider,\n"
+            "                    field.type === 'local-directory',\n"
+            "                    field.directoryDefaultPath,\n"
+            "                  )\"",
             section,
         )
 

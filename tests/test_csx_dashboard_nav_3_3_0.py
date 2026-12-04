@@ -127,7 +127,10 @@ class TestDesignSystemRemoved(unittest.TestCase):
 
     def test_app_page_has_plain_container_and_keeps_split(self):
         template = _strip_html_comments(_read("components/AppPage.vue"))
-        self.assertIn("<v-container", template, "AppPage 应改成 plain v-container")
+        # 3.9.8：v-container 已换成普通 div（宿主 Vuetify 容器样式在生产
+        # 构建里不可靠）；分流逻辑不变。
+        self.assertIn("app-page-root", template, "AppPage 应是普通 div 根")
+        self.assertNotIn("<v-container", template, "3.9.8 AppPage 不再用 v-container")
         self.assertNotIn("csx-window", template, "AppPage 不得再有窗壳")
         self.assertNotIn("csx-aurora", template, "AppPage 不得再有顶部光晕")
         self.assertNotIn("csx-page-host", template, "AppPage 不得再有窗壳宿主")
@@ -219,8 +222,11 @@ class TestDashboardPage(unittest.TestCase):
         # 3.7.0 首页重构：转存概览不再嵌 Dashboard 小组件，改为直接用
         # StatsGrid（/overview 的 stats）+ RuntimeCard 拼首页；Dashboard.vue
         # 只留作 MP 仪表盘小组件。3.7.5：HistoryTable 随失败记录表删除。
-        self.assertIn("<StatsGrid", source, "转存概览应复用 StatsGrid")
-        self.assertIn("<RuntimeCard", source, "进行中任务应复用 RuntimeCard")
+        # 3.9.8（移植规格 §2.2 H-8）：StatsGrid 与 RuntimeCard 已从首页移除；
+        # 数据仍走 /overview（loadOverview/loadAccount），入口改走 navTo →
+        # open-config，不再是 #/plugin-app 字面链接。
+        self.assertNotIn("<StatsGrid", source, "3.9.8 首页已移除 StatsGrid")
+        self.assertNotIn("<RuntimeCard", source, "3.9.8 首页已移除 RuntimeCard")
         self.assertNotIn("<HistoryTable", source, "3.7.5 最近转存已删")
         # 3.7.6：渠道摘要卡已删，汇总加载随之删除——channels/summary 与
         # loadSummary 不再是 DashboardPage 的数据来源；数据只剩
@@ -229,18 +235,11 @@ class TestDashboardPage(unittest.TestCase):
         self.assertNotIn("loadSummary", source)
         self.assertIn("loadOverview", source, "转存概览仍走 /overview")
         self.assertIn("loadAccount", source, "账户卡仍走 ui_options?scope=drive")
-        # 3.7.4：底部「快捷操作」卡已删除，入口改由七模块格子 + 卡片按钮
-        # 提供（href 均为绑定式 :href，不再是字面 href）。
-        self.assertIn(
-            "#/plugin-app/CloudSubscribeX/main",
-            source,
-            "入口应链到网盘订阅",
-        )
-        self.assertIn(
-            "#/plugin-app/CloudSubscribeX/channels",
-            source,
-            "入口应链到渠道管理",
-        )
+        # 3.9.8：入口不再是 #/plugin-app 字面链接，改走 navTo →
+        # open-config 进配置中心对应子页。
+        self.assertNotIn("#/plugin-app/CloudSubscribeX/main", source, "3.9.8 首页入口改走 open-config")
+        self.assertNotIn("#/plugin-app/CloudSubscribeX/channels", source, "3.9.8 首页入口改走 open-config")
+        self.assertIn('emit("open-config", { section, page })', source, "入口应进配置中心对应子页")
         # 仪表盘页只做概览与链接，不放操作按钮。
         # 3.8.1：底部快捷操作行已删——快捷操作进工作台 CsxWindow 的
         # #footer Dock（in-flow 页脚）；本页只 expose navTo / fullStrm /
@@ -249,7 +248,7 @@ class TestDashboardPage(unittest.TestCase):
         self.assertNotIn("dashboard-quick-row", source, "3.8.1 底部快捷操作行已删")
         self.assertIn('emit("immediate-search")', source)
         self.assertNotIn("openImmediateSearch", source)
-        self.assertIn("defineExpose({ refreshAll, refreshing, navTo, fullStrm", source)
+        self.assertIn("defineExpose({ refreshAll, refreshing, navTo, navToConfig, fullStrm", source)
         self.assertIn("requestImmediateSearch", source)
         self.assertIn("手动网盘整理", workbench, "工作台 Dock 应有手动网盘整理")
         self.assertIn("全量生成STRM", workbench, "工作台 Dock 应有全量生成STRM")
@@ -303,11 +302,11 @@ class TestVersion330Consistent(unittest.TestCase):
             encoding="utf-8",
         ) as handle:
             version_py = handle.read()
-        self.assertIn('VERSION = "3.9.7"', version_py)
+        self.assertIn('VERSION = "3.9.8"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.7")
+        self.assertEqual(entry["version"], "3.9.8")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
 

@@ -1,57 +1,55 @@
 <template>
-  <!-- 3.8.0：115STRM 式毛玻璃窗口壳（复刻原型）：顶部 aurora 光晕 →
-    顶栏（圆角图标 + 标题 + 已启用/任务运行中徽标 + 副标题；右侧：
-    刷新状态 / 配置中心 / 关闭）→ 内容区 → 底部 Dock（#footer，
-    仅仪表盘页提供，in-flow 页脚）。
-    3.8.1：副标题与按钮按原型规格——副标题“点击任意状态或功能模块
+  <!-- 3.9.8：115STRM 式毛玻璃窗口壳（复刻原型）：顶栏（圆角图标 +
+    标题 + 已启用徽章 + 副标题；右侧：刷新状态 / 配置中心 / 关闭）
+    → 内容区 → 底部 Dock（#footer，仅仪表盘页提供，in-flow 页脚）。
+    顶栏只有“已启用”徽章（原型 H-1；“任务运行中”蓝徽章已删）。
+    副标题与按钮按原型规格——副标题“点击任意状态或功能模块
     即可直达对应配置分组”；刷新状态 subtle sm、配置中心 primary sm。 -->
   <CsxWindow
     ref="csxWindowRef"
     title="网盘订阅助手"
     subtitle="点击任意状态或功能模块即可直达对应配置分组"
-    :task-running="taskRunning"
+    :enabled="tabConfig.enabled !== false"
     :on-close="isHostDialogPage ? closeHostDialog : null"
     :class="['cloud-app-page', { 'is-host-dialog-page': isHostDialogPage }]">
     <template #actions>
-      <button type="button" class="csx-btn csx-btn--subtle csx-btn--sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
-        <v-icon size="16" icon="mdi-refresh" />
+      <button type="button" class="btn subtle sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
+        <span class="btn-ico" v-html="ico('refresh')" />
         <span>刷新状态</span>
       </button>
-      <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="配置中心" @click="openConfig">
-        <v-icon size="16" icon="mdi-cog-outline" />
+      <button type="button" class="btn primary sm" title="配置中心" @click="openConfig">
+        <span class="btn-ico" v-html="ico('gear')" />
         <span>配置中心</span>
       </button>
     </template>
 
-    <!-- 3.8.1：首页底部 Dock（复刻原型，in-flow 页脚，不 fixed/sticky）：
+    <!-- 3.9.8：首页底部 Dock（复刻原型 .dock，in-flow 页脚，不 fixed/sticky）：
       粉色浅底“手动网盘整理”首位 / 立即搜索 / 全量生成STRM / 智能体检，
-      右侧“快捷任务栏”。仅仪表盘页提供，切到七页签时 Dock 收起。
-      3.9.5：单行横向滚动、不换行（主题 .csx-window-footer flex-wrap:
-      nowrap + 按钮 flex-shrink: 0，按原型 .dock）；此前 390px 下允许
-      换行成两行，Howard 3.9.4 手机反馈已确认是 bug，不再保留。 -->
+      右侧 spacer + “快捷任务栏”。仅仪表盘页提供，切到七页签时 Dock 收起。
+      单行横向滚动、不换行（原型 .dock；390px 下也不换行）。
+      行为按原型 §4.2（审计 H11–H14 的线上只切页签/无确认已改）：
+      手动整理 → L-5 确认弹层 → POST /organize/execute；立即搜索 →
+      确认框 → POST /sync/start；全量 STRM → L-6 确认弹层 →
+      POST /strm/full_scan；智能体检 → GET /doctor（DoctorDialog）。 -->
     <template v-if="mainTab === 'dashboard'" #footer>
-      <button type="button" class="csx-btn csx-btn--pink" @click="dashboardRef?.navTo?.('organize')">
-        <v-icon size="16" icon="mdi-folder-move-outline" />
-        <span>手动网盘整理</span>
+      <button type="button" class="btn pink" @click="openManualOrganizeConfirm">
+        手动网盘整理
       </button>
-      <button type="button" class="csx-btn csx-btn--tonal" @click="dashboardRef?.requestImmediateSearch?.()">
-        <v-icon size="16" icon="mdi-magnify" />
-        <span>立即搜索</span>
+      <button type="button" class="btn tonal" @click="dashboardRef?.requestImmediateSearch?.()">
+        立即搜索
       </button>
       <button
         type="button"
-        class="csx-btn csx-btn--subtle"
+        class="btn subtle"
         :disabled="Boolean(dashboardRef?.fullStrmRunning)"
-        @click="dashboardRef?.fullStrm?.()">
-        <v-icon size="16" icon="mdi-file-video-outline" />
-        <span>全量生成STRM</span>
+        @click="openFullSyncConfirm">
+        全量生成STRM
       </button>
-      <button type="button" class="csx-btn csx-btn--subtle" @click="dashboardRef?.navTo?.('drive')">
-        <v-icon size="16" icon="mdi-heart-pulse" />
-        <span>智能体检</span>
+      <button type="button" class="btn subtle" @click="doctorVisible = true">
+        智能体检
       </button>
-      <span class="csx-spacer" />
-      <span class="csx-dock-note">快捷任务栏</span>
+      <span class="spacer" />
+      <span class="dock-note">快捷任务栏</span>
     </template>
 
     <!-- 3.7.2：首页只留仪表盘（DashboardPage 嵌入，115STRM 首页版式：
@@ -59,9 +57,10 @@
       → 频道监控 / 渠道摘要），七页签是分开的视图、由格子 /
       导航进入，不再与仪表盘同屏堆叠。3.7.3：七模块导航格子提到状态
       行之后、统计之前（115STRM 首页 ROW 2 功能 tile 的位置，醒目在前）；
-      统计与进行中任务按上游节顺序放在 tile 之后。仪表盘区与七个 .workspace-pane
-      互斥显示（v-show 按 mainTab 切换）；3.7.6：页签切换条已删，导航只走
-      仪表盘格子（onDashboardNavigate 切 mainTab），每页签顶部有标题行
+      3.9.8：转存统计与进行中任务两卡按原型已从首页删掉（审计 H-8），
+      首页只剩账户 + 系统状态 → 8 格 → 拓扑 → 提示横幅。仪表盘区与七个 .workspace-pane
+      互斥显示（v-show 按 mainTab 切换）；3.9.8：页签切换走单行导航栏，
+      仪表盘格子按原型进配置中心对应子页，每页签顶部有标题行
       （返回仪表盘 + 页签标题 + 本页独有操作）。首屏默认仪表盘；3.4.0 的三页（订阅任务 / 失败
       记录 / 渠道管理）已拆分：
       - 失败记录曾按 stage 分流进搜索 / 订阅 / 下载 / 整理四页；
@@ -88,31 +87,38 @@
           :module-switch-counts="moduleSwitchCounts"
           :module-counts-ready="moduleCountsReady"
           :staging-path="tabConfig.organize_staging_path"
-          @navigate="onDashboardNavigate"
+          :plugin-enabled="tabConfig.enabled !== false"
           @open-cache="cacheVisible = true"
           @immediate-search="openImmediateSearchConfirm"
           @stop-all="confirmStopSync"
           @open-config="openConfig" />
       </div>
 
-      <!-- 3.9.0：非首页模块统一左侧导航栏（对齐配置中心/原型），手机端隐藏。 -->
-      <aside v-if="mainTab !== 'dashboard'" class="workspace-sidebar d-none d-md-flex">
-        <button type="button" class="ws-nav-item ws-nav-home" @click="mainTab = 'dashboard'">
-          <v-icon icon="mdi-view-dashboard-outline" size="18" />
-          <span>返回仪表盘</span>
+      <!-- 3.9.8：七页签单行导航栏（原型 .nav 横向形态，移植规格 §2.1
+        “工作台七页签单行导航栏”）。此前是桌面端左侧纵栏
+        （.workspace-sidebar，d-none d-md-flex，手机端隐藏），390px 下
+        页签之间只能靠仪表盘格子往返；现改为常显单行横向滚动条：
+        首项“仪表盘”+ 七页签，active 态白底 + 边框 + 阴影（原型
+        .nav-item.active），超宽横向滚动不换行。图标用原型 P 对象
+        描边 SVG（.ni 渐变块 g-blue/g-pink/g-amber/g-green），不再用
+        v-icon / mdi；导航逻辑不变（mainTab 切换 + 滚回顶部由
+        watch(mainTab) 处理）。 -->
+      <nav v-if="mainTab !== 'dashboard'" class="nav workspace-tabbar" aria-label="工作台页签">
+        <button type="button" class="nav-item" @click="mainTab = 'dashboard'">
+          <span class="ni g-blue" v-html="ico('grid')" />
+          <span class="nn">仪表盘</span>
         </button>
-        <div class="ws-nav-divider" />
         <button
           v-for="item in WORKSPACE_NAV"
           :key="item.value"
           type="button"
-          class="ws-nav-item"
-          :class="{ 'ws-nav-item--active': mainTab === item.value }"
+          class="nav-item"
+          :class="{ active: mainTab === item.value }"
           @click="mainTab = item.value">
-          <v-icon :icon="item.icon" size="18" />
-          <span>{{ item.title }}</span>
+          <span :class="['ni', navToneClass(item.value)]" v-html="ico(navIcon(item.value))" />
+          <span class="nn">{{ item.title }}</span>
         </button>
-      </aside>
+      </nav>
 
       <div class="workspace-panes">
       <div v-show="mainTab === 'search'" class="workspace-pane search-pane">
@@ -120,13 +126,12 @@
           返回仪表盘 primary sm），替换 3.7.6 的旧顶栏（左侧返回 +
           居中标题）。其余六页签同款。 -->
         <div class="pane-nav-bar">
-          <span class="csx-squircle-icon"><v-icon icon="mdi-magnify" size="18" /></span>
+          <span class="ni g-blue" v-html="ico('search')" />
           <h2 class="pane-nav-title">网盘搜索</h2>
           <span class="csx-spacer" />
-          <v-btn class="pane-nav-action-btn" variant="tonal" color="secondary" prepend-icon="mdi-link-variant-plus" @click="openManualDialog()">手动添加</v-btn>
-          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
-            <v-icon size="16" icon="mdi-arrow-left" />
-            <span>返回仪表盘</span>
+          <button type="button" class="btn tonal sm" @click="openManualDialog()">手动添加</button>
+          <button type="button" class="btn primary sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            返回仪表盘
           </button>
         </div>
         <SearchTab
@@ -143,12 +148,11 @@
 
       <div v-show="mainTab === 'subscribe'" class="workspace-pane subscribe-pane">
         <div class="pane-nav-bar">
-          <span class="csx-squircle-icon"><v-icon icon="mdi-format-list-checks" size="18" /></span>
+          <span class="ni g-blue" v-html="ico('rss')" />
           <h2 class="pane-nav-title">订阅管理</h2>
           <span class="csx-spacer" />
-          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
-            <v-icon size="16" icon="mdi-arrow-left" />
-            <span>返回仪表盘</span>
+          <button type="button" class="btn primary sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            返回仪表盘
           </button>
         </div>
         <SubscribeTab
@@ -167,13 +171,12 @@
 
       <div v-show="mainTab === 'download'" class="workspace-pane download-pane">
         <div class="pane-nav-bar">
-          <span class="csx-squircle-icon"><v-icon icon="mdi-cloud-download-outline" size="18" /></span>
+          <span class="ni g-blue" v-html="ico('download')" />
           <h2 class="pane-nav-title">下载管理</h2>
           <span class="csx-spacer" />
-          <v-btn class="pane-nav-action-btn" variant="tonal" :color="transferPaused ? 'success' : 'warning'" :prepend-icon="transferPaused ? 'mdi-play-circle-outline' : 'mdi-pause-circle-outline'" :disabled="transferPauseLoading" @click="toggleTransferPause">{{ transferPaused ? "恢复转存" : "暂停转存" }}</v-btn>
-          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
-            <v-icon size="16" icon="mdi-arrow-left" />
-            <span>返回仪表盘</span>
+          <button type="button" class="btn tonal sm" :disabled="transferPauseLoading" @click="toggleTransferPause">{{ transferPaused ? "恢复转存" : "暂停转存" }}</button>
+          <button type="button" class="btn primary sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            返回仪表盘
           </button>
         </div>
         <DownloadTab
@@ -191,12 +194,11 @@
 
       <div v-show="mainTab === 'organize'" class="workspace-pane organize-pane">
         <div class="pane-nav-bar">
-          <span class="csx-squircle-icon"><v-icon icon="mdi-folder-move-outline" size="18" /></span>
+          <span class="ni g-blue" v-html="ico('folder')" />
           <h2 class="pane-nav-title">网盘整理</h2>
           <span class="csx-spacer" />
-          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
-            <v-icon size="16" icon="mdi-arrow-left" />
-            <span>返回仪表盘</span>
+          <button type="button" class="btn primary sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            返回仪表盘
           </button>
         </div>
         <!-- 3.8.0：115STRM 式网盘整理工作台（源目录选择器 + 目录对卡片 +
@@ -221,12 +223,11 @@
 
       <div v-show="mainTab === 'strm'" class="workspace-pane strm-pane">
         <div class="pane-nav-bar">
-          <span class="csx-squircle-icon"><v-icon icon="mdi-file-video-outline" size="18" /></span>
+          <span class="ni g-blue" v-html="ico('film')" />
           <h2 class="pane-nav-title">STRM生成</h2>
           <span class="csx-spacer" />
-          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
-            <v-icon size="16" icon="mdi-arrow-left" />
-            <span>返回仪表盘</span>
+          <button type="button" class="btn primary sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            返回仪表盘
           </button>
         </div>
         <StrmTab
@@ -242,12 +243,11 @@
 
       <div v-show="mainTab === 'drive'" class="workspace-pane drive-pane">
         <div class="pane-nav-bar">
-          <span class="csx-squircle-icon"><v-icon icon="mdi-cloud-cog-outline" size="18" /></span>
+          <span class="ni g-pink" v-html="ico('drive')" />
           <h2 class="pane-nav-title">网盘驱动</h2>
           <span class="csx-spacer" />
-          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
-            <v-icon size="16" icon="mdi-arrow-left" />
-            <span>返回仪表盘</span>
+          <button type="button" class="btn primary sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            返回仪表盘
           </button>
         </div>
         <DriveTab
@@ -264,12 +264,11 @@
 
       <div v-show="mainTab === 'channels'" class="workspace-pane channels-pane">
         <div class="pane-nav-bar">
-          <span class="csx-squircle-icon"><v-icon icon="mdi-hub-outline" size="18" /></span>
+          <span class="ni g-blue" v-html="ico('send')" />
           <h2 class="pane-nav-title">渠道管理</h2>
           <span class="csx-spacer" />
-          <button type="button" class="csx-btn csx-btn--primary csx-btn--sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
-            <v-icon size="16" icon="mdi-arrow-left" />
-            <span>返回仪表盘</span>
+          <button type="button" class="btn primary sm" title="返回仪表盘" @click="mainTab = 'dashboard'">
+            返回仪表盘
           </button>
         </div>
         <ChannelManager :api="api" :plugin-id="pluginId" :active="mainTab === 'channels'" />
@@ -324,10 +323,34 @@
         v-if="configVisible"
         :api="api"
         :initial-config="configData"
+        :initial-section="configInitialSection"
+        :initial-page="configInitialPage"
         :show-switch="false"
         @close="configVisible = false"
         @back-to-overview="backToOverview" />
     </v-dialog>
+
+    <ConfirmDialog
+      v-model="organizeConfirmVisible"
+      title="手动网盘整理"
+      icon="mdi-folder-move-outline"
+      icon-color="primary"
+      confirm-text="确认执行"
+      :loading="organizing"
+      @confirm="confirmManualOrganize">
+      <div class="mono">{{ organizeStagingPath }}</div>
+      <div>整理在后台执行，本弹窗不会显示实时进度。</div>
+    </ConfirmDialog>
+    <ConfirmDialog
+      v-model="fullSyncConfirmVisible"
+      title="全量生成 STRM"
+      icon="mdi-file-video-outline"
+      icon-color="primary"
+      confirm-text="开始全量同步"
+      @confirm="confirmFullSync">
+      将对媒体库全部目录执行一次全量 STRM 同步，缺失的会补齐、内容不一致的会重写。文件较多时耗时较长，任务在后台执行。
+    </ConfirmDialog>
+    <DoctorDialog v-model="doctorVisible" :api="api" :plugin-id="pluginId" />
 
     <ConfirmDialog
       v-if="cacheVisible"
@@ -343,9 +366,7 @@
       :loading="clearingCache"
       @confirm="clearCache" />
 
-    <v-snackbar v-model="fallbackVisible" :color="fallbackType" :style="snackbarTextStyle" location="top" timeout="3000">
-      {{ fallbackMessage }}
-    </v-snackbar>
+    <div :class="['toast', { show: fallbackVisible }]" role="status">{{ fallbackMessage }}</div>
   </CsxWindow>
 </template>
 
@@ -370,6 +391,7 @@ import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 const { dialogContentClass } = useCsxHostTheme();
 
 const Config = defineAsyncComponent(() => import("./Config.vue"))
+const DoctorDialog = defineAsyncComponent(() => import("./dialogs/DoctorDialog.vue"))
 const ConfirmDialog = defineAsyncComponent(() => import("./dialogs/ConfirmDialog.vue"));
 const ManualResourceDialog = defineAsyncComponent(() => import("./dialogs/ManualResourceDialog.vue"))
 const DirectoryDialog = defineAsyncComponent(() => import("./dialogs/DirectoryDialog.vue"))
@@ -431,26 +453,13 @@ const fallbackVisible = ref(false)
 const fallbackMessage = ref("")
 const fallbackType = ref("success")
 
-const snackbarTextStyle = computed(() => ({
-  color: `rgb(var(--v-theme-on-${fallbackType.value || "success"}))`,
-}))
-
 // #46 §6：七页签。直达路由进渠道管理时 AppPage 按 navKey 分流到
 // ChannelManager，不走本组件；3.7.2：首页只留仪表盘，七页签是分开的
 // 视图、由仪表盘格子 / 导航进入。仪表盘 DashboardPage 的七页签快捷
 // 入口经 sessionStorage 指名首屏页签；未指名时首屏是仪表盘。
 const MAIN_TABS = ["search", "subscribe", "download", "organize", "strm", "drive", "channels"]
-const DEFAULT_TAB = "subscribe"
 const mainTab = ref(props.navKey === "channels" ? "channels" : "dashboard")
 const workspaceBodyRef = ref(null)
-
-// 3.7.2：仪表盘区内导航（七模块 tile / 查看全部 / 打开渠道管理）：
-// 直接切页签，不跳路由、不写 sessionStorage；无效目标落到订阅页
-// （DEFAULT_TAB），不直接 return。切页签后的滚到顶由 watch(mainTab)
-// 统一处理（仪表盘↔页签切换时把 .workspace-body 的 scrollTop 置 0）。
-function onDashboardNavigate(value) {
-  mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB
-}
 
 // #46 UI 修复：页签对应的 ui_options scope。切换页签时必须补拉，
 // 否则「网盘驱动」的 driver_schemas 永远不加载，115 设置字段渲染为空。
@@ -464,6 +473,32 @@ const WORKSPACE_NAV = [
   {value: "drive", title: "网盘驱动", icon: "mdi-cloud-cog-outline"},
   {value: "channels", title: "渠道管理", icon: "mdi-hub-outline"},
 ]
+
+// 3.9.8：原型 P 对象描边 SVG（路径一字未改），供顶栏按钮、单行导航栏
+// 与页签 Brand 栏用；不再用 v-icon / mdi。
+const ICONS = {
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  rss: '<path d="M5 11a8 8 0 0 1 8 8M5 4a15 15 0 0 1 15 15"/><circle cx="6" cy="18" r="1.4" fill="currentColor" stroke="none"/>',
+  download: '<path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5"/><path d="M4 19.5h16"/>',
+  folder: '<path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11z"/>',
+  film: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 9h16M4 15h16M9 4v16M15 4v16"/>',
+  drive: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="16.8" cy="15.5" r="1.3" fill="currentColor" stroke="none"/><path d="M7 9.5h6"/>',
+  send: '<path d="M20 4L10.5 13.5M20 4l-6.8 16-2.7-6.5L4 10.8 20 4z"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 3.8v4h-4"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4M6 6l1.7 1.7M16.3 16.3L18 18M18 6l-1.7 1.7M7.7 16.3L6 18"/>',
+}
+function ico(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`
+}
+// 单行导航栏：value → 原型图标 / 渐变 tone（网盘驱动粉，其余蓝）。
+const NAV_ICONS = { search: "search", subscribe: "rss", download: "download", organize: "folder", strm: "film", drive: "drive", channels: "send" }
+function navIcon(value) {
+  return NAV_ICONS[value] || "grid"
+}
+function navToneClass(value) {
+  return value === "drive" ? "g-pink" : "g-blue"
+}
 
 // ---- 页签级配置（TabConfigSection 的数据层） ----
 // 与设置弹窗同一批字段定义（tabFields.js 的 TAB_LAYOUT），只换挂载点：
@@ -950,11 +985,17 @@ const clearingCache = ref(false)
 const searchConfirmVisible = ref(false)
 const searchStarting = ref(false)
 
+let fallbackTimer = null
 function notify(text, type = "success") {
   const method = ["success", "info", "warning", "error"].includes(type) ? type : "success"
   fallbackMessage.value = text
   fallbackType.value = method
   fallbackVisible.value = true
+  // 原型 .toast 2600ms 后消失（v-snackbar 原先自带 timeout）。
+  if (fallbackTimer) clearTimeout(fallbackTimer)
+  fallbackTimer = setTimeout(() => {
+    fallbackVisible.value = false
+  }, 2600)
 }
 
 const { clearCache: clearCacheRequest } = useCacheActions(api, props.pluginId)
@@ -1005,9 +1046,6 @@ const stoppableTaskCount = computed(
   () => (runtime.tasks || []).filter((task) => ["queued", "running"].includes(task.status)).length,
 )
 
-// 3.8.0：顶栏“任务运行中”徽标口径 = 有等待或运行中的任务。
-const taskRunning = computed(() => stoppableTaskCount.value > 0)
-
 // 3.8.0：顶栏“刷新状态”调仪表盘的 refreshAll（DashboardPage 已 expose）。
 const dashboardRef = ref(null)
 // 3.8.0：CsxWindow 窗口壳 ref（页签切换时经它把窗口滚动区滚回顶部）。
@@ -1019,6 +1057,43 @@ function refreshDashboard() {
 
 // 3.7.6：立即搜索入口只剩首页底部快捷行（DashboardPage @immediate-search
 // 发给工作台确认框）；确认框本身仍在工作台，顶栏同步按钮已删。
+
+// 3.9.8 Dock 真动作（原型 §4.2）：手动整理 → L-5 确认弹层 →
+// POST /organize/execute（OrganizeWorkbench 同款：execute 本身不带
+// source_path 参数，目录定界在扫描步；Dock 整库整理直接调 execute）。
+const organizeConfirmVisible = ref(false)
+const organizing = ref(false)
+const organizeStagingPath = computed(() => String(tabConfig.organize_staging_path || "/Alist/影视/moviepilot/转存/"))
+function openManualOrganizeConfirm() {
+  organizeConfirmVisible.value = true
+}
+async function confirmManualOrganize() {
+  if (organizing.value) return
+  organizing.value = true
+  try {
+    const response = unwrapResponse(await api.post(`plugin/${props.pluginId}/organize/execute`, {}))
+    if (response.success === false) throw new Error(response.message || "手动整理失败")
+    organizeConfirmVisible.value = false
+    notify(response.message || "已启动，正在后台执行，进度看日志")
+  } catch (e) {
+    notify(e.message || "手动整理失败", "error")
+  } finally {
+    organizing.value = false
+  }
+}
+
+// 全量 STRM → L-6 确认弹层 → DashboardPage.fullStrm（POST /strm/full_scan）。
+const fullSyncConfirmVisible = ref(false)
+function openFullSyncConfirm() {
+  fullSyncConfirmVisible.value = true
+}
+async function confirmFullSync() {
+  fullSyncConfirmVisible.value = false
+  await dashboardRef.value?.fullStrm?.()
+}
+
+// 智能体检 → DoctorDialog（GET /doctor），与 Config.vue 同款挂载。
+const doctorVisible = ref(false)
 
 function openImmediateSearchConfirm() {
   searchConfirmVisible.value = true
@@ -1062,8 +1137,15 @@ async function stopConfirmed() {
   }
 }
 
-async function openConfig() {
+// 3.9.8：target = 首页格子/系统状态行指名的 {section, page}（原型
+// openConfig(sec, page)）。经 initial-section/initial-page 直传
+// Config.vue 深链（Config 内做 sec|page → 分组/子页映射与非法值回落）。
+const configInitialSection = ref("")
+const configInitialPage = ref("")
+async function openConfig(target) {
   if (configLoading.value) return
+  configInitialSection.value = String(target?.section || "")
+  configInitialPage.value = String(target?.page || "")
   configLoading.value = true
   try {
     const response = await api.get(`plugin/form/${props.pluginId}`)
@@ -1264,8 +1346,19 @@ async function clearCache(categories) {
   text-overflow: ellipsis;
 }
 
-.pane-nav-bar > .csx-btn {
+.pane-nav-bar > .btn {
   flex-shrink: 0;
+}
+
+/* 顶栏按钮里的原型 SVG 图标（.btn svg 在原型 CSS 里是 15px；这里
+   的 svg 包在 span.btn-ico 里，补一层同尺寸约束）。 */
+.btn-ico {
+  display: inline-flex;
+  flex: none;
+}
+.btn-ico svg {
+  width: 15px;
+  height: 15px;
 }
 
 .pane-nav-action-btn {
@@ -1329,53 +1422,25 @@ async function clearCache(categories) {
 </style>
 
 <style scoped>
-/* 3.9.0：非首页模块左侧导航栏（对齐配置中心/原型）。 */
-.workspace-sidebar { display: none; }
-@media (min-width: 960px) {
-  .workspace-body {
-    display: flex;
-    gap: 16px;
-    align-items: flex-start;
-  }
-  .workspace-panes { flex: 1 1 auto; min-width: 0; }
-  .workspace-sidebar {
-    display: flex !important;
-    flex: 0 0 176px;
-    flex-direction: column;
-    gap: 2px;
-    padding: 8px;
-    border: 1px solid rgba(var(--v-border-color), 0.12);
-    border-radius: 12px;
-    background: rgb(var(--v-theme-surface));
-    position: sticky;
-    top: 0;
-    z-index: 1;
-  }
+/* 3.9.8：七页签单行导航栏（原型 .nav 横向形态）。原型 .nav 默认纵向、
+   只在 ≤960px 变横向；工作台页签要求常显单行横向滚动，这里覆盖为
+   横向 + overflow-x:auto + 不换行；active 态沿用原型 .nav-item.active
+   （白底 + 边框 + 阴影）。390px 下标题先缩（.nn nowrap + 按钮
+   flex:none），按钮不被压扁。 */
+.workspace-tabbar {
+  flex-direction: row;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+  flex: none;
 }
-.ws-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 38px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.7);
-  cursor: pointer;
-  text-align: left;
-  font-size: 13px;
+.workspace-tabbar::-webkit-scrollbar {
+  display: none;
 }
-.ws-nav-item:hover { background: rgba(var(--v-theme-on-surface), 0.05); }
-.ws-nav-item--active {
-  background: rgba(var(--v-theme-primary), 0.1);
-  color: rgb(var(--v-theme-primary));
-  font-weight: 600;
+.workspace-tabbar .nav-item {
+  flex: none;
 }
-.ws-nav-divider {
-  height: 1px;
-  margin: 6px 4px;
-  background: rgba(var(--v-border-color), 0.12);
+.workspace-tabbar .nav-item .nn {
+  white-space: nowrap;
 }
 </style>

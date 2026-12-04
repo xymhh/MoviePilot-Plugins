@@ -1,3 +1,10 @@
+<!-- 3.9.8：MP 首页紧凑 widget（Dashboard expose，直挂 MP 首页，无
+  CsxWindow）。结构按原型卡片：.card > .card-in > .card-head（cloud
+  图标 + 标题 + 运行状态徽章）> .card-body（运行状态行 + 转存统计
+  数值行）> 底部刷新行。不再用 v-card / v-avatar / v-chip / v-btn /
+  v-alert / v-progress-circular，改原型 .btn/.badge/.card 类 + Tailwind
+  布局类；图标用原型 P 对象描边 SVG。数据逻辑一字未动：/overview +
+  runtime SSE + 定时刷新，props/emits 全保留。 -->
 <template>
   <CheckinDashboard
     v-if="isCheckinDashboard"
@@ -6,57 +13,52 @@
     :allow-refresh="allowRefresh"
     :refresh-interval="refreshInterval" />
   <div v-else ref="widgetRef" class="cloud-dashboard csx-scope">
-    <v-card :flat="cardFlat" :loading="loading" class="dashboard-card">
-      <v-card-item class="dashboard-header">
-        <template #prepend>
-          <v-avatar color="primary" variant="tonal" size="36">
-            <v-icon icon="mdi-cloud-sync-outline" size="20" />
-          </v-avatar>
-        </template>
-        <v-card-title class="dashboard-title">{{ cardTitle }}</v-card-title>
-        <v-card-subtitle>{{ cardSubtitle }}</v-card-subtitle>
-      </v-card-item>
-
-      <v-card-text class="dashboard-body">
-        <div v-if="loading && !loaded" class="dashboard-state">
-          <v-progress-circular indeterminate color="primary" size="28" />
+    <div class="card">
+      <div class="card-in">
+        <div class="card-head">
+          <span class="ci" v-html="ico('cloud')" />
+          <h2>{{ cardTitle }}</h2>
+          <span :class="['badge', statusColor === 'success' ? 'green' : statusColor === 'warning' ? 'amber' : 'blue']">
+            {{ statusText }}
+          </span>
         </div>
-        <v-alert v-else-if="error" type="error" variant="tonal" density="compact" class="text-caption">
-          {{ error }}
-        </v-alert>
-        <template v-else-if="loaded">
-          <div class="runtime-line">
-            <span class="runtime-mark" :class="`runtime-mark--${statusColor}`" />
-            <div class="runtime-copy">
-              <strong>{{ statusText }}</strong>
-              <span>{{ overview.runtime?.task || "当前没有订阅处理任务" }}</span>
-            </div>
-            <v-chip size="x-small" variant="tonal">{{ activeTaskCount }} 个任务</v-chip>
+        <div class="card-body">
+          <div v-if="loading && !loaded" class="dashboard-state">
+            <span class="dashboard-spinner" />
           </div>
-
-          <div class="metric-grid">
-            <div v-for="item in overview.stats || []" :key="item.title">
-              <span>{{ item.title }}</span>
-              <strong :class="`text-${item.color || 'primary'}`">
-                {{ item.value ?? 0 }}
-              </strong>
+          <div v-else-if="error" class="banner error flat">{{ error }}</div>
+          <template v-else-if="loaded">
+            <div class="runtime-line">
+              <span :class="['runtime-mark', `runtime-mark--${statusColor}`]" />
+              <div class="runtime-copy">
+                <strong>{{ statusText }}</strong>
+                <span>{{ overview.runtime?.task || "当前没有订阅处理任务" }}</span>
+              </div>
+              <span class="badge blue nodot">{{ activeTaskCount }} 个任务</span>
             </div>
-          </div>
 
-          <!-- 3.7.5：最近转存（失败记录列表）已删——本组件只留运行状态 +
-            转存统计数（总转存 / 成功 / 失败计数，不是记录表，留着）。 -->
-        </template>
-      </v-card-text>
-
-      <v-divider v-if="allowRefresh" />
-      <v-card-actions v-if="allowRefresh" class="dashboard-actions">
-        <span class="text-caption text-disabled">
-          {{ refreshedText || "等待更新" }}
-        </span>
-        <v-spacer />
-        <v-btn icon="mdi-refresh" variant="text" size="small" :loading="loading" title="刷新" @click="loadOverview" />
-      </v-card-actions>
-    </v-card>
+            <div class="metric-grid">
+              <div v-for="item in overview.stats || []" :key="item.title">
+                <span>{{ item.title }}</span>
+                <strong>{{ item.value ?? 0 }}</strong>
+              </div>
+            </div>
+          </template>
+        </div>
+        <div v-if="allowRefresh" class="dashboard-actions">
+          <span class="dashboard-updated">{{ refreshedText || "等待更新" }}</span>
+          <span class="spacer" />
+          <button
+            type="button"
+            class="btn ghost icon"
+            :disabled="loading"
+            title="刷新"
+            aria-label="刷新"
+            @click="loadOverview"
+            v-html="ico('refresh')" />
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -65,6 +67,15 @@ import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import {connectRuntimeStream} from "../utils/runtimeStream.js";
 import CheckinDashboard from "./dashboard/CheckinDashboard.vue";
 import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
+
+// 原型 P 对象描边 SVG，路径一字未改；本 widget 只用 cloud / refresh。
+const ICONS = {
+  cloud: '<path d="M7 18a4.5 4.5 0 1 1 .6-8.96A5.5 5.5 0 0 1 18.3 11 3.8 3.8 0 0 1 17.5 18H7z"/>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 3.8v4h-4"/>',
+};
+function ico(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+}
 
 // 3.8.2：首页 widget 直挂 MP 首页（Dashboard expose，无 CsxWindow），
 // 根节点自己挂 .csx-scope 并同步宿主主题；widgetRef 此前只在模板里
@@ -260,42 +271,42 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.cloud-dashboard,
-.dashboard-card {
+.cloud-dashboard {
   width: 100%;
   height: 100%;
   min-height: 0;
 }
 
-.dashboard-card {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+/* 原型 .card-head 的 h2 已是标题，不再另写 .dashboard-title；
+   副标题（cardSubtitle）按原型首页不展示，保留 prop 兼容。 */
+.cloud-dashboard .card,
+.cloud-dashboard .card-in {
+  height: 100%;
 }
 
-.dashboard-header {
-  flex: 0 0 auto;
-  padding-bottom: 8px;
-}
-
-.dashboard-title {
-  overflow: hidden;
-  font-size: 1rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dashboard-body {
+.cloud-dashboard .card-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding-top: 8px;
 }
 
 .dashboard-state {
   display: grid;
   min-height: 140px;
   place-items: center;
+}
+
+.dashboard-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--hair, rgba(15, 23, 42, 0.09));
+  border-top-color: var(--blue-strong, #2eb8f0);
+  animation: csx-spin 0.8s linear infinite;
+}
+
+@keyframes csx-spin {
+  to { transform: rotate(360deg); }
 }
 
 .runtime-line {
@@ -310,16 +321,16 @@ onUnmounted(() => {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: rgb(var(--v-theme-success));
+  background: var(--green, #34c759);
 }
 
 .runtime-mark--primary {
-  background: rgb(var(--v-theme-primary));
-  box-shadow: 0 0 0 5px rgba(var(--v-theme-primary), 0.1);
+  background: var(--blue-strong, #2eb8f0);
+  box-shadow: 0 0 0 5px rgba(46, 184, 240, 0.1);
 }
 
 .runtime-mark--warning {
-  background: rgb(var(--v-theme-warning));
+  background: var(--amber, #ff9f0a);
 }
 
 .runtime-copy {
@@ -337,17 +348,18 @@ onUnmounted(() => {
 
 .runtime-copy strong {
   font-size: 0.875rem;
+  color: var(--text, rgb(var(--v-theme-on-surface)));
 }
 
 .runtime-copy span {
-  color: rgba(var(--v-theme-on-surface), 0.62);
+  color: var(--text2, rgba(var(--v-theme-on-surface), 0.62));
   font-size: 0.75rem;
 }
 
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-block: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-block: 1px solid var(--hair2, rgba(var(--v-border-color), var(--v-border-opacity)));
 }
 
 .metric-grid > div {
@@ -357,7 +369,7 @@ onUnmounted(() => {
 }
 
 .metric-grid > div + div {
-  border-left: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-left: 1px solid var(--hair2, rgba(var(--v-border-color), var(--v-border-opacity)));
 }
 
 .metric-grid span,
@@ -366,19 +378,37 @@ onUnmounted(() => {
 }
 
 .metric-grid span {
-  color: rgba(var(--v-theme-on-surface), 0.62);
+  color: var(--text2, rgba(var(--v-theme-on-surface), 0.62));
   font-size: 0.72rem;
 }
 
 .metric-grid strong {
   margin-top: 3px;
+  color: var(--text, rgb(var(--v-theme-on-surface)));
   font-size: 1.1rem;
 }
 
 .dashboard-actions {
+  display: flex;
   flex: 0 0 auto;
+  align-items: center;
   min-height: 40px;
   padding: 4px 12px;
+  border-top: 1px solid var(--hair2, rgba(var(--v-border-color), var(--v-border-opacity)));
 }
 
+.dashboard-actions .spacer {
+  flex: 1;
+}
+
+.dashboard-updated {
+  color: var(--text3, rgba(var(--v-theme-on-surface), 0.42));
+  font-size: 0.75rem;
+}
+
+@media (max-width: 600px) {
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 </style>

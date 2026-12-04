@@ -1,42 +1,50 @@
+<!-- 3.9.8：榜单测试弹窗按复刻原型 .sheet 样式重做（.sheet-head 渐变头 +
+  .sheet-body + .sheet-foot 玻璃底；v-dialog 外壳与挂载行为不变）：
+  错误/空提示改原型 .banner，榜单条目改原型 .rank 序号 + 行，关闭改 .btn ghost。 -->
 <template>
     <v-dialog :model-value="modelValue" max-width="560" class="auto-subscribe-test-dialog" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
       <v-card class="auto-subscribe-test-card">
-        <v-card-title class="d-flex align-center ga-2">
-          <v-icon icon="mdi-flask-outline" color="primary" />
-          <span>{{ providerName }}测试</span>
-          <v-spacer />
-          <v-btn icon="mdi-close" size="small" variant="text" title="关闭" @click="emit('update:modelValue', false)" />
-        </v-card-title>
-        <v-card-text class="auto-subscribe-test-body">
-          <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-3">
-            {{ error }}
-          </v-alert>
+        <div class="sheet-head">
+          <v-icon icon="mdi-flask-outline" size="18" />
+          <h3>{{ providerName }}测试</h3>
+          <button type="button" class="btn ghost icon" title="关闭" @click="emit('update:modelValue', false)">
+            <v-icon icon="mdi-close" size="18" />
+          </button>
+        </div>
+        <div class="sheet-body auto-subscribe-test-body">
+          <div v-if="error" class="banner error flat">
+            <v-icon icon="mdi-alert-circle-outline" size="16" />
+            <span>{{ error }}</span>
+          </div>
           <div v-if="loading" class="auto-subscribe-test-loading">
             <v-progress-circular indeterminate color="primary" size="36" />
-            <span class="text-body-2">正在抓取榜单示例</span>
+            <span>正在抓取榜单示例</span>
           </div>
           <template v-else-if="result">
-            <div class="text-body-2 mb-2">{{ message }}</div>
-            <v-list v-if="items.length" density="compact" lines="two" class="auto-subscribe-test-list">
-              <v-list-item v-for="(item, index) in items" :key="`${item.title}-${index}`">
-                <template #prepend>
-                  <v-avatar size="30" color="primary" variant="tonal">{{ index + 1 }}</v-avatar>
-                </template>
-                <v-list-item-title>{{ item.title }}</v-list-item-title>
-                <v-list-item-subtitle>
-                  <span v-if="item.year">{{ item.year }}</span>
-                  <span v-if="item.media_type">· {{ item.media_type === "tv" ? "电视剧" : "电影" }}</span>
-                  <span v-if="item.season != null">· 第 {{ item.season }} 季</span>
-                </v-list-item-subtitle>
-              </v-list-item>
-            </v-list>
-            <v-alert v-else type="info" variant="tonal" density="compact">榜单已连通，但没有示例数据。</v-alert>
+            <div class="auto-subscribe-test-message">{{ message }}</div>
+            <div v-if="items.length" class="auto-subscribe-test-list">
+              <div v-for="(item, index) in items" :key="`${item.title}-${index}`" class="auto-subscribe-test-item">
+                <span class="rank">{{ index + 1 }}</span>
+                <div class="auto-subscribe-test-item-main">
+                  <div class="auto-subscribe-test-item-title">{{ item.title }}</div>
+                  <div class="auto-subscribe-test-item-sub">
+                    <span v-if="item.year">{{ item.year }}</span>
+                    <span v-if="item.media_type">· {{ item.media_type === "tv" ? "电视剧" : "电影" }}</span>
+                    <span v-if="item.season != null">· 第 {{ item.season }} 季</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div v-else class="banner info flat">
+              <v-icon icon="mdi-information-outline" size="16" />
+              <span>榜单已连通，但没有示例数据。</span>
+            </div>
           </template>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="emit('update:modelValue', false)">关闭</v-btn>
-        </v-card-actions>
+        </div>
+        <div class="sheet-foot">
+          <span class="spacer" />
+          <button type="button" class="btn ghost" @click="emit('update:modelValue', false)">关闭</button>
+        </div>
       </v-card>
     </v-dialog>
 </template>
@@ -69,6 +77,10 @@ const emit = defineEmits(["update:modelValue"])
   overflow: hidden;
 }
 
+.sheet-foot .spacer {
+  flex: 1;
+}
+
 .auto-subscribe-test-loading {
   min-height: 180px;
   display: flex;
@@ -76,13 +88,61 @@ const emit = defineEmits(["update:modelValue"])
   justify-content: center;
   flex-direction: column;
   gap: 12px;
+  font-size: 0.85rem;
+}
+
+.auto-subscribe-test-message {
+  font-size: 0.85rem;
+  margin-bottom: 8px;
 }
 
 .auto-subscribe-test-list {
   max-height: min(420px, 52dvh);
   overflow-y: auto;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 8px;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
 }
 
+.auto-subscribe-test-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-top: 1px solid var(--hair2);
+  font-size: 0.84rem;
+}
+
+.auto-subscribe-test-item:first-child {
+  border-top: none;
+}
+
+.auto-subscribe-test-item .rank {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgba(46, 184, 240, 0.14);
+  color: var(--ink-blue);
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.auto-subscribe-test-item-main {
+  min-width: 0;
+}
+
+.auto-subscribe-test-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auto-subscribe-test-item-sub {
+  font-size: 0.76rem;
+  color: var(--text2);
+  margin-top: 1px;
+}
 </style>

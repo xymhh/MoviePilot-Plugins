@@ -1,107 +1,143 @@
-<!-- 3.9.4：下载转存页是原型扁平 6 组（顺序即原型顺序），6 组全在本
+<!-- 3.9.8：下载转存页是原型扁平 6 组（顺序即原型顺序），6 组全在本
   组件一个根 flex 容器里渲染：前 3 组（下载与直存 / 链接直达转存 /
   下载支持的网盘）手写，后 3 组（转存控制 / 本地路径与 STRM / 转存
   目录）由内层 ConfigSection 按 section（tabFields.js 下载页签）
   渲染；挂载方（工作台 DownloadTab / SubscribeTab、设置页 Config.vue）
-  只挂本组件，不再另行渲染后 3 组。3.9.2 的两半拼接已删——它在工作台
-  订阅同步页（SubscribeTab transfer 子页）漏了“下载管理配置”子区
-  标题，3.9.3 真机判未过。
-  3.8.0：下载转存页（订阅同步分类下，复刻原型）。
-  - 下载与直存（3.9.1 补回）：非 115 资源下载到本地 /
-    115 分享直存转存目录两开关，分别绑后端键
-    download_non115_to_local / share_direct_to_staging
+  只挂本组件，不再另行渲染后 3 组。
+  - 下载与直存：非 115 资源下载到本地 / 115 分享直存转存目录两开关，
+    分别绑后端键 download_non115_to_local / share_direct_to_staging
     （默认 True；只补开关形态，后端路由定死不变）。
-  - 下载支持的网盘 7 个：各行带登录状态，点开是各自凭证页
-    （Cookie/Token 密码框 + 扫码登录按钮；115 标直存目标，凭证与网盘
-    驱动页共用同一份 cookies 键；115 凭证页不放上传代理——代理只在
-    网盘驱动页）。凭证键以后端 core/config.py 的白名单为准。
+  - 下载支持的网盘 7 个：盘名用原型全名（115网盘/123云盘/夸克/
+    阿里云盘/光鸭/天翼云盘/移动云盘），行描述用“原型 desc · 字段名”；
+    各行带登录状态（只认后端 accounts[].connected，3.9.6/3.9.7 已修，
+    不认 logged_in/configured/status，无条目只显示“未登录”，不编造
+    “已填凭证”），点开是各自凭证页（Cookie/Token 密码框 + 扫码登录
+    + 测试连接；115 标直存目标，凭证与网盘驱动页共用同一份 cookies 键；
+    115 凭证页不放上传代理——代理只在网盘驱动页）。
+  - 凭证键以后端 drive/<盘>/definition.py 为准（已逐盘核对）：
+    115 cookies；123 p123_token；夸克 quark_cookie；阿里云盘
+    alipan_access_token / alipan_refresh_token（原型 §3.4 简写
+    access_token/refresh_token，后端键带 alipan_ 前缀，以后端为准）；
+    光鸭 4 项（access/refresh_token + client_id + device_id）；
+    天翼 3 项（cookie + access/refresh_token）；移动云盘
+    yun139_authorization。
   - 链接直达转存：分享链接输入框 + 立即转存按钮，直存到转存目录
-    /Alist/影视/moviepilot/转存/；走 3.8.0 新增端点
-    POST plugin/{id}/transfer/share（share_url，wait 等终态）。
+    /Alist/影视/moviepilot/转存/；走 POST plugin/{id}/transfer/share
+    （share_url，wait 等终态）。
   - 扫码区按原型是 SVG 二维码占位图（qrPlaceholderSvg，21×21
-    种子伪随机格 + 3 个定位方块），原型本身就是占位图，不是真码。
+    种子伪随机格 + 3 个定位方块），原型本身就是占位图，不是真码；
+    点“扫码登录”走真实扫码（emit('scan') → Config.vue 的
+    QrCodeDialog，GET /qrcode + POST /qrcode/check），占位图只作
+    凭证页内的占位展示并明确标注，不伪造真码。
+  - 测试连接：emit('refresh-account', 'drive:<盘>')，走真实
+    POST /account/refresh（key=drive:<盘>，后端 _cached_account_info
+    逐盘刷新）；无独立逐盘测试端点，复用账号刷新是规格 §3.6 认可
+    的过渡做法。
   - 转存控制（动漫优先下载合集、跳过其他季目录、跨季路径守卫、
-    媒体库已存在时跳过转存）与订阅范围整组在订阅管理页，不在本页。
-  - 3.8.6：凭证行从行内展开改成 v-dialog 弹层（原型 openDriveSheet，
-    与搜索源 SHEET 同形）：sheet 头是“盘名 · 凭证配置”+ 直存目标/
-    登录徽标，内含凭证配置组 + 扫码登录组（扫码登录按钮 + 二维码
-    占位）+ 底部 关闭 / 保存（保存走现有保存链，不另起保存逻辑）。 -->
+    媒体库已存在时跳过转存）与订阅范围整组在订阅管理页，不在本页。 -->
 <template>
   <div ref="downloadTransferScopeRef" class="csx-scope download-transfer-page">
     <!-- 3.9.1：原型下载转存页第一组。两开关只绑后端键（默认 True），
       不新增字段定义；后端路由定死不变（非 115 下本地、115 直存）。 -->
-    <AppleSettingsGroup
-      title="下载与直存"
-      icon="mdi-cloud-download-outline"
-      footer-note="CSX 只负责下载与分享直存，不自己上传到 115">
-      <AppleSettingsRow
-        title="非 115 资源下载到本地"
-        description="夸克等来源下载到本地 /downloads/，由 MP 下载器监控 + 整理链搬到 115 媒体库">
-        <v-switch
-          :model-value="config.download_non115_to_local !== false"
-          color="primary"
-          density="compact"
-          hide-details
-          @update:model-value="config.download_non115_to_local = $event" />
-      </AppleSettingsRow>
-      <AppleSettingsRow
-        title="115 分享直存转存目录"
-        description="115 分享直接转存到转存目录，不落本地，之后由网盘整理归入媒体库"
-        :no-border="true">
-        <v-switch
-          :model-value="config.share_direct_to_staging !== false"
-          color="primary"
-          density="compact"
-          hide-details
-          @update:model-value="config.share_direct_to_staging = $event" />
-      </AppleSettingsRow>
-    </AppleSettingsGroup>
-
-    <AppleSettingsGroup
-      title="链接直达转存"
-      icon="mdi-link-variant-plus"
-      footer-note="分享链接跳过搜索直接转存，直存到转存目录 /Alist/影视/moviepilot/转存/，再走网盘整理到媒体库。">
-      <div class="direct-transfer">
-        <v-text-field
-          v-model="shareLink"
-          label="分享链接"
-          placeholder="粘贴 115 / 夸克 / 阿里等分享链接"
-          variant="outlined"
-          density="compact"
-          hide-details
-          clearable />
-        <v-btn
-          color="primary"
-          variant="flat"
-          :loading="transferring"
-          :disabled="!shareLink.trim() || transferring"
-          @click="directTransfer">
-          立即转存
-        </v-btn>
+    <div class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5" /><path d="M4 19.5h16" /></svg></span>
+        <h3>下载与直存</h3>
+        <span class="gsub">CSX 只负责下载与分享直存，不自己上传到 115</span>
       </div>
-      <div v-if="transferMessage" :class="['csx-callout', transferOk ? 'csx-callout--success' : 'csx-callout--error']">
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">非 115 资源下载到本地</div>
+          <div class="ld">夸克等来源下载到本地 /downloads/，由 MP 下载器监控 + 整理链搬到 115 媒体库</div>
+        </div>
+        <div class="ctl">
+          <label class="switch">
+            <input
+              type="checkbox"
+              :checked="config.download_non115_to_local !== false"
+              @change="config.download_non115_to_local = $event.target.checked" />
+            <span class="tr" />
+          </label>
+        </div>
+      </div>
+      <div class="srow">
+        <div class="meta">
+          <div class="lt">115 分享直存转存目录</div>
+          <div class="ld">115 分享直接转存到转存目录，不落本地，之后由网盘整理归入媒体库</div>
+        </div>
+        <div class="ctl">
+          <label class="switch">
+            <input
+              type="checkbox"
+              :checked="config.share_direct_to_staging !== false"
+              @change="config.share_direct_to_staging = $event.target.checked" />
+            <span class="tr" />
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 1 0-5.7-5.7l-1.5 1.5" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 1 0 5.7 5.7L12.5 17" /></svg></span>
+        <h3>链接直达转存</h3>
+        <span class="gsub">粘贴 115 分享链接，跳过搜索直接转存到转存目录</span>
+      </div>
+      <div class="srow wide">
+        <div class="meta">
+          <div class="lt">分享链接</div>
+          <div class="ld">直存到转存目录 /Alist/影视/moviepilot/转存/，再走网盘整理到媒体库</div>
+        </div>
+        <div class="ctl">
+          <input
+            v-model="shareLink"
+            class="field mono"
+            type="text"
+            placeholder="粘贴 115 分享链接，如 https://115cdn.com/s/xxxx?password=0000"
+            @keyup.enter="directTransfer" />
+          <button
+            type="button"
+            class="btn primary sm"
+            :disabled="!shareLink.trim() || transferring"
+            @click="directTransfer">
+            {{ transferring ? "转存中…" : "立即转存" }}
+          </button>
+        </div>
+      </div>
+      <div v-if="transferMessage" :class="['banner', transferOk ? 'success' : 'error', 'flat']">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none" /></svg>
         <span>{{ transferMessage }}</span>
       </div>
-    </AppleSettingsGroup>
+    </div>
 
-    <AppleSettingsGroup
-      title="下载支持的网盘"
-      icon="mdi-cloud-download-outline"
-      footer-note="点开每一行填该盘凭证；115 是直存目标。">
-      <AppleSettingsRow
+    <div class="sgroup">
+      <div class="sgroup-head">
+        <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5" /><path d="M4 19.5h16" /></svg></span>
+        <h3>下载支持的网盘</h3>
+        <span class="gsub">7 个网盘 · 点开配置各盘凭证，支持 Cookie / Token / 扫码登录</span>
+      </div>
+      <div
         v-for="drive in drives"
         :key="drive.value"
-        :title="drive.title"
-        :description="drive.note"
-        :no-border="drive.value === drives[drives.length - 1]?.value"
+        class="srow src-row"
         @click="openDriveSheet(drive.value)">
-        <template #badge>
-          <span v-if="drive.value === targetDrive" class="csx-badge csx-badge--pink">直存目标</span>
-        </template>
-        <span :class="['csx-badge', loginBadgeClass(drive.value)]">{{ loginStatusText(drive.value) }}</span>
-        <v-icon icon="mdi-chevron-right" size="18" />
-      </AppleSettingsRow>
-    </AppleSettingsGroup>
+        <div class="meta">
+          <div class="lt">{{ drive.title }}</div>
+          <div class="ld">{{ drive.note }}</div>
+        </div>
+        <div class="ctl">
+          <span v-if="drive.value === targetDrive" class="badge pink">直存目标</span>
+          <span :class="['badge', accountState(drive.value) ? 'green' : 'red']">{{ loginStatusText(drive.value) }}</span>
+          <span class="chev">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+          </span>
+        </div>
+      </div>
+      <div class="banner info flat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none" /></svg>
+        <span>115 是分享直存目标盘，凭证与「网盘驱动」页共用同一份 115 账号，在任一处修改都会同步到另一处。</span>
+      </div>
+    </div>
 
     <!-- 3.9.4：后 3 组（转存控制 / 本地路径与 STRM / 转存目录）由内层
       ConfigSection 按 section 下发分组渲染，与前 3 组同处本组件根
@@ -118,80 +154,103 @@
       @scan="reEmit('scan')"
       @notify="reEmit('notify')" />
 
-    <!-- 网盘凭证 SHEET（原型 openDriveSheet）。 -->
-    <v-dialog v-model="sheetVisible" max-width="640" :content-class="dialogContentClass">
-      <v-card v-if="sheetDrive" class="drive-sheet-card">
-        <v-card-title class="drive-sheet-header d-flex align-center ga-2">
-          <v-icon icon="mdi-cloud-download-outline" color="primary" />
-          {{ sheetDrive.title }} · 凭证配置
-          <span v-if="sheetDrive.value === targetDrive" class="csx-badge csx-badge--pink">直存目标</span>
-          <span :class="['csx-badge', loginBadgeClass(sheetDrive.value)]">{{ loginStatusText(sheetDrive.value) }}</span>
-          <v-spacer />
-          <v-btn icon="mdi-close" size="small" variant="text" title="关闭" @click="sheetVisible = false" />
-        </v-card-title>
-        <v-card-text class="drive-sheet-body">
-          <div v-if="sheetDrive.value === '115'" class="csx-callout csx-callout--info">
-            <v-icon size="18" color="info" icon="mdi-information-outline" />
-            <span>分享直存走这张盘，凭证与「网盘驱动」页共用同一份 115 账号，在任一处修改都会同步到另一处。</span>
+    <!-- 网盘凭证 SHEET（原型 openDriveSheet）。Teleport 到 body，避免被
+      页签滚动容器裁剪；根节点自带 csx-scope + data-csx-theme。 -->
+    <Teleport to="body">
+      <div
+        v-if="sheetVisible && sheetDrive"
+        class="overlay csx-scope"
+        :data-csx-theme="themeMode"
+        @click.self="sheetVisible = false">
+        <div class="sheet wide" role="dialog" aria-modal="true">
+          <div class="sheet-head">
+            <h3>{{ sheetDrive.title }} · 凭证配置</h3>
+            <span v-if="sheetDrive.value === targetDrive" class="badge pink">直存目标</span>
+            <span :class="['badge', accountState(sheetDrive.value) ? 'green' : 'red']">{{ loginStatusText(sheetDrive.value) }}</span>
+            <button type="button" class="btn ghost icon sm" aria-label="关闭" @click="sheetVisible = false">✕</button>
           </div>
-          <AppleSettingsGroup title="凭证配置" icon="mdi-key-outline">
-            <div class="drive-credential">
+          <div class="sheet-body">
+            <div v-if="sheetDrive.value === '115'" class="banner info flat">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none" /></svg>
+              <span>分享直存走这张盘，凭证与「网盘驱动」页共用同一份 115 账号，在任一处修改都会同步到另一处。</span>
+            </div>
+            <div class="sgroup">
+              <div class="sgroup-head">
+                <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4.5" /><path d="M11.5 11.5L20 3m-3.5 3.5L19 9m-5-1l2.5 2.5" /></svg></span>
+                <h3>凭证配置</h3>
+              </div>
               <div v-for="field in sheetDrive.fields" :key="field.key" class="drive-credential-field">
-                <label class="drive-credential-label">{{ field.label }}</label>
-                <v-text-field
-                  :model-value="config[field.key] || ''"
+                <label class="drive-credential-label" :for="`drive-field-${field.key}`">{{ field.label }}</label>
+                <input
+                  :id="`drive-field-${field.key}`"
+                  class="field mono"
+                  :value="config[field.key] || ''"
                   :type="field.type === 'password' ? 'password' : 'text'"
                   :placeholder="field.placeholder || ''"
-                  variant="outlined"
-                  density="compact"
-                  hide-details
                   autocomplete="off"
-                  @update:model-value="config[field.key] = $event" />
+                  @input="config[field.key] = $event.target.value" />
                 <div v-if="field.hint" class="drive-credential-hint">{{ field.hint }}</div>
               </div>
-              <div v-if="!sheetDrive.fields.length" class="csx-callout csx-callout--info">
+              <div v-if="!sheetDrive.fields.length" class="banner info flat">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none" /></svg>
                 <span>该网盘暂无凭证字段。</span>
               </div>
             </div>
-          </AppleSettingsGroup>
-          <AppleSettingsGroup title="扫码登录" icon="mdi-qrcode-scan">
-            <AppleSettingsRow
-              :title="qrButtonLabel(sheetDrive.value)"
-              :description="qrTip(sheetDrive.value)"
-              :no-border="true">
-              <v-btn variant="tonal" size="small" prepend-icon="mdi-qrcode-scan" @click="emit('scan', sheetDrive.value)">
-                扫码登录
-              </v-btn>
-            </AppleSettingsRow>
-            <div class="drive-qr-placeholder">
-              <!-- 3.9.1：原型 qrPlaceholderSvg 的移植（21×21 种子伪随机格 +
-                3 个定位方块，aria-label="二维码占位图"）：原型本身就是
-                占位图，不是真码；白底框保证深色主题下也能看清。 -->
-              <div class="drive-qr" v-html="sheetQrSvg" />
-              <span>二维码为原型占位图（扫码登录占位）。扫码确认后，登录凭证会自动回填到上一页的凭证字段，无需手动粘贴。</span>
+            <div class="sgroup">
+              <div class="sgroup-head">
+                <span class="gi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M4 9h16M4 15h16M9 4v16M15 4v16" /></svg></span>
+                <h3>扫码登录</h3>
+              </div>
+              <div class="srow">
+                <div class="meta">
+                  <div class="lt">{{ qrButtonLabel(sheetDrive.value) }}</div>
+                  <div class="ld">{{ qrTip(sheetDrive.value) }}</div>
+                </div>
+                <div class="ctl">
+                  <button type="button" class="btn tonal sm" @click="emit('scan', sheetDrive.value)">扫码登录</button>
+                  <button
+                    type="button"
+                    class="btn subtle sm"
+                    :disabled="isRefreshingDrive(sheetDrive.value)"
+                    @click="testConnection(sheetDrive.value)">
+                    {{ isRefreshingDrive(sheetDrive.value) ? "测试中…" : "测试连接" }}
+                  </button>
+                </div>
+              </div>
+              <div class="drive-qr-wrap">
+                <!-- 3.9.1：原型 qrPlaceholderSvg 的移植（21×21 种子伪随机格 +
+                  3 个定位方块，aria-label="二维码占位图"）：原型本身就是
+                  占位图，不是真码；白底框保证深色主题下也能看清。真码走
+                  “扫码登录”按钮打开的 QrCodeDialog（GET /qrcode）。 -->
+                <div class="drive-qr" v-html="sheetQrSvg" />
+                <div class="drive-qr-tip">{{ qrTip(sheetDrive.value) }}</div>
+                <div class="drive-qr-sub">二维码为原型占位图。扫码确认后，登录凭证会自动回填到上一页的凭证字段，无需手动粘贴。</div>
+              </div>
             </div>
-          </AppleSettingsGroup>
-        </v-card-text>
-        <v-card-actions class="drive-sheet-footer">
-          <v-spacer />
-          <v-btn variant="text" size="small" @click="sheetVisible = false">关闭</v-btn>
-          <v-btn color="primary" variant="flat" size="small" @click="emit('save')">保存</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+          </div>
+          <div class="sheet-foot">
+            <span class="spacer" />
+            <button type="button" class="btn ghost sm" @click="sheetVisible = false">关闭</button>
+            <button type="button" class="btn primary sm" @click="emit('save')">保存</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from "vue"
-import AppleSettingsGroup from "../ui/AppleSettingsGroup.vue"
-import AppleSettingsRow from "../ui/AppleSettingsRow.vue"
+import { computed, ref, useAttrs } from "vue"
 import ConfigSection from "./ConfigSection.vue"
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
 
 // 3.9.4：其余 ConfigSection 属性与事件经 $attrs 透传（同
 // SearchChannelsPage）；本页自己发出的事件（scan / notify / save）
 // 在 defineEmits 里声明，内层 ConfigSection 的 scan / notify 显式转发。
+// 注意：refresh-account 不在这里声明——它要留在 $attrs 里透传给内层
+// ConfigSection，同时本页 testConnection() 直接 emit 它，由挂载方
+// （Config.vue / 工作台页签）的 refreshAccount 处理（真实
+// POST /account/refresh，key=drive:<盘>）。
 defineOptions({ inheritAttrs: false })
 
 const props = defineProps({
@@ -212,34 +271,50 @@ function reEmit(event) {
 }
 
 // 3.8.4：根 scope 须向主题同步注册（同 DashboardPage），否则暗色宿主
-// 下本页卡片恒为浅色；dialogContentClass 给凭证 SHEET 弹层兜住主题隔离。
+// 下本页卡片恒为浅色；themeMode 给 Teleport 出去的凭证 SHEET 带主题。
 const downloadTransferScopeRef = ref(null)
-const { dialogContentClass } = useCsxHostTheme(downloadTransferScopeRef)
+const { themeMode } = useCsxHostTheme(downloadTransferScopeRef)
+const attrs = useAttrs()
 
-// 7 个盘（原型口径）；凭证键以后端 core/config.py 白名单为准。
+// 挂载方正在刷新的账号（refreshingAccounts 透传进来时）：测试连接按钮
+// 据此显示“测试中…”；父级 refreshAccount 本身也有防重入守卫。
+function isRefreshingDrive(value) {
+  const list = Array.isArray(attrs["refreshing-accounts"]) ? attrs["refreshing-accounts"] : []
+  return list.map(String).includes(`drive:${value}`)
+}
+
+// 3.9.8：测试连接——真实动作，不是演示 toast。逐盘无独立测试端点，
+// 复用 POST /account/refresh（key=drive:<盘>，见规格 §3.6），由挂载方
+// 的 refreshAccount 执行并回写 options.accounts（徽标随之刷新）。
+function testConnection(value) {
+  emit("refresh-account", `drive:${value}`)
+}
+
+// 7 个盘（原型口径：全名 + 原型 desc · 字段名）；凭证键以后端
+// core/config.py 白名单与 drive/<盘>/definition.py 为准。
 const DRIVES = [
   {
     value: "115",
-    title: "115",
-    note: "直存目标：分享直存与媒体库都在 115",
+    title: "115网盘",
+    note: "分享直存目标盘 · 凭证与网盘驱动页共用 · cookies",
     fields: [{ key: "cookies", label: "115 Cookie", type: "password", hint: "可直接填写或点击右侧二维码按钮扫码登录" }],
   },
   {
     value: "123",
-    title: "123",
-    note: "123 网盘",
+    title: "123云盘",
+    note: "Token 登录 · 支持 App 扫码 · p123_token",
     fields: [{ key: "p123_token", label: "123 Token", type: "password" }],
   },
   {
     value: "quark",
     title: "夸克",
-    note: "夸克网盘",
+    note: "Cookie 登录 · 支持夸克 App 扫码 · quark_cookie",
     fields: [{ key: "quark_cookie", label: "夸克 Cookie", type: "password" }],
   },
   {
     value: "alipan",
     title: "阿里云盘",
-    note: "阿里云盘",
+    note: "access_token / refresh_token · 支持 App 扫码 · alipan_access_token、alipan_refresh_token",
     fields: [
       { key: "alipan_access_token", label: "Access Token", type: "password" },
       { key: "alipan_refresh_token", label: "Refresh Token", type: "password" },
@@ -248,7 +323,7 @@ const DRIVES = [
   {
     value: "guangya",
     title: "光鸭",
-    note: "光鸭网盘",
+    note: "Token + 客户端标识 · 支持扫码授权 · access_token、refresh_token、client_id、device_id",
     fields: [
       { key: "guangya_access_token", label: "Access Token", type: "password" },
       { key: "guangya_refresh_token", label: "Refresh Token", type: "password" },
@@ -259,7 +334,7 @@ const DRIVES = [
   {
     value: "tianyi",
     title: "天翼云盘",
-    note: "天翼云盘",
+    note: "Cookie / Token 登录 · 多种 App 扫码 · tianyi_cookie、access_token、refresh_token",
     fields: [
       { key: "tianyi_cookie", label: "天翼 Cookie", type: "password" },
       { key: "tianyi_access_token", label: "Access Token", type: "password" },
@@ -268,8 +343,8 @@ const DRIVES = [
   },
   {
     value: "yun139",
-    title: "移动",
-    note: "移动云盘（139）",
+    title: "移动云盘",
+    note: "authorization 授权 · 支持 App 扫码 · yun139_authorization",
     fields: [{ key: "yun139_authorization", label: "Authorization", type: "password" }],
   },
 ]
@@ -298,10 +373,6 @@ function accountState(value) {
 
 function loginStatusText(value) {
   return accountState(value) ? "已登录" : "未登录"
-}
-
-function loginBadgeClass(value) {
-  return accountState(value) ? "csx-badge--green" : "csx-badge--red"
 }
 
 // 扫码登录文案（原型 openDriveSheet 的 qrBtn / qrTip 口径）。
@@ -407,19 +478,22 @@ async function directTransfer() {
 .download-transfer-page {
   display: flex;
   flex-direction: column;
-  gap: 14px;
 }
 
-.drive-credential {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* 链接直达行：输入框占满，按钮不拉伸（原型 .srow.wide .ctl > *{flex:1}
+   会把按钮也拉宽，这里只让输入框伸展）。 */
+.download-transfer-page .srow.wide .ctl .btn {
+  flex: none;
 }
 
 .drive-credential-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 8px 0;
+}
+.drive-credential-field + .drive-credential-field {
+  border-top: 1px solid var(--hair2);
 }
 
 .drive-credential-label {
@@ -429,55 +503,6 @@ async function directTransfer() {
 
 .drive-credential-hint {
   font-size: 0.76rem;
-  color: var(--csx-text-secondary);
-}
-
-.drive-qr-placeholder {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 10px;
-  padding: 14px;
-  border: 1px dashed var(--csx-border-hairline);
-  border-radius: 12px;
-  font-size: 0.78rem;
-  color: var(--csx-text-secondary);
-  line-height: 1.5;
-}
-
-/* 3.9.1：占位二维码白底框（真码本就是深色块印白底，深色主题下也得是白底才看得清）。 */
-.drive-qr {
-  flex: 0 0 auto;
-  width: 120px;
-  padding: 8px;
-  background: #fff;
-  border-radius: 12px;
-}
-
-.drive-qr svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.drive-sheet-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.drive-sheet-footer {
-  padding: 12px 16px;
-}
-
-.direct-transfer {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-}
-
-.direct-transfer > :first-child {
-  flex: 1 1 auto;
-  min-width: 0;
+  color: var(--text2);
 }
 </style>

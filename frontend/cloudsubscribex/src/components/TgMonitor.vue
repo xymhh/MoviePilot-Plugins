@@ -1,75 +1,83 @@
-<!-- #46 三插件整合：从 Lite frontend/cloudsubscribelite/src/components/dashboard/TgMonitor.vue
-  移植。CSX 是配置持有方，没有 /tg/import_from_x（反向导入已删），故“从 X 导入配置”
-  按钮与 importable_channels 一并去掉；其余逻辑、样式（plain Vuetify）原样保留。
-  注意：src/main.js:97,103 的 /tg/status、/tg/items 只是本地开发 mock 假数据，
+<!-- 3.9.8：频道监控（TG）——复刻原型卡片/行形态（.banner/.badge/
+  .btn/.card/.progress），不再用 Vuetify 组件。逻辑与接口不变：
+  GET /tg/status、GET /tg/items、POST /tg/scan、POST /tg/retry_failed、
+  GET /tg/subscribes、POST /tg/transfer、POST /tg/ignore、
+  POST /tg/delete、POST /tg/login/start、POST /tg/login/code、
+  POST /tg/logout；60 秒轮询 + 转存后快速轮询跟踪终态。
+  注意：src/main.js 的 /tg/status、/tg/items 只是本地开发 mock，
   正式调用走后端 /tg/* 路由。 -->
 <template>
   <div ref="scopeRef" class="tg-monitor csx-scope">
-    <div class="tg-toolbar d-flex align-center justify-space-between flex-wrap ga-2">
-      <div class="tg-status d-flex align-center ga-2">
+    <div class="tg-toolbar">
+      <div class="tg-status">
         <span :class="['status-badge', initialLoading ? 'status-badge-loading' : status.enabled ? 'status-badge-active' : 'status-badge-idle']">
           <span class="status-dot"></span>
           {{ initialLoading ? "加载中" : status.enabled ? "正在监控" : "未启用" }}
         </span>
-        <span v-if="!initialLoading" class="tg-meta text-caption text-medium-emphasis">
+        <span v-if="!initialLoading" class="tg-meta">
           {{ status.channel_count || 0 }} 个频道 · {{ status.item_count || 0 }} 条抓取
           <template v-if="status.last_scan_at">· {{ formatTime(status.last_scan_at) }}</template>
         </span>
       </div>
-      <div class="tg-actions d-flex align-center ga-2">
-        <v-btn
-          class="tg-scan"
-          size="small"
-          color="primary"
-          variant="flat"
-          prepend-icon="mdi-radar"
-          :loading="scanning"
+      <div class="tg-actions">
+        <button
+          type="button"
+          class="btn primary sm tg-scan"
+          :disabled="scanning"
           @click="scan">
-          立即扫描
-        </v-btn>
-        <v-btn
+          {{ scanning ? "扫描中…" : "立即扫描" }}
+        </button>
+        <button
           v-if="failedCount"
-          class="tg-retry-failed"
-          size="small"
-          color="warning"
-          variant="tonal"
-          prepend-icon="mdi-restart-alert"
-          :loading="retrying"
+          type="button"
+          class="btn tonal sm tg-retry-failed"
+          :disabled="retrying"
           @click="retryFailed">
-          重试失败 ({{ failedCount }})
-        </v-btn>
-        <v-menu location="bottom end">
-          <template #activator="{ props: menuProps }">
-            <v-btn v-bind="menuProps" size="small" variant="tonal" icon="mdi-dots-vertical" title="TG 账号设置" />
-          </template>
-          <v-list density="compact">
-            <v-list-item
-              prepend-icon="mdi-account-key-outline"
-              :title="status.configured ? '重新登录 Telegram' : '登录 Telegram'"
-              @click="openLogin" />
-            <v-list-item v-if="status.configured" prepend-icon="mdi-logout" title="退出登录" @click="logout" />
-          </v-list>
-        </v-menu>
+          {{ retrying ? "重试中…" : `重试失败 (${failedCount})` }}
+        </button>
+        <div class="tg-account-menu">
+          <button type="button" class="btn subtle sm" title="TG 账号设置" @click="accountMenuOpen = !accountMenuOpen">
+            TG 账号设置
+          </button>
+          <div v-if="accountMenuOpen" class="tg-account-menu-list">
+            <button
+              type="button"
+              @click="accountMenuOpen = false; openLogin()">
+              {{ status.configured ? "重新登录 Telegram" : "登录 Telegram" }}
+            </button>
+            <button
+              v-if="status.configured"
+              type="button"
+              @click="accountMenuOpen = false; logout()">
+              退出登录
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
-    <v-alert v-if="status.restart_required" type="info" variant="tonal" density="compact" class="mt-2">
-      插件代码已更新，但进程里仍是旧模块（{{ restartDroppedText }}）。正在跑的转存可能被中断或降级， 重启 MoviePilot
-      容器后彻底生效；被中断的条目重启后会自动续跑。
-    </v-alert>
+    <div v-if="status.restart_required" class="banner info flat">
+      <span>
+        插件代码已更新，但进程里仍是旧模块（{{ restartDroppedText }}）。正在跑的转存可能被中断或降级， 重启 MoviePilot
+        容器后彻底生效；被中断的条目重启后会自动续跑。
+      </span>
+    </div>
 
-    <v-alert v-if="status.last_error" type="warning" variant="tonal" density="compact" class="mt-2">
-      {{ status.last_error }}
-    </v-alert>
-    <v-alert v-if="!status.enabled && !initialLoading" type="info" variant="tonal" density="compact" class="mt-2">
-      频道监控未启用：到「配置 → 频道监控」填写 TG api_id / api_hash、登录，并添加频道后启用。
-    </v-alert>
+    <div v-if="status.last_error" class="banner warn flat">
+      <span>{{ status.last_error }}</span>
+    </div>
+    <div v-if="!status.enabled && !initialLoading" class="banner info flat">
+      <span>频道监控未启用：到「配置 → 频道监控」填写 TG api_id / api_hash、登录，并添加频道后启用。</span>
+    </div>
 
     <!-- v1.25.0 Issue B1：首次加载只显示骨架，不放全零占位与未启用提示 -->
-    <v-skeleton-loader v-if="initialLoading" type="card, list-item@3" class="mt-3" />
+    <div v-if="initialLoading" class="tg-initial-loading">
+      <div class="progress"><i class="indeterminate" /></div>
+      <span>正在加载频道监控…</span>
+    </div>
 
     <!-- 摘要：数字即筛选入口 -->
-    <div v-if="!initialLoading" class="tg-stats mt-3">
+    <div v-if="!initialLoading" class="tg-stats">
       <button
         v-for="stat in summaryStats"
         :key="stat.value"
@@ -88,27 +96,24 @@
       </button>
     </div>
     <!-- v1.25.0 Issue B3：“失败”是“待处理”的子集（待处理含 failed），数字会被重复计，这里注明口径 -->
-    <div v-if="!initialLoading" class="text-caption text-medium-emphasis mt-1">失败已计入待处理</div>
+    <div v-if="!initialLoading" class="tg-filter-note">失败已计入待处理</div>
 
     <!-- v1.28.0：多选批量转存（错过的条目补转） -->
-    <div v-if="selectedCount && !initialLoading" class="tg-batch-bar mt-2">
-      <span class="text-body-2">已选 {{ selectedCount }} 条</span>
-      <span class="flex-grow-1" />
-      <v-btn size="small" variant="text" @click="clearSelection">取消选择</v-btn>
-      <v-btn
-        class="tg-batch-transfer"
-        size="small"
-        color="primary"
-        variant="flat"
-        prepend-icon="mdi-cloud-download-outline"
-        :loading="batchTransferring"
+    <div v-if="selectedCount && !initialLoading" class="tg-batch-bar">
+      <span>已选 {{ selectedCount }} 条</span>
+      <span class="tg-batch-spacer" />
+      <button type="button" class="btn ghost sm" @click="clearSelection">取消选择</button>
+      <button
+        type="button"
+        class="btn primary sm tg-batch-transfer"
+        :disabled="batchTransferring"
         @click="transferSelected">
-        转存所选
-      </v-btn>
+        {{ batchTransferring ? "转存中…" : "转存所选" }}
+      </button>
     </div>
 
     <!-- 未转存：先按原因分类，再按订阅折叠，避免 50+ 条重复分享铺屏 -->
-    <div v-if="statusFilter === 'skipped' && !initialLoading" class="mt-3">
+    <div v-if="statusFilter === 'skipped' && !initialLoading" class="tg-skipped">
       <div v-if="skipReasonStats.length" class="tg-reasons">
         <button
           type="button"
@@ -126,55 +131,47 @@
         </button>
       </div>
       <div class="tg-groups">
-        <div v-for="group in skippedGroups" :key="group.key" class="tg-group rounded border">
+        <div v-for="group in skippedGroups" :key="group.key" class="tg-group">
           <button type="button" class="tg-group-head" @click="toggleGroup(group.key)">
             <span class="tg-group-title">{{ group.name }}</span>
             <span class="tg-group-meta">{{ group.items.length }} 个分享 · {{ group.reasonText }}</span>
-            <span class="text-caption text-medium-emphasis flex-shrink-0 d-none d-sm-inline">
+            <span class="tg-group-latest">
               最近 {{ formatRelative(group.latest) }}
             </span>
-            <v-icon :icon="expandedGroup === group.key ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="18" />
+            <span class="tg-group-chev">{{ expandedGroup === group.key ? "⌃" : "⌄" }}</span>
           </button>
           <div v-if="expandedGroup === group.key" class="tg-group-body">
             <div class="tg-group-tools">
-              <v-btn size="x-small" variant="text" prepend-icon="mdi-checkbox-multiple-marked-outline" @click="selectGroup(group)">
+              <button type="button" class="btn ghost sm" @click="selectGroup(group)">
                 选择本组可转存
-              </v-btn>
+              </button>
             </div>
             <div v-for="item in group.items" :key="item.id" class="tg-group-item">
               <div class="tg-group-row" @click="toggleDetail(item.id)">
-                <v-checkbox-btn
+                <input
                   v-if="canTransfer(item)"
-                  class="tg-select flex-shrink-0"
-                  density="compact"
-                  :model-value="isSelected(item)"
+                  type="checkbox"
+                  class="tg-select-check"
+                  :checked="isSelected(item)"
+                  aria-label="选择条目"
                   @click.stop
-                  @update:model-value="toggleSelect(item)" />
-                <span class="tg-group-row-title text-truncate">{{ item.title }}</span>
-                <v-chip
-                  size="x-small"
-                  variant="tonal"
-                  :color="reasonTone(item)"
-                  class="flex-shrink-0 d-none d-sm-inline-flex">
+                  @change="toggleSelect(item)" />
+                <span class="tg-group-row-title">{{ item.title }}</span>
+                <span :class="['badge', reasonTone(item) === 'error' ? 'red' : reasonTone(item) === 'warning' ? 'amber' : 'neutral']">
                   {{ reasonLabel(item) }}
-                </v-chip>
-                <span class="text-caption text-medium-emphasis flex-shrink-0 d-none d-sm-inline">
+                </span>
+                <span class="tg-group-row-time">
                   {{ formatRelative(item.published_at || item.created_at) }}
                 </span>
-                <v-btn
+                <button
                   v-if="canTransfer(item)"
-                  class="tg-transfer-btn flex-shrink-0"
-                  size="x-small"
-                  color="primary"
-                  variant="tonal"
-                  :loading="isBusy(item)"
+                  type="button"
+                  class="btn tonal sm tg-transfer-btn"
+                  :disabled="isBusy(item)"
                   @click.stop="openTransfer(item)">
-                  转存
-                </v-btn>
-                <v-icon
-                  :icon="expandedItem === item.id ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-                  size="16"
-                  class="text-medium-emphasis flex-shrink-0" />
+                  {{ isBusy(item) ? "处理中…" : "转存" }}
+                </button>
+                <span class="tg-group-chev">{{ expandedItem === item.id ? "⌃" : "⌄" }}</span>
               </div>
               <TgItemDetail
                 v-if="expandedItem === item.id"
@@ -198,53 +195,43 @@
     </div>
 
     <!-- 条目：默认只显示待处理 + 失败，一行一个重点 -->
-    <div v-else-if="filteredItems.length && !initialLoading" class="tg-radar-stream mt-3">
+    <div v-else-if="filteredItems.length && !initialLoading" class="tg-radar-stream">
       <div v-for="item in pagedItems" :key="item.id" class="tg-row-wrap">
-        <div class="tg-row d-flex align-center ga-2 px-3 rounded border" @click="toggleDetail(item.id)">
-          <v-checkbox-btn
+        <div class="tg-row" @click="toggleDetail(item.id)">
+          <input
             v-if="canTransfer(item)"
-            class="tg-select flex-shrink-0"
-            density="compact"
-            :model-value="isSelected(item)"
+            type="checkbox"
+            class="tg-select-check"
+            :checked="isSelected(item)"
+            aria-label="选择条目"
             @click.stop
-            @update:model-value="toggleSelect(item)" />
+            @change="toggleSelect(item)" />
           <span :class="['tg-dot', `tg-dot-${item.status}`]" />
-          <span class="tg-row-title text-body-2 font-weight-bold text-truncate">{{ item.title || "（无标题）" }}</span>
-          <v-chip v-if="qualityLabel(item)" size="x-small" variant="tonal" color="deep-purple" class="flex-shrink-0">
+          <span class="tg-row-title">{{ item.title || "（无标题）" }}</span>
+          <span v-if="qualityLabel(item)" class="badge pink">
             {{ qualityLabel(item) }}
-          </v-chip>
-          <span class="tg-row-meta text-caption text-medium-emphasis d-none d-sm-inline">
+          </span>
+          <span class="tg-row-meta">
             {{ item.channel_title || "频道" }}
           </span>
-          <span class="tg-row-meta text-caption text-medium-emphasis d-none d-md-inline">
+          <span class="tg-row-meta">
             {{ formatRelative(item.published_at || item.created_at) }}
           </span>
-          <span class="flex-grow-1" />
-          <v-chip v-if="item.status === 'failed'" size="x-small" color="error" variant="flat" class="flex-shrink-0">
+          <span class="tg-row-spacer" />
+          <span v-if="item.status === 'failed'" class="badge red">
             {{ failureStageLabel(item) }}
-          </v-chip>
-          <v-btn
+          </span>
+          <button
             v-if="canTransfer(item)"
-            size="x-small"
-            color="primary"
-            variant="flat"
-            class="tg-transfer-btn flex-shrink-0"
-            :loading="isBusy(item)"
+            type="button"
+            class="btn primary sm tg-transfer-btn"
+            :disabled="isBusy(item)"
             @click.stop="openTransfer(item)">
-            转存
-          </v-btn>
-          <v-icon v-else-if="item.status === 'transferred'" icon="mdi-check-circle" color="success" size="18" />
-          <v-progress-circular
-            v-else-if="IN_PROGRESS.includes(item.status)"
-            indeterminate
-            size="16"
-            width="2"
-            color="primary"
-            class="flex-shrink-0" />
-          <v-icon
-            :icon="expandedItem === item.id ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-            size="18"
-            class="text-medium-emphasis" />
+            {{ isBusy(item) ? "处理中…" : "转存" }}
+          </button>
+          <span v-else-if="item.status === 'transferred'" class="tg-row-done">✓</span>
+          <span v-else-if="IN_PROGRESS.includes(item.status)" class="tg-spinner" aria-label="进行中" />
+          <span class="tg-row-chev">{{ expandedItem === item.id ? "⌃" : "⌄" }}</span>
         </div>
         <TgItemDetail
           v-if="expandedItem === item.id"
@@ -260,7 +247,10 @@
           @copy="copyLink" />
       </div>
       <div v-if="pageCount > 1" class="tg-pager">
-        <v-pagination v-model="page" :length="pageCount" :total-visible="5" density="compact" size="small" />
+        <div class="tg-pager-controls">
+          <button type="button" class="btn subtle sm" :disabled="page <= 1" @click="page = Math.max(1, page - 1)">上一页</button>
+          <button type="button" class="btn subtle sm" :disabled="page >= pageCount" @click="page = Math.min(pageCount, page + 1)">下一页</button>
+        </div>
         <span class="tg-pager-meta">第 {{ page }}/{{ pageCount }} 页 · 共 {{ filteredItems.length }} 条</span>
       </div>
     </div>
@@ -272,67 +262,88 @@
       }}
     </div>
 
-    <v-dialog v-model="transferVisible" max-width="560" :content-class="dialogContentClass">
-      <v-card>
-        <v-card-title class="text-subtitle-1">转存到订阅</v-card-title>
-        <v-card-text>
-          <div class="text-caption mb-2">{{ currentItem?.title }}</div>
-          <v-select
-            v-model="targetSubscribeId"
-            :items="subscribeOptions"
-            item-title="title"
-            item-value="value"
-            label="选择订阅"
-            density="compact"
-            hide-details
-            :loading="loadingSubscribes" />
-          <v-alert type="info" variant="tonal" density="compact" class="mt-3">
-            转存会放回频道监控转存队列，按该订阅的季集规则识别、转存、整理；结果和原因会写回这条记录。
-          </v-alert>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="transferVisible = false">取消</v-btn>
-          <v-btn color="primary" variant="flat" :loading="transferring" @click="submitTransfer">转存</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <Teleport to="body">
+      <div
+        v-if="transferVisible"
+        class="overlay csx-scope"
+        :data-csx-theme="themeMode"
+        @click.self="transferVisible = false">
+        <div class="sheet" role="dialog" aria-modal="true">
+          <div class="sheet-head">
+            <h3>转存到订阅</h3>
+            <button type="button" class="btn ghost icon sm" aria-label="关闭" @click="transferVisible = false">✕</button>
+          </div>
+          <div class="sheet-body">
+            <div class="tg-transfer-title">{{ currentItem?.title }}</div>
+            <select v-model="targetSubscribeId" class="field" :disabled="loadingSubscribes">
+              <option :value="null" disabled>选择订阅</option>
+              <option v-for="opt in subscribeOptions" :key="opt.value" :value="opt.value">{{ opt.title }}</option>
+            </select>
+            <div v-if="loadingSubscribes" class="tg-transfer-loading">正在加载订阅列表…</div>
+            <div class="banner info flat">
+              <span>转存会放回频道监控转存队列，按该订阅的季集规则识别、转存、整理；结果和原因会写回这条记录。</span>
+            </div>
+          </div>
+          <div class="sheet-foot">
+            <span class="spacer" />
+            <button type="button" class="btn ghost sm" @click="transferVisible = false">取消</button>
+            <button type="button" class="btn primary sm" :disabled="transferring || !targetSubscribeId" @click="submitTransfer">
+              {{ transferring ? "转存中…" : "转存" }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
-    <v-dialog v-model="loginVisible" max-width="460" :content-class="dialogContentClass">
-      <v-card>
-        <v-card-title class="text-subtitle-1">登录 Telegram</v-card-title>
-        <v-card-text>
-          <v-alert v-if="!hasApi" type="warning" variant="tonal" density="compact" class="mb-3">
-            请先在「配置 → 频道监控」填写 api_id / api_hash 并保存。
-          </v-alert>
-          <template v-if="loginStep === 'phone'">
-            <v-text-field
-              v-model="phone"
-              label="手机号（含国家码）"
-              placeholder="+8613800000000"
-              density="compact"
-              hide-details />
-          </template>
-          <template v-else-if="loginStep === 'code'">
-            <v-text-field v-model="code" label="验证码" density="compact" hide-details autofocus />
-          </template>
-          <template v-else>
-            <v-text-field
-              v-model="password"
-              label="两步验证密码"
-              type="password"
-              density="compact"
-              hide-details
-              autofocus />
-          </template>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="loginVisible = false">取消</v-btn>
-          <v-btn color="primary" variant="flat" :loading="loginLoading" @click="submitLogin">下一步</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <Teleport to="body">
+      <div
+        v-if="loginVisible"
+        class="overlay csx-scope"
+        :data-csx-theme="themeMode"
+        @click.self="loginVisible = false">
+        <div class="sheet" role="dialog" aria-modal="true">
+          <div class="sheet-head">
+            <h3>登录 Telegram</h3>
+            <button type="button" class="btn ghost icon sm" aria-label="关闭" @click="loginVisible = false">✕</button>
+          </div>
+          <div class="sheet-body">
+            <div v-if="!hasApi" class="banner warn flat">
+              <span>请先在「配置 → 频道监控」填写 api_id / api_hash 并保存。</span>
+            </div>
+            <template v-if="loginStep === 'phone'">
+              <input
+                v-model="phone"
+                class="field"
+                type="text"
+                placeholder="手机号（含国家码），如 +8613800000000" />
+            </template>
+            <template v-else-if="loginStep === 'code'">
+              <input
+                v-model="code"
+                class="field"
+                type="text"
+                placeholder="验证码"
+                autofocus />
+            </template>
+            <template v-else>
+              <input
+                v-model="password"
+                class="field"
+                type="password"
+                placeholder="两步验证密码"
+                autofocus />
+            </template>
+          </div>
+          <div class="sheet-foot">
+            <span class="spacer" />
+            <button type="button" class="btn ghost sm" @click="loginVisible = false">取消</button>
+            <button type="button" class="btn primary sm" :disabled="loginLoading" @click="submitLogin">
+              {{ loginLoading ? "提交中…" : "下一步" }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -354,7 +365,7 @@ const props = defineProps({
   hostSdk: { type: Object, default: null },
 })
 // 3.8.5：显式 hostSdk 优先于 inject('moviepilot:sdk')。
-const { dialogContentClass } = useCsxHostTheme(scopeRef, props.hostSdk)
+const { themeMode } = useCsxHostTheme(scopeRef, props.hostSdk)
 const status = ref({
   enabled: false,
   configured: false,
@@ -383,6 +394,7 @@ const retrying = ref(false)
 const loadingSubscribes = ref(false)
 const subscribes = ref([])
 const transferVisible = ref(false)
+const accountMenuOpen = ref(false)
 const transferring = ref(false)
 const currentItem = ref(null)
 const targetSubscribeId = ref(null)
@@ -1055,8 +1067,9 @@ onUnmounted(() => {
   gap: 2px;
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border: 1px solid var(--hair2);
   background: transparent;
+  color: var(--text);
   cursor: pointer;
   text-align: left;
   transition:
@@ -1064,11 +1077,11 @@ onUnmounted(() => {
     background-color 0.15s;
 }
 .tg-stat:hover {
-  background: rgba(var(--v-theme-on-surface), 0.04);
+  background: var(--inset);
 }
 .tg-stat.is-active {
-  border-color: rgb(var(--v-theme-primary));
-  box-shadow: inset 0 0 0 1px rgb(var(--v-theme-primary));
+  border-color: var(--ink-blue);
+  box-shadow: inset 0 0 0 1px var(--ink-blue);
 }
 .tg-stat-value {
   font-size: 20px;
@@ -1080,61 +1093,163 @@ onUnmounted(() => {
   opacity: 0.65;
 }
 .tg-stat-primary .tg-stat-value {
-  color: rgb(var(--v-theme-primary));
+  color: var(--ink-blue);
 }
 .tg-stat-success .tg-stat-value {
-  color: rgb(var(--v-theme-success));
+  color: var(--green);
 }
 .tg-stat-error .tg-stat-value {
-  color: rgb(var(--v-theme-error));
+  color: var(--red);
 }
 .tg-stat-muted .tg-stat-value {
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: var(--text3);
 }
 
+.tg-filter-note {
+  font-size: 0.72rem;
+  color: var(--text3);
+  margin-top: 6px;
+}
+
+.tg-initial-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 4px;
+  color: var(--text2);
+  font-size: 0.85rem;
+}
+.tg-initial-loading .progress {
+  flex: 1;
+}
+
+.tg-account-menu {
+  position: relative;
+}
+.tg-account-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  min-width: 180px;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.tg-account-menu-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.tg-account-menu-list button:hover {
+  background: var(--inset);
+}
+
+.tg-row-wrap {
+  display: flex;
+  flex-direction: column;
+}
 .tg-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-height: 46px;
-  background: rgba(var(--v-theme-surface), 0.6);
-  border-color: rgba(var(--v-theme-on-surface), 0.08) !important;
+  padding: 8px 10px;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: 10px;
   cursor: pointer;
   transition:
     background-color 0.15s,
     border-color 0.15s;
 }
 .tg-row:hover {
-  background: rgba(var(--v-theme-surface-variant), 0.35);
-  border-color: rgba(var(--v-theme-primary), 0.3) !important;
+  background: var(--inset);
+  border-color: rgba(46, 184, 240, 0.3);
 }
 .tg-row-title {
   min-width: 0;
   flex: 0 1 auto;
   max-width: 62%;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tg-row-meta {
   white-space: nowrap;
+  font-size: 12px;
+  color: var(--text2);
+}
+.tg-row-spacer {
+  flex: 1;
+}
+.tg-row-done {
+  color: var(--green);
+  font-weight: 700;
+}
+.tg-row-chev,
+.tg-group-chev {
+  color: var(--text3);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.tg-spinner {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid var(--hair2);
+  border-top-color: var(--ink-blue);
+  animation: tg-spin 0.8s linear infinite;
+}
+@keyframes tg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.tg-select-check {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: #2eb8f0;
+  cursor: pointer;
 }
 .tg-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: rgba(var(--v-theme-on-surface), 0.3);
+  background: var(--text3);
 }
 .tg-dot-new,
 .tg-dot-queued {
-  background: rgb(var(--v-theme-primary));
+  background: var(--ink-blue);
 }
 .tg-dot-transferred {
-  background: rgb(var(--v-theme-success));
+  background: var(--green);
 }
 .tg-dot-failed {
-  background: rgb(var(--v-theme-error));
+  background: var(--red);
 }
 .tg-dot-skipped {
-  background: rgba(var(--v-theme-on-surface), 0.25);
+  background: var(--text3);
+  opacity: 0.6;
 }
 .tg-dot-ignored {
-  background: rgba(var(--v-theme-on-surface), 0.18);
+  background: var(--text3);
+  opacity: 0.35;
 }
 
 .tg-reasons {
@@ -1151,9 +1266,9 @@ onUnmounted(() => {
   font-size: 12px;
   line-height: 1.2;
   border-radius: 999px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.14);
+  border: 1px solid var(--hair2);
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.72);
+  color: var(--text2);
   cursor: pointer;
   transition:
     border-color 0.15s,
@@ -1165,22 +1280,22 @@ onUnmounted(() => {
   opacity: 0.85;
 }
 .tg-reason:hover {
-  border-color: rgba(var(--v-theme-primary), 0.45);
+  border-color: rgba(46, 184, 240, 0.45);
 }
 .tg-reason.is-active {
-  border-color: rgb(var(--v-theme-primary));
-  color: rgb(var(--v-theme-primary));
-  background: rgba(var(--v-theme-primary), 0.08);
+  border-color: var(--ink-blue);
+  color: var(--ink-blue);
+  background: rgba(46, 184, 240, 0.08);
 }
 .tg-reason-error.is-active {
-  border-color: rgb(var(--v-theme-error));
-  color: rgb(var(--v-theme-error));
-  background: rgba(var(--v-theme-error), 0.08);
+  border-color: var(--red);
+  color: var(--red);
+  background: rgba(244, 113, 116, 0.08);
 }
 .tg-reason-warning.is-active {
-  border-color: rgb(var(--v-theme-warning));
-  color: rgb(var(--v-theme-warning));
-  background: rgba(var(--v-theme-warning), 0.08);
+  border-color: var(--amber);
+  color: var(--amber);
+  background: rgba(245, 158, 11, 0.08);
 }
 .tg-groups {
   display: flex;
@@ -1188,8 +1303,9 @@ onUnmounted(() => {
   gap: 6px;
 }
 .tg-group {
-  background: rgba(var(--v-theme-surface), 0.6);
-  border-color: rgba(var(--v-theme-on-surface), 0.08) !important;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: 10px;
 }
 .tg-group-head {
   display: flex;
@@ -1199,6 +1315,7 @@ onUnmounted(() => {
   padding: 10px 12px;
   background: transparent;
   border: 0;
+  color: var(--text);
   cursor: pointer;
   text-align: left;
 }
@@ -1214,11 +1331,16 @@ onUnmounted(() => {
 .tg-group-meta {
   margin-left: auto;
   font-size: 11px;
-  opacity: 0.6;
+  color: var(--text2);
+  white-space: nowrap;
+}
+.tg-group-latest {
+  font-size: 11px;
+  color: var(--text3);
   white-space: nowrap;
 }
 .tg-group-body {
-  border-top: 1px dashed rgba(var(--v-theme-on-surface), 0.1);
+  border-top: 1px dashed var(--hair);
   padding: 6px 12px 8px;
 }
 .tg-group-row {
@@ -1227,10 +1349,23 @@ onUnmounted(() => {
   gap: 8px;
   padding: 3px 0;
   font-size: 12px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.tg-group-row:hover {
+  background: var(--inset);
 }
 .tg-group-row-title {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tg-group-row-time {
+  font-size: 11px;
+  color: var(--text3);
+  white-space: nowrap;
 }
 .tg-pager {
   display: flex;
@@ -1239,9 +1374,13 @@ onUnmounted(() => {
   gap: 4px;
   padding: 10px 0 4px;
 }
+.tg-pager-controls {
+  display: flex;
+  gap: 8px;
+}
 .tg-pager-meta {
   font-size: 0.6875rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: var(--text3);
 }
 .tg-monitor {
   padding: 12px;
@@ -1261,14 +1400,8 @@ onUnmounted(() => {
   gap: 8px;
   flex-wrap: wrap;
 }
-.tg-status-chips {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
 .tg-meta {
-  color: rgb(var(--v-theme-on-surface-variant));
+  color: var(--text2);
   font-size: 12px;
 }
 .tg-actions {
@@ -1276,36 +1409,15 @@ onUnmounted(() => {
   gap: 8px;
   flex-wrap: wrap;
 }
-.tg-table :deep(td) {
-  vertical-align: top;
-}
 .tg-title {
   font-size: 13px;
   line-height: 1.4;
   word-break: break-all;
 }
-.tg-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.tg-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 12px;
-  margin-top: 2px;
-}
-.tg-links a {
-  word-break: break-all;
-}
-.tg-msg {
-  opacity: 0.7;
-}
 .tg-empty {
   padding: 36px 12px;
   text-align: center;
-  color: rgb(var(--v-theme-on-surface-variant));
+  color: var(--text2);
   font-size: 13px;
 }
 
@@ -1318,24 +1430,20 @@ onUnmounted(() => {
   font-size: 0.72rem;
   font-weight: 500;
 }
-
 .status-badge-active {
-  background: rgba(var(--v-theme-success), 0.12);
-  color: rgb(var(--v-theme-success));
-  border: 1px solid rgba(var(--v-theme-success), 0.25);
+  background: rgba(34, 197, 94, 0.12);
+  color: var(--green);
+  border: 1px solid rgba(34, 197, 94, 0.25);
 }
-
 .status-badge-idle {
-  background: rgba(var(--v-theme-on-surface), 0.08);
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  background: var(--inset);
+  color: var(--text2);
 }
-
 .status-badge-loading {
-  background: rgba(var(--v-theme-primary), 0.12);
-  color: rgb(var(--v-theme-primary));
-  border: 1px solid rgba(var(--v-theme-primary), 0.25);
+  background: rgba(46, 184, 240, 0.12);
+  color: var(--ink-blue);
+  border: 1px solid rgba(46, 184, 240, 0.25);
 }
-
 .status-dot {
   width: 6px;
   height: 6px;
@@ -1349,44 +1457,6 @@ onUnmounted(() => {
   gap: 6px;
 }
 
-.tg-stream-item {
-  background: rgba(var(--v-theme-surface), 0.6);
-  border-color: rgba(var(--v-theme-on-surface), 0.08) !important;
-  transition:
-    background-color 0.15s,
-    border-color 0.15s;
-}
-
-.tg-stream-item:hover {
-  background: rgba(var(--v-theme-surface-variant), 0.35);
-  border-color: rgba(var(--v-theme-primary), 0.3) !important;
-}
-
-.tg-stream-title {
-  max-width: 580px;
-}
-
-.status-pill {
-  min-width: 52px;
-  justify-content: center;
-}
-
-.channel-pill {
-  max-width: 130px;
-}
-
-.quality-tag {
-  height: 18px !important;
-  font-size: 10px !important;
-  padding: 0 5px !important;
-}
-
-.tg-error-bubble {
-  background: rgba(var(--v-theme-warning), 0.1);
-  color: rgb(var(--v-theme-warning));
-  border-left: 3px solid rgb(var(--v-theme-warning));
-}
-
 .tg-batch-bar {
   position: sticky;
   top: 0;
@@ -1397,8 +1467,11 @@ onUnmounted(() => {
   gap: 6px;
   padding: 6px 10px;
   border-radius: 8px;
-  border: 1px solid rgba(var(--v-theme-primary), 0.35);
-  background: rgb(var(--v-theme-surface));
+  border: 1px solid rgba(46, 184, 240, 0.35);
+  background: var(--card);
+}
+.tg-batch-spacer {
+  flex: 1;
 }
 .tg-group-tools {
   display: flex;
@@ -1408,15 +1481,15 @@ onUnmounted(() => {
 .tg-group-item {
   min-width: 0;
 }
-.tg-group-row {
-  cursor: pointer;
-  border-radius: 6px;
+
+.tg-transfer-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  word-break: break-all;
 }
-.tg-group-row:hover {
-  background: rgba(var(--v-theme-on-surface), 0.04);
-}
-.tg-select {
-  flex: 0 0 auto;
+.tg-transfer-loading {
+  font-size: 0.8rem;
+  color: var(--text2);
 }
 
 @media (max-width: 600px) {
@@ -1436,38 +1509,6 @@ onUnmounted(() => {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
-  }
-  .tg-stream-item {
-    flex-direction: column !important;
-    align-items: stretch !important;
-    padding: 10px 12px !important;
-    gap: 8px !important;
-  }
-  .tg-stream-left {
-    justify-content: flex-start;
-    margin-right: 0 !important;
-  }
-  .channel-pill {
-    max-width: 160px;
-  }
-  .tg-stream-body {
-    margin-right: 0 !important;
-    width: 100%;
-  }
-  .tg-stream-title {
-    max-width: 100% !important;
-    white-space: normal !important;
-    line-height: 1.4 !important;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .tg-stream-actions {
-    justify-content: space-between;
-    width: 100%;
-    padding-top: 6px;
-    border-top: 1px dashed rgba(var(--v-theme-on-surface), 0.08);
   }
   .tg-status {
     align-items: flex-start;

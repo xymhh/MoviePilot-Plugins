@@ -29,6 +29,7 @@ SIDEBAR_VUE = os.path.join(
 SECTION_VUE = os.path.join(
     FRONTEND, "src", "components", "config", "ConfigSection.vue"
 )
+PROTO_CSS = os.path.join(FRONTEND, "src", "styles", "csx-prototype.css")
 FIELDS_JS = os.path.join(FRONTEND, "src", "config", "fields.js")
 
 # 改动前基线（2026-12-02，node 真实组装 createConfigSections 空 options
@@ -196,13 +197,14 @@ class TestNoSelfStyledClasses(unittest.TestCase):
             )
 
     def test_glass_rules_in_settings_files(self):
-        # 3.8.1：毛玻璃是复刻原型的刻意设计，不再禁——Config.vue 的
-        # .config-shell（blur 22px saturate 170%）与底部 Dock
-        # .config-actions（blur 18px saturate 160%）必须有；侧栏与字段
-        # 区的玻璃在主题里（.csx-sidebar/.csx-bezel），本文件不得自带。
+        # 3.9.8：毛玻璃是复刻原型的刻意设计，不再禁——Config.vue 的
+        # .config-shell（blur 22px saturate 170%）仍在；底部 Dock
+        # 改原型 .dock，玻璃在原型 CSS 里（blur 18px saturate 160%）；
+        # 侧栏与字段区的玻璃在主题里，本文件不得自带。
         config = _read(CONFIG_VUE)
         self.assertIn("backdrop-filter: blur(22px) saturate(170%)", config)
-        self.assertIn("backdrop-filter: blur(18px) saturate(160%)", config)
+        proto = _read(PROTO_CSS)
+        self.assertIn("backdrop-filter:blur(18px) saturate(160%)", proto, "原型 .dock 应有毛玻璃")
         for path in (SIDEBAR_VUE, SECTION_VUE):
             source = _read(path)
             self.assertNotIn(
@@ -228,29 +230,33 @@ class TestNoSelfStyledClasses(unittest.TestCase):
 
 class TestNativeVuetifyReplacements(unittest.TestCase):
     def test_dirty_badge_is_csx_badge(self):
-        # 3.8.1：脏态徽标改主题 .csx-badge（琥珀“有未保存修改”/蓝
+        # 3.9.8：脏态徽标改原型 .badge（琥珀“有未保存修改”/蓝
         # “已同步”），不再是 Vuetify v-chip；还原更改仍在顶栏，dirty 才显示。
         template = _template(CONFIG_VUE)
-        self.assertNotIn("<v-chip", template, "3.8.1 设置顶栏徽标不再用 v-chip")
-        self.assertIn("csx-badge", template)
-        self.assertIn("csx-badge--amber", template)
-        self.assertIn("csx-badge--blue", template)
+        self.assertNotIn("<v-chip", template, "3.9.8 设置顶栏徽标不再用 v-chip")
+        self.assertIn(":class=\"['badge', isDirty ? 'amber' : 'blue']\"", template)
         self.assertIn("有未保存修改", template)
         self.assertIn("已同步", template)
         self.assertIn('@click="restoreConfig"', template, "脏态才显示的还原更改没了")
 
     def test_count_badges_are_v_chip(self):
+        # 3.9.8：侧栏计数改原型 .nav-count（span 徽标，就绪门控），
+        # 不再用 Vuetify v-chip；basic 显示“开/关”，其余显示“N 开”。
         template = _template(SIDEBAR_VUE)
-        self.assertIn("<v-chip", template, "侧栏计数没有改回 Vuetify v-chip")
-        self.assertIn("sectionCounts[section.value]", template)
-        self.assertIn('variant="tonal"', template)
+        self.assertNotIn("<v-chip", template, "3.9.8 侧栏计数不再用 v-chip")
+        self.assertIn('class="nav-count"', template)
+        self.assertIn("sectionCountsReady[section.value]", template)
+        self.assertIn("sectionBadge(section)", template)
 
     def test_footer_and_save_button_are_plain(self):
+        # 3.9.8：底部 Dock 是原型 <footer class="dock">，保存按钮是
+        # 原型 .btn primary（#btn-save，全页唯一保存入口）。
         template = _template(CONFIG_VUE)
-        self.assertIn('<footer class="config-actions">', template)
+        self.assertIn('<footer class="dock">', template)
         self.assertIn("保存配置", template)
         self.assertIn('@click="save"', template)
-        self.assertIn('color="primary"', template)
+        self.assertIn('id="btn-save"', template)
+        self.assertIn('class="btn primary"', template)
 
 
 class TestSettingsBehaviourKept(unittest.TestCase):

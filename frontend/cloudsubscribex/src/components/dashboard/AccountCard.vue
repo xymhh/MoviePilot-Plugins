@@ -1,101 +1,100 @@
-<!-- 3.8.1 首页重构：网盘账户卡（复刻原型）。
-  双层卡（AppleBentoCard）+ 卡头“115 账户信息”+ 粉色 VIP 徽章；
-  卡内：.csx-acct（44px 渐变头像环 + 名 + 副文案）+ .csx-storage
-  面板（存储行 + 8px 蓝粉渐变进度条 + 使用率）。
-  数据源是已有的 ui_options?scope=drive（data.account），即体检用的
-  同一份 user_my_info 账户信息：{connected, user:{name,avatar,is_vip,
-  is_forever_vip,vip_expire_date}, storage:{total,used,remaining}}，
-  不新增后端接口，不写死原型演示数。未登录时只显示后端给的错误文案 +
-  刷新按钮，不编造数据。 -->
+<!-- 3.9.8 首页重构：网盘账户卡（复刻原型 §2.2 H-2，一节一节照搬）。
+  原型结构：.card.span7 > .card-in > .card-head（cloud 图标 + h2“115 账户
+  信息”+ 粉徽章“VIP”）> .card-body > .acct（44px 渐变头像环 + 名 +
+  “VIP 有效期至 …”）+ .storage（“云端存储空间”行 + 8px 蓝粉渐变进度条
+  + “使用率”行）。文案按原型：存储行是“已用 <b>X</b> / 总共 <b>Y</b>
+  （剩余 Z）”、使用率行是“使用率 <b>96.0%</b>”（审计 H3/H4 指出的
+  线上缺“总共”二字、卡头多刷新按钮两处已按原型改掉——卡头不再放刷新
+  按钮，刷新走顶栏“刷新状态”，与 DashboardPage.refreshAll 同一路）。
+  数值全部真实：数据源仍是已有的 ui_options?scope=drive（data.account，
+  即体检用的同一份 user_my_info：{connected, user:{name,avatar,is_vip,
+  is_forever_vip,vip_expire_date}, storage:{total,used,remaining}}），
+  不新增后端接口，不写死原型演示数（101991011 / 2027-05-27 /
+  110.73 TB 等只在原型里）。未登录时只显示后端给的错误文案，不编造数据。
+  图标改原型 P 对象描边 SVG（cloud / user），不再用 v-icon / mdi。 -->
 <template>
-  <AppleBentoCard :title="`${providerKey} 账户信息`" flush class="csx-span7">
-    <template #badge>
-      <span v-if="connected && user.is_vip" class="csx-badge csx-badge--pink">
-        <span class="csx-badge-dot" />
-        {{ vipLabel }}
-      </span>
-      <span v-else-if="connected && user.is_vip === false" class="csx-badge csx-badge--neutral">
-        <span class="csx-badge-dot" />
-        非VIP
-      </span>
-    </template>
-    <template #actions>
-      <v-btn
-        icon="mdi-refresh"
-        variant="text"
-        size="small"
-        :loading="refreshing"
-        :disabled="loading"
-        title="刷新账户信息"
-        @click="emit('refresh')" />
-    </template>
-    <div v-if="loading" class="csx-acct">
-      <v-skeleton-loader type="avatar" class="bg-transparent" />
-      <div class="csx-acct-meta">
-        <v-skeleton-loader type="text" class="bg-transparent" />
+  <div class="card span7">
+    <div class="card-in">
+      <div class="card-head">
+        <span class="ci" v-html="ico('cloud')" />
+        <h2>{{ providerKey }} 账户信息</h2>
+        <span v-if="connected && user.is_vip" class="badge pink">VIP</span>
+        <span v-else-if="connected && user.is_vip === false" class="badge neutral">非VIP</span>
+      </div>
+      <div class="card-body">
+        <div v-if="loading" class="acct">
+          <div class="avatar"><div class="face" v-html="ico('user')" /></div>
+          <div>
+            <div class="aname">加载中…</div>
+            <div class="asub">正在读取账户信息</div>
+          </div>
+        </div>
+        <template v-else-if="!connected">
+          <div class="acct">
+            <div class="avatar"><div class="face" v-html="ico('user')" /></div>
+            <div>
+              <div class="aname">未登录</div>
+              <div class="asub">{{ accountError || "未登录或登录已过期" }}</div>
+            </div>
+          </div>
+          <div class="storage">
+            <div class="sl"><span>去网盘驱动页扫码登录后点顶栏“刷新状态”。</span></div>
+          </div>
+        </template>
+        <template v-else>
+          <div class="acct">
+            <div class="avatar">
+              <div class="face">
+                <img v-if="user.avatar" :src="user.avatar" :alt="user.name" />
+                <span v-else v-html="ico('user')" />
+              </div>
+            </div>
+            <div>
+              <div class="aname">{{ user.name || "未知用户" }}</div>
+              <div class="asub">{{ vipText }}</div>
+            </div>
+          </div>
+          <div class="storage">
+            <div class="sl">
+              <span>云端存储空间</span>
+              <span v-if="hasStorage">
+                已用 <b>{{ storage.used }}</b> / 总共 <b>{{ storage.total }}</b>
+                <template v-if="storage.remaining">（剩余 {{ storage.remaining }}）</template>
+              </span>
+              <span v-else>存储信息不可用</span>
+            </div>
+            <div v-if="hasStorage" class="bar"><i :style="{ width: `${storagePercent ?? 0}%` }" /></div>
+            <div v-if="hasStorage" class="sl" style="margin-top: 7px">
+              <span>使用率</span>
+              <b>{{ storagePercent !== null ? storagePercent.toFixed(1) : "—" }}%</b>
+            </div>
+          </div>
+        </template>
       </div>
     </div>
-    <template v-else-if="!connected">
-      <div class="csx-acct">
-        <div class="csx-avatar">
-          <div class="csx-face">
-            <v-icon icon="mdi-account" size="22" />
-          </div>
-        </div>
-        <div class="csx-acct-meta">
-          <div class="csx-aname">未登录</div>
-          <div class="csx-asub">{{ accountError || "未登录或登录已过期" }}</div>
-        </div>
-      </div>
-      <div class="csx-storage">
-        <div class="csx-sl">
-          <span>去网盘驱动页扫码登录后点右上角刷新。</span>
-        </div>
-      </div>
-    </template>
-    <template v-else>
-      <div class="csx-acct">
-        <div class="csx-avatar">
-          <div class="csx-face">
-            <img v-if="user.avatar" :src="user.avatar" :alt="user.name" />
-            <v-icon v-else icon="mdi-account" size="22" />
-          </div>
-        </div>
-        <div class="csx-acct-meta">
-          <div class="csx-aname">{{ user.name || "未知用户" }}</div>
-          <div class="csx-asub">{{ vipText }}</div>
-        </div>
-      </div>
-      <div class="csx-storage">
-        <div class="csx-sl">
-          <span>存储空间</span>
-          <span v-if="hasStorage">已用 {{ storage.used }} / {{ storage.total }}</span>
-          <span v-else>存储信息不可用</span>
-        </div>
-        <div v-if="hasStorage" class="csx-bar">
-          <div class="csx-bar-fill" :style="{ width: `${storagePercent ?? 0}%` }" />
-        </div>
-        <div v-if="hasStorage" class="csx-storage-note">
-          使用率 / {{ storagePercent !== null ? storagePercent.toFixed(1) : "—" }}%
-          <span v-if="storage.remaining">（剩余 {{ storage.remaining }}）</span>
-        </div>
-      </div>
-    </template>
-  </AppleBentoCard>
+  </div>
 </template>
 
 <script setup>
 import { computed } from "vue"
-import AppleBentoCard from "../ui/AppleBentoCard.vue"
+
+// 原型 P 对象描边 SVG，路径一字未改；本卡只用 cloud / user。
+const ICONS = {
+  cloud: '<path d="M7 18a4.5 4.5 0 1 1 .6-8.96A5.5 5.5 0 0 1 18.3 11 3.8 3.8 0 0 1 17.5 18H7z"/>',
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M5 19.5c1.2-3.2 3.9-4.8 7-4.8s5.8 1.6 7 4.8"/>',
+}
+function ico(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`
+}
 
 const props = defineProps({
   // ui_options?scope=drive 的 data.account（缓存快照；刷新走 account/refresh）。
   account: { type: Object, default: () => ({}) },
   providerKey: { type: String, default: "115" },
   loading: { type: Boolean, default: false },
+  // 保留：父组件仍可传刷新态（顶栏“刷新状态”期间）；本卡不再自带刷新按钮。
   refreshing: { type: Boolean, default: false },
 })
-const emit = defineEmits(["refresh"])
 
 const connected = computed(() => Boolean(props.account?.connected))
 const user = computed(() => (props.account?.user && typeof props.account.user === "object" ? props.account.user : {}))
@@ -103,12 +102,6 @@ const storage = computed(() =>
   props.account?.storage && typeof props.account.storage === "object" ? props.account.storage : {},
 )
 const accountError = computed(() => String(props.account?.error || ""))
-
-const vipLabel = computed(() => {
-  if (!user.value.is_vip) return "非VIP"
-  if (user.value.is_forever_vip) return "永久VIP"
-  return `VIP 至 ${user.value.vip_expire_date || "未知"}`
-})
 
 const vipText = computed(() => {
   if (!user.value.is_vip) return "普通账户"
@@ -137,8 +130,3 @@ const storagePercent = computed(() => {
   return Math.max(0, Math.min(100, (used / total) * 100))
 })
 </script>
-
-<style scoped>
-/* 3.8.1：卡片与面板样式全在主题（.csx-bezel/.csx-acct/.csx-storage/
-   .csx-bar）；本文件不写 scoped 视觉样式，避免两处口径漂移。 */
-</style>

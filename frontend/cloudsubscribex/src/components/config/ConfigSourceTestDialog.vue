@@ -1,38 +1,46 @@
 <template>
     <v-dialog :model-value="modelValue" max-width="640" class="source-test-dialog" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
       <v-card class="source-test-card" :class="{ 'source-test-card--results': tmdbSearched || testSubmitted }">
-        <v-card-title class="source-test-header d-flex align-center ga-2">
-          <v-icon icon="mdi-flask-outline" color="primary" />
-          {{ sourceNames[sourceTest.source] || "搜索渠道" }}测试
-          <v-spacer />
-          <v-btn icon="mdi-close" size="small" variant="text" title="关闭" @click="emit('update:modelValue', false)" />
-        </v-card-title>
+        <div class="sheet-head">
+          <v-icon icon="mdi-flask-outline" size="18" />
+          <h3>{{ sourceNames[sourceTest.source] || "搜索渠道" }}测试</h3>
+          <button type="button" class="btn ghost icon" title="关闭" @click="emit('update:modelValue', false)">
+            <v-icon icon="mdi-close" size="18" />
+          </button>
+        </div>
         <v-form class="source-test-form" @submit.prevent="emit('search-tmdb')">
-          <v-card-text class="source-test-body">
-            <v-row dense class="source-test-fields">
-              <v-col cols="12" sm="8">
-                <v-text-field
+          <div class="sheet-body source-test-body">
+            <div class="source-test-fields">
+              <label class="source-test-field">
+                <span class="source-test-field-label">媒体名称</span>
+                <input
                   v-model="sourceTest.title"
-                  label="媒体名称"
+                  type="text"
+                  class="field"
                   maxlength="100"
                   autofocus
-                  clearable
-                  hide-details />
-              </v-col>
-              <v-col cols="12" sm="4">
-                <v-text-field
-                  v-model="sourceTest.season"
-                  label="电视剧季号"
-                  type="number"
-                  min="1"
-                  max="999"
-                  hide-details />
-              </v-col>
-            </v-row>
-            <v-alert v-if="testError" type="error" variant="tonal" density="compact" class="source-test-error mt-3">
-              {{ testError }}
-              <span v-if="testElapsed != null">（耗时 {{ formatElapsed(testElapsed) }}）</span>
-            </v-alert>
+                  placeholder="输入媒体名称">
+              </label>
+              <label class="source-test-field source-test-field--season">
+                <span class="source-test-field-label">电视剧季号</span>
+                <span class="num-wrap">
+                  <input
+                    v-model="sourceTest.season"
+                    type="number"
+                    class="field"
+                    min="1"
+                    max="999">
+                  <span class="unit">季</span>
+                </span>
+              </label>
+            </div>
+            <div v-if="testError" class="banner error flat source-test-error">
+              <v-icon icon="mdi-alert-circle-outline" size="16" />
+              <span>
+                {{ testError }}
+                <span v-if="testElapsed != null">（耗时 {{ formatElapsed(testElapsed) }}）</span>
+              </span>
+            </div>
             <div v-if="tmdbSearched && !testSubmitted" class="source-test-tmdb mt-3">
               <div class="text-caption text-medium-emphasis mb-2">
                 选择平台媒体条目后将一次读取完整媒体 ID，并立即测试
@@ -44,36 +52,38 @@
                 <div class="text-caption text-medium-emphasis mt-1">仅执行只读搜索，不会解锁、转存或处理文件</div>
               </div>
               <div v-else class="source-test-tmdb-scroll">
-                <v-list v-if="tmdbCandidates.length" density="compact" lines="two">
-                  <v-list-item
+                <div v-if="tmdbCandidates.length" class="source-test-tmdb-list">
+                  <button
                     v-for="item in tmdbCandidates"
                     :key="`${item.media_type}-${item.tmdb_id}`"
-                    :title="item.title"
-                    :subtitle="tmdbCandidateSubtitle(item)"
+                    type="button"
+                    class="source-test-tmdb-item"
                     :disabled="Boolean(testingSource)"
-                    rounded="lg"
-                    class="source-test-tmdb-item mb-1"
                     @click="emit('test-source', item)">
-                    <template #prepend>
-                      <v-avatar rounded="lg" size="48" color="surface-variant">
-                        <v-img v-if="item.poster" :src="item.poster" cover />
-                        <v-icon
-                          v-else
-                          :icon="item.media_type === 'movie' ? 'mdi-movie-open-outline' : 'mdi-television-classic'" />
-                      </v-avatar>
-                    </template>
-                    <template #append>
-                      <v-progress-circular
-                        v-if="selectedTmdbId === item.tmdb_id"
-                        indeterminate
-                        color="primary"
-                        size="20"
-                        width="2" />
-                      <v-chip v-else size="x-small" variant="tonal" color="primary">TMDB {{ item.tmdb_id }}</v-chip>
-                    </template>
-                  </v-list-item>
-                </v-list>
-                <v-alert v-else type="info" variant="tonal" density="compact">平台未找到匹配媒体条目</v-alert>
+                    <span class="source-test-tmdb-poster">
+                      <img v-if="item.poster" :src="item.poster" :alt="item.title">
+                      <v-icon
+                        v-else
+                        :icon="item.media_type === 'movie' ? 'mdi-movie-open-outline' : 'mdi-television-classic'"
+                        size="24" />
+                    </span>
+                    <span class="source-test-tmdb-main">
+                      <span class="source-test-tmdb-title">{{ item.title }}</span>
+                      <span class="source-test-tmdb-sub">{{ tmdbCandidateSubtitle(item) }}</span>
+                    </span>
+                    <v-progress-circular
+                      v-if="selectedTmdbId === item.tmdb_id"
+                      indeterminate
+                      color="primary"
+                      size="20"
+                      width="2" />
+                    <span v-else class="badge blue nodot">TMDB {{ item.tmdb_id }}</span>
+                  </button>
+                </div>
+                <div v-else class="banner info flat">
+                  <v-icon icon="mdi-information-outline" size="16" />
+                  <span>平台未找到匹配媒体条目</span>
+                </div>
               </div>
             </div>
             <div v-if="testSubmitted" class="source-test-result">
@@ -137,99 +147,96 @@
                 </v-tab>
               </v-tabs>
               <div class="source-test-result-scroll">
-                <v-list v-if="filteredTestItems.length" density="compact" class="source-test-result-list">
-                  <v-list-item
+                <div v-if="filteredTestItems.length" class="source-test-result-list">
+                  <div
                     v-for="(item, index) in filteredTestItems"
                     :key="`${item.title}-${index}`"
                     class="source-test-result-item">
                     <div class="source-test-item-content">
                       <div class="source-test-item-title">{{ item.title }}</div>
                       <div class="source-test-item-meta">
-                        <v-chip
-                          size="x-small"
-                          variant="tonal"
-                          color="primary"
-                          :href="item.source_url || undefined"
-                          :target="item.source_url ? '_blank' : undefined"
-                          :rel="item.source_url ? 'noopener noreferrer' : undefined"
-                          :title="item.source_url ? '打开来源资源页' : undefined">
+                        <a
+                          v-if="item.source_url"
+                          class="badge blue nodot"
+                          :href="item.source_url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="打开来源资源页">
                           {{ item.source_name || testResult.source_name || "未知来源" }}
-                          <v-icon v-if="item.source_url" icon="mdi-open-in-new" size="12" class="ml-1" />
-                        </v-chip>
-                        <v-chip size="x-small" variant="tonal">
+                          <v-icon icon="mdi-open-in-new" size="12" />
+                        </a>
+                        <span v-else class="badge blue nodot">
+                          {{ item.source_name || testResult.source_name || "未知来源" }}
+                        </span>
+                        <span class="badge neutral nodot">
                           {{ item.resource_type_name || item.resource_type || "未知类型" }}
-                        </v-chip>
-                        <v-chip
+                        </span>
+                        <span
                           v-if="item.fansub"
-                          size="x-small"
-                          variant="tonal"
-                          color="secondary"
-                          class="font-weight-medium">
+                          class="badge pink nodot">
                           {{ item.fansub }}
-                        </v-chip>
-                        <v-chip
+                        </span>
+                        <span
                           v-if="testItemStatus(item)"
-                          size="x-small"
-                          variant="tonal"
-                          :color="testItemStatus(item).color">
+                          :class="['badge', 'nodot', testItemStatus(item).color === 'success' ? 'green' : testItemStatus(item).color === 'warning' ? 'amber' : testItemStatus(item).color === 'error' ? 'red' : 'blue']">
                           {{ testItemStatus(item).label }}
-                        </v-chip>
+                        </span>
                         <span class="text-medium-emphasis">
                           {{ item.size || "大小未知" }}
                         </span>
-                        <v-chip
+                        <span
                           v-for="tag in item.tags || []"
                           :key="`${item.title}-${tag}`"
-                          size="x-small"
-                          variant="outlined">
+                          class="badge neutral nodot">
                           {{ tag }}
-                        </v-chip>
+                        </span>
                         <div class="source-test-item-actions">
-                          <v-btn
+                          <button
                             v-if="canPreviewResource(item)"
-                            icon="mdi-eye-outline"
-                            size="x-small"
-                            variant="text"
-                            :title="'预览资源内容'"
-                            :loading="previewingUrl === previewResourceKey(item)"
+                            type="button"
+                            class="mini-btn"
+                            title="预览资源内容"
                             :disabled="Boolean(previewingUrl)"
-                            @click="emit('preview-resource', item)" />
-                          <v-btn
+                            @click="emit('preview-resource', item)">
+                            <v-icon icon="mdi-eye-outline" size="13" />
+                          </button>
+                          <button
                             v-if="item.url"
-                            icon="mdi-content-copy"
-                            size="x-small"
-                            variant="text"
+                            type="button"
+                            class="mini-btn"
                             title="复制资源链接"
-                            @click="emit('copy-text', item.url, '资源链接')" />
-                          <v-btn
+                            @click="emit('copy-text', item.url, '资源链接')">
+                            <v-icon icon="mdi-content-copy" size="13" />
+                          </button>
+                          <button
                             v-if="item.need_unlock"
-                            icon="mdi-lock-open-outline"
-                            size="x-small"
-                            variant="text"
-                            color="warning"
+                            type="button"
+                            class="mini-btn"
                             :title="Number(item.unlock_points || 0) > 0 ? `确认消耗 ${Number(item.unlock_points || 0)} 积分解锁` : '获取免费资源链接'"
-                            @click="emit('confirm-unlock', item)" />
+                            @click="emit('confirm-unlock', item)">
+                            <v-icon icon="mdi-lock-open-outline" size="13" />
+                          </button>
                         </div>
                       </div>
                     </div>
-                  </v-list-item>
-                </v-list>
-                <v-alert v-else type="info" variant="tonal" density="compact">当前渠道未找到候选资源</v-alert>
+                  </div>
+                </div>
+                <div v-else class="banner info flat">
+                  <v-icon icon="mdi-information-outline" size="16" />
+                  <span>当前渠道未找到候选资源</span>
+                </div>
               </div>
             </div>
-          </v-card-text>
-          <v-card-actions class="source-test-actions">
-            <v-spacer />
-            <v-btn
+          </div>
+          <div class="sheet-foot source-test-actions">
+            <span class="spacer" />
+            <button
               type="submit"
-              color="primary"
-              variant="flat"
-              prepend-icon="mdi-magnify"
-              :loading="searchingTmdb"
+              class="btn primary"
               :disabled="Boolean(testingSource) || searchingTmdb || !String(sourceTest.title || '').trim()">
-              搜索资源
-            </v-btn>
-          </v-card-actions>
+              {{ searchingTmdb ? "搜索中…" : "搜索资源" }}
+            </button>
+          </div>
         </v-form>
       </v-card>
     </v-dialog>
@@ -264,6 +271,10 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
 </script>
 
 <style scoped>
+/* 3.9.8：搜索测试弹窗按复刻原型 .sheet 样式重做（.sheet-head 渐变头 +
+   .sheet-body + .sheet-foot 玻璃底；输入 .field、徽章 .badge、按钮 .btn）。
+   资源类型/字幕组分段仍用 Vuetify v-tabs（筛选机械，保留）；v-dialog
+   外壳与挂载行为不变。 */
 .source-test-card {
   max-height: min(600px, calc(100dvh - 48px));
   display: flex;
@@ -273,11 +284,6 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
 
 .source-test-card--results {
   height: min(600px, calc(100dvh - 48px));
-}
-
-.source-test-header,
-.source-test-actions {
-  flex: 0 0 auto;
 }
 
 .source-test-form {
@@ -296,12 +302,41 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
   overflow: hidden;
 }
 
+.source-test-actions {
+  flex: 0 0 auto;
+}
+
+.source-test-actions .spacer {
+  flex: 1;
+}
+
 .source-test-fields {
   flex: 0 0 auto;
+  display: flex;
+  gap: 12px;
+}
+
+.source-test-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.source-test-field--season {
+  flex: 0 0 150px;
+}
+
+.source-test-field-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text2);
 }
 
 .source-test-error {
   flex: 0 0 auto;
+  margin-top: 12px;
 }
 
 .source-test-tmdb {
@@ -309,6 +344,7 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
+  margin-top: 12px;
 }
 
 .source-test-tmdb-scroll {
@@ -328,8 +364,78 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
   text-align: center;
 }
 
+.source-test-tmdb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .source-test-tmdb-item {
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  appearance: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+}
+
+.source-test-tmdb-item:hover {
+  border-color: rgba(46, 184, 240, 0.5);
+}
+
+.source-test-tmdb-item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.source-test-tmdb-poster {
+  width: 48px;
+  height: 48px;
+  border-radius: 9px;
+  flex: none;
+  background: var(--inset);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text3);
+  overflow: hidden;
+}
+
+.source-test-tmdb-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.source-test-tmdb-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.source-test-tmdb-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-test-tmdb-sub {
+  font-size: 0.76rem;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .source-test-result {
@@ -344,8 +450,8 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
   flex: 0 0 auto;
   padding: 10px 12px;
   margin-bottom: 8px;
-  border-left: 3px solid rgb(var(--v-theme-primary));
-  background: rgba(var(--v-theme-primary), 0.07);
+  border-left: 3px solid var(--blue-strong);
+  background: rgba(46, 184, 240, 0.07);
 }
 
 .source-test-summary__line {
@@ -355,7 +461,7 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
   gap: 14px;
   overflow-x: auto;
   white-space: nowrap;
-  color: rgba(var(--v-theme-on-surface), 0.86);
+  color: var(--text);
   font-size: 0.8125rem;
   line-height: 1.45;
   scrollbar-width: none;
@@ -366,14 +472,15 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
 }
 
 .source-test-summary__line strong {
-  color: rgb(var(--v-theme-primary));
+  color: var(--ink-blue);
   font-size: 0.9375rem;
 }
 
 .source-test-notice {
   font-size: 0.81rem;
   line-height: 1.4;
-  margin-bottom: 2px !important;
+  margin-bottom: 2px;
+  color: var(--text2);
 }
 
 .source-test-result-scroll {
@@ -389,7 +496,7 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
   height: 38px;
   margin-top: 0;
   margin-bottom: 4px;
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-bottom: 1px solid var(--hair2);
 }
 
 .source-test-resource-tabs :deep(.v-slide-group__content) {
@@ -414,15 +521,13 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
 }
 
 .source-test-result-item {
-  min-height: 0 !important;
-  height: auto !important;
   padding-top: 6px;
   padding-bottom: 6px;
+  border-top: 1px solid var(--hair2);
 }
 
-.source-test-result-item :deep(.v-list-item__content) {
-  align-self: stretch;
-  min-width: 0;
+.source-test-result-item:first-child {
+  border-top: none;
 }
 
 .source-test-item-content {
@@ -451,9 +556,13 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
   line-height: 1.4;
 }
 
-.source-test-item-meta > :deep(.v-chip),
+.source-test-item-meta > .badge,
 .source-test-item-meta > span {
   flex: 0 0 auto;
+}
+
+.source-test-item-meta a.badge {
+  text-decoration: none;
 }
 
 .source-test-item-actions {
@@ -464,5 +573,4 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
   align-items: center;
   gap: 2px;
 }
-
 </style>

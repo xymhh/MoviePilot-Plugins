@@ -221,19 +221,22 @@ class TestSearchBox(unittest.TestCase):
         sidebar = _read(SIDEBAR_VUE)
         # 3.7.5：搜索框按 115STRM 截图移到侧栏顶部，与 Config.vue 共用
         # 同一个 searchQuery；主区只留搜索结果，不再另设输入框。
+        # 3.9.8：全区搜索改侧栏下拉（searchResults computed，最多 9 条，
+        # 点按定位）；isSearching / searchResultSection /
+        # buildSearchResultSection 调用已删（search.js 导出仍在，见
+        # test_search_helper_exports）。
         self.assertIn(':search-query="searchQuery"', config)
         self.assertIn('@update:search-query="searchQuery = $event"', config)
-        self.assertIn('placeholder="搜索设置 (⌘K)"', sidebar)
+        self.assertIn('placeholder="搜索功能、路径或配置 (⌘K)"', sidebar)
         self.assertIn("const searchQuery = ref(\"\")", config)
-        self.assertIn("const isSearching = computed(", config)
-        self.assertIn("const searchResultSection = computed(", config)
-        self.assertIn("buildSearchResultSection(baseSections.value, searchQuery.value)", config)
+        self.assertNotIn("const isSearching = computed(", config)
+        self.assertNotIn("const searchResultSection = computed(", config)
+        self.assertNotIn("buildSearchResultSection(baseSections.value, searchQuery.value)", config)
+        self.assertIn("const searchResults = computed(", config)
+        self.assertIn(".slice(0, 9)", config)
         self.assertNotIn('class="config-search-bar"', config)
-        self.assertIn('class="config-search-results"', config)
-        self.assertIn('class="config-search-empty"', config)
-        self.assertIn("没有找到与", config)
-        self.assertIn("仅搜索静态设置项", config)
-        self.assertIn('import {buildSearchResultSection} from "../config/search.js";', config)
+        self.assertIn('class="search-results"', sidebar)
+        self.assertIn("没有找到相关设置", sidebar)
 
     def test_search_helper_exports(self):
         source = _read(SEARCH_JS)
@@ -284,11 +287,13 @@ class TestNavGroups(unittest.TestCase):
         )
         self.assertIsNotNone(nav)
         body = nav.group(1)
-        for name in ("常用设置", "基础设置", "订阅同步", "网盘管理", "STRM生成", "其他功能", "系统配置"):
+        # 3.9.8（移植规格 §2.3 C-2）：常用设置已从导航移除，只剩 6 组。
+        for name in ("基础设置", "订阅同步", "网盘管理", "STRM生成", "其他功能", "系统配置"):
             self.assertIn(f'name: "{name}"', body)
+        self.assertNotIn('name: "常用设置"', body)
         for old in ("核心配置", "渠道配置", "播放与媒体", "服务通知"):
             self.assertNotIn(f'name: "{old}"', body)
-        self.assertEqual(len(re.findall(r"name: ", body)), 7)
+        self.assertEqual(len(re.findall(r"name: ", body)), 6)
 
 
 class TestOptionScopes(unittest.TestCase):

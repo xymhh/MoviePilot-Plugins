@@ -108,18 +108,22 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         self.assertNotIn("失败记录", TEMPLATE, "失败记录不再单独成页")
         self.assertIn("v-show=\"mainTab === 'dashboard'\"", TEMPLATE, "首位应是仪表盘 pane")
         # 3.7.2：首屏默认仪表盘页签；只有直达渠道管理（navKey=channels）才默认渠道页。
-        # 七页签内部默认仍是订阅页（DEFAULT_TAB，见 onDashboardNavigate）。
+        # 3.9.8：七页签内部默认已删（DEFAULT_TAB/onDashboardNavigate
+        # 已删），格子点按改走 open-config 进配置中心对应子页。
         self.assertIn(
             'ref(props.navKey === "channels" ? "channels" : "dashboard")', WORKBENCH
         )
-        self.assertIn('const DEFAULT_TAB = "subscribe"', WORKBENCH)
+        self.assertNotIn('const DEFAULT_TAB = "subscribe"', WORKBENCH, "3.9.8 已删 DEFAULT_TAB")
+        self.assertNotIn("DEFAULT_TAB", WORKBENCH)
+        self.assertIn("async function openConfig(target)", WORKBENCH)
 
     def test_bento_tiles_and_self_made_classes_gone(self):
-        # 3.8.0 修订：115STRM 式窗口壳与主题类名按任务书复刻回来——
-        # 工作台只允许 CsxWindow 壳 + 顶栏 actions 槽的 csx-btn 按钮类；
+        # 3.9.8 修订：115STRM 式窗口壳与原型类名按任务书复刻回来——
+        # 工作台只允许 CsxWindow 壳 + 顶栏 actions 槽的原型 .btn 按钮类；
         # 旧 Bento 瓷片 / 失败速览 / 运行状态卡仍不得回来。
         self.assertIn("<CsxWindow", TEMPLATE, "工作台应挂 CsxWindow 窗口壳")
-        self.assertIn("csx-btn", TEMPLATE, "顶栏 actions 槽用主题按钮类")
+        self.assertIn('class="btn', TEMPLATE, "顶栏 actions 槽用原型按钮类")
+        self.assertNotIn("csx-btn", TEMPLATE, "3.9.8 主题按钮类已改原型 .btn")
         for gone in (
             "csx-workbench-bento",
             "csx-history-bezel",
@@ -130,8 +134,12 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         ):
             self.assertNotIn(gone, TEMPLATE, f"自研结构未删干净：{gone}")
         window = _read(SRC / "components" / "CsxWindow.vue")
-        self.assertIn("csx-badge", window, "已启用/任务运行中徽标由 CsxWindow 渲染")
-        self.assertIn("csx-squircle", window, "圆角图标由 CsxWindow 渲染")
+        # 3.9.8：已启用徽标是原型 .badge（任务运行中徽标已按 H-1 删除），
+        # 圆角图标是原型 .app-ico（ico() 描边 SVG）。
+        self.assertIn('class="badge green"', window, "已启用徽标由 CsxWindow 渲染")
+        self.assertIn('class="app-ico"', window, "圆角图标由 CsxWindow 渲染")
+        self.assertNotIn("csx-badge", window, "3.9.8 主题徽章类已改原型 .badge")
+        self.assertNotIn("csx-squircle", window, "3.9.8 圆角图标类已改原型 .app-ico")
         self.assertNotIn("forceReloadApp", WORKBENCH, "点版本号清缓存重载已删除")
 
     def test_subscribe_tab_reuses_upstream_runtime_card(self):
@@ -147,20 +155,24 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         self.assertNotIn("最近转存", template)
         # 上游移植文件存在、标明来源、无自研类名——3.8.1 起 StatsGrid
         # 允许引用主题 token（var(--csx-*) + .csx-scope 注释），RuntimeCard
-        # 仍不得有任何 csx-。
+        # 仍不得有任何 csx-。3.9.8：StatsGrid 头注释按原型重写（不再标
+        # odomu 来源——它是原型数值行），token 引用新增 --csx-blue-strong。
         for source, marker in ((RUNTIME_CARD, "runtime-panel"), (STATS_GRID, "stats-grid")):
             self.assertIn(marker, source)
-            self.assertIn("odomu 1.7.x", source, "移植文件应标明上游来源")
+        self.assertIn("odomu 1.7.x", RUNTIME_CARD, "RuntimeCard 移植文件应标明上游来源")
+        self.assertNotIn("odomu 1.7.x", STATS_GRID, "3.9.8 StatsGrid 已按原型重写，不再是上游移植")
         self.assertNotIn("csx-", RUNTIME_CARD, "RuntimeCard 不得有自研类名")
         self.assertEqual(
             set(re.findall(r"csx-[a-z0-9_*.\-]+", STATS_GRID)),
-            {"csx-bg-inset", "csx-scope", "csx-text-primary"},
+            {"csx-*", "csx-bg-inset", "csx-blue-strong", "csx-scope", "csx-text-primary"},
             "StatsGrid 的 csx- 只许是主题 token 引用",
         )
-        # RuntimeCard 只在仪表盘用：DashboardPage 仍挂它。
+        # 3.9.8（移植规格 §2.2 H-8）：RuntimeCard 已从首页移除；进行中
+        # 状态改由系统状态卡任务行呈现（:task-active 接 activeTaskCount）。
         dashboard = _read(SRC / "components" / "dashboard" / "DashboardPage.vue")
-        self.assertIn("<RuntimeCard", dashboard, "运行中任务只在仪表盘看")
-        self.assertIn(':runtime="overview.runtime', dashboard)
+        self.assertNotIn("<RuntimeCard", dashboard, "3.9.8 首页已移除 RuntimeCard")
+        self.assertNotIn(':runtime="overview.runtime', dashboard)
+        self.assertIn(':task-active="activeTaskCount > 0"', dashboard, "任务状态仍由系统状态卡呈现")
 
     def test_history_split_into_four_tabs(self):
         # 3.7.5：失败记录删除——四个页签的 TabFailureTable 与批量操作接线
@@ -210,9 +222,10 @@ class WorkbenchUpstreamTests(unittest.TestCase):
         # 3.7.6：页签切换条已删，不再断言页签栏位置与 sticky；顶栏固定
         # 在外层 flex 列里（滚动区之外）。3.8.0：顶栏与滚动区搬进 CsxWindow
         # 壳——<header> 在 .csx-window-body 之前，body 是唯一实际滚动区。
+        # 3.9.8：body div 另挂原型 .scroll 类（class="csx-window-body scroll"）。
         window = _read(SRC / "components" / "CsxWindow.vue")
         template = window.split("<template>", 1)[1]
-        self.assertLess(template.index("<header"), template.index('class="csx-window-body"'))
+        self.assertLess(template.index("<header"), template.index('class="csx-window-body scroll"'))
         self.assertIn("<CsxWindow", TEMPLATE, "工作台应挂 CsxWindow 窗口壳")
         self.assertNotIn("workspace-tabs-wrap", TEMPLATE, "3.7.6 页签切换条已删")
         self.assertNotIn("workspace-tabs-wrap", STYLE, "3.7.6 页签切换条样式已删")

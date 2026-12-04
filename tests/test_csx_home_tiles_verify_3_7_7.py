@@ -42,6 +42,7 @@ DASHBOARD_PAGE = os.path.join(DASHBOARD_DIR, "DashboardPage.vue")
 MODULE_NAV_CARD = os.path.join(DASHBOARD_DIR, "ModuleNavCard.vue")
 WORKBENCH = os.path.join(COMPONENTS, "PluginWorkbench.vue")
 THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
+PROTO_CSS = os.path.join(SRC, "styles", "csx-prototype.css")
 APP_PAGE = os.path.join(COMPONENTS, "AppPage.vue")
 TAB_FIELDS = os.path.join(CONFIG_DIR, "tabFields.js")
 FIELDS_SEARCH = os.path.join(CONFIG_DIR, "fields", "search", "index.js")
@@ -91,24 +92,26 @@ class TestTileStatusVisibleAt390px377(unittest.TestCase):
     """1. 390px 窄屏下，格子状态段必定可见、不被截断、不被盖住。"""
 
     def test_status_is_plain_text_span_not_a_chip(self):
-        # 3.8.1：格子状态是主题徽章 span.csx-badge（图标 + 名称 + 已启用/
+        # 3.8.1：格子状态是主题徽章 span（图标 + 名称 + 已启用/
         # 未启用/加载中三段式），模板里不再有任何 <v-chip>；卡头徽章
-        # 也是 span.csx-badge（"已启用 n / 8"）。
+        # 也是 span.badge（"已启用 n / 8"）。
+        # 3.9.8：徽章类是原型 .badge（csx-badge 已退役）。
         template = _template(_read(MODULE_NAV_CARD))
         self.assertEqual(template.count("<v-chip"), 0, "格子卡模板里不得再有 v-chip")
-        self.assertIn("csx-badge", template, "tile 应有主题徽章 span")
+        self.assertIn("['badge', statusBadgeClass(item.enabled)]", template, "tile 应有原型徽章 span")
         self.assertIn("statusText(item.enabled)", template, "状态文案应由 statusText 产出")
         self.assertIn("statusBadgeClass(item.enabled)", template, "状态样式应由 statusBadgeClass 产出")
 
     def test_status_span_cannot_shrink_or_wrap(self):
-        # 3.8.1：状态徽章是主题 .csx-badge（flex 末项）：white-space:
-        # nowrap（不换行）+ 0.73rem 写死字号；名称 .csx-tn 是唯一可
-        # 压缩段（flex: 1 1 auto + min-width: 0 + 省略号）。
+        # 3.8.1：状态徽章是主题 .badge（flex 末项）：white-space:
+        # nowrap（不换行）+ 0.73rem 写死字号；名称 .tn 是唯一可
+        # 压缩段（flex: 1 + min-width: 0 + 省略号）。
+        # 3.9.8：规则在原型 CSS 的 .badge 里（csx-badge 已退役）。
         template = _template(_read(MODULE_NAV_CARD))
-        self.assertIn("csx-badge", template, "状态段应是主题徽章")
-        block = _rule_block(_read(THEME_CSS), ".csx-badge")
-        self.assertIn("white-space: nowrap", block, "状态段不得换行")
-        self.assertIn("font-size: 0.73rem", block, "状态字号应写死 0.73rem")
+        self.assertIn("['badge', statusBadgeClass(item.enabled)]", template, "状态段应是原型徽章")
+        block = _rule_block(_read(PROTO_CSS), ".badge")
+        self.assertIn("white-space:nowrap", block, "状态段不得换行")
+        self.assertIn("font-size:.73rem", block, "状态字号应写死 0.73rem")
 
     def test_title_absorbs_shrink_with_ellipsis(self):
         # 3.8.1：名称是主题 .csx-tn，唯一可压缩段：flex: 1 1 auto +
@@ -272,7 +275,7 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
 
     def test_version_is_3_8_2(self):
         # Howard 验证用的版本号：刷新后插件管理里应是 3.8.6，不是 3.8.5。
-        self.assertIn('VERSION = "3.9.7"', _read(VERSION_PY), "当前版本应是 3.9.7")
+        self.assertIn('VERSION = "3.9.8"', _read(VERSION_PY), "当前版本应是 3.9.8")
 
 
 if __name__ == "__main__":

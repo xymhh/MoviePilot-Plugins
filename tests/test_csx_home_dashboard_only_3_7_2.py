@@ -157,7 +157,13 @@ class TestDashboardOnlyHome(unittest.TestCase):
         )
         self.assertIn("pane-nav-bar", template, "每页签顶部应是原型单行导航栏")
         self.assertEqual(template.count('title="返回仪表盘"'), 7, "七页签每页顶部都应有返回仪表盘入口（按钮带 title + 文字两处，数 title 才准）")
-        self.assertIn("mdi-arrow-left", template, "3.9.5：返回入口用 ← 图标（与设置页返回总览同款，旧 chevron 随旧顶栏清掉）")
+        # 3.9.8：返回入口是纯文字 primary 按钮（不再挂 mdi-arrow-left 图标）。
+        self.assertEqual(
+            template.count('<button type="button" class="btn primary sm" title="返回仪表盘"'),
+            7,
+            "七页签返回入口应是同款 primary 文字按钮",
+        )
+        self.assertNotIn("mdi-arrow-left", template, "3.9.8 返回入口不再用 mdi 图标")
 
     def test_dashboard_and_panes_mutually_exclusive(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
@@ -191,7 +197,7 @@ class TestDashboardOnlyHome(unittest.TestCase):
             "embedded",
             ':api="api"',
             ':plugin-id="pluginId"',
-            '@navigate="onDashboardNavigate"',
+            '@open-config="openConfig"',
         ):
             self.assertIn(attr, dashboard_tag, f"仪表盘元素应带 {attr}")
         for value in ("search", "subscribe", "download", "organize", "strm", "drive", "channels"):
@@ -211,13 +217,20 @@ class TestDashboardOnlyHome(unittest.TestCase):
         self.assertIn('"csxMainTab"', workbench)
         self.assertIn("MAIN_TABS.includes(saved)", workbench)
         self.assertIn('window.sessionStorage?.removeItem("csxMainTab")', workbench)
-        self.assertIn("const DEFAULT_TAB", workbench)
+        # 3.9.8：DEFAULT_TAB 常量已删（无效导航目标不再落到订阅页，
+        # 格子导航改走配置中心，见 test_default_tab_constant_is_subscribe）。
+        self.assertNotIn("DEFAULT_TAB", workbench)
 
     def test_default_tab_constant_is_subscribe(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
-        # 七页签内部默认订阅页保留：导航目标无效 / 未指名时落到订阅页。
-        self.assertIn('const DEFAULT_TAB = "subscribe"', workbench)
-        self.assertIn("MAIN_TABS.includes(value) ? value : DEFAULT_TAB", workbench)
+        # 3.9.8：七页签内部默认订阅页已随 DEFAULT_TAB 删除——导航目标
+        # 无效时不再落到订阅页：格子点按先查 TILE_TARGETS，无效值直接
+        # 忽略（不切页签、不进配置中心）。
+        self.assertNotIn('const DEFAULT_TAB = "subscribe"', workbench)
+        self.assertNotIn("DEFAULT_TAB", workbench)
+        page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
+        self.assertIn("const target = TILE_TARGETS[value]", page)
+        self.assertIn("if (target) navToConfig(target.section, target.page)", page)
 
     def test_tabs_sticky_within_single_scroll_area(self):
         # 3.7.6：页签切换条已删，不再有页签栏 sticky；唯一滚动区仍是
@@ -240,7 +253,7 @@ class TestDashboardOnlyHome(unittest.TestCase):
         template = window.split("<template>", 1)[1]
         self.assertLess(
             template.index("<header"),
-            template.index('class="csx-window-body"'),
+            template.index('class="csx-window-body scroll"'),
             "顶栏应在滚动区之外（外层 flex 列），不跟内容走",
         )
         theme = _read(os.path.join(SRC, "styles", "csx-theme.css"))
@@ -295,10 +308,15 @@ class TestDashboardOnlyHome(unittest.TestCase):
 class TestDashboardNavigation(unittest.TestCase):
     def test_dashboard_tiles_switch_to_standalone_tab_views(self):
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
-        # 格子点按进独立页签视图：tile 目标直接切页签，不跳路由、不写
+        # 3.9.8：格子点按不再切页签——按原型进配置中心对应子页：
+        # tile 目标经 TILE_TARGETS 查表，发 open-config，不跳路由、不写
         # sessionStorage；仪表盘区随 mainTab 离开 dashboard 而隐藏。
-        self.assertIn("function onDashboardNavigate(value)", workbench)
-        self.assertIn("mainTab.value = MAIN_TABS.includes(value) ? value : DEFAULT_TAB", workbench)
+        page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
+        self.assertIn("function navTo(value)", page)
+        self.assertIn("const target = TILE_TARGETS[value]", page)
+        self.assertIn('emit("open-config", { section, page })', page)
+        self.assertIn('@open-config="openConfig"', workbench, "格子 open-config 由工作台接住直达子页")
+        self.assertIn("async function openConfig(target)", workbench)
         self.assertIn(
             '<div v-show="mainTab === \'dashboard\'" class="workspace-dashboard">',
             workbench,
@@ -312,44 +330,42 @@ class TestDashboardNavigation(unittest.TestCase):
         # stop-all（停止全部），emit 随之变为五项。
         self.assertIn('defineEmits(["navigate", "open-cache", "immediate-search", "open-config", "stop-all"])', page)
         self.assertIn("function navTo(value)", page)
-        # 3.8.0：签到服务格复用 channels 分组（target 映射），其余直通。
-        self.assertIn('const target = value === "checkin" ? "channels" : value', page)
-        self.assertIn('if (props.embedded) emit("navigate", target)', page)
-        self.assertIn("else goTab(target)", page, "独立仪表盘保持写 sessionStorage")
+        # 3.9.8：格子导航改 TILE_TARGETS 查表进配置中心（签到服务进
+        # extra|signin）；embedded 不再分流——8 格一律发 open-config。
+        self.assertIn('checkin: { section: "extra", page: "signin" }', page)
+        self.assertIn('emit("open-config", { section, page })', page)
+        self.assertNotIn('if (props.embedded) emit("navigate", target)', page)
+        self.assertNotIn("goTab(", page, "独立仪表盘不再写 sessionStorage")
 
     def test_embedded_hides_header_and_quick_actions(self):
-        # 3.8.1：嵌入形态只剩一个区别——embedded 时格子点按发 navigate
-        # 给宿主（不切页签）；Dock 不在仪表盘里（工作台 #footer 槽），
-        # 嵌入/独立都是首页的一部分，不再分两种形态；旧快捷操作卡的
-        # 标记仍不得回来。
+        # 3.9.8：嵌入形态只剩一个区别——embedded prop 保留供旧调用方传，
+        # 但格子点按不再按 embedded 分流，一律发 open-config 进配置中心；
+        # Dock 不在仪表盘里（工作台 #footer 槽），嵌入/独立都是首页的一
+        # 部分，不再分两种形态；旧快捷操作卡的标记仍不得回来。
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
         template = re.sub(r"<!--.*?-->", "", page.split("<script")[0], flags=re.DOTALL)
         self.assertIn('embedded: { type: Boolean, default: false }', page)
-        self.assertIn('if (props.embedded) emit("navigate", target)', page)
+        self.assertIn('emit("open-config", { section, page })', page)
         self.assertNotIn("dashboard-quick-row", template, "3.8.1 快捷行已移出仪表盘，改工作台 Dock")
         self.assertNotIn("dashboard-page__links", template, "3.7.4 删掉的旧快捷操作卡不得回来")
         self.assertNotIn("打开网盘订阅", template)
 
     def test_embedded_navigation_switches_tab(self):
         page = _read(os.path.join(DASHBOARD_DIR, "DashboardPage.vue"))
-        self.assertIn('@navigate="navTo"', page, "七模块 tile 经 navTo 直切页签")
+        self.assertIn('@navigate="navTo"', page, "七模块 tile 经 navTo 进配置中心")
         # 3.7.5：最近转存（失败记录表）已删，其“查看全部切搜索页签”入口随之删除。
         self.assertNotIn("@click=\"navTo('search')\"", page)
         # 3.7.6：频道卡的 @click="navTo('channels')" 已随卡删除；导航只走
-        # 七模块格子——tile 发 navigate，工作台 onDashboardNavigate 切页签。
+        # 七模块格子——tile 发 navigate，DashboardPage 按 TILE_TARGETS 发 open-config。
         self.assertNotIn("@click=\"navTo('channels')\"", page, "3.7.6 频道卡已删，不再有直切渠道页签的按钮")
         self.assertIn("function navTo(value)", page)
-        self.assertIn('if (props.embedded) emit("navigate", target)', page)
+        self.assertIn('emit("open-config", { section, page })', page)
         workbench = _read(os.path.join(COMPONENTS, "PluginWorkbench.vue"))
-        self.assertIn('@navigate="onDashboardNavigate"', workbench, "格子 navigate 由工作台接住切页签")
-        self.assertIn("function onDashboardNavigate(value)", workbench)
-        # 嵌入时 tile/按钮不得带 href 跳路由。
-        self.assertIn("href: props.embedded", page)
-        # 3.7.5：历史卡“查看全部”的字面 :href 已随失败记录表删除；
-        # 主路由只剩 moduleNavItems 里按 tab 计算的 href。3.7.6：href 计算
-        # 改多行写法，只断言两条目标路由都在，不再要求单行原文。
-        self.assertIn('"#/plugin-app/CloudSubscribeX/main"', page)
-        self.assertIn('"#/plugin-app/CloudSubscribeX/channels"', page)
+        self.assertIn('@open-config="openConfig"', workbench, "格子 open-config 由工作台接住直达子页")
+        self.assertIn("async function openConfig(target)", workbench)
+        # 嵌入时 tile/按钮不得带 href 跳路由——3.9.8 起首页不再有站内路由跳转。
+        self.assertNotIn("#/plugin-app/CloudSubscribeX", page)
+        self.assertNotIn("href: props.embedded", page)
 
     def test_channel_and_tg_cards_side_by_side(self):
         # 3.7.6：频道与渠道摘要卡已删（Howard 手机验 3.7.5：这张卡可删，
@@ -362,9 +378,9 @@ class TestDashboardNavigation(unittest.TestCase):
         self.assertNotIn("dashboard-page__channels", page)
         self.assertNotIn('md="6"', template, "不再有 md=6/6 两张卡并排")
         self.assertNotIn("打开渠道管理", template, "3.7.6 打开渠道管理入口已随卡删除")
-        # 渠道入口仍在：七模块格子里有渠道管理 tile，点格子进渠道页签。
+        # 渠道入口仍在：七模块格子里有渠道管理 tile，点格子进配置中心渠道管理子页。
         self.assertIn('value: "channels"', page, "渠道管理入口仍在七模块格子里")
-        self.assertIn('"#/plugin-app/CloudSubscribeX/channels"', page)
+        self.assertIn('channels: { section: "extra", page: "channel" }', page)
 
     def test_dashboard_data_loading_unchanged(self):
         # 3.7.6：渠道摘要卡已删，汇总加载（loadSummary / channels/summary）
@@ -377,9 +393,12 @@ class TestDashboardNavigation(unittest.TestCase):
         for endpoint in ("plugin/${pluginId}/overview", "ui_options?scope=drive"):
             self.assertIn(endpoint, page)
         self.assertNotIn("channels/summary", page, "3.7.6 不再调 channels/summary")
-        # 复用零改动：五个卡片组件仍在（3.7.5：HistoryTable 随失败记录表删除）。
-        for name in ("AccountCard", "SystemStatusCard", "ModuleNavCard", "StatsGrid", "RuntimeCard"):
+        # 复用零改动：三张卡片组件仍在（3.9.8：StatsGrid / RuntimeCard
+        # 按原型 H-8 已从首页删掉，组件文件保留给其他挂载方复用）。
+        for name in ("AccountCard", "SystemStatusCard", "ModuleNavCard"):
             self.assertIn(f"<{name}", page, f"复用组件不动：{name}")
+        for name in ("StatsGrid", "RuntimeCard"):
+            self.assertNotIn(f"<{name}", page, f"3.9.8 {name} 已按原型从首页删掉")
 
     def test_standalone_dashboard_still_not_embedded(self):
         app = _read(os.path.join(COMPONENTS, "AppPageDashboard.vue"))
@@ -467,10 +486,13 @@ class TestConfigAreaRootCauseFix(unittest.TestCase):
 class TestBackoffUntouched(unittest.TestCase):
     def test_no_step_change_for_backoff_fields(self):
         # 429 字段不在 3.7.2 范围内：前后端都不动 step。
+        # 3.9.8：数字字段渲染器新增通用 :step 绑定（取字段自身的 step 定义），
+        # 但 429 三项的定义里仍无 step——绑定取 undefined，不渲染 step 属性，
+        # 行为与原来一致；此处锁死的是“429 字段不带 step”，不是“渲染器没有 :step”。
         section = _read(os.path.join(CONFIG_DIR, "ConfigSection.vue"))
-        self.assertNotIn(":step=", section, "数字字段渲染器不得补 step")
+        self.assertIn(':step="field.step"', section, "数字字段 step 应取字段定义，不写死")
         definition = _read(DEFINITION_PY)
-        self.assertNotIn("step=0.1", definition, "429 三项不得补 step")
+        self.assertNotIn("step", definition, "429 定义文件不得出现 step")
         for key, default, minimum, maximum in (
             ("upload_429_backoff_base_delay", "5.0", "0.1", "300"),
             ("upload_429_backoff_factor", "2.0", "1.0", "10"),
@@ -491,11 +513,11 @@ class TestVersion373Consistent(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.8.6 升版：version.py / package.v3.json 与断言一起翻到 3.8.6。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.7"', version_py)
+        self.assertIn('VERSION = "3.9.8"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.7")
+        self.assertEqual(entry["version"], "3.9.8")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         # 3.8.6：发版说明是网盘搜索按复刻原型重做。

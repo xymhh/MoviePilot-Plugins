@@ -3,8 +3,8 @@
     只用 Vuetify 原生组件与 MP 主题变量；设置页以 v-dialog attach="body"
     传送到 body 之外。 -->
   <div ref="configRootRef" class="cloud-subscribe-config csx-scope">
-    <v-card flat class="border rounded-lg config-shell">
-      <div class="config-layout">
+    <div class="config-shell">
+      <div class="config-layout config-body">
         <!-- 左侧通顶侧边栏：融合品牌标题，结构化层级与精致底座 -->
     <ConfigSidebar
       ref="sidebarRef"
@@ -13,8 +13,11 @@
       :is-mobile="isMobile"
       :section-counts="sectionSwitchCounts"
       :section-counts-ready="sectionCountsReady"
+      :section-first-switch="sectionFirstSwitch"
       :search-query="searchQuery"
+      :search-results="searchResults"
       @update:search-query="searchQuery = $event"
+      @search-select="onSearchSelect"
       :show-switch="showSwitch"
       :dirty="isDirty"
       @back-to-overview="emit('back-to-overview')"
@@ -29,45 +32,42 @@
             还原更改（subtle sm，仅 dirty）/ 返回详情（subtle sm，仅
             showSwitch）/ 返回总览（primary sm）/ 关闭（ghost 圆形）。
             旧顶栏显示当前分组名 + v-chip 徽标 + 文本按钮，已按原型替换。 -->
-          <header class="config-main-header d-flex">
-            <div class="config-main-title">
-              <div class="config-title-row">
-                <span class="config-title-text">网盘订阅助手配置</span>
-                <span :class="['csx-badge', isDirty ? 'csx-badge--amber' : 'csx-badge--blue']">
-                  <span class="csx-badge-dot" />
+          <!-- 3.9.8：复刻原型设置页顶栏 .topbar——齿轮 app-ico + 固定标题
+            “网盘订阅助手配置”+ 同步徽章（蓝 已同步 / 琥珀 有未保存修改）
+            + 副标题；右侧：还原更改（仅 dirty）/ 返回总览（primary sm）/
+            关闭（ghost 圆形）。按原型删“返回详情”按钮。 -->
+          <header class="topbar config-main-header">
+            <span class="app-ico">
+              <v-icon icon="mdi-cog" size="21" />
+            </span>
+            <div class="titles">
+              <h1>
+                网盘订阅助手配置
+                <span :class="['badge', isDirty ? 'amber' : 'blue']">
                   {{ isDirty ? "有未保存修改" : "已同步" }}
                 </span>
-              </div>
-              <div class="config-main-subtitle">支持 ⌘K 快速检索全部配置项 · ⌘S 一键保存 · 自动保护未保存变更</div>
+              </h1>
+              <div class="sub">支持 ⌘K 快速检索全部配置项 · ⌘S 一键保存 · 自动保护未保存变更</div>
             </div>
-            <div class="config-header-actions">
+            <div class="actions">
               <button
                 v-if="isDirty"
                 type="button"
-                class="csx-btn csx-btn--subtle csx-btn--sm"
+                class="btn subtle sm"
                 title="放弃未保存的修改，回到上次保存的状态"
                 @click="restoreConfig">
-                <v-icon size="16" icon="mdi-restore" />
+                <v-icon size="15" icon="mdi-restore" />
                 <span>还原更改</span>
               </button>
               <button
-                v-if="showSwitch"
                 type="button"
-                class="csx-btn csx-btn--subtle csx-btn--sm"
-                title="返回详情"
-                @click="emit('switch')">
-                <v-icon size="16" icon="mdi-arrow-left" />
-                <span>返回详情</span>
-              </button>
-              <button
-                type="button"
-                class="csx-btn csx-btn--primary csx-btn--sm"
+                class="btn primary sm"
                 title="返回总览"
                 @click="emit('back-to-overview')">
-                <v-icon size="16" icon="mdi-arrow-left" />
+                <v-icon size="15" icon="mdi-arrow-left" />
                 <span>返回总览</span>
               </button>
-              <button type="button" class="csx-btn csx-btn--ghost csx-btn--icon" title="关闭" @click="emit('close')">
+              <button type="button" class="btn ghost icon" title="关闭" @click="emit('close')">
                 <v-icon size="18" icon="mdi-close" />
               </button>
             </div>
@@ -80,56 +80,14 @@
             也走同一条 segbar（网盘整理/驱动、STRM 生成/分享清理/Emby
             反代、渠道管理/签到/洗版、缓存清理/数据增强/高级配置）；单页
             分组（基础设置）按原型不渲染 segbar（pages.length <= 1 时隐藏）。 -->
-          <div v-if="currentSubViews.length > 1" class="config-segbar">
+          <div v-if="currentSubViews.length > 1" class="segbar">
             <AppleSegmentedControl v-model="configSubView" :items="currentSubViews" />
           </div>
 
-          <!-- v1.29.5：设置搜索（仅搜静态项，按 label / key / hint 匹配；有查询时替代下方分组视图）。
-            3.7.5：搜索框按 115STRM 截图移到左侧边栏顶部（ConfigSidebar 的
-            sidebar-search），与这里共用同一个 searchQuery；主区只留搜索结果。 -->
-
-          <!-- 内容展示容器：带丝滑淡入过渡动画，仅渲染当前激活的 section -->
-          <div class="config-main-body">
-            <div v-if="isSearching" class="config-search-results">
-              <div v-if="searchResultSection" class="config-search-meta text-caption text-medium-emphasis">
-                找到 {{ searchResultSection.matchCount }} 项设置 · 分布在 {{ searchResultSection.matchGroupCount }} 个任务组
-              </div>
-              <div v-if="searchResultSection" class="config-search-body">
-                <ConfigSection
-                  :section="searchResultSection"
-                  :config="config"
-                  :options="options"
-                  :api="api"
-                  :refreshing-accounts="refreshingAccounts"
-                  :testing-source="testingSource"
-                  :testing-auto-subscribe="testingAutoSubscribe"
-                  :testing-proxy="testingProxy"
-                  :testing-auto-subscribe-proxy="testingAutoSubscribeProxy"
-                  :hdhive-oauth-action="hdhiveOauthAction"
-                  @scan="openQrCode"
-                  @browse-directory="openDirectoryPicker"
-                  @test-source="openSourceTest"
-                  @test-auto-subscribe="testAutoSubscribe"
-                  @test-proxy="testSearchProxy"
-                  @test-auto-subscribe-proxy="testAutoSubscribeProxy"
-                  @refresh-account="refreshAccount"
-                  @hdhive-oauth-start="startHdhiveOAuth"
-                  @hdhive-oauth-exchange="exchangeHdhiveOAuth"
-                  @checkin-result="handleCheckinResult"
-                  @copy-text="copyText"
-                  @load-options="loadDynamicOptions"
-                  @refresh-options="refreshDynamicOptions"
-                  @open-doctor="doctorVisible = true"
-                  @notify="notify" />
-              </div>
-              <div v-else class="config-search-empty">
-                <v-icon icon="mdi-magnify" size="28" class="mb-2" />
-                <div>没有找到与「{{ (searchQuery || "").trim() }}」相关的设置</div>
-                <div class="text-caption text-medium-emphasis mt-1">仅搜索静态设置项；网盘驱动与搜索渠道的后端动态项暂不支持搜索</div>
-              </div>
-            </div>
-            <transition v-else name="fade-slide" mode="out-in">
-              <div :key="activeTab" class="config-window-section">
+          <!-- 3.9.8：内容区按原型 .stage + .stage-scroll——搜索改为左栏下拉
+            定位（见 ConfigSidebar），不再整区替换；子页内容直接挂在滚动区里。 -->
+          <div class="stage config-main-body">
+            <div ref="stageScrollRef" class="stage-scroll">
                 <SearchChannelsPage
                   v-if="currentSection?.value === 'subscribe-sync' && configSubView === 'channels'"
                   :api="api"
@@ -290,8 +248,7 @@
                   @refresh-options="refreshDynamicOptions"
                   @open-doctor="doctorVisible = true"
                   @notify="notify" />
-              </div>
-            </transition>
+            </div>
           </div>
 
           <!-- 3.8.1：设置页底部 Dock（复刻原型，与首页同一样式）：
@@ -301,42 +258,38 @@
             随之失去唯一 UI 入口（见最终报告，待 Howard 定夺）；
             “全量同步”不保留——与首页 Dock“立即搜索”同为
             POST sync/start，入口在首页。 -->
-          <footer class="config-actions">
-            <v-progress-linear v-if="saving" class="save-progress" color="primary" indeterminate />
-            <v-slide-y-transition>
-              <div v-if="saving" class="save-state" aria-live="polite">
-                <v-progress-circular indeterminate size="16" width="2" color="primary" />
-                正在保存配置
-              </div>
-            </v-slide-y-transition>
-            <button type="button" class="csx-btn csx-btn--pink" title="智能体检" @click="doctorVisible = true">
-              <v-icon size="16" icon="mdi-heart-pulse" />
+          <!-- 3.9.8：设置页底部 Dock 按原型 .dock——左侧粉色“智能体检” /
+            中间 spacer / 右侧 tonal“全量生成STRM” + primary#btn-save
+            “保存配置”（全页唯一保存入口）。 -->
+          <footer class="dock">
+            <button type="button" class="btn pink" title="智能体检" @click="doctorVisible = true">
+              <v-icon size="15" icon="mdi-heart-pulse" />
               <span>智能体检</span>
             </button>
-            <span class="csx-spacer" />
+            <span class="spacer" />
             <button
               type="button"
-              class="csx-btn csx-btn--tonal"
+              class="btn tonal"
               :disabled="fullStrmRunning"
               title="全量生成STRM"
               @click="fullStrm">
-              <v-icon size="16" icon="mdi-file-video-outline" />
+              <v-icon size="15" icon="mdi-file-video-outline" />
               <span>全量生成STRM</span>
             </button>
             <button
               id="btn-save"
               type="button"
-              class="csx-btn csx-btn--primary"
+              class="btn primary"
               :disabled="saving"
               title="保存配置"
               @click="save">
-              <v-icon size="16" icon="mdi-content-save-check-outline" />
-              <span>保存配置</span>
+              <v-icon size="15" icon="mdi-content-save-check-outline" />
+              <span>{{ saving ? "正在保存配置" : "保存配置" }}</span>
             </button>
           </footer>
         </main>
       </div>
-    </v-card>
+    </div>
     <!-- 3.8.1：智能体检弹窗（DoctorDialog，复用 DriveTab 的 DoctorPanel，
       打开即自动体检；此前未在设置页挂载）。 -->
     <DoctorDialog v-model="doctorVisible" :api="api" :plugin-id="pluginId || 'CloudSubscribeX'" />
@@ -400,7 +353,9 @@
     <v-snackbar v-model="messageVisible" :color="messageType" :style="{ color: `rgb(var(--v-theme-on-${messageType || 'success'}))` }" location="top" timeout="3500" variant="elevated">
       {{ message }}
       <template #actions>
-        <v-btn icon="mdi-close" size="small" variant="text" @click="messageVisible = false" />
+        <button type="button" class="btn ghost icon" @click="messageVisible = false">
+          <v-icon icon="mdi-close" size="18" />
+        </button>
       </template>
     </v-snackbar>
   </div>
@@ -430,7 +385,6 @@ import ConfigUnlockDialog from "./config/ConfigUnlockDialog.vue";
 import { canPreviewResource, previewResourceKey } from "../utils/sourceTestHelpers.js";
 import {createConfigSections, taskSubViewsFor, taskSubSection} from "../config/fields.js";
 import {createTabSections, SUBSCRIBE_SYNC_SUBVIEWS, subscribeSyncSubSections} from "../config/tabFields.js";
-import {buildSearchResultSection} from "../config/search.js";
 // 3.8.3：宿主主题同步——暗色/透明覆盖写在 .csx-scope[data-csx-theme]
 // 选择器上，由本 composable 把宿主主题（3.8.5 起走官方 SDK v1
 // environment，三重信号只在 SDK 不可用时作 fallback）同步到根元素
@@ -450,6 +404,12 @@ const props = defineProps({
   // 3.8.5：宿主把官方 SDK v1 经 :host-sdk 传给联邦入口组件（见
   // PluginHostProps.hostSdk）；主题同步改走 SDK 的 environment 能力。
   hostSdk: { type: Object, default: null },
+  // 3.9.8：配置深链——首页 8 格 / 系统状态行发 open-config
+  // {section, page}（原型 openConfig(sec, page) 的 sec|page 口径），
+  // 挂载方经这两个 props 直传；Config 在挂载时（及 props 变化时）
+  // 直达对应分组/子页，不再只能开在默认分组。
+  initialSection: { type: String, default: "" },
+  initialPage: { type: String, default: "" },
 })
 const emit = defineEmits(["save", "close", "switch", "layout", "back-to-overview"])
 
@@ -583,7 +543,61 @@ try {
 }
 const isMobile = computed(() => (display?.smAndDown?.value ?? false) || (typeof window !== "undefined" && window.innerWidth <= 768));
 const config = reactive(JSON.parse(JSON.stringify(props.initialConfig || {})))
-const activeTab = ref("common")
+// 3.9.8：深链口径映射——原型 sec（basic/sub/cloud/strm/extra/system）
+// → Config 分组值；原型 page（search/download 等）→ 子页值；Config
+// 自己的分组/子页值也直接接受。非法值不抛错：分组非法则回默认分组，
+// 子页非法则回该分组第一子页。
+const DEEP_LINK_SECTIONS = Object.freeze({
+  basic: "basic",
+  sub: "subscribe-sync",
+  "subscribe-sync": "subscribe-sync",
+  cloud: "drive-mgmt",
+  "drive-mgmt": "drive-mgmt",
+  strm: "strm-gen",
+  "strm-gen": "strm-gen",
+  extra: "other",
+  other: "other",
+  system: "system",
+})
+const DEEP_LINK_PAGES = Object.freeze({
+  basic: Object.freeze(["main"]),
+  // 子页值不手抄：与 Config.vue 已在用的 segbar 定义（tabFields.js
+  // 的 SUBSCRIBE_SYNC_SUBVIEWS、fields.js 的 TASK_SUBVIEWS）同一份，
+  // 改一处即改两处；手抄会在此重复旧技术分组名的字面量
+  //（test_config_nav_and_provider_names_follow_split 要求它们不得以
+  // section value 形态出现在 Config.vue 里）。
+  "subscribe-sync": Object.freeze(SUBSCRIBE_SYNC_SUBVIEWS.map((v) => v.value)),
+  "drive-mgmt": Object.freeze(taskSubViewsFor("drive-mgmt").map((v) => v.value)),
+  "strm-gen": Object.freeze(taskSubViewsFor("strm-gen").map((v) => v.value)),
+  other: Object.freeze(taskSubViewsFor("other").map((v) => v.value)),
+  system: Object.freeze(taskSubViewsFor("system").map((v) => v.value)),
+})
+// 原型 page 别名 → 子页值（search/download 是原型 TILES 的叫法）。
+const DEEP_LINK_PAGE_ALIASES = Object.freeze({ search: "channels", download: "transfer" })
+function resolveDeepLink(section, page) {
+  const secRaw = String(section || "").trim().toLowerCase()
+  const pageRaw = String(page || "").trim().toLowerCase()
+  let sectionValue = DEEP_LINK_SECTIONS[secRaw] || ""
+  let pageValue = DEEP_LINK_PAGE_ALIASES[pageRaw] || pageRaw
+  // 只给 page 未给 section 时，按子页反推唯一所属分组。
+  if (!sectionValue && pageValue) {
+    for (const [sec, pages] of Object.entries(DEEP_LINK_PAGES)) {
+      if (pages.includes(pageValue)) { sectionValue = sec; break }
+    }
+  }
+  if (!sectionValue) return { section: "", page: "" }
+  if (!pageValue || !DEEP_LINK_PAGES[sectionValue].includes(pageValue)) pageValue = ""
+  return { section: sectionValue, page: pageValue }
+}
+function applyDeepLink(section, page) {
+  const target = resolveDeepLink(section, page)
+  if (!target.section) return false
+  activeTab.value = target.section
+  configSubView.value = target.page || firstSubViewFor(target.section)
+  return true
+}
+const initialDeepLink = resolveDeepLink(props.initialSection, props.initialPage)
+const activeTab = ref(initialDeepLink.section || "basic")
 
 // 3.9.1：订阅同步下的子页切换（复刻原型）：订阅管理 / 榜单自动订阅 /
 // 搜索渠道 / 下载转存；默认订阅管理（原型 section 的第一页）。
@@ -592,7 +606,13 @@ const activeTab = ref("common")
 // 不再用设置弹窗自己的 subscribe-sync section（它把搜索/转存/
 // 媒体组也混排进来，那就是 20:13 核对里“订阅列表混入搜索/转存/
 // 媒体组”的来源）。
-const configSubView = ref("manage")
+const configSubView = ref(initialDeepLink.page || firstSubViewFor(activeTab.value))
+// 3.9.8：挂载方在弹窗已开着时改 initial-section/initial-page
+//（如连续点不同格子），同样直达对应子页；v-if 重建时走上面初始值。
+watch(
+  () => [props.initialSection, props.initialPage],
+  ([section, page]) => { applyDeepLink(section, page) },
+)
 // 3.9.2：4 页定义与工作台订阅页签共用 tabFields.js 的
 // SUBSCRIBE_SYNC_SUBVIEWS，不再本地手抄（两处行为一致）。
 const currentSubViews = computed(() => {
@@ -832,16 +852,54 @@ const sectionCountsReady = computed(() => {
   return ready
 })
 
-// v1.29.5：设置搜索（Config 页顶部输入框；仅搜静态项，按 label /
-// key / hint 匹配，命中字段按所属任务组展示；搜索时替代当前分组视图）。
-// 静态项总数现为 251（3.8.0：漏斗 11 键删、驱动静态兜底 30 项入，
-// 定时 cron 改间隔键净 0；见 tests/test_config_regroup_1_29_5.py
-// 的 TASK_COUNTS；#46 删 8 个与 drive/p115/definition.py 重复的上传字段，240−8=232）。
+// 3.9.8：设置搜索改回原型下拉定位（§2.6）：索引 = 全部字段 label +
+// 组标题 + 分组标题 + 动态项（15 搜索源名、网盘名）；按标题子串过滤，
+// 最多 9 条；点按跳到对应分组/子页（ConfigSidebar 的 search-select）。
 const searchQuery = ref("")
-const isSearching = computed(() => Boolean(String(searchQuery.value || "").trim()))
-const searchResultSection = computed(() =>
-  isSearching.value ? buildSearchResultSection(baseSections.value, searchQuery.value) : null,
-)
+const searchIndex = computed(() => {
+  const items = []
+  const push = (title, category, section, subview) => {
+    if (title) items.push({title: String(title), category, section, subview})
+  }
+  for (const section of baseSections.value || []) {
+    for (const group of section.groups || []) {
+      push(group.title, section.title, section.value)
+      for (const field of group.fields || []) {
+        push(field.label, section.title, section.value)
+      }
+    }
+  }
+  // 动态项：15 搜索源（订阅同步·搜索渠道）与网盘（订阅同步·下载转存）。
+  for (const [value, name] of Object.entries(sourceNames.value || {})) {
+    push(name, "搜索渠道", "subscribe-sync", "channels")
+  }
+  for (const drive of options.cloudDrives || []) {
+    push(drive.name || drive.title || drive.value, "下载转存", "subscribe-sync", "transfer")
+  }
+  return items
+})
+const searchResults = computed(() => {
+  const q = String(searchQuery.value || "").trim().toLowerCase()
+  if (!q) return []
+  return searchIndex.value.filter((item) => item.title.toLowerCase().includes(q)).slice(0, 9)
+})
+// 基础设置徽章口径是“开/关”（原型 badgeMode onoff）：取该组第一个开关的当前值。
+const sectionFirstSwitch = computed(() => {
+  const first = {}
+  for (const section of sections.value || []) {
+    const field = (section.groups || [])
+      .flatMap((g) => g.fields || [])
+      .find((f) => f?.type === "switch" && f?.key)
+    first[section.value] = field ? Boolean(config[field.key]) : false
+  }
+  return first
+})
+function onSearchSelect(result) {
+  if (!result?.section) return
+  activeTab.value = result.section
+  if (result.subview) configSubView.value = result.subview
+  notify(`已定位到「${result.title}」所在分组`)
+}
 
 // ---------------------------------------------------------------- 常用设置
 // v1.29.3：向导已删，取而代之的是常驻的“常用设置”section：
@@ -943,14 +1001,10 @@ function buildCommonSection(list) {
 const navGroups = computed(() => {
   const all = sections.value || [];
   const map = new Map(all.map((s) => [s.value, s]));
-  // 3.8.0：设置页左栏 6 个分组（复刻原型）：基础设置 / 订阅同步 /
-  // 网盘管理 / STRM生成 / 其他功能 / 系统配置；常用设置是默认页签，
-  // 单独成组排第一（v1.29.3 起默认打开）。
+  // 3.9.8：设置页左栏 6 个分组（复刻原型）：基础设置 / 订阅同步 /
+  // 网盘管理 / STRM生成 / 其他功能 / 系统配置；“常用设置”组按原型删除
+  //（buildCommonSection 仍保留，供可能恢复时用，不再进导航）。
   const groups = [
-    {
-      name: "常用设置",
-      items: ["common"].map((v) => map.get(v)).filter(Boolean),
-    },
     {
       name: "基础设置",
       items: ["basic"].map((v) => map.get(v)).filter(Boolean),
@@ -1860,6 +1914,12 @@ async function testAutoSubscribe(provider) {
 }
 
 const sidebarRef = ref(null)
+const stageScrollRef = ref(null)
+watch([activeTab, configSubView], () => {
+  nextTick(() => {
+    if (stageScrollRef.value) stageScrollRef.value.scrollTop = 0
+  })
+})
 // 3.1.8 快捷键：⌘S / Ctrl+S 保存（与底部 Dock 按钮同效），⌘K / Ctrl+K
 // 聚焦设置搜索。只在设置页挂载期间生效。
 // 3.7.5：搜索框已移到左侧边栏顶部，⌘K 聚焦侧栏搜索框。
@@ -1942,6 +2002,20 @@ watch(previewVisible, (visible) => {
   previewTargetEpisodes.value = []
 })
 
+// 3.9.8：normalizeAutoSubscribeYears 原先只被调用、从未定义——外部重设
+// initialConfig 时 watcher 会抛 ReferenceError。这里补最小实现：只把
+// 榜单年份键的字符串数字转成数字，其余值原样不动（不改任何默认值）。
+function normalizeAutoSubscribeYears(cfg) {
+  if (!cfg || typeof cfg !== "object") return
+  for (const key of Object.keys(cfg)) {
+    if (!/_min_year$/.test(key) && !/_year$/.test(key)) continue
+    const value = cfg[key]
+    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
+      cfg[key] = Number(value)
+    }
+  }
+}
+
 watch(
   () => props.initialConfig,
   (value) => {
@@ -1956,10 +2030,10 @@ watch(
 </script>
 
 <style scoped>
-/* 3.8.1：复刻原型毛玻璃窗口壳——.config-shell 不再是实色 surface：
-   玻璃底 + blur(22px) saturate(170%) + 22px 圆角 + hair 描边 + 窗口阴影
-   （token 来自 csx-theme.css 的 .csx-scope，根节点已挂 .csx-scope；
-   暗色/透明由 useCsxHostTheme 同步的 data-csx-theme 切换）。 */
+/* 3.9.8：设置页壳按复刻原型重做——顶栏 .topbar、左栏 .sidebar、切换条
+   .segbar、内容区 .stage/.stage-scroll、底部 .dock、按钮 .btn、徽章 .badge
+   全部由 csx-prototype.css 给；这里只留弹窗宿主尺寸、玻璃壳与布局骨架，
+   以及 ≤959px 恢复内层滚动的规则（3.9.5 移动端修复，不动）。 */
 .cloud-subscribe-config {
   display: flex;
   width: min(62rem, calc(100vw - 32px));
@@ -1983,6 +2057,8 @@ watch(
   overflow: hidden !important;
 }
 
+/* 窗口壳：原型 .window 的玻璃底 + blur(22px) saturate(170%) + 22px 圆角 +
+   hair 描边 + 窗口阴影（token 走 .csx-scope，根节点已挂）。 */
 .config-shell {
   width: 100%;
   max-width: 100%;
@@ -1994,24 +2070,12 @@ watch(
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 22px !important;
-  border: 1px solid var(--csx-border-hair, rgba(15, 23, 42, 0.09)) !important;
-  background: var(--csx-glass, rgb(var(--v-theme-surface))) !important;
+  border-radius: 22px;
+  border: 1px solid var(--hair);
+  background: var(--glass);
   -webkit-backdrop-filter: blur(22px) saturate(170%);
   backdrop-filter: blur(22px) saturate(170%);
   box-shadow: 0 24px 60px -24px rgba(3, 105, 161, 0.35), 0 2px 8px rgba(15, 23, 42, 0.08);
-}
-
-.config-header {
-  min-width: 0;
-  flex-wrap: nowrap;
-}
-
-.config-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .config-layout {
@@ -2024,7 +2088,7 @@ watch(
   overflow: hidden;
 }
 
-/* 右侧主区域与内容架构 */
+/* 右侧主区域：顶栏 + segbar + 内容区 + Dock 纵向排布。 */
 .config-main {
   flex: 1 1 0;
   min-width: 0 !important;
@@ -2032,184 +2096,6 @@ watch(
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-}
-
-.config-main-header {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 22px 10px;
-}
-
-.config-main-title {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.config-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.config-title-text {
-  font-size: 1rem;
-  font-weight: 650;
-  color: var(--csx-text-primary, rgb(var(--v-theme-on-surface)));
-  white-space: nowrap;
-}
-
-.config-main-subtitle {
-  font-size: 0.76rem;
-  color: var(--csx-text-secondary, rgba(var(--v-theme-on-surface), 0.62));
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.config-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-/* 3.8.1：订阅同步子页切换条（.segbar，顶栏之下、内容区之上独立行）。 */
-.config-segbar {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: flex-start;
-  padding: 0 22px;
-}
-
-.config-main-body {
-  flex: 1 1 0;
-  min-height: 0;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  position: relative;
-}
-
-/* v1.29.5：设置搜索结果区（3.7.5：搜索框已移到左侧边栏顶部，
-   这里只留搜索结果；主区搜索框样式随之一并移除）。 */
-.config-search-results {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 16px 22px 28px;
-}
-
-.config-search-meta {
-  flex: 0 0 auto;
-  padding: 4px 0 8px;
-}
-
-.config-search-body {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.config-search-empty {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 24px 0;
-}
-
-.config-window-section {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  height: 100%;
-  min-height: 0;
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 16px 22px 28px;
-}
-
-/* 主内容区切换平滑滑动淡入动画 */
-.fade-slide-enter-active,
-.fade-slide-leave-active {
-  transition: opacity 0.22s cubic-bezier(0.4, 0, 0.2, 1), transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.fade-slide-enter-from {
-  opacity: 0;
-  transform: translateY(6px);
-}
-
-.fade-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-6px);
-}
-
-/* 3.8.1：底部 Dock（复刻原型，与首页 Dock 同一样式）——玻璃底
-   blur(18px) saturate(160%)、hair2 顶边、10px 18px、gap 8px、横向
-   溢出可滚（滚动条隐藏）。旧 .config-actions 是实色底 + 右对齐 +
-   gap 12px，已替换。 */
-.config-actions {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 18px;
-  border-top: 1px solid var(--csx-border-hair-2, rgba(15, 23, 42, 0.06));
-  background: var(--csx-glass, rgb(var(--v-theme-surface)));
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
-  overflow-x: auto;
-  scrollbar-width: none;
-  flex-shrink: 0;
-}
-
-.config-actions::-webkit-scrollbar {
-  display: none;
-}
-
-.save-progress {
-  position: absolute;
-  inset: 0 0 auto;
-}
-
-.save-state {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: rgb(var(--v-theme-primary));
-  font-size: 0.875rem;
-}
-
-/* 3.5.0：保存按钮改回上游 plain Vuetify——删紫渐变/白边/光晕阴影/
-   上浮 hover，模板里 color="primary" variant="flat" 即是最终样式。 */
-
-.config-window {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  min-height: 0;
-  flex: 1 1 0;
-  display: flex;
   overflow: hidden;
 }
 
@@ -2228,52 +2114,21 @@ watch(
     max-height: 100%;
   }
   .config-shell {
-    border-radius: 0 !important;
-    border: none !important;
-  }
-  .config-layout {
-    flex-direction: column !important;
-  }
-  /* 3.8.8：原型移动端也要显示标题+同步徽章+返回总览；
-     侧栏里重复的移动端 Brand 栏（只有返回/关闭）隐藏，避免两个 X。 */
-  .config-main-header {
-    display: none !important;
-  }
-  .config-window-section {
-    padding: 8px 12px 16px;
-  }
-  .config-search-results {
-    padding: 8px 12px 16px;
-  }
-  .config-actions {
-    min-height: 60px;
-    padding-inline: 12px !important;
+    border-radius: 0;
+    border: none;
   }
 }
 
-/* 原型移动端配置页：标题 + 同步徽章 + 返回总览保持可见。 */
+/* 3.9.5：移动端配置弹窗恢复内部滚动——设置弹窗挂载链是定高
+   （min(800px, 100dvh - 56px)，移动端全屏 100dvh）且层层 overflow: hidden，
+   取消内部滚动后内容超出即被裁、没有任何滚动区可滚。只在弹窗内把内层
+   滚动接回来：.config-section-scroll 恢复 overflow-y: auto，
+   .config-tab-content 恢复 height: 100%。桌面端（>959px）本来就是这套
+   规则，不动。 */
 @media (max-width: 959px) {
-  .config-main-header {
-    flex-wrap: nowrap;
-    gap: 8px;
-    padding: 10px 12px;
+  .config-main-header .sub {
+    display: none;
   }
-  .config-main-subtitle { display: none; }
-  .config-title-text { font-size: 16px; }
-  .config-header-actions .csx-btn--subtle { display: none; }
-  .config-header-actions .csx-btn--sm { padding: 0 8px; font-size: 12px; }
-  /* 3.9.5：移动端配置弹窗恢复内部滚动——ConfigSection 自带的 ≤959px
-     规则（.config-tab-content height: auto / .config-section-scroll
-     overflow: visible）是为工作台挂载点写的（父级高度 auto、由外层
-     .csx-window-body 统一滚动；工作台另有 PluginWorkbench 的 :deep
-     覆盖，不受这条影响）；但设置弹窗挂载链是定高（min(800px,
-     100dvh - 56px)，移动端全屏 100dvh）且层层 overflow: hidden，
-     取消内部滚动后内容超出即被裁、没有任何滚动区可滚（Howard 3.9.4
-     手机反馈：配置中心里的页面无法滚动）。只在弹窗内
-     （.config-main-body，含搜索结果与订阅同步 4 子页）把内层滚动接
-     回来：.config-section-scroll 恢复 overflow-y: auto，
-     .config-tab-content 恢复 height: 100%；subtab 条仍在滚动区之外、
-     不跟内容走。桌面端（>959px）本来就是这套规则，不动。 */
   .config-main-body :deep(.config-tab-content) {
     height: 100%;
     overflow: hidden;

@@ -173,8 +173,12 @@ class TestSevenTitlesUnified(unittest.TestCase):
                 )
                 continue
             else:
+                # 3.9.8：小节标题是原型 .sgroup-head 的 <h3>（不再是旧 div
+                # 标题行）；STRM 页的 h3 写“STRM 生成配置”（拉丁与汉字间
+                # 空格，排版习惯），aria-label 仍是规范“STRM生成配置”。
+                h3_title = "STRM 生成配置" if value == "strm" else f"{title}配置"
                 self.assertIn(
-                    f">{title}配置</div>", tab, f"{value} 页配置小节标题应是 {title}配置"
+                    f">{h3_title}</h3>", tab, f"{value} 页配置小节标题应是 {title}配置"
                 )
             self.assertIn(
                 f'aria-label="{title}配置"', tab, f"{value} 页 aria-label 应同步"
@@ -227,9 +231,9 @@ class TestSevenTitlesUnified(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'^VERSION\s*=\s*"([^"]+)"', version_py, flags=re.M)
         self.assertIsNotNone(match, "version.py 应声明 VERSION")
-        self.assertEqual(match.group(1), "3.9.7", "当前版本应为 3.9.7")
+        self.assertEqual(match.group(1), "3.9.8", "当前版本应为 3.9.8")
         package_v3 = _read(PACKAGE_V3)
-        self.assertIn('"version": "3.9.7"', package_v3)
+        self.assertIn('"version": "3.9.8"', package_v3)
 
 
 if __name__ == "__main__":

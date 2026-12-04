@@ -63,7 +63,7 @@
       <!-- 右侧精致操作区：极简数量文字 + 一键清空 + 纤细小箭头 -->
       <div class="echo-append-actions">
         <!-- 纯文本轻量计数，克制低调 -->
-        <span v-if="currentCount > 0" class="echo-count-text">
+        <span v-if="currentCount > 0" class="badge blue nodot echo-count-text">
           共 {{ currentCount }} 项
         </span>
 
@@ -94,60 +94,45 @@
     <!-- 主配置弹窗 -->
     <v-dialog v-model="dialogVisible" max-width="560" scrollable :content-class="dialogContentClass">
       <v-card class="compact-config-dialog rounded-xl">
-        <!-- 头部导航 -->
-        <div class="dialog-header d-flex align-center px-4 py-3">
-          <div class="dialog-header-icon mr-3">
-            <v-icon :icon="field.icon || (isListMode ? 'mdi-sort-ascending' : 'mdi-view-grid-plus-outline')" size="19"
-                    color="primary" />
-          </div>
-          <div class="min-w-0 flex-grow-1 mr-2">
-            <div class="dialog-header-title text-truncate">{{ field.label }}</div>
-            <div class="dialog-header-subtitle text-caption text-medium-emphasis text-truncate">
-              {{ isListMode ? (isFansubMode ? "按优先级自上而下排列，首位最高优先" : "按优先级自上而下排列，支持拖拽调序") : "按平台选择要监听的媒体类型"
-              }}
-            </div>
-          </div>
-          <div class="d-flex align-center ga-2">
-            <span class="dialog-header-badge">
-              已配置 {{ currentCount }} 项
-            </span>
-            <v-btn icon="mdi-close" variant="text" size="small" class="dialog-close-btn"
-                   title="关闭" @click="dialogVisible = false" />
-          </div>
+        <div class="sheet-head">
+          <v-icon :icon="field.icon || (isListMode ? 'mdi-sort-ascending' : 'mdi-view-grid-plus-outline')" size="18" />
+          <h3>{{ field.label }}</h3>
+          <span class="sheet-sub">
+            {{ isListMode ? (isFansubMode ? "按优先级自上而下排列，首位最高优先" : "按优先级自上而下排列，支持拖拽调序") : "按平台选择要监听的媒体类型" }}
+          </span>
+          <span class="badge blue nodot dialog-header-badge">
+            已配置 {{ currentCount }} 项
+          </span>
+          <button type="button" class="btn ghost icon" title="关闭" @click="dialogVisible = false">
+            <v-icon icon="mdi-close" size="18" />
+          </button>
         </div>
 
-        <v-divider />
-
-        <v-card-text class="pt-3 pb-2 px-4">
+        <div class="sheet-body">
           <!-- 模式一：纯优先级列表模式 (List Mode - 字幕组/搜索源) -->
           <div v-if="isListMode">
             <!-- 顶部添加工具栏：从预设快速添加 + 自定义新建弹窗按钮（仅字幕组支持自定义规则） -->
-            <div class="d-flex align-center ga-2 mb-3">
-              <v-select
-                v-model="presetSelected"
-                :items="unselectedOptions"
-                :placeholder="presetPlaceholder"
-                item-title="title"
-                return-object
-                density="compact"
-                variant="outlined"
-                hide-details
-                clearable
-                class="flex-grow-1"
-                prepend-inner-icon="mdi-bookmark-outline"
-                @update:model-value="onPresetSelect" />
+            <div class="preset-toolbar">
+              <select
+                class="field preset-select"
+                :value="presetSelected?.value || ''"
+                @change="onPresetChange($event)">
+                <option value="" disabled>{{ presetPlaceholder }}</option>
+                <option
+                  v-for="opt in unselectedOptions"
+                  :key="String(opt.value)"
+                  :value="String(opt.value)">
+                  {{ opt.title }}
+                </option>
+              </select>
 
-              <v-btn
+              <button
                 v-if="isFansubMode"
-                color="primary"
-                variant="tonal"
-                size="small"
-                class="px-3"
-                height="40"
-                prepend-icon="mdi-plus"
+                type="button"
+                class="btn tonal sm"
                 @click="openAddDialog">
-                新建规则
-              </v-btn>
+                <v-icon icon="mdi-plus" size="14" /> 新建规则
+              </button>
             </div>
 
             <!-- 空状态 -->
@@ -204,45 +189,43 @@
                   </span>
                 </div>
 
-                <!-- 宽敞舒适的操作按钮组：编辑（仅字幕组）、上移、下移、删除 -->
-                <div class="item-actions d-flex align-center ga-1 ml-auto">
-                  <v-btn
+                <!-- 操作按钮组：编辑（仅字幕组）、上移、下移、删除 -->
+                <div class="item-actions">
+                  <button
                     v-if="isFansubMode"
-                    icon="mdi-pencil-outline"
-                    variant="text"
-                    color="primary"
-                    size="small"
-                    class="action-icon-btn action-icon-btn--edit"
+                    type="button"
+                    class="mini-btn action-icon-btn--edit"
                     title="编辑规则"
-                    @click="openEditDialog(index)" />
+                    @click="openEditDialog(index)">
+                    <v-icon icon="mdi-pencil-outline" size="13" />
+                  </button>
 
-                  <div class="d-flex align-center ga-1 sort-action-group">
-                    <v-btn
-                      icon="mdi-arrow-up"
-                      variant="text"
-                      size="small"
+                  <div class="sort-action-group">
+                    <button
+                      type="button"
+                      class="mini-btn"
                       :disabled="index === 0"
-                      class="action-icon-btn"
                       title="上移"
-                      @click="moveItem(index, index - 1)" />
-                    <v-btn
-                      icon="mdi-arrow-down"
-                      variant="text"
-                      size="small"
+                      @click="moveItem(index, index - 1)">
+                      <v-icon icon="mdi-arrow-up" size="13" />
+                    </button>
+                    <button
+                      type="button"
+                      class="mini-btn"
                       :disabled="index === rulesList.length - 1"
-                      class="action-icon-btn"
                       title="下移"
-                      @click="moveItem(index, index + 1)" />
+                      @click="moveItem(index, index + 1)">
+                      <v-icon icon="mdi-arrow-down" size="13" />
+                    </button>
                   </div>
 
-                  <v-btn
-                    icon="mdi-close"
-                    variant="text"
-                    size="small"
-                    color="error"
-                    class="action-icon-btn action-icon-btn--delete ml-1"
+                  <button
+                    type="button"
+                    class="mini-btn action-icon-btn--delete"
                     title="移除"
-                    @click="removeItem(index)" />
+                    @click="removeItem(index)">
+                    <v-icon icon="mdi-close" size="13" />
+                  </button>
                 </div>
               </div>
             </div>
@@ -250,21 +233,19 @@
 
           <!-- 模式二：字典映射模式 (Map Mode - 网播热度平台×类型，不改变顺序、无排序徽章) -->
           <div v-else>
-            <!-- 平台选择下拉框 -->
-            <v-autocomplete
-              :model-value="selectedRegions"
-              :items="field.items || []"
-              label="选择要监听的平台"
-              multiple
-              item-title="title"
-              item-value="value"
-              chips
-              closable-chips
-              density="compact"
-              variant="outlined"
-              hide-details
-              class="mb-3"
-              @update:model-value="onMapRegionsUpdate" />
+            <!-- 平台选择：原型 .chips 点选切换 -->
+            <div class="map-platform-label">选择要监听的平台</div>
+            <div class="chips map-platform-chips">
+              <button
+                v-for="opt in (field.items || [])"
+                :key="String(opt.value)"
+                type="button"
+                class="chip"
+                :class="{ on: selectedRegions.includes(String(opt.value)) }"
+                @click="toggleRegion(String(opt.value))">
+                {{ opt.title }}
+              </button>
+            </div>
 
             <!-- 空状态 -->
             <div v-if="selectedRegions.length === 0" class="text-center py-8 text-medium-emphasis">
@@ -278,110 +259,96 @@
                 v-for="region in selectedRegions"
                 :key="region"
                 class="map-card-item">
-                <div class="d-flex align-center justify-space-between mb-2">
-                  <div class="d-flex align-center ga-2">
-                    <v-icon icon="mdi-television" size="18" color="primary" />
-                    <span class="font-weight-bold text-body-2">{{ regionLabel(region) }}</span>
+                <div class="map-card-head">
+                  <div class="map-card-title">
+                    <v-icon icon="mdi-television" size="18" />
+                    <span>{{ regionLabel(region) }}</span>
                   </div>
-                  <v-btn
-                    icon="mdi-close"
-                    variant="text"
-                    size="x-small"
-                    density="compact"
-                    color="error"
+                  <button
+                    type="button"
+                    class="mini-btn"
                     title="移除此平台"
-                    @click="removeRegion(region)" />
+                    @click="removeRegion(region)">
+                    <v-icon icon="mdi-close" size="13" />
+                  </button>
                 </div>
 
                 <!-- 媒体类型胶囊切换 -->
-                <div class="d-flex flex-wrap ga-1 pt-1">
-                  <v-btn
+                <div class="chips map-type-chips">
+                  <button
                     v-for="column in field.columns || []"
                     :key="column.value"
-                    size="x-small"
-                    rounded="pill"
-                    :variant="values(region).includes(column.value) ? 'tonal' : 'outlined'"
-                    :color="values(region).includes(column.value) ? 'primary' : undefined"
+                    type="button"
+                    class="chip"
+                    :class="{ on: values(region).includes(column.value) }"
                     @click="toggleValue(region, column.value)">
                     {{ column.title }}
-                  </v-btn>
+                  </button>
                 </div>
               </div>
             </div>
           </div>
-        </v-card-text>
+        </div>
 
-        <v-divider />
-        <v-card-actions class="px-4 py-2">
-          <v-btn variant="text" size="small" color="error" @click="clearAll">清空全部</v-btn>
-          <v-spacer />
-          <v-btn color="primary" variant="flat" size="small" class="px-5 font-weight-medium"
-                 @click="dialogVisible = false">完成
-          </v-btn>
-        </v-card-actions>
+        <div class="sheet-foot">
+          <button type="button" class="btn ghost sheet-foot-danger" @click="clearAll">清空全部</button>
+          <span class="spacer" />
+          <button type="button" class="btn primary" @click="dialogVisible = false">完成</button>
+        </div>
       </v-card>
     </v-dialog>
 
     <!-- 独立的 Title 和 Value 编辑/新增规则子弹窗（仅字幕组规则模式） -->
     <v-dialog v-if="isFansubMode" v-model="editDialogVisible" max-width="440" :content-class="dialogContentClass">
       <v-card class="rounded-xl">
-        <v-card-title class="d-flex align-center py-3 px-4 text-subtitle-1 font-weight-bold">
-          <v-icon :icon="editingIndex === -1 ? 'mdi-plus-circle' : 'mdi-pencil-circle'" color="primary" class="mr-2"
-                  size="20" />
-          {{ editingIndex === -1 ? "新增字幕组规则" : "编辑字幕组规则" }}
-          <v-spacer />
-          <v-btn icon="mdi-close" variant="text" size="small" class="dialog-close-btn"
-                 title="关闭" @click="editDialogVisible = false" />
-        </v-card-title>
-        <v-divider />
-        <v-card-text class="pt-4 px-4">
+        <div class="sheet-head">
+          <v-icon :icon="editingIndex === -1 ? 'mdi-plus-circle' : 'mdi-pencil-circle'" size="18" />
+          <h3>{{ editingIndex === -1 ? "新增字幕组规则" : "编辑字幕组规则" }}</h3>
+          <button type="button" class="btn ghost icon" title="关闭" @click="editDialogVisible = false">
+            <v-icon icon="mdi-close" size="18" />
+          </button>
+        </div>
+        <div class="sheet-body edit-rule-body">
           <!-- 字幕组名称 (Title) -->
-          <v-text-field
-            v-model="editForm.title"
-            label="字幕组名称 (Title)"
-            placeholder="例如：喵萌奶茶屋、ANI、NC-Raws"
-            density="compact"
-            variant="outlined"
-            class="mb-3"
-            hide-details="auto"
-            :rules="[v => !!String(v || '').trim() || '请输入字幕组名称']"
-            @input="onEditTitleInput" />
+          <label class="edit-rule-field">
+            <span class="edit-rule-field-label">字幕组名称 (Title)</span>
+            <input
+              v-model="editForm.title"
+              type="text"
+              class="field"
+              placeholder="例如：喵萌奶茶屋、ANI、NC-Raws"
+              @input="onEditTitleInput">
+          </label>
 
           <!-- 匹配规则/正则表达式 (Value) -->
-          <v-text-field
-            v-model="editForm.value"
-            label="匹配规则 / 正则表达式 (Value)"
-            placeholder="例如：喵萌奶茶|Nekomoe、\bANI\b|ANi、NC-Raws"
-            density="compact"
-            variant="outlined"
-            class="mb-2"
-            hide-details="auto"
-            :rules="[v => !!String(v || '').trim() || '请输入匹配规则']" />
-          <div class="text-caption text-medium-emphasis mb-2">
+          <label class="edit-rule-field">
+            <span class="edit-rule-field-label">匹配规则 / 正则表达式 (Value)</span>
+            <input
+              v-model="editForm.value"
+              type="text"
+              class="field"
+              placeholder="例如：喵萌奶茶|Nekomoe、\bANI\b|ANi、NC-Raws">
+          </label>
+          <div class="edit-rule-tip">
             提示：支持正则表达式或关键词，动漫资源标题中命中即视为该字幕组。
           </div>
 
           <!-- 推荐规则一键填充 -->
-          <div v-if="recommendedValue && recommendedValue !== editForm.value" class="d-flex align-center mt-2">
-            <span class="text-caption text-medium-emphasis mr-1">推荐规则：</span>
-            <v-chip
-              size="x-small"
-              color="primary"
-              variant="tonal"
-              class="cursor-pointer"
+          <div v-if="recommendedValue && recommendedValue !== editForm.value" class="edit-rule-recommend">
+            <span class="edit-rule-recommend-label">推荐规则：</span>
+            <button
+              type="button"
+              class="chip on"
               @click="editForm.value = recommendedValue">
               应用推荐：{{ recommendedValue }}
-            </v-chip>
+            </button>
           </div>
-        </v-card-text>
-        <v-divider />
-        <v-card-actions class="px-4 py-2">
-          <v-spacer />
-          <v-btn variant="text" size="small" @click="editDialogVisible = false">取消</v-btn>
-          <v-btn color="primary" variant="flat" size="small" class="px-5 font-weight-medium" @click="saveEditRule">
-            确定
-          </v-btn>
-        </v-card-actions>
+        </div>
+        <div class="sheet-foot">
+          <span class="spacer" />
+          <button type="button" class="btn ghost" @click="editDialogVisible = false">取消</button>
+          <button type="button" class="btn primary" @click="saveEditRule">确定</button>
+        </div>
       </v-card>
     </v-dialog>
   </div>
@@ -642,6 +609,22 @@ function saveEditRule() {
   editDialogVisible.value = false;
 }
 
+// 原生 <select> 适配：按 value 找回预设对象再调 onPresetSelect
+function onPresetChange(event) {
+  const value = String(event?.target?.value || "");
+  const preset = unselectedOptions.value.find((item) => String(item.value) === value);
+  if (preset) onPresetSelect(preset);
+  if (event?.target) event.target.value = "";
+}
+
+// 地图模式平台点选切换：复用 onMapRegionsUpdate 的映射重建
+function toggleRegion(region) {
+  const next = selectedRegions.value.includes(region)
+    ? selectedRegions.value.filter((item) => item !== region)
+    : [...selectedRegions.value, region];
+  onMapRegionsUpdate(next);
+}
+
 // 从预设下拉直接添加
 function onPresetSelect(preset) {
   if (!preset) return;
@@ -753,83 +736,200 @@ function onDragEnd() {
 </script>
 
 <style scoped>
+/* 3.9.8：优先级/映射字段按复刻原型 .sheet 样式重做（.sheet-head 渐变头 +
+   .sheet-body + .sheet-foot 玻璃底；预设原生 .field select、平台与类型
+   切换用原型 .chips/.chip、操作 .mini-btn/.btn）。触发器回显、拖拽调序、
+   上移/下移、字幕组规则编辑与映射重建逻辑全部保留；v-dialog 外壳不变。 */
 .region-media-map-field {
   min-width: 0;
 }
 
-.cursor-pointer {
+/* 触发器回显（原型 .field 风格的边框 + 浮动 label） */
+.priority-echo-trigger {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 8px 10px 6px;
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  background: var(--card);
   cursor: pointer;
 }
 
-.cursor-grab {
-  cursor: grab;
+.priority-echo-trigger:hover {
+  border-color: rgba(46, 184, 240, 0.5);
 }
 
-.cursor-grab:active {
-  cursor: grabbing;
+.priority-echo-trigger--active {
+  border-color: var(--ink-blue);
+  box-shadow: 0 0 0 3px rgba(46, 184, 240, 0.12);
 }
 
-/* 弹窗精致头部 */
-.dialog-header {
-  background: linear-gradient(180deg, rgba(var(--v-theme-primary), 0.06) 0%, rgba(var(--v-theme-surface), 1) 100%);
+.echo-legend-label {
+  position: absolute;
+  top: -8px;
+  left: 8px;
+  padding: 0 4px;
+  background: var(--card);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text2);
 }
 
-.dialog-header-icon {
+.echo-content-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.echo-chips-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background-color: rgba(var(--v-theme-primary), 0.12);
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
-.dialog-header-title {
-  font-size: 0.95rem;
+.echo-pill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: rgba(46, 184, 240, 0.1);
+  border: 1px solid rgba(46, 184, 240, 0.25);
+  color: var(--ink-blue);
+  font-size: 0.76rem;
   font-weight: 600;
-  line-height: 1.2;
+  flex-shrink: 0;
 }
 
-.dialog-header-subtitle {
-  font-size: 0.75rem;
-  line-height: 1.2;
-  margin-top: 2px;
+.echo-pill-rank {
+  font-weight: 700;
 }
 
-.dialog-close-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 32px !important;
-  height: 32px !important;
-  min-width: 32px !important;
-  border-radius: 50% !important;
-  color: rgba(var(--v-theme-on-surface), 0.6) !important;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+.echo-pill-rank.rank-badge--first {
+  color: var(--amber);
 }
 
-.dialog-close-btn:hover {
-  color: rgba(var(--v-theme-on-surface), 0.95) !important;
-  background-color: rgba(var(--v-theme-on-surface), 0.08) !important;
-  transform: rotate(90deg);
+.echo-pill-rank.rank-badge--second {
+  color: var(--text2);
 }
 
-.dialog-close-btn:active {
-  transform: rotate(90deg) scale(0.92);
+.echo-pill-rank.rank-badge--third {
+  color: #cd7f32;
+}
+
+.echo-pill-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.echo-platform-count {
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.echo-flow-arrow {
+  color: var(--text3);
+  flex-shrink: 0;
+}
+
+.echo-remain-pill {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: var(--inset);
+  color: var(--text2);
+  font-size: 0.76rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+
+.echo-placeholder {
+  display: flex;
+  align-items: center;
+  color: var(--text3);
+  font-size: 0.84rem;
+}
+
+.echo-append-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.echo-clear-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text3);
+  cursor: pointer;
+  padding: 0;
+}
+
+.echo-clear-trigger:hover {
+  color: var(--red);
+  background: rgba(255, 107, 107, 0.12);
+}
+
+.echo-chevron-icon {
+  color: var(--text3);
+  transition: transform 0.22s ease, color 0.2s ease;
+}
+
+.echo-chevron-icon--open {
+  transform: rotate(180deg);
+  color: var(--ink-blue);
+}
+
+.echo-field-details {
+  margin-top: 4px;
+  padding-left: 2px;
+}
+
+.echo-field-hint {
+  font-size: 0.76rem;
+  color: var(--text2);
+}
+
+.sheet-sub {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.76rem;
+  color: var(--text2);
 }
 
 .dialog-header-badge {
-  display: inline-flex;
+  flex-shrink: 0;
+}
+
+/* 预设添加工具栏 */
+.preset-toolbar {
+  display: flex;
   align-items: center;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 13px;
-  background-color: rgba(var(--v-theme-primary), 0.1);
-  color: rgb(var(--v-theme-primary));
-  border: 1px solid rgba(var(--v-theme-primary), 0.18);
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.preset-select {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* 优先级列表容器：独立滚动、限制高度 */
@@ -842,7 +942,6 @@ function onDragEnd() {
   padding-right: 4px;
 }
 
-/* 滚动条 */
 .priority-list-container::-webkit-scrollbar,
 .map-cards-container::-webkit-scrollbar {
   width: 5px;
@@ -850,125 +949,109 @@ function onDragEnd() {
 
 .priority-list-container::-webkit-scrollbar-thumb,
 .map-cards-container::-webkit-scrollbar-thumb {
-  background-color: rgba(var(--v-theme-on-surface), 0.15);
-  border-radius: 4px;
+  background: var(--hair);
+  border-radius: 3px;
 }
 
-.priority-list-container::-webkit-scrollbar-thumb:hover,
-.map-cards-container::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(var(--v-theme-on-surface), 0.3);
-}
-
-/* 单行规则卡片 */
 .priority-item-row {
   display: flex;
   align-items: center;
-  padding: 6px 10px;
-  min-height: 48px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 8px;
-  background-color: rgb(var(--v-theme-surface));
-  transition: all 0.15s ease;
-  user-select: none;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  background: var(--card);
 }
 
 .priority-item-row:hover {
-  border-color: rgba(var(--v-theme-primary), 0.45);
-  background-color: rgba(var(--v-theme-primary), 0.02);
+  border-color: rgba(46, 184, 240, 0.45);
 }
 
 .priority-item--dragging {
-  opacity: 0.35;
-  border: 1px dashed rgb(var(--v-theme-primary));
+  opacity: 0.5;
 }
 
 .priority-item--dragover {
-  border: 2px solid rgb(var(--v-theme-primary));
-  background-color: rgba(var(--v-theme-primary), 0.08);
-  transform: translateY(1px);
+  border-color: var(--ink-blue);
+  background: rgba(46, 184, 240, 0.06);
 }
 
 .drag-handle {
-  opacity: 0.4;
-  transition: opacity 0.2s;
-}
-
-.drag-handle:hover {
-  opacity: 1;
-}
-
-/* 操作按钮组：独立触控区与高品质悬浮态 */
-.item-actions {
+  cursor: grab;
+  color: var(--text3);
   flex-shrink: 0;
 }
 
-.action-icon-btn {
-  width: 30px !important;
-  height: 30px !important;
-  min-width: 30px !important;
-  border-radius: 8px !important;
-  transition: all 0.2s ease;
+.drag-handle:active {
+  cursor: grabbing;
 }
 
-.action-icon-btn:hover {
-  background-color: rgba(var(--v-theme-on-surface), 0.08);
-}
-
-.action-icon-btn--edit:hover {
-  background-color: rgba(var(--v-theme-primary), 0.12);
-}
-
-.action-icon-btn--delete:hover {
-  background-color: rgba(var(--v-theme-error), 0.12);
-}
-
-.sort-action-group {
-  padding: 0 1px;
-}
-
-/* 规则模式小文字 */
-.rule-pattern-text {
-  font-size: 0.72rem;
-  color: rgba(var(--v-theme-on-surface), 0.45);
-  font-family: Consolas, Monaco, monospace;
-}
-
-/* 排名微型徽章 */
 .rank-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.72rem;
-  min-width: 28px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: 10px;
-  background-color: rgba(var(--v-theme-on-surface), 0.08);
-  color: rgb(var(--v-theme-on-surface));
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text2);
+  margin-right: 8px;
 }
 
 .rank-badge--first {
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #fff;
-  box-shadow: 0 1px 4px rgba(245, 158, 11, 0.3);
+  color: var(--amber);
 }
 
 .rank-badge--second {
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
-  color: #fff;
+  color: var(--text2);
 }
 
 .rank-badge--third {
-  background: linear-gradient(135deg, #0ea5e9, #0284c7);
-  color: #fff;
+  color: #cd7f32;
 }
 
 .rank-badge--fourth {
-  background: linear-gradient(135deg, #10b981, #059669);
-  color: #fff;
+  color: var(--text3);
 }
 
-/* 模式二：字典映射列表（网播热度平台×类型） */
+.rule-pattern-text {
+  font-size: 0.76rem;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.sort-action-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.action-icon-btn--edit {
+  color: var(--ink-blue);
+}
+
+.action-icon-btn--delete {
+  color: var(--red);
+}
+
+/* 地图模式：平台 chips 与类型卡片 */
+.map-platform-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text2);
+  margin-bottom: 6px;
+}
+
+.map-platform-chips {
+  margin-bottom: 12px;
+}
+
 .map-cards-container {
   display: flex;
   flex-direction: column;
@@ -980,274 +1063,100 @@ function onDragEnd() {
 
 .map-card-item {
   padding: 10px 12px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 10px;
-  background-color: rgb(var(--v-theme-surface));
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  background: var(--card);
 }
 
-.map-card-item:hover {
-  border-color: rgba(var(--v-theme-primary), 0.3);
-}
-
-/* 现代高质感优先级/平台回显触发输入框 */
-.region-media-map-field {
-  width: 100%;
-  min-width: 0;
-}
-
-.priority-echo-trigger {
-  position: relative;
+.map-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 40px;
-  min-height: 40px;
-  padding: 0 10px 0 12px;
-  background-color: rgb(var(--v-theme-surface));
-  border: 1px solid rgba(var(--v-border-color), 0.24);
-  border-radius: 8px;
-  cursor: pointer;
-  user-select: none;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  margin-top: 6px;
+  margin-bottom: 8px;
 }
 
-.priority-echo-trigger:hover {
-  border-color: rgba(var(--v-theme-primary), 0.5);
-  background-color: rgba(var(--v-theme-primary), 0.02);
-}
-
-.priority-echo-trigger--active {
-  border-color: rgb(var(--v-theme-primary)) !important;
-  box-shadow: 0 0 0 1px rgb(var(--v-theme-primary));
-}
-
-.echo-legend-label {
-  position: absolute;
-  top: -8px;
-  left: 9px;
-  padding: 0 4px;
-  background-color: rgb(var(--v-theme-surface));
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: rgba(var(--v-theme-on-surface), 0.72);
-  line-height: 1;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-/* 底部辅助提示：与 Vuetify v-input__details 保持一致 */
-.echo-field-details {
-  padding: 3px 6px 0;
-  min-height: 18px;
-  display: flex;
-  align-items: center;
-}
-
-.echo-field-hint {
-  font-size: 0.75rem;
-  line-height: 1.25;
-  color: rgba(var(--v-theme-on-surface), 0.55);
-}
-
-.echo-content-wrap {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-}
-
-.echo-chips-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.echo-chips-row::-webkit-scrollbar {
-  display: none;
-}
-
-.echo-pill-chip {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 8px 0 2px;
-  border-radius: 6px;
-  background-color: rgba(var(--v-theme-on-surface), 0.04);
-  border: 1px solid rgba(var(--v-border-color), 0.16);
-  font-size: 0.78125rem;
-  color: rgb(var(--v-theme-on-surface));
-  white-space: nowrap;
-  gap: 5px;
-  flex-shrink: 0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-}
-
-/* 平台回显标签：通透浅色主色调，微透光泽，拒绝灰暗泥色 */
-.echo-platform-chip {
-  padding: 0 4px 0 8px !important;
-  background: rgba(var(--v-theme-primary), 0.05) !important;
-  border: 1px solid rgba(var(--v-theme-primary), 0.18) !important;
-  border-radius: 6px !important;
-  height: 24px !important;
-  gap: 6px !important;
-  transition: all 0.18s ease;
-}
-
-.echo-platform-chip:hover {
-  border-color: rgba(var(--v-theme-primary), 0.35) !important;
-  background: rgba(var(--v-theme-primary), 0.08) !important;
-}
-
-.echo-platform-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 5px;
-  height: 17px;
-  border-radius: 4px;
-  background-color: rgba(var(--v-theme-primary), 0.12);
-  color: rgb(var(--v-theme-primary));
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.echo-flow-arrow {
-  color: rgba(var(--v-theme-on-surface), 0.35);
-  flex-shrink: 0;
-  margin: 0 1px;
-}
-
-.echo-pill-rank {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background-color: rgba(var(--v-theme-primary), 0.12);
-  color: rgb(var(--v-theme-primary));
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.echo-pill-rank.rank-badge--first {
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #fff;
-  box-shadow: 0 1px 3px rgba(245, 158, 11, 0.3);
-}
-
-.echo-pill-rank.rank-badge--second {
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
-  color: #fff;
-}
-
-.echo-pill-rank.rank-badge--third {
-  background: linear-gradient(135deg, #0ea5e9, #0284c7);
-  color: #fff;
-}
-
-.echo-pill-rank.rank-badge--fourth {
-  background: linear-gradient(135deg, #10b981, #059669);
-  color: #fff;
-}
-
-.echo-pill-title {
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-.echo-pill-badge {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background-color: rgba(var(--v-theme-primary), 0.12);
-  color: rgb(var(--v-theme-primary));
-  font-size: 0.7rem;
-  font-weight: 600;
-}
-
-.echo-remain-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background-color: rgba(var(--v-theme-primary), 0.08);
-  border: 1px solid rgba(var(--v-theme-primary), 0.2);
-  color: rgb(var(--v-theme-primary));
-  font-size: 0.72rem;
-  font-weight: 600;
-  flex-shrink: 0;
-  user-select: none;
-}
-
-.echo-placeholder {
-  display: flex;
-  align-items: center;
-  color: rgba(var(--v-theme-on-surface), 0.38);
-  font-size: 0.8125rem;
-}
-
-.echo-append-actions {
+.map-card-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: 10px;
-  flex-shrink: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink-blue);
 }
 
-.echo-count-text {
-  font-size: 0.75rem;
-  color: rgba(var(--v-theme-on-surface), 0.42);
-  font-weight: 500;
-  white-space: nowrap;
-  user-select: none;
+.map-type-chips {
+  padding-top: 4px;
 }
 
-.echo-clear-trigger {
-  display: inline-flex;
+.sheet-foot-danger {
+  color: var(--red);
+}
+
+.sheet-foot .spacer {
+  flex: 1;
+}
+
+/* 字幕组规则编辑子弹窗 */
+.edit-rule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.edit-rule-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.edit-rule-field-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.edit-rule-tip {
+  font-size: 0.78rem;
+  color: var(--text2);
+  line-height: 1.5;
+}
+
+.edit-rule-recommend {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: none;
-  background-color: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.38);
-  cursor: pointer;
-  padding: 0;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  outline: none;
+  gap: 4px;
+  margin-top: 8px;
 }
 
-.echo-clear-trigger:hover {
-  color: rgb(var(--v-theme-error));
-  background-color: rgba(var(--v-theme-error), 0.12);
-  transform: scale(1.1);
+.edit-rule-recommend-label {
+  font-size: 0.8rem;
+  color: var(--text2);
 }
 
-.echo-clear-trigger:active {
-  transform: scale(0.92);
+/* 模板里残留的少量 Vuetify 工具类（原型样式内无对应定义时本地补齐） */
+.text-medium-emphasis {
+  color: var(--text2);
 }
 
-.echo-chevron-icon {
-  color: rgba(var(--v-theme-on-surface), 0.35);
-  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s ease;
+.text-caption {
+  font-size: 0.8rem;
 }
 
-.echo-chevron-icon--open {
-  transform: rotate(180deg);
-  color: rgb(var(--v-theme-primary));
+.text-body-2 {
+  font-size: 0.85rem;
+}
+
+.text-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.font-weight-medium {
+  font-weight: 500;
+}
+
+.font-weight-bold {
+  font-weight: 700;
 }
 </style>

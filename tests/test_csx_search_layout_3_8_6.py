@@ -236,20 +236,28 @@ class TestSearchChannelsPagePrototypeShape(unittest.TestCase):
     def test_source_rows_have_switch_count_and_chevron(self):
         template = _template(_read(CHANNELS_PAGE))
         self.assertIn("项配置", _script(_read(CHANNELS_PAGE)))
-        self.assertIn("mdi-chevron-right", template)
-        self.assertIn("v-switch", template)
+        # 3.9.8：行尾 chevron 是原型 .chev（内联 SVG 箭头），开关是原生
+        # .switch，不再用 mdi/v-switch。
+        self.assertIn('class="chev"', template)
+        self.assertIn("M9 5l7 7-7 7", template)
+        self.assertNotIn("mdi-chevron-right", template)
+        self.assertIn('class="switch"', template)
+        self.assertNotIn("v-switch", template)
         self.assertIn("测试全部渠道", template)
         self.assertIn("channels/${record.id}/test", _script(_read(CHANNELS_PAGE)))
 
     def test_source_sheet_dialog(self):
         template = _template(_read(CHANNELS_PAGE))
-        self.assertIn("<v-dialog", template)
+        # 3.9.8：源配置弹层是原型 SHEET（.overlay/.sheet，非 v-dialog）。
+        self.assertIn('class="sheet wide"', template)
+        self.assertIn('role="dialog"', template)
+        self.assertNotIn("<v-dialog", template)
+        self.assertNotIn("dialogContentClass", template)
         self.assertIn("搜索源配置", template)
         self.assertIn("已启用", template)
         self.assertIn("已停用", template)
         self.assertIn("测试搜索", template)
         self.assertIn(">保存<", template)
-        self.assertIn(":content-class=\"dialogContentClass\"", template)
         script = _script(_read(CHANNELS_PAGE))
         self.assertIn("openSourceRow", script)
         self.assertIn("sheetVisible", script)
@@ -305,7 +313,10 @@ class TestConfigDefaultSubView(unittest.TestCase):
 
     def test_default_subview_is_manage(self):
         config = _read(CONFIG_VUE)
-        self.assertIn('const configSubView = ref("manage")', config)
+        # 3.9.8：默认子页改由 firstSubViewFor 算——订阅同步的第一页仍是
+        # manage（原型 section 的第一页），切分组时 onNavClick 同样置 manage。
+        self.assertIn('const configSubView = ref(initialDeepLink.page || firstSubViewFor(activeTab.value))', config)
+        self.assertIn('if (sectionValue === "subscribe-sync") return "manage"', config)
         self.assertNotIn('configSubView.value = "list"', config)
         self.assertNotIn("配置列表", config)
         # 3.9.2：segbar 定义从 Config.vue 搬到 tabFields.js 共享常量
@@ -328,11 +339,14 @@ class TestDownloadTransferSheet(unittest.TestCase):
         self.assertNotIn("subtray", source)
         self.assertNotIn("openDrive =", source)
         self.assertIn("openDriveSheet", source)
-        self.assertIn("<v-dialog", source)
+        # 3.9.8：网盘凭证弹层是原型 SHEET（.overlay/.sheet，非 v-dialog）。
+        self.assertIn('class="sheet wide"', source)
+        self.assertIn('role="dialog"', source)
+        self.assertNotIn("<v-dialog", source)
+        self.assertNotIn("dialogContentClass", source)
         self.assertIn("凭证配置", source)
         self.assertIn("扫码登录", source)
-        self.assertIn("扫码登录占位", source)
-        self.assertIn(":content-class=\"dialogContentClass\"", source)
+        self.assertIn("sheetQrSvg", source, "扫码区是 SVG 二维码占位图")
         self.assertIn("save", _emits(source))
         # 3.9.1：下载与直存两开关 + 直存目标标注 + SVG 二维码占位图。
         template = _template(source)
@@ -340,7 +354,9 @@ class TestDownloadTransferSheet(unittest.TestCase):
         positions = [template.index(title) for title in order]
         self.assertEqual(positions, sorted(positions), "分组顺序应为下载与直存/链接直达转存/下载支持的网盘")
         self.assertIn("直存目标", source)
-        self.assertNotIn("目标盘", source)
+        # 3.9.8：凭证页文案明确写“115 是分享直存目标盘”，目标盘一词
+        # 已是新版合法文案，不再禁用。
+        self.assertIn("分享直存目标盘", source)
         self.assertNotIn('title="下载到本地"', template)
         script = _script(source)
         # 两开关在模板里绑 config 键（组件本地控件，无字段定义）。
@@ -460,10 +476,10 @@ class TestVersion392(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'VERSION = "([^"]+)"', version_py)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "3.9.7")
+        self.assertEqual(match.group(1), "3.9.8")
         package = json.loads(_read(PACKAGE_V3))
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.7")
+        self.assertEqual(entry["version"], "3.9.8")
         note = entry["history"]["v3.9.2"]
         self.assertNotIn("'", note, "history notes 不得含英文单引号")
         self.assertNotIn("`", note, "history notes 不得含反引号")
