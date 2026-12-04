@@ -36,50 +36,9 @@
             v-for="day in timelineDays(provider)"
             :key="provider.key + '-' + day.key"
             class="checkin-day-cell checkin-matrix-row">
-            <v-tooltip
-              v-if="day.latest"
-              location="top"
-              :open-delay="180"
-              max-width="260"
-              content-class="checkin-status-tooltip">
-              <template #activator="{ props: tooltipProps }">
-                <span
-                  v-bind="tooltipProps"
-                  class="checkin-status-dot"
-                  :class="[
-                    'checkin-status-dot--' + dayNodeStatus(provider, day),
-                    {
-                      'checkin-status-dot--clickable': canCheckin(provider, day),
-                    },
-                  ]"
-                  :aria-label="dayNodeLabel(provider, day)"
-                  tabindex="0"
-                  @click.stop="checkinFromDay(provider, day)"
-                  @keydown.enter.prevent="checkinFromDay(provider, day)"
-                  @keydown.space.prevent="checkinFromDay(provider, day)">
-                  <v-icon :icon="dayNodeIcon(provider, day)" size="14" />
-                </span>
-              </template>
-
-              <div class="checkin-tooltip">
-                <div class="checkin-tooltip-head">
-                  <span>{{ day.fullLabel }}</span>
-                  <span :class="'checkin-tooltip-status--' + day.status">
-                    {{ day.statusLabel }}
-                  </span>
-                </div>
-                <div class="checkin-tooltip-meta">
-                  {{ day.executionLabel }}
-                  <span v-if="day.pointsDetail">· {{ day.pointsDetail }}</span>
-                  <span v-if="day.lotteryDetail">· {{ day.lotteryDetail }}</span>
-                </div>
-                <div v-if="day.message" class="checkin-tooltip-message">
-                  {{ day.message }}
-                </div>
-              </div>
-            </v-tooltip>
+            <!-- 3.9.10：v-tooltip 已删，悬停提示改原生 title（文案见
+              dayTooltipText，与旧 tooltip 同款内容）。 -->
             <span
-              v-else
               class="checkin-status-dot"
               :class="[
                 'checkin-status-dot--' + dayNodeStatus(provider, day),
@@ -88,12 +47,13 @@
                 },
               ]"
               :aria-label="dayNodeLabel(provider, day)"
+              :title="dayTooltipText(provider, day)"
               :role="canCheckin(provider, day) ? 'button' : undefined"
-              :tabindex="canCheckin(provider, day) ? 0 : undefined"
-              @click="checkinFromDay(provider, day)"
+              :tabindex="canCheckin(provider, day) || day.latest ? 0 : undefined"
+              @click.stop="checkinFromDay(provider, day)"
               @keydown.enter.prevent="checkinFromDay(provider, day)"
               @keydown.space.prevent="checkinFromDay(provider, day)">
-              <v-icon :icon="dayNodeIcon(provider, day)" size="12" />
+              <v-icon :icon="dayNodeIcon(provider, day)" :size="day.latest ? 14 : 12" />
             </span>
           </div>
         </template>
@@ -340,6 +300,14 @@ function dayNodeIcon(provider, day) {
 function dayNodeLabel(provider, day) {
   if (day.isToday && runningProvider.value === provider.key) return `${provider.name} 正在签到`
   return canCheckin(provider, day) ? `${day.ariaLabel}，点击立即签到` : day.ariaLabel
+}
+
+// 3.9.10：v-tooltip 已删，悬停提示改原生 title（内容与旧 tooltip 同款：
+// 日期 · 状态 / 执行时间 · 触发 · 积分/转盘 / 失败原因）。
+function dayTooltipText(provider, day) {
+  const head = [day.fullLabel, day.statusLabel].filter(Boolean).join(" · ")
+  const meta = [day.executionLabel, day.pointsDetail, day.lotteryDetail].filter(Boolean).join(" · ")
+  return [head, meta, day.message].filter(Boolean).join("\n")
 }
 
 function checkinFromDay(provider, day) {
@@ -749,51 +717,6 @@ onMounted(() => loadHistories(false));
   box-shadow: 0 0 0 3px rgba(46, 184, 240, 0.22);
 }
 
-.checkin-tooltip {
-  min-width: 200px;
-  padding: 2px;
-}
-
-.checkin-tooltip-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 5px;
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-.checkin-tooltip-status--success {
-  color: var(--green);
-}
-
-.checkin-tooltip-status--already {
-  color: var(--ink-blue);
-}
-
-.checkin-tooltip-status--retry {
-  color: var(--amber);
-}
-
-.checkin-tooltip-status--error {
-  color: var(--red);
-}
-
-.checkin-tooltip-meta {
-  color: var(--text2);
-  font-size: 0.7rem;
-}
-
-.checkin-tooltip-message {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--hair2);
-  color: var(--text);
-  font-size: 0.7rem;
-  line-height: 1.4;
-}
-
 .checkin-status-dot--success {
   color: var(--green);
   border-color: rgba(52, 199, 89, 0.42);
@@ -851,13 +774,5 @@ onMounted(() => loadHistories(false));
   to {
     transform: rotate(360deg);
   }
-}
-
-:global(.checkin-status-tooltip) {
-  border: 1px solid var(--hair);
-  background: var(--card) !important;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14) !important;
-  color: var(--text) !important;
-  opacity: 1 !important;
 }
 </style>

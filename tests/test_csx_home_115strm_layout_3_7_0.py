@@ -296,7 +296,7 @@ class TestModuleNavCard(unittest.TestCase):
     def test_module_nav_grid_breakpoints(self):
         # 3.8.1：tile 网格与断点进主题（组件只挂 .csx-tiles）。
         theme = _read_repo("frontend/cloudsubscribex/src/styles/csx-theme.css")
-        self.assertIn("repeat(auto-fill, minmax(195px, 1fr))", theme, "桌面 tile 网格")
+        self.assertIn("repeat(auto-fill, minmax(min(195px, 100%), 1fr))", theme, "桌面 tile 网格")
         self.assertIn("@media (max-width: 599px)", theme, "≤599px 应变 2 列")
         narrow = theme.split("@media (max-width: 599px)")[1].split("@media")[0]
         self.assertIn("repeat(2, minmax(0, 1fr))", narrow)
@@ -361,7 +361,7 @@ class TestVersionUntouched(unittest.TestCase):
     def test_version_3_8_0_consistent(self):
         # 3.8.6 升版：网盘搜索按复刻原型重做。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.9.9"', version)
+        self.assertIn('"3.9.10"', version)
         self.assertNotIn('"3.8.5"', version)
 
     def test_no_package_or_version_file_change_markers(self):

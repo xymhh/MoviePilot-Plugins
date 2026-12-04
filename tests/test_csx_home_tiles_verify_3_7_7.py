@@ -194,16 +194,25 @@ class TestTopMarginChain377(unittest.TestCase):
         self.assertIn("padding: 6px 16px 16px", body, "窗体 body 留白由主题给")
 
     def test_no_padding_eating_wrapper_between_header_and_dashboard(self):
-        # 顶栏与仪表盘之间只有 .workspace-body（滚动区，无 padding）
-        # 与 .workspace-dashboard（v-show 包裹层，根本没有样式规则）——
+        # 3.9.10：顶栏已搬进 CsxWindow（header.topbar，样式在原型
+        # csx-prototype.css），工作台里不再有 .app-header 规则。顶栏与
+        # 仪表盘之间仍只有 .workspace-body（滚动区，无 padding）与
+        # .workspace-dashboard（v-show 包裹层，根本没有样式规则）——
         # 没有任何一层能吃掉上边距，也没有任何一层靠宿主默认值。
+        # 原型 .topbar 自带 padding-top 14px 是顶栏自身的原型留白，
+        # 不再按旧口径禁 padding-top；只禁 margin-top（顶栏不得靠
+        # 外边距与窗壳拉开距离），并锁死中间唯一一层留白
+        # .csx-window-body 的顶部 padding 仍是 6px。
         style = _style_text(_read(WORKBENCH))
         self.assertNotIn(".workspace-dashboard", style, "仪表盘包裹层不得有样式规则")
         body = _rule_block(style, ".workspace-body")
         self.assertNotIn("padding", body, "滚动区 .workspace-body 不得有 padding")
-        header = _rule_block(style, ".app-header")
-        self.assertNotIn("padding-top", header, "顶栏不得有 padding-top")
+        proto = _read(PROTO_CSS)
+        header = _rule_block(proto, ".topbar")
         self.assertNotIn("margin-top", header, "顶栏不得有 margin-top")
+        theme = _read(THEME_CSS)
+        window_body = _rule_block(theme, ".csx-window-body")
+        self.assertIn("padding: 6px 16px 16px", window_body, "顶栏与仪表盘之间唯一一层留白仍是窗体 6px 顶距")
 
     def test_dashboard_page_top_padding_and_row_offset(self):
         # 3.8.1：仪表盘自身不再写 padding——横向/顶部留白全由主题
@@ -275,7 +284,7 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
 
     def test_version_is_3_8_2(self):
         # Howard 验证用的版本号：刷新后插件管理里应是 3.8.6，不是 3.8.5。
-        self.assertIn('VERSION = "3.9.9"', _read(VERSION_PY), "当前版本应是 3.9.9")
+        self.assertIn('VERSION = "3.9.10"', _read(VERSION_PY), "当前版本应是 3.9.10")
 
 
 if __name__ == "__main__":

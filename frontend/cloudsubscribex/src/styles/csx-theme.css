@@ -90,7 +90,9 @@
   --csx-bg-seg-track: rgba(15, 23, 42, 0.06);
   --csx-bg-seg-pill: #ffffff;
   --csx-bg-hover: rgba(91, 207, 250, 0.09);
-  --csx-field-bg: rgba(15, 23, 42, 0.045);
+  /* 3.9.10：字段底按复刻原型 --field-bg 对齐（原值是 inset 色，与原型
+     #ffffff 冲突；.csx-field / .csx-search-box 的底应为实色卡片白）。 */
+  --csx-field-bg: #ffffff;
 
   --csx-text-primary: #0f172a;
   --csx-text-secondary: rgba(15, 23, 42, 0.62);
@@ -105,8 +107,8 @@
     0 24px 60px -24px rgba(3, 105, 161, 0.35),
     0 2px 8px rgba(15, 23, 42, 0.08);
   --csx-shadow-card:
-    0 1px 2px rgba(15, 23, 42, 0.03),
-    0 6px 16px -6px rgba(91, 207, 250, 0.09),
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 8px 24px -12px rgba(3, 105, 161, 0.18),
     inset 0 1px 0 var(--csx-specular-rim);
   --csx-shadow-pill:
     0 2px 6px rgba(15, 23, 42, 0.08),
@@ -196,14 +198,15 @@
   --csx-bg-window: rgba(11, 18, 32, 0.66);
   --csx-bg-sheet: rgb(22, 32, 47);
   --csx-bg-sidebar: rgba(11, 18, 32, 0.66);
-  --csx-bg-tray: rgba(91, 207, 250, 0.07);
+  --csx-bg-tray: rgba(91, 207, 250, 0.08);
   --csx-bg-card: #16202f;
   --csx-bg-inset: rgba(0, 0, 0, 0.22);
   --csx-bg-floating: rgba(11, 18, 32, 0.66);
   --csx-bg-seg-track: rgba(255, 255, 255, 0.075);
   --csx-bg-seg-pill: rgba(255, 255, 255, 0.14);
   --csx-bg-hover: rgba(91, 207, 250, 0.12);
-  --csx-field-bg: rgba(255, 255, 255, 0.06);
+  /* 3.9.10：深色字段底按复刻原型 --field-bg 对齐（原值与原型 #0e1624 冲突）。 */
+  --csx-field-bg: #0e1624;
 
   --csx-text-primary: #f1f5f9;
   --csx-text-secondary: rgba(241, 245, 249, 0.62);
@@ -219,8 +222,9 @@
     0 8px 24px -6px rgba(91, 207, 250, 0.14),
     0 0 0 1px rgba(255, 255, 255, 0.1);
   --csx-shadow-card:
-    0 2px 10px rgba(0, 0, 0, 0.25),
-    inset 0 1px 0 var(--csx-specular-rim);
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 10px 26px -12px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --csx-shadow-pill:
     0 2px 8px rgba(0, 0, 0, 0.32),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
@@ -342,7 +346,10 @@
   height: 100%;
   max-height: 100%;
   min-height: 0;
-  flex: 1 1 auto;
+  /* 3.9.10：窗口外壳 flex:none——固定高度（桌面 85vh 由 .csx-page-host
+     给，≤700px 改自然高度、见下文媒体查询）不得再被父级 flex 压掉；
+     原先的伸缩取值是 3.9.8 手机“窗口被内容撑大、顶部顶出屏幕”的根因之一。 */
+  flex: none;
   display: flex;
   flex-direction: column;
   border-radius: var(--csx-r-window);
@@ -1206,7 +1213,9 @@
 /* 功能格：桌面 auto-fill，最窄 195px；按钮形态，inset 底。 */
 .csx-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  /* 3.9.10：与复刻原型 .tiles 的 3.9.9 防溢出同口径——轨道下限取
+     min(195px,100%)，容器比 195px 窄时退为单列，不再以外溢硬撑。 */
+  grid-template-columns: repeat(auto-fill, minmax(min(195px, 100%), 1fr));
   gap: 9px;
 }
 
@@ -1215,6 +1224,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
+  min-width: 0;
   min-height: 44px;
   padding: 10px 12px;
   border-radius: 11px;
@@ -1720,37 +1730,60 @@
   }
 }
 
-/* 3.8.1：≤700px 全屏——窗口 100vw/100dvh、圆角 0、无边框；
-   顶栏收紧、副标题隐藏；Dock padding 10px 12px。 */
+/* 3.9.10：≤700px 不再是全屏窗口式布局，改走文档滚动（与
+   csx-prototype.css 的 3.9.10 区同一做法，原型空间验证版）：
+   窗口自然高度、内层滚动区全部解除 flex/overflow 约束、Dock 吸底；
+   桌面端（>700px）保持窗口式布局与内层滚动不变。顶栏收紧、副标题隐藏。 */
 @media (max-width: 700px) {
   .csx-page-host {
-    width: 100vw;
+    width: 100%;
     min-width: 100%;
     max-width: 100%;
-    height: 100dvh;
-    min-height: 100dvh;
-    max-height: 100dvh;
+    height: auto;
+    min-height: 0;
+    max-height: none;
     padding: 0;
   }
 
   .csx-window {
     width: 100%;
-    height: 100%;
-    max-height: 100%;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    flex: none;
     border-radius: 0;
     border: none;
   }
 
   .csx-window-header {
     padding: 12px 12px 8px;
+    flex-wrap: wrap;
   }
 
   .csx-header-subtitle {
     display: none;
   }
 
+  /* 内容区解除内层滚动：文档成为唯一滚动体。 */
+  .csx-window-body {
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+
+  .csx-stage-scroll {
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+
+  /* Dock 吸底：sticky bottom:0，随文档滚动吸在视口底部；
+     横向仍可滚动（overflow-x:auto 保留，3.9.5 单行 Dock 不动）。 */
   .csx-window-footer {
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
   }
 }
 
@@ -1840,5 +1873,67 @@
   .csx-sheet {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* ==========================================================================
+   3.9.10 C lane — 收敛补记与设置壳 ≤960px 镜像。
+   本版在 csx-theme.css 内改动汇总（只改样式与主题 token）：
+   - --csx-field-bg：浅色 rgba(15,23,42,.045) → #ffffff，深色
+     rgba(255,255,255,.06) → #0e1624，与复刻原型 --field-bg 两档对齐。
+   - --csx-shadow-card：两档按复刻原型 --card-shadow 对齐（原型 .card-in
+     与 .csx-bezel-core 此前是两套阴影）；深色内顶光取原型值 .07。
+   - 深色 --csx-bg-tray：rgba(91,207,250,.07) → .08，与原型深色档对齐。
+   - .csx-window：原伸缩取值 → flex:none（桌面 85vh 由 .csx-page-host
+     给；≤700px 见上文改写后的媒体查询：窗口 height:auto、Dock 吸底）。
+   - .csx-tiles：轨道下限 minmax(195px,1fr) → minmax(min(195px,100%),1fr)；
+     .csx-tile 补 min-width:0（与原型 .tiles 的 3.9.9 防溢出同口径）。
+   - .csx-window-body / .csx-stage-scroll：≤700px 解除内层滚动，文档滚动。
+   未动的有意保留（两原型源的判断项，见汇报）：深色 --csx-bg-inset
+   rgba(0,0,0,.22) 沿用 115STRM apple-theme 值，未按演示原型深色档
+   rgba(255,255,255,.06) 改；--csx-bg-hover / --csx-shadow-dock 等无
+   演示原型对应量的沿用 apple-theme 值。
+   ========================================================================== */
+
+/* 3.9.10：设置壳 ≤960px 镜像——照抄 csx-prototype.css 的 @media
+   (max-width:960px) 块，映射到 .csx-* 等价类（左栏 236px → 顶部搜索 +
+   横向分段条）。注：.csx-sidebar / .csx-nav / .csx-stage-scroll 目前
+   无 Vue 模板引用（活用的设置壳是原型 .sidebar/.nav/.stage-scroll，
+   已由 csx-prototype.css 覆盖），本块只为两套系统保持一致；
+   .csx-nav-group 在原型里无对应物，本块不碰。 */
+@media (max-width: 960px) {
+  .csx-sidebar {
+    width: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--csx-border-hairline-2);
+    padding: 10px 12px;
+    overflow: visible;
+  }
+
+  .csx-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .csx-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .csx-nav-item {
+    flex: none;
+  }
+
+  .csx-nav-item .csx-nn {
+    white-space: nowrap;
+  }
+
+  .csx-segbar {
+    padding: 12px 14px 0;
+  }
+
+  .csx-stage-scroll {
+    padding: 14px 12px 22px;
   }
 }

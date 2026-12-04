@@ -1,6 +1,11 @@
 <template>
-    <v-dialog :model-value="modelValue" max-width="640" class="source-test-dialog" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
-      <v-card class="source-test-card" :class="{ 'source-test-card--results': tmdbSearched || testSubmitted }">
+  <Teleport to="body">
+    <div
+      v-if="modelValue"
+      class="overlay csx-scope"
+      :data-csx-theme="themeMode"
+      @click.self="emit('update:modelValue', false)">
+      <div class="sheet source-test-sheet" :class="{ 'source-test-sheet--results': tmdbSearched || testSubmitted }" role="dialog" aria-modal="true">
         <div class="sheet-head">
           <v-icon icon="mdi-flask-outline" size="18" />
           <h3>{{ sourceNames[sourceTest.source] || "搜索渠道" }}测试</h3>
@@ -8,7 +13,7 @@
             <v-icon icon="mdi-close" size="18" />
           </button>
         </div>
-        <v-form class="source-test-form" @submit.prevent="emit('search-tmdb')">
+        <form class="source-test-form" @submit.prevent="emit('search-tmdb')">
           <div class="sheet-body source-test-body">
             <div class="source-test-fields">
               <label class="source-test-field">
@@ -41,15 +46,15 @@
                 <span v-if="testElapsed != null">（耗时 {{ formatElapsed(testElapsed) }}）</span>
               </span>
             </div>
-            <div v-if="tmdbSearched && !testSubmitted" class="source-test-tmdb mt-3">
-              <div class="text-caption text-medium-emphasis mb-2">
+            <div v-if="tmdbSearched && !testSubmitted" class="source-test-tmdb">
+              <div class="source-test-caption">
                 选择平台媒体条目后将一次读取完整媒体 ID，并立即测试
                 {{ sourceNames[sourceTest.source] }}
               </div>
               <div v-if="testingSource" class="source-test-loading">
                 <v-progress-circular indeterminate color="primary" size="42" width="4" />
-                <div class="text-body-2 mt-3">正在读取 {{ sourceNames[sourceTest.source] }} 资源</div>
-                <div class="text-caption text-medium-emphasis mt-1">仅执行只读搜索，不会解锁、转存或处理文件</div>
+                <div class="source-test-loading-line">正在读取 {{ sourceNames[sourceTest.source] }} 资源</div>
+                <div class="source-test-loading-note">仅执行只读搜索，不会解锁、转存或处理文件</div>
               </div>
               <div v-else class="source-test-tmdb-scroll">
                 <div v-if="tmdbCandidates.length" class="source-test-tmdb-list">
@@ -105,47 +110,48 @@
                   </span>
                 </div>
               </div>
-              <div class="source-test-notice text-medium-emphasis mb-3">
+              <div class="source-test-notice">
                 搜索测试固定最多展示
                 {{ testResult.display_limit }}
                 个候选，不受正式搜索候选上限配置影响
               </div>
-              <v-tabs
+              <!-- 3.9.10：资源类型/字幕组分段改原型 .seg（横向可滚 pill，
+                计数用原型 .badge；旧 v-tabs/v-tab/v-badge 已删，筛选
+                事件 update:selectedTestResourceType /
+                update:selectedTestFansub 不变）。 -->
+              <div
                 v-if="testResourceTypes.length > 1"
-                :model-value="selectedTestResourceType"
-                @update:model-value="emit('update:selectedTestResourceType', $event)"
-                color="primary"
-                density="compact"
-                show-arrows
-                class="source-test-tabs source-test-resource-tabs">
-                <v-tab
+                class="seg source-test-tabs source-test-resource-tabs">
+                <button
                   v-for="resourceType in testResourceTypes"
                   :key="resourceType.value"
-                  :value="resourceType.value">
+                  type="button"
+                  :class="{ active: selectedTestResourceType === resourceType.value }"
+                  @click="emit('update:selectedTestResourceType', resourceType.value)">
                   {{ resourceType.title }}
-                  <v-badge inline :content="resourceType.count" color="primary" class="ml-2" />
-                </v-tab>
-              </v-tabs>
-              <v-tabs
+                  <span class="badge blue nodot">{{ resourceType.count }}</span>
+                </button>
+              </div>
+              <div
                 v-if="testFansubs.length > 1"
-                :model-value="selectedTestFansub"
-                @update:model-value="emit('update:selectedTestFansub', $event)"
-                color="secondary"
-                density="compact"
-                show-arrows
-                class="source-test-tabs source-test-fansub-tabs mt-1">
-                <v-tab value="">
+                class="seg source-test-tabs source-test-fansub-tabs">
+                <button
+                  type="button"
+                  :class="{ active: selectedTestFansub === '' }"
+                  @click="emit('update:selectedTestFansub', '')">
                   全部字幕组
-                  <v-badge inline :content="testResult.items?.length || 0" color="secondary" class="ml-2" />
-                </v-tab>
-                <v-tab
+                  <span class="badge neutral nodot">{{ testResult.items?.length || 0 }}</span>
+                </button>
+                <button
                   v-for="fansub in testFansubs"
                   :key="fansub.value"
-                  :value="fansub.value">
+                  type="button"
+                  :class="{ active: selectedTestFansub === fansub.value }"
+                  @click="emit('update:selectedTestFansub', fansub.value)">
                   {{ fansub.title }}
-                  <v-badge inline :content="fansub.count" color="secondary" class="ml-2" />
-                </v-tab>
-              </v-tabs>
+                  <span class="badge neutral nodot">{{ fansub.count }}</span>
+                </button>
+              </div>
               <div class="source-test-result-scroll">
                 <div v-if="filteredTestItems.length" class="source-test-result-list">
                   <div
@@ -181,7 +187,7 @@
                           :class="['badge', 'nodot', testItemStatus(item).color === 'success' ? 'green' : testItemStatus(item).color === 'warning' ? 'amber' : testItemStatus(item).color === 'error' ? 'red' : 'blue']">
                           {{ testItemStatus(item).label }}
                         </span>
-                        <span class="text-medium-emphasis">
+                        <span class="source-test-item-size">
                           {{ item.size || "大小未知" }}
                         </span>
                         <span
@@ -237,15 +243,16 @@
               {{ searchingTmdb ? "搜索中…" : "搜索资源" }}
             </button>
           </div>
-        </v-form>
-      </v-card>
-    </v-dialog>
+        </form>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
 import { formatElapsed, tmdbCandidateSubtitle, testItemStatus, canPreviewResource, previewResourceKey } from "../../utils/sourceTestHelpers.js"
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
-const { dialogContentClass } = useCsxHostTheme()
+const { themeMode } = useCsxHostTheme()
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -271,18 +278,18 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
 </script>
 
 <style scoped>
-/* 3.9.8：搜索测试弹窗按复刻原型 .sheet 样式重做（.sheet-head 渐变头 +
-   .sheet-body + .sheet-foot 玻璃底；输入 .field、徽章 .badge、按钮 .btn）。
-   资源类型/字幕组分段仍用 Vuetify v-tabs（筛选机械，保留）；v-dialog
-   外壳与挂载行为不变。 */
-.source-test-card {
+/* 3.9.10：搜索测试弹窗改原型自研弹层（Teleport + .overlay/.sheet，
+   v-dialog/v-card/v-form/v-tabs/v-badge 外壳已删；旧 max-width="640"
+   的等宽在 .source-test-sheet 里保留）。输入 .field、徽章 .badge、
+   按钮 .btn；资源类型/字幕组分段改原型 .seg + .badge。
+   Vuetify 间距/文字工具类（mt-3/mt-1/mb-2/mb-3/text-caption/
+   text-body-2/text-medium-emphasis）已清，改本地类。 */
+.source-test-sheet {
+  width: min(640px, 100%);
   max-height: min(600px, calc(100dvh - 48px));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
 }
 
-.source-test-card--results {
+.source-test-sheet--results {
   height: min(600px, calc(100dvh - 48px));
 }
 
@@ -479,8 +486,46 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
 .source-test-notice {
   font-size: 0.81rem;
   line-height: 1.4;
-  margin-bottom: 2px;
+  margin-bottom: 12px;
   color: var(--text2);
+}
+
+.source-test-caption {
+  font-size: 0.8rem;
+  color: var(--text2);
+  margin-bottom: 8px;
+}
+
+.source-test-loading-line {
+  font-size: 0.85rem;
+  margin-top: 12px;
+}
+
+.source-test-loading-note {
+  font-size: 0.8rem;
+  color: var(--text2);
+  margin-top: 4px;
+}
+
+.source-test-item-size {
+  color: var(--text2);
+}
+
+/* 资源类型/字幕组分段（原型 .seg pill 横滚；计数徽章贴在按钮内）。 */
+.source-test-tabs {
+  flex: 0 0 auto;
+  margin: 0 0 8px;
+  max-width: 100%;
+}
+
+.source-test-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.source-test-fansub-tabs {
+  margin-top: 4px;
 }
 
 .source-test-result-scroll {
@@ -488,32 +533,6 @@ const emit = defineEmits(["update:modelValue", "search-tmdb", "test-source", "up
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-.source-test-tabs {
-  flex: 0 0 auto;
-  min-height: 38px;
-  height: 38px;
-  margin-top: 0;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--hair2);
-}
-
-.source-test-resource-tabs :deep(.v-slide-group__content) {
-  min-height: 38px;
-  height: 38px;
-  align-items: flex-end;
-}
-
-.source-test-resource-tabs :deep(.v-tab) {
-  height: 38px;
-  min-height: 38px;
-  min-width: 0;
-  padding-inline: 12px;
-}
-
-.source-test-tabs :deep(.v-btn__content) {
-  text-transform: none;
 }
 
 .source-test-result-list {

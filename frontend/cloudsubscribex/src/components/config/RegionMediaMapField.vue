@@ -34,7 +34,7 @@
             </span>
           </div>
           <div v-else class="echo-placeholder">
-            <v-icon icon="mdi-tune-variant" size="14" class="mr-1 opacity-60" />
+            <v-icon icon="mdi-tune-variant" size="14" class="echo-placeholder-icon" />
             <span>留空表示不限制优先级（默认）</span>
           </div>
         </template>
@@ -54,7 +54,7 @@
             </span>
           </div>
           <div v-else class="echo-placeholder">
-            <v-icon icon="mdi-view-grid-plus-outline" size="14" class="mr-1 opacity-60" />
+            <v-icon icon="mdi-view-grid-plus-outline" size="14" class="echo-placeholder-icon" />
             <span>未配置（点击选择平台与媒体类型）</span>
           </div>
         </template>
@@ -91,9 +91,16 @@
       <span class="echo-field-hint">{{ field.hint }}</span>
     </div>
 
-    <!-- 主配置弹窗 -->
-    <v-dialog v-model="dialogVisible" max-width="560" scrollable :content-class="dialogContentClass">
-      <v-card class="compact-config-dialog rounded-xl">
+    <!-- 主配置弹窗（3.9.10：原型自研弹层 Teleport + .overlay/.sheet，
+      v-dialog/v-card 外壳已删；旧 max-width="560" 与原型 .sheet 默认
+      560 等宽） -->
+    <Teleport to="body">
+      <div
+        v-if="dialogVisible"
+        class="overlay csx-scope"
+        :data-csx-theme="themeMode"
+        @click.self="dialogVisible = false">
+        <div class="sheet" role="dialog" aria-modal="true">
         <div class="sheet-head">
           <v-icon :icon="field.icon || (isListMode ? 'mdi-sort-ascending' : 'mdi-view-grid-plus-outline')" size="18" />
           <h3>{{ field.label }}</h3>
@@ -136,8 +143,8 @@
             </div>
 
             <!-- 空状态 -->
-            <div v-if="rulesList.length === 0" class="text-center py-8 text-medium-emphasis">
-              <v-icon icon="mdi-tray-remove" size="36" class="mb-2 opacity-40" />
+            <div v-if="rulesList.length === 0" class="region-empty-state">
+              <v-icon icon="mdi-tray-remove" size="36" class="region-empty-icon" />
               <div class="text-caption">{{ emptyHint }}</div>
             </div>
 
@@ -161,12 +168,12 @@
                 <v-icon
                   icon="mdi-drag-vertical"
                   size="18"
-                  class="drag-handle cursor-grab mr-1 text-medium-emphasis"
+                  class="drag-handle"
                   title="按住拖拽调整顺序" />
 
                 <!-- 排名微型徽章 -->
                 <span
-                  class="rank-badge mr-2 font-weight-bold"
+                  class="rank-badge"
                   :class="{
                     'rank-badge--first': index === 0,
                     'rank-badge--second': index === 1,
@@ -177,13 +184,13 @@
                 </span>
 
                 <!-- 字幕组名称与匹配规则展示 / 选项名称展示 -->
-                <div class="d-flex flex-column flex-grow-1 min-w-0 mr-3">
-                  <span class="font-weight-medium text-body-2 text-truncate" :title="item.title">
+                <div class="priority-item-main">
+                  <span class="priority-item-title" :title="item.title">
                     {{ item.title }}
                   </span>
                   <span
                     v-if="isFansubMode || (item.value && item.value !== item.title)"
-                    class="rule-pattern-text text-truncate"
+                    class="rule-pattern-text"
                     :title="item.value">
                     {{ item.value }}
                   </span>
@@ -248,8 +255,8 @@
             </div>
 
             <!-- 空状态 -->
-            <div v-if="selectedRegions.length === 0" class="text-center py-8 text-medium-emphasis">
-              <v-icon icon="mdi-television-off" size="36" class="mb-2 opacity-40" />
+            <div v-if="selectedRegions.length === 0" class="region-empty-state">
+              <v-icon icon="mdi-television-off" size="36" class="region-empty-icon" />
               <div class="text-caption">未选择任何平台，请在上方选择平台</div>
             </div>
 
@@ -295,12 +302,20 @@
           <span class="spacer" />
           <button type="button" class="btn primary" @click="dialogVisible = false">完成</button>
         </div>
-      </v-card>
-    </v-dialog>
+      </div>
+    </div>
+  </Teleport>
 
-    <!-- 独立的 Title 和 Value 编辑/新增规则子弹窗（仅字幕组规则模式） -->
-    <v-dialog v-if="isFansubMode" v-model="editDialogVisible" max-width="440" :content-class="dialogContentClass">
-      <v-card class="rounded-xl">
+    <!-- 独立的 Title 和 Value 编辑/新增规则子弹窗（仅字幕组规则模式；
+      3.9.10：同样改原型自研弹层，旧 max-width="440" 的等宽在
+      .edit-rule-sheet 里保留） -->
+    <Teleport to="body">
+      <div
+        v-if="isFansubMode && editDialogVisible"
+        class="overlay csx-scope"
+        :data-csx-theme="themeMode"
+        @click.self="editDialogVisible = false">
+        <div class="sheet edit-rule-sheet" role="dialog" aria-modal="true">
         <div class="sheet-head">
           <v-icon :icon="editingIndex === -1 ? 'mdi-plus-circle' : 'mdi-pencil-circle'" size="18" />
           <h3>{{ editingIndex === -1 ? "新增字幕组规则" : "编辑字幕组规则" }}</h3>
@@ -349,15 +364,16 @@
           <button type="button" class="btn ghost" @click="editDialogVisible = false">取消</button>
           <button type="button" class="btn primary" @click="saveEditRule">确定</button>
         </div>
-      </v-card>
-    </v-dialog>
+      </div>
+    </div>
+  </Teleport>
   </div>
 </template>
 
 <script setup>
 import {computed, ref} from "vue";
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
-const { dialogContentClass } = useCsxHostTheme();
+const { themeMode } = useCsxHostTheme();
 
 const props = defineProps({
   modelValue: {type: [Object, Array, String], default: () => []},
@@ -736,10 +752,14 @@ function onDragEnd() {
 </script>
 
 <style scoped>
-/* 3.9.8：优先级/映射字段按复刻原型 .sheet 样式重做（.sheet-head 渐变头 +
-   .sheet-body + .sheet-foot 玻璃底；预设原生 .field select、平台与类型
-   切换用原型 .chips/.chip、操作 .mini-btn/.btn）。触发器回显、拖拽调序、
-   上移/下移、字幕组规则编辑与映射重建逻辑全部保留；v-dialog 外壳不变。 */
+/* 3.9.10：优先级/映射字段改原型自研弹层（Teleport + .overlay/.sheet；
+   v-dialog/v-card 外壳已删）。预设原生 .field select、平台与类型
+   切换用原型 .chips/.chip、操作 .mini-btn/.btn。触发器回显、拖拽调序、
+   上移/下移、字幕组规则编辑与映射重建逻辑全部保留；Vuetify 间距/文字
+   工具类（text-center/py-8/mb-2/mr-1/mr-2/mr-3/d-flex/flex-column/
+   flex-grow-1/min-w-0/text-medium-emphasis/text-body-2/text-truncate/
+   font-weight-medium/font-weight-bold/opacity-40/opacity-60/cursor-grab）
+   已清，改本地类。 */
 .region-media-map-field {
   min-width: 0;
 }
@@ -859,6 +879,11 @@ function onDragEnd() {
   font-size: 0.84rem;
 }
 
+.echo-placeholder-icon {
+  margin-right: 4px;
+  opacity: 0.6;
+}
+
 .echo-append-actions {
   display: flex;
   align-items: center;
@@ -917,6 +942,19 @@ function onDragEnd() {
 
 .dialog-header-badge {
   flex-shrink: 0;
+}
+
+/* 空状态（旧 Vuetify text-center/py-8/text-medium-emphasis 的本地等价）。 */
+.region-empty-state {
+  text-align: center;
+  padding: 32px 0;
+  color: var(--text2);
+}
+
+.region-empty-icon {
+  display: block;
+  margin: 0 auto 8px;
+  opacity: 0.4;
 }
 
 /* 预设添加工具栏 */
@@ -980,6 +1018,7 @@ function onDragEnd() {
   cursor: grab;
   color: var(--text3);
   flex-shrink: 0;
+  margin-right: 4px;
 }
 
 .drag-handle:active {
@@ -1008,6 +1047,23 @@ function onDragEnd() {
 
 .rank-badge--fourth {
   color: var(--text3);
+}
+
+/* 优先级行主列（旧 Vuetify d-flex/flex-column/flex-grow-1/min-w-0/mr-3 的本地等价）。 */
+.priority-item-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: 12px;
+}
+
+.priority-item-title {
+  font-weight: 500;
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rule-pattern-text {
@@ -1096,7 +1152,11 @@ function onDragEnd() {
   flex: 1;
 }
 
-/* 字幕组规则编辑子弹窗 */
+/* 字幕组规则编辑子弹窗（旧 v-dialog max-width="440" 的等宽）。 */
+.edit-rule-sheet {
+  width: min(440px, 100%);
+}
+
 .edit-rule-body {
   display: flex;
   flex-direction: column;
@@ -1133,30 +1193,8 @@ function onDragEnd() {
   color: var(--text2);
 }
 
-/* 模板里残留的少量 Vuetify 工具类（原型样式内无对应定义时本地补齐） */
-.text-medium-emphasis {
-  color: var(--text2);
-}
-
+/* 空状态小字（text-caption 是本文件自有定义，非 Vuetify 工具类，保留）。 */
 .text-caption {
   font-size: 0.8rem;
-}
-
-.text-body-2 {
-  font-size: 0.85rem;
-}
-
-.text-truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.font-weight-medium {
-  font-weight: 500;
-}
-
-.font-weight-bold {
-  font-weight: 700;
 }
 </style>

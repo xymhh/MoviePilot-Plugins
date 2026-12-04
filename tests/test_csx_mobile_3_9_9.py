@@ -154,10 +154,10 @@ class TestMobile399RefreshAndLoading(unittest.TestCase):
 
 
 class TestMobile399Version(unittest.TestCase):
-    """3.9.9 版本一致。"""
+    """3.9.10 版本一致（3.9.9 升版时断言随版本翻到 3.9.10，类名/方法名保留历史名）。"""
 
     def test_version_is_3_9_9(self):
-        self.assertIn('VERSION = "3.9.9"', _read(VERSION_PY))
+        self.assertIn('VERSION = "3.9.10"', _read(VERSION_PY))
 
 
 if __name__ == "__main__":

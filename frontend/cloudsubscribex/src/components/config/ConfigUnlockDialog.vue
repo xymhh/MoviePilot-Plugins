@@ -1,9 +1,16 @@
-<!-- 3.9.8：解锁确认弹窗按复刻原型 .sheet 样式重做（.sheet-head 渐变头 +
-  .sheet-body + .sheet-foot 玻璃底；v-dialog 外壳与挂载行为不变）：
+<!-- 3.9.10：解锁确认弹窗改原型自研弹层（Teleport + .overlay/.sheet，
+  与 ConfirmDialog 同款；v-dialog/v-card 外壳已删，打开/关闭仍是
+  modelValue + update:modelValue，props/emits 不变；解锁中 persistent
+  语义保留：遮罩点击与关闭按钮在 unlocking 时不关闭）。
   错误提示改原型 .banner.error，按钮改原型 .btn（取消 ghost / 确认解锁 primary）。 -->
 <template>
-    <v-dialog :model-value="modelValue" max-width="440" :persistent="unlocking" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
-      <v-card>
+  <Teleport to="body">
+    <div
+      v-if="modelValue"
+      class="overlay csx-scope"
+      :data-csx-theme="themeMode"
+      @click.self="!unlocking && emit('update:modelValue', false)">
+      <div class="sheet unlock-sheet" role="dialog" aria-modal="true">
         <div class="sheet-head">
           <v-icon icon="mdi-lock-open-outline" size="18" />
           <h3>解锁资源</h3>
@@ -35,13 +42,14 @@
             {{ unlocking ? "解锁中…" : "确认解锁" }}
           </button>
         </div>
-      </v-card>
-    </v-dialog>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
-const { dialogContentClass } = useCsxHostTheme()
+const { themeMode } = useCsxHostTheme()
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   unlockItem: { type: Object, default: null },
@@ -52,6 +60,11 @@ const emit = defineEmits(["update:modelValue", "confirm-unlock"])
 </script>
 
 <style scoped>
+/* 3.9.10：旧 v-dialog max-width="440" 的等宽（原型 .sheet 默认 560）。 */
+.unlock-sheet {
+  width: min(440px, 100%);
+}
+
 .sheet-foot .spacer {
   flex: 1;
 }

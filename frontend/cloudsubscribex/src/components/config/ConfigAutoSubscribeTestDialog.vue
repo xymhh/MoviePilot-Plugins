@@ -1,9 +1,15 @@
-<!-- 3.9.8：榜单测试弹窗按复刻原型 .sheet 样式重做（.sheet-head 渐变头 +
-  .sheet-body + .sheet-foot 玻璃底；v-dialog 外壳与挂载行为不变）：
+<!-- 3.9.10：榜单测试弹窗改原型自研弹层（Teleport + .overlay/.sheet，
+  与 ConfirmDialog/QrCodeDialog 同款；v-dialog/v-card 外壳已删，
+  打开/关闭仍是 modelValue + update:modelValue，props/emits 不变）：
   错误/空提示改原型 .banner，榜单条目改原型 .rank 序号 + 行，关闭改 .btn ghost。 -->
 <template>
-    <v-dialog :model-value="modelValue" max-width="560" class="auto-subscribe-test-dialog" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
-      <v-card class="auto-subscribe-test-card">
+  <Teleport to="body">
+    <div
+      v-if="modelValue"
+      class="overlay csx-scope"
+      :data-csx-theme="themeMode"
+      @click.self="emit('update:modelValue', false)">
+      <div class="sheet auto-subscribe-test-sheet" role="dialog" aria-modal="true">
         <div class="sheet-head">
           <v-icon icon="mdi-flask-outline" size="18" />
           <h3>{{ providerName }}测试</h3>
@@ -45,13 +51,14 @@
           <span class="spacer" />
           <button type="button" class="btn ghost" @click="emit('update:modelValue', false)">关闭</button>
         </div>
-      </v-card>
-    </v-dialog>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
-const { dialogContentClass } = useCsxHostTheme()
+const { themeMode } = useCsxHostTheme()
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   providerName: { type: String, default: "榜单" },
@@ -65,11 +72,8 @@ const emit = defineEmits(["update:modelValue"])
 </script>
 
 <style scoped>
-.auto-subscribe-test-card {
+.auto-subscribe-test-sheet {
   max-height: min(620px, calc(100dvh - 48px));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
 }
 
 .auto-subscribe-test-body {

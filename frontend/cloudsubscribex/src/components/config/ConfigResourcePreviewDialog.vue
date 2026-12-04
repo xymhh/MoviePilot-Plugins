@@ -1,6 +1,11 @@
 <template>
-    <v-dialog :model-value="modelValue" max-width="760" scrollable class="resource-preview-dialog" @update:model-value="emit('update:modelValue', $event)" :content-class="dialogContentClass">
-      <v-card class="source-preview-card">
+  <Teleport to="body">
+    <div
+      v-if="modelValue"
+      class="overlay csx-scope"
+      :data-csx-theme="themeMode"
+      @click.self="emit('update:modelValue', false)">
+      <div class="sheet source-preview-sheet" role="dialog" aria-modal="true">
         <div class="sheet-head">
           <v-icon icon="mdi-folder-open-outline" size="18" />
           <h3>资源内容预览</h3>
@@ -28,7 +33,7 @@
               previewMeta.provider_name ||
               previewMeta.share_url
             "
-            class="source-preview-meta mb-3">
+            class="source-preview-meta">
             <span v-if="previewMeta.provider_name">
               网盘
               <strong>{{ previewMeta.provider_name }}</strong>
@@ -47,7 +52,7 @@
               项
             </span>
           </div>
-          <div v-if="previewBreadcrumbs.length > 1" class="crumbs source-preview-breadcrumbs mb-3">
+          <div v-if="previewBreadcrumbs.length > 1" class="crumbs source-preview-breadcrumbs">
             <template v-for="(breadcrumb, index) in previewBreadcrumbs" :key="`${breadcrumb.id}-${index}`">
               <span v-if="index" class="sep">/</span>
               <button
@@ -97,13 +102,14 @@
             <span>当前目录为空</span>
           </div>
         </div>
-      </v-card>
-    </v-dialog>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
 import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js"
-const { dialogContentClass } = useCsxHostTheme()
+const { themeMode } = useCsxHostTheme()
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   previewMeta: { type: Object, default: () => ({}) },
@@ -148,12 +154,13 @@ function previewFileStem(value) {
 </script>
 
 <style scoped>
-/* 3.9.8：资源预览弹窗按复刻原型 .sheet 样式重做（.sheet-head 渐变头 +
-   .sheet-body；文件列表与面包屑用原型 .finder/.frow/.crumbs）。
-   v-dialog 外壳与挂载行为不变。 */
-.source-preview-card {
+/* 3.9.10：资源预览弹窗改原型自研弹层（Teleport + .overlay/.sheet，
+   v-dialog/v-card 外壳已删；旧 max-width="760" 的等宽在
+   .source-preview-sheet 里保留）。文件列表与面包屑用原型
+   .finder/.frow/.crumbs；Vuetify 间距工具类 mb-3 已清，改本地边距。 */
+.source-preview-sheet {
+  width: min(760px, 100%);
   max-height: min(78vh, 720px);
-  border-radius: 10px;
 }
 
 .source-preview-head-sub {
@@ -197,6 +204,7 @@ function previewFileStem(value) {
   line-height: 1.55;
   font-size: 0.76rem;
   color: var(--text2);
+  margin-bottom: 12px;
 }
 
 .source-preview-meta > span {
@@ -211,6 +219,7 @@ function previewFileStem(value) {
 .source-preview-breadcrumbs {
   min-height: 32px;
   padding-bottom: 6px;
+  margin-bottom: 12px;
 }
 
 .source-preview-file {

@@ -14,9 +14,11 @@ if (import.meta.env.DEV) {
 // 由 frontend.v3/p115strmhelper/src/styles/apple-theme.css 改名前缀
 // （p115 前缀改为 csx 前缀）而来；全部选择器带 csx 命名空间，合 §8.3 门禁）。
 // 3.9.8：Tailwind 工具层（preflight 关、important 挂 .csx-scope）+ 原型 CSS。
-// 引入顺序：tailwind.css 在前、csx-prototype.css 在后、csx-theme.css 最后，
-// 不得颠倒，不得让 Tailwind 默认值覆盖原型变量。
-import "./styles/tailwind.css";
+// 引入顺序：csx-prototype.css 在前、csx-theme.css 最后，
+// 不得颠倒。
+// 3.9.10（D lane）：Tailwind 已下线，tailwind.css 的 import 与
+// tailwind.config.js / postcss 链一并删除；自研 CSS 不依赖 Tailwind
+// 提供的任何类或 apply 指令——删 import 后样式不变。
 import "./styles/csx-prototype.css";
 import "./styles/csx-theme.css";
 import AppPage from "./components/AppPage.vue";

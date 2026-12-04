@@ -1,107 +1,108 @@
+<!-- 3.9.10：签到 widget 按复刻原型重写（与 Dashboard.vue 同款）：
+  .card > .card-in > .card-head（calendar 图标 + 标题 + 状态徽章）
+  > .card-body（今日签到行 + 4 格数值 + 渠道列表 + 7 日圆点）
+  > 底部刷新行。不再用 v-card / v-avatar / v-icon / v-chip /
+  v-alert / v-divider / v-btn / v-spacer / v-tooltip，改原型
+  .btn/.badge/.banner 类 + 原型 P 对象描边 SVG；加载态用与
+  Dashboard.vue 同款 CSS spinner；7 日圆点提示改 title 属性。
+  数据逻辑一字未动：checkin/overview?days=7 + 定时刷新，
+  props（api/config/allowRefresh/refreshInterval/pluginId）全保留。
+  根节点仍挂 .csx-scope 并同步宿主主题（见 useCsxHostTheme）。 -->
 <template>
   <div ref="scopeRef" class="checkin-dashboard csx-scope">
-    <v-card :flat="cardFlat" :loading="loading" class="checkin-dashboard-card">
-      <v-card-item class="checkin-dashboard-header">
-        <template #prepend>
-          <v-avatar color="primary" variant="tonal" size="36">
-            <v-icon icon="mdi-calendar-check-outline" size="20" />
-          </v-avatar>
-        </template>
-        <v-card-title class="checkin-dashboard-title">{{ cardTitle }}</v-card-title>
-        <v-card-subtitle>{{ cardSubtitle }}</v-card-subtitle>
-        <template #append>
-          <v-chip size="x-small" variant="tonal" :color="overallStatus.color">
-            {{ overallStatus.label }}
-          </v-chip>
-        </template>
-      </v-card-item>
-
-      <v-card-text class="checkin-dashboard-body">
-        <div v-if="loading && !loaded" class="checkin-dashboard-state">
-          <v-progress-circular indeterminate color="primary" size="28" />
+    <div class="card">
+      <div class="card-in">
+        <div class="card-head">
+          <span class="ci" v-html="ico('calendar')" />
+          <h2>{{ cardTitle }}</h2>
+          <span :class="['badge', overallBadgeClass]">{{ overallStatus.label }}</span>
         </div>
-        <v-alert v-else-if="error" type="error" variant="tonal" density="compact" class="text-caption">
-          {{ error }}
-        </v-alert>
-        <template v-else-if="loaded">
-          <div class="checkin-summary-line">
-            <div>
-              <strong>{{ summary.today_success || 0 }}/{{ summary.ready || 0 }}</strong>
-              <span>今日签到</span>
-            </div>
-            <small>{{ scheduleText }}</small>
+        <div class="card-body">
+          <div v-if="loading && !loaded" class="checkin-dashboard-state">
+            <span class="checkin-spinner" />
           </div>
+          <div v-else-if="error" class="banner error flat">{{ error }}</div>
+          <template v-else-if="loaded">
+            <div class="checkin-summary-line">
+              <div>
+                <strong>{{ summary.today_success || 0 }}/{{ summary.ready || 0 }}</strong>
+                <span>今日签到</span>
+              </div>
+              <small>{{ scheduleText }}</small>
+            </div>
 
-          <div class="checkin-metric-grid">
-            <div>
-              <span>可用渠道</span>
-              <strong>{{ summary.ready || 0 }}</strong>
+            <div class="checkin-metric-grid">
+              <div>
+                <span>可用渠道</span>
+                <strong>{{ summary.ready || 0 }}</strong>
+              </div>
+              <div>
+                <span>今日成功</span>
+                <strong class="num-pos">{{ summary.today_success || 0 }}</strong>
+              </div>
+              <div>
+                <span>今日积分</span>
+                <strong :class="numberTone(summary.today_points)">
+                  {{ signedNumber(summary.today_points) }}
+                </strong>
+              </div>
+              <div>
+                <span>转盘净积分</span>
+                <strong :class="numberTone(summary.lottery_net_points)">
+                  {{ signedNumber(summary.lottery_net_points) }}
+                </strong>
+              </div>
             </div>
-            <div>
-              <span>今日成功</span>
-              <strong class="text-success">{{ summary.today_success || 0 }}</strong>
-            </div>
-            <div>
-              <span>今日积分</span>
-              <strong :class="numberTone(summary.today_points)">
-                {{ signedNumber(summary.today_points) }}
-              </strong>
-            </div>
-            <div>
-              <span>转盘净积分</span>
-              <strong :class="numberTone(summary.lottery_net_points)">
-                {{ signedNumber(summary.lottery_net_points) }}
-              </strong>
-            </div>
-          </div>
 
-          <div v-if="channels.length" class="checkin-channel-list">
-            <div v-for="channel in channels" :key="channel.provider" class="checkin-channel">
-              <div class="checkin-channel-head">
-                <v-avatar size="28" variant="tonal" color="primary">
-                  <v-icon :icon="channel.icon || 'mdi-calendar-check-outline'" size="16" />
-                </v-avatar>
-                <div class="checkin-channel-copy">
-                  <strong>{{ channel.provider_name }}</strong>
-                  <span>{{ channelMeta(channel) }}</span>
+            <div v-if="channels.length" class="checkin-channel-list">
+              <div v-for="channel in channels" :key="channel.provider" class="checkin-channel">
+                <div class="checkin-channel-head">
+                  <span class="checkin-channel-ico" v-html="ico(channelIcon(channel))" />
+                  <div class="checkin-channel-copy">
+                    <strong>{{ channel.provider_name }}</strong>
+                    <span>{{ channelMeta(channel) }}</span>
+                  </div>
+                  <span :class="['badge', statusBadgeClass(channel.status?.tone)]">
+                    {{ channel.status?.label || "未知" }}
+                  </span>
                 </div>
-                <v-chip size="x-small" variant="tonal" :color="statusColor(channel.status?.tone)">
-                  {{ channel.status?.label || "未知" }}
-                </v-chip>
-              </div>
 
-              <div class="checkin-channel-detail">
-                <span>{{ balanceText(channel) }}</span>
-                <span>{{ pointsText(channel) }}</span>
-                <span v-if="lotteryText(channel)">{{ lotteryText(channel) }}</span>
-              </div>
+                <div class="checkin-channel-detail">
+                  <span>{{ balanceText(channel) }}</span>
+                  <span>{{ pointsText(channel) }}</span>
+                  <span v-if="lotteryText(channel)">{{ lotteryText(channel) }}</span>
+                </div>
 
-              <div class="checkin-mini-timeline">
-                <v-tooltip v-for="day in displayTimeline(channel)" :key="day.date" location="top">
-                  <template #activator="{ props: tooltipProps }">
-                    <span
-                      v-bind="tooltipProps"
-                      class="checkin-day-dot"
-                      :class="`checkin-day-dot--${day.status || 'pending'}`" />
-                  </template>
-                  {{ day.date }} · {{ day.label }}
-                </v-tooltip>
+                <div class="checkin-mini-timeline">
+                  <span
+                    v-for="day in displayTimeline(channel)"
+                    :key="day.date"
+                    :title="`${day.date} · ${day.label}`"
+                    class="checkin-day-dot"
+                    :class="`checkin-day-dot--${day.status || 'pending'}`" />
+                </div>
               </div>
             </div>
-          </div>
-          <div v-else class="checkin-dashboard-empty text-medium-emphasis">暂无签到渠道</div>
-        </template>
-      </v-card-text>
+            <div v-else class="checkin-dashboard-empty">暂无签到渠道</div>
+          </template>
+        </div>
 
-      <v-divider v-if="allowRefresh" />
-      <v-card-actions v-if="allowRefresh" class="checkin-dashboard-actions">
-        <span class="text-caption text-disabled">
-          {{ refreshedText || "等待更新" }}
-        </span>
-        <v-spacer />
-        <v-btn icon="mdi-refresh" variant="text" size="small" :loading="loading" title="刷新" @click="loadOverview" />
-      </v-card-actions>
-    </v-card>
+        <div v-if="allowRefresh" class="checkin-dashboard-actions">
+          <span class="checkin-updated">
+            {{ refreshedText || "等待更新" }}
+          </span>
+          <span class="spacer" />
+          <button
+            type="button"
+            class="btn ghost icon"
+            :disabled="loading"
+            title="刷新"
+            aria-label="刷新"
+            @click="loadOverview"
+            v-html="ico('refresh')" />
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -113,6 +114,22 @@ import { useCsxHostTheme } from "../../composables/useCsxHostTheme.js";
 // 根节点自己挂 .csx-scope 并同步宿主主题，否则整卡拿宿主 Vuetify 主题色。
 const scopeRef = ref(null);
 useCsxHostTheme(scopeRef);
+
+// 原型 P 对象描边 SVG，路径一字未改；本 widget 只用 calendar / refresh / checkc。
+const ICONS = {
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 9.5h16M8.5 3.5v3.5M15.5 3.5v3.5"/><path d="M8.5 13.5l2.5 2.5 4.5-5"/>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 3.8v4h-4"/>',
+  checkc: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.5 2.5 4.8-5.2"/>',
+};
+function ico(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+}
+
+// 渠道图标：后端 checkin/overview 不下发 icon 字段（channel.icon 恒为
+// 空，旧版退回 mdi-calendar-check-outline）；mdi 名按此映射到原型图标。
+function channelIcon(channel) {
+  return String(channel?.icon || "").includes("calendar") ? "calendar" : "checkc";
+}
 
 const props = defineProps({
   api: {type: Object, default: () => ({})},
@@ -131,6 +148,7 @@ let refreshTimer = null;
 
 const attrs = computed(() => props.config?.attrs || {});
 const cardTitle = computed(() => attrs.value.title || "签到概览");
+// 原型卡头不展示副标题，保留 prop 兼容（Dashboard.vue 同款做法）。
 const cardSubtitle = computed(() => attrs.value.subtitle || "多渠道每日签到与积分");
 const cardFlat = computed(() => attrs.value.border === false);
 const refreshSeconds = computed(() => {
@@ -148,6 +166,16 @@ const overallStatus = computed(() => {
   }
   return {label: "待签到", color: "warning"};
 })
+// 3.9.10：总体状态徽章改原型 .badge（Vuetify 色名 → 原型徽章类）。
+const overallBadgeClass = computed(
+  () =>
+    ({
+      primary: "blue",
+      success: "green",
+      warning: "amber",
+      error: "red",
+    })[overallStatus.value.color] || "neutral",
+)
 const scheduleText = computed(() => {
   const schedule = overview.value.schedule || {};
   if (!schedule.auto_retry) return "失败后不自动重试";
@@ -170,20 +198,21 @@ function signedNumber(value) {
 
 function numberTone(value) {
   const number = Number(value || 0);
-  if (number > 0) return "text-success";
-  if (number < 0) return "text-error";
-  return "text-medium-emphasis";
+  if (number > 0) return "num-pos";
+  if (number < 0) return "num-neg";
+  return "num-zero";
 }
 
-function statusColor(tone) {
+// 3.9.10：渠道状态徽章改原型 .badge（旧版返回 Vuetify 色名给 v-chip）。
+function statusBadgeClass(tone) {
   return (
     {
-      success: "success",
-      error: "error",
-      warning: "warning",
-      pending: "secondary",
-      disabled: "secondary",
-    }[tone] || "secondary"
+      success: "green",
+      error: "red",
+      warning: "amber",
+      pending: "neutral",
+      disabled: "neutral",
+    }[tone] || "neutral"
   )
 }
 
@@ -285,41 +314,39 @@ onUnmounted(() => {
 
 <style scoped>
 .checkin-dashboard,
-.checkin-dashboard-card {
+.checkin-dashboard .card,
+.checkin-dashboard .card-in {
   width: 100%;
   height: 100%;
   min-height: 0;
 }
 
-.checkin-dashboard-card {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.checkin-dashboard-header {
-  flex: 0 0 auto;
-  padding-bottom: 8px;
-}
-
-.checkin-dashboard-title {
-  overflow: hidden;
-  font-size: 1rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.checkin-dashboard-body {
+/* 原型 .card-body 是固定内边距；本 widget 的卡体是唯一滚动区
+   （Dashboard.vue 同款：flex:1 + min-height:0 + overflow-y:auto）。 */
+.checkin-dashboard .card-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding-top: 8px;
 }
 
 .checkin-dashboard-state {
   display: grid;
   min-height: 140px;
   place-items: center;
+}
+
+/* 与 Dashboard.vue 同款 CSS spinner（不用 v-progress-circular）。 */
+.checkin-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--hair, rgba(15, 23, 42, 0.09));
+  border-top-color: var(--blue-strong, #2eb8f0);
+  animation: csx-spin 0.8s linear infinite;
+}
+
+@keyframes csx-spin {
+  to { transform: rotate(360deg); }
 }
 
 .checkin-summary-line {
@@ -343,14 +370,14 @@ onUnmounted(() => {
 
 .checkin-summary-line span,
 .checkin-summary-line small {
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: var(--text2, rgba(15, 23, 42, 0.62));
   font-size: 0.72rem;
 }
 
 .checkin-metric-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-block: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-block: 1px solid var(--hair2, rgba(15, 23, 42, 0.06));
 }
 
 .checkin-metric-grid > div {
@@ -363,12 +390,12 @@ onUnmounted(() => {
 }
 
 .checkin-metric-grid > div + div {
-  border-left: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-left: 1px solid var(--hair2, rgba(15, 23, 42, 0.06));
 }
 
 .checkin-metric-grid span {
   overflow: hidden;
-  color: rgba(var(--v-theme-on-surface), 0.58);
+  color: var(--text2, rgba(15, 23, 42, 0.62));
   font-size: 0.68rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -376,6 +403,19 @@ onUnmounted(() => {
 
 .checkin-metric-grid strong {
   font-size: 1rem;
+}
+
+/* 积分正负着色（原型 token，不用 Vuetify text-success/text-error）。 */
+.num-pos {
+  color: var(--green, #34c759);
+}
+
+.num-neg {
+  color: var(--red, #ff3b30);
+}
+
+.num-zero {
+  color: var(--text2, rgba(15, 23, 42, 0.62));
 }
 
 .checkin-channel-list {
@@ -389,7 +429,7 @@ onUnmounted(() => {
 }
 
 .checkin-channel + .checkin-channel {
-  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-top: 1px solid var(--hair2, rgba(15, 23, 42, 0.06));
 }
 
 .checkin-channel-head {
@@ -397,6 +437,23 @@ onUnmounted(() => {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
+}
+
+.checkin-channel-ico {
+  display: inline-flex;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(46, 184, 240, 0.14);
+  color: var(--ink-blue, #0369a1);
+}
+
+.checkin-channel-ico svg {
+  width: 16px;
+  height: 16px;
 }
 
 .checkin-channel-copy {
@@ -418,7 +475,7 @@ onUnmounted(() => {
 
 .checkin-channel-copy span,
 .checkin-channel-detail {
-  color: rgba(var(--v-theme-on-surface), 0.58);
+  color: var(--text2, rgba(15, 23, 42, 0.62));
   font-size: 0.68rem;
 }
 
@@ -440,30 +497,30 @@ onUnmounted(() => {
 .checkin-day-dot {
   width: 9px;
   height: 9px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
+  border: 1px solid var(--hair, rgba(15, 23, 42, 0.09));
   border-radius: 50%;
-  background: rgba(var(--v-theme-on-surface), 0.08);
+  background: var(--inset, rgba(15, 23, 42, 0.045));
 }
 
 .checkin-day-dot--success,
 .checkin-day-dot--already {
-  border-color: rgba(var(--v-theme-success), 0.48);
-  background: rgb(var(--v-theme-success));
+  border-color: rgba(52, 199, 89, 0.48);
+  background: var(--green, #34c759);
 }
 
 .checkin-day-dot--failed {
-  border-color: rgba(var(--v-theme-error), 0.48);
-  background: rgb(var(--v-theme-error));
+  border-color: rgba(255, 59, 48, 0.48);
+  background: var(--red, #ff3b30);
 }
 
 .checkin-day-dot--retry {
-  border-color: rgba(var(--v-theme-warning), 0.52);
-  background: rgb(var(--v-theme-warning));
+  border-color: rgba(255, 159, 10, 0.52);
+  background: var(--amber, #ff9f0a);
 }
 
 .checkin-day-dot--pending {
-  border-color: rgba(var(--v-theme-primary), 0.36);
-  background: rgba(var(--v-theme-primary), 0.18);
+  border-color: rgba(46, 184, 240, 0.36);
+  background: rgba(46, 184, 240, 0.18);
 }
 
 .checkin-day-dot--disabled,
@@ -475,13 +532,27 @@ onUnmounted(() => {
   display: grid;
   min-height: 120px;
   place-items: center;
+  color: var(--text2, rgba(15, 23, 42, 0.62));
   font-size: 0.78rem;
 }
 
+/* 与 Dashboard.vue 的 .dashboard-actions 同款底部刷新行。 */
 .checkin-dashboard-actions {
+  display: flex;
   flex: 0 0 auto;
+  align-items: center;
   min-height: 40px;
-  padding-block: 2px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--hair2, rgba(15, 23, 42, 0.06));
+}
+
+.checkin-dashboard-actions .spacer {
+  flex: 1;
+}
+
+.checkin-updated {
+  color: var(--text3, rgba(15, 23, 42, 0.42));
+  font-size: 0.75rem;
 }
 
 @media (max-width: 520px) {
@@ -491,11 +562,11 @@ onUnmounted(() => {
 
   .checkin-metric-grid > div:nth-child(3) {
     border-left: 0;
-    border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-top: 1px solid var(--hair2, rgba(15, 23, 42, 0.06));
   }
 
   .checkin-metric-grid > div:nth-child(4) {
-    border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-top: 1px solid var(--hair2, rgba(15, 23, 42, 0.06));
   }
 }
 </style>

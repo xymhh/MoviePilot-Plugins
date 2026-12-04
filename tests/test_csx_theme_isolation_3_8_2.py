@@ -72,19 +72,43 @@ REQUIRED_V_UTILITY_VARS = (
 )
 
 # 含 v-dialog 的文件：相对路径 -> useCsxHostTheme 的相对 import。
-# 3.9.8：9 个弹层已换成原型 SHEET（见 SHEET_DIALOG_FILES），只剩
-# 这 10 个文件仍用 v-dialog（共 11 个）。
+# 3.9.10：ConfigAutoSubscribeTestDialog 等 6 个弹层已换成原型 SHEET
+#（见 SHEET_DIALOG_FILES_3910），只剩这 4 个文件仍用 v-dialog（共 4 个）。
 DIALOG_FILES = {
-    "components/config/ConfigAutoSubscribeTestDialog.vue": "../../composables/useCsxHostTheme.js",
-    "components/config/ConfigResourcePreviewDialog.vue": "../../composables/useCsxHostTheme.js",
-    "components/config/ConfigSourceTestDialog.vue": "../../composables/useCsxHostTheme.js",
-    "components/config/ConfigUnlockDialog.vue": "../../composables/useCsxHostTheme.js",
-    "components/config/RegionMediaMapField.vue": "../../composables/useCsxHostTheme.js",
-    "components/config/MultiSelectDialogField.vue": "../../composables/useCsxHostTheme.js",
     "components/dashboard/channel/ChannelEditDialog.vue": "../../../composables/useCsxHostTheme.js",
     "components/dashboard/ChannelManager.vue": "../../composables/useCsxHostTheme.js",
     "components/AppPageDashboard.vue": "../composables/useCsxHostTheme.js",
     "components/PluginWorkbench.vue": "../composables/useCsxHostTheme.js",
+}
+
+# 3.9.10 换成原型 SHEET 的弹层：相对路径 -> useCsxHostTheme 的相对
+# import -> 自研弹层 .sheet 的专属类名。形态同 3.9.8 的 SHEET：Teleport
+# 到 body，.overlay 自带 csx-scope + data-csx-theme（themeMode 同步）。
+SHEET_DIALOG_FILES_3910 = {
+    "components/config/ConfigAutoSubscribeTestDialog.vue": (
+        "../../composables/useCsxHostTheme.js",
+        "auto-subscribe-test-sheet",
+    ),
+    "components/config/ConfigResourcePreviewDialog.vue": (
+        "../../composables/useCsxHostTheme.js",
+        "source-preview-sheet",
+    ),
+    "components/config/ConfigSourceTestDialog.vue": (
+        "../../composables/useCsxHostTheme.js",
+        "source-test-sheet",
+    ),
+    "components/config/ConfigUnlockDialog.vue": (
+        "../../composables/useCsxHostTheme.js",
+        "unlock-sheet",
+    ),
+    "components/config/RegionMediaMapField.vue": (
+        "../../composables/useCsxHostTheme.js",
+        "edit-rule-sheet",
+    ),
+    "components/config/MultiSelectDialogField.vue": (
+        "../../composables/useCsxHostTheme.js",
+        "multi-select-sheet",
+    ),
 }
 
 # 已换成原型 SHEET 的弹层：相对路径 -> useCsxHostTheme 的相对 import。
@@ -274,6 +298,10 @@ class TestDialogOverlayScope(unittest.TestCase):
         self.assertIn("data-csx-transparent", composable, "透明主题同步仍应写 data-csx-transparent")
 
     def test_every_dialog_has_overlay_content_class(self):
+        # 3.9.10：6 个弹层已换原型 SHEET（Teleport + .overlay/.sheet，
+        # 不再是 v-dialog），只剩 4 个文件仍用 v-dialog。两边各按自家
+        # 形态断言隔离：v-dialog 仍挂 dialogContentClass；SHEET 弹层
+        # 用自带 csx-scope + data-csx-theme 的 .overlay 壳兜住。
         total = 0
         for relpath, import_path in DIALOG_FILES.items():
             source = _src(relpath)
@@ -298,7 +326,29 @@ class TestDialogOverlayScope(unittest.TestCase):
                 source,
                 f"{relpath} 应解构 dialogContentClass",
             )
-        self.assertEqual(total, 11, "v-dialog 总数应是 11 个（3.9.8 另 9 个已换原型 SHEET）")
+        self.assertEqual(total, 4, "v-dialog 总数应是 4 个（3.9.10 另 6 个已换原型 SHEET）")
+        for relpath, (import_path, sheet_class) in SHEET_DIALOG_FILES_3910.items():
+            source = _src(relpath)
+            self.assertNotIn("<v-dialog", source, f"{relpath} 已换原型 SHEET，不应再有 v-dialog")
+            self.assertIn('Teleport to="body"', source, f"{relpath} 弹层应 Teleport 到 body")
+            self.assertIn("overlay csx-scope", source, f"{relpath} 弹层应有自带 csx-scope 的 .overlay 壳")
+            self.assertIn(
+                f'class="sheet {sheet_class}"',
+                source,
+                f"{relpath} 弹层应有自己的 .sheet（{sheet_class}）",
+            )
+            self.assertIn(':data-csx-theme="themeMode"', source, f"{relpath} 弹层应同步宿主主题")
+            self.assertIn('role="dialog"', source, f"{relpath} 弹层应有 dialog 角色")
+            self.assertIn(
+                f'import {{ useCsxHostTheme }} from "{import_path}"',
+                source,
+                f"{relpath} 应 import useCsxHostTheme",
+            )
+            self.assertIn(
+                "const { themeMode } = useCsxHostTheme",
+                source,
+                f"{relpath} 应解构 themeMode",
+            )
 
     def test_sheet_dialogs_carry_own_scope(self):
         # 3.9.8：换成原型 SHEET 的弹层不再 teleport 出 scope 靠
@@ -389,11 +439,11 @@ class TestVersion383Consistent(unittest.TestCase):
         # 3.8.6：沿 3.8.5 的先例（旧文件版本断言跟当前版本走，名不变），
         # 值与发版说明键改为 3.8.6；断言词改为 3.8.6 说明里实际有的词。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.9"', version_py)
+        self.assertIn('VERSION = "3.9.10"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.9")
+        self.assertEqual(entry["version"], "3.9.10")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("复刻原型", notes)

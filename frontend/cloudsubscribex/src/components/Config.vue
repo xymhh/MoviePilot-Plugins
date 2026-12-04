@@ -1,7 +1,8 @@
 <template>
-  <!-- 3.5.0 阶段 3：设置页换回上游视觉——自研 csx-* 类名已清干净，
-    只用 Vuetify 原生组件与 MP 主题变量；设置页以 v-dialog attach="body"
-    传送到 body 之外。 -->
+  <!-- 3.9.10：设置页按复刻原型（.topbar/.sidebar/.segbar/.stage-scroll/
+    .dock + .sgroup/.srow/.switch/.field/.btn/.badge，见
+    styles/csx-prototype.css）；Vuetify 只剩薄壳 v-icon，提示走原型
+    .toast，不再用 v-snackbar/v-dialog 等。 -->
   <div ref="configRootRef" class="cloud-subscribe-config csx-scope">
     <div class="config-shell">
       <div class="config-layout config-body">
@@ -350,14 +351,9 @@
       :unlocking="unlocking"
       :unlock-error="unlockError"
       @confirm-unlock="unlockResource" />
-    <v-snackbar v-model="messageVisible" :color="messageType" :style="{ color: `rgb(var(--v-theme-on-${messageType || 'success'}))` }" location="top" timeout="3500" variant="elevated">
-      {{ message }}
-      <template #actions>
-        <button type="button" class="btn ghost icon" @click="messageVisible = false">
-          <v-icon icon="mdi-close" size="18" />
-        </button>
-      </template>
-    </v-snackbar>
+    <!-- 3.9.10：提示改原型 .toast（自研，替代 v-snackbar；3.5 秒自动收起，
+      见 script 的 notify 定时器）。 -->
+    <div class="toast" :class="{ show: messageVisible }" role="status">{{ message }}</div>
   </div>
 </template>
 
@@ -366,8 +362,9 @@ import {computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, re
 import {useDisplay} from "vuetify";
 // 3.8.1：复刻主题进联邦图（见 src/theme.js；main.js 只覆盖本地预览）。
 import "../theme.js";
-// 3.3.0 阶段 0：自研设计系统已删（styles/csx-theme.css 不存在），
-// 设置页只用 Vuetify 原生样式；视觉换回上游是阶段 3 的事。
+// 3.9.8：设置页视觉已按复刻原型重做（styles/csx-prototype.css 的
+// .topbar/.sidebar/.segbar/.stage-scroll/.dock + .sgroup/.srow/.switch/
+// .field/.btn/.badge）；Vuetify 只剩薄壳 v-icon，3.9.10 起提示也走原型 .toast。
 // 3.8.0：115STRM 式 Apple 主题回归（main.js 导入 styles/csx-theme.css，
 // 根节点挂 .csx-scope）；订阅同步下的搜索渠道 / 下载转存是独立子页。
 import AppleSegmentedControl from "./ui/AppleSegmentedControl.vue";
@@ -821,7 +818,7 @@ const sections = allSections
 // 侧栏计数：每 section 下已开启的开关数（type === "switch" 且当前值为真），
 // 用已有配置数据实时计算；常用设置显示其 19 项里的已开数。
 // #46：20→19（每日上传上限随 transfer.js 去重改到网盘驱动页动态 schema，不再进常用）。
-// 3.5.0：渲染改回上游 Vuetify v-chip（ConfigSidebar），自研 csx-count-badge 已删。
+// 3.9.8：计数徽标改原型 .nav-count（ConfigSidebar），不再用 Vuetify v-chip。
 // 3.7.0：这里只算口径，不决定显示——显示由下面的 sectionCountsReady
 // 门控（options 未加载完时不渲染徽标，而不是先给一个偏小的数）。
 const sectionSwitchCounts = computed(() => {
@@ -1247,10 +1244,20 @@ function applyOptions(data) {
   }
 }
 
+// 3.9.10：原型 .toast 无内置定时——notify 里用 3500ms 定时器收起
+//（与旧 v-snackbar timeout="3500" 同值）；messageType 仍保留在
+// notify 签名里（调用方照旧传 success/warning/error），toast 本身
+// 是原型单一样式，不按类型变色。
+let messageTimer = null
 function notify(text, type = "success") {
   message.value = text
   messageType.value = type
   messageVisible.value = true
+  if (messageTimer) clearTimeout(messageTimer)
+  messageTimer = setTimeout(() => {
+    messageVisible.value = false
+    messageTimer = null
+  }, 3500)
 }
 
 async function testSearchProxy() {
@@ -1976,6 +1983,7 @@ watch(activeTab, (tab) => {
 
 onBeforeUnmount(() => {
   previewRequestId += 1
+  if (messageTimer) clearTimeout(messageTimer)
   window.removeEventListener("message", handleHdhiveOAuthMessage)
   window.removeEventListener("keydown", handleConfigShortcuts)
   if (hdhiveOauthWindow && !hdhiveOauthWindow.closed) hdhiveOauthWindow.close()
@@ -2164,6 +2172,46 @@ watch(
     flex: none;
     position: relative;
     z-index: 5;
+  }
+}
+
+/* 3.9.10（D lane）：补 C lane 指出的配置弹窗滚动缺口——≤700px 改走
+   文档滚动（与 csx-prototype.css / csx-theme.css 的 3.9.10 区同一做法）：
+   .config-shell/.config-layout/.config-main 的 flex:1 + overflow:hidden +
+   定高（height:100%）全部解除，内容自然撑开；本文件 ≤959px 规则重新接回
+   的内层滚动（.config-tab-content height:100% + overflow:hidden、
+   .config-section-scroll overflow-y:auto）也在此释放——同选择器、本块
+   在后，≤700px 时以后出现的本规则为准。Dock 吸底走原型 .dock
+   （csx-prototype.css 3.9.10 区 position:sticky bottom:0），这里不重复写。
+   未决（不在插件 CSS 射程内）：v-overlay 内容盒的 overflow:hidden
+   !important——:global(.v-overlay__content) 规则会被 vuetify-filter 按裸
+   .v- 选择器剥掉，进不了 dist；本层仍受宿主 overlay 限制，须真机验证。
+   桌面端（>700px）保持窗口式布局与内层滚动不变。 */
+@media (max-width: 700px) {
+  .config-shell {
+    height: auto;
+    max-height: none;
+    flex: none;
+    overflow: visible;
+  }
+  .config-layout {
+    height: auto;
+    flex: none;
+    overflow: visible;
+  }
+  .config-main {
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+  .config-main-body :deep(.config-tab-content) {
+    height: auto;
+    overflow: visible;
+  }
+  .config-main-body :deep(.config-section-scroll) {
+    flex: none;
+    height: auto;
+    overflow: visible;
   }
 }
 </style>

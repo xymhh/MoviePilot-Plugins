@@ -472,9 +472,24 @@ class TestRowSpacing(unittest.TestCase):
     def test_page_max_width_1280_and_gutters_kept(self):
         # 3.8.1：窗口宽 min(1280px, 100vw-24px) 在主题 .csx-window-wrap；
         # 内容区 padding 6px 16px 16px（主题 .csx-window-body）。
+        # 3.9.10：主题新增 ≤960px 镜像块（设置壳镜像），960px 是
+        # @media (max-width: 960px) 的断点，不是页面 max-width——
+        # 注释剥离后，960px 只许出现在该媒体查询里，不得出现在
+        # 任何 max-width 声明（页面宽度）中。
         theme = _read(THEME_CSS)
         self.assertIn("width: min(1280px, calc(100vw - 24px))", theme, "窗口宽应是 min(1280px, 100vw-24px)")
-        self.assertNotIn("max-width: 960px", theme)
+        css = re.sub(r"/\*.*?\*/", "", theme, flags=re.DOTALL)
+        self.assertGreater(css.count("960px"), 0, "主题应有 ≤960px 镜像块")
+        self.assertEqual(
+            css.count("960px"),
+            css.count("@media (max-width: 960px)"),
+            "960px 只许出现在 @media (max-width: 960px) 断点里",
+        )
+        self.assertNotRegex(
+            css,
+            r"(?<!@media \()max-width:\s*960px",
+            "不得有 max-width: 960px 的页面宽度声明",
+        )
         body = theme.split(".csx-window-body {")[1].split("}")[0]
         self.assertIn("padding: 6px 16px 16px", body, "窗口内容区 padding 应是 6px 16px 16px")
 
@@ -668,11 +683,11 @@ class TestKeptBehavior374(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.9.8：版本号同步升 3.9.8；发版说明禁英文单引号、反引号、$。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.9"', version_py)
+        self.assertIn('VERSION = "3.9.10"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.9")
+        self.assertEqual(entry["version"], "3.9.10")
         notes = entry["history"]["v3.9.8"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         # 3.9.8：发版说明是 Vue + Tailwind 一比一复刻原型。
