@@ -326,7 +326,10 @@ class TestSettingsPage(unittest.TestCase):
         self.assertIn("有未保存修改", config)
         self.assertIn("支持 ⌘K 快速检索全部配置项", config, "设置顶栏应有副标题")
         self.assertIn("返回总览", config, "设置顶栏应有返回总览（primary sm）")
-        self.assertIn('emit(\'back-to-overview\')', config, "返回总览应发 back-to-overview")
+        # 3.9.13：返回总览经脏守卫 requestExit（不脏直发 back-to-overview，
+        # 脏则先确认），不再直发 emit('back-to-overview')。
+        self.assertIn("requestExit('back-to-overview')", config, "返回总览应经脏守卫发 back-to-overview")
+        self.assertIn("emit(pendingExitEvent.value)", _read(CONFIG), "守卫放行时应发挂起的退出事件")
         self.assertIn("还原更改", config, "还原更改应在顶栏（仅 dirty）")
 
     def test_settings_dock_has_exactly_three_buttons(self):
@@ -407,11 +410,11 @@ class TestSettingsPage(unittest.TestCase):
 class TestVersion383Consistent(unittest.TestCase):
     def test_version_3_8_3_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.12"', version_py)
+        self.assertIn('VERSION = "3.9.13"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.12")
+        self.assertEqual(entry["version"], "3.9.13")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("复刻原型", notes)
