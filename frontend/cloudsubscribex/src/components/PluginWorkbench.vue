@@ -5,7 +5,11 @@
     顶栏只有“已启用”徽章（原型 H-1；“任务运行中”蓝徽章已删）。
     副标题与按钮按原型规格——副标题“点击任意状态或功能模块
     即可直达对应配置分组”；刷新状态 subtle sm、配置中心 primary sm。 -->
+  <!-- 3.9.13：配置中心不再是 v-dialog 弹窗——CsxWindow 与 Config
+    同级页切换（v-if/v-else），Config 以 :page-mode="true" 整页渲染；
+    工作台卸载期间 tabConfig/mainTab 等 setup 态留在父组件，返回即恢复。 -->
   <CsxWindow
+    v-if="!configView"
     ref="csxWindowRef"
     title="网盘订阅助手"
     subtitle="点击任意状态或功能模块即可直达对应配置分组"
@@ -318,18 +322,6 @@
       :provider="directoryProvider"
       :initial-path="directoryInitialPath"
       @select="selectDirectory" />
-    <v-dialog v-model="configVisible" attach="body" max-width="62rem" :fullscreen="isMobile" class="config-dialog" :content-class="dialogContentClass">
-      <Config
-        v-if="configVisible"
-        :api="api"
-        :initial-config="configData"
-        :initial-section="configInitialSection"
-        :initial-page="configInitialPage"
-        :show-switch="false"
-        @close="configVisible = false"
-        @back-to-overview="backToOverview" />
-    </v-dialog>
-
     <ConfirmDialog
       v-model="organizeConfirmVisible"
       title="手动网盘整理"
@@ -368,11 +360,24 @@
 
     <div :class="['toast', { show: fallbackVisible }]" role="status">{{ fallbackMessage }}</div>
   </CsxWindow>
+  <!-- 3.9.13：配置页与工作台同级切换（见上方 CsxWindow 的 v-if）；
+    :page-mode="true" 让 Config 根节点铺满挂载区、不再按弹窗尺寸；
+    @switch 是此前死掉的事件（侧栏开关转发），接回工作台。 -->
+  <Config
+    v-else
+    :api="api"
+    :initial-config="configData"
+    :initial-section="configInitialSection"
+    :initial-page="configInitialPage"
+    :show-switch="false"
+    :page-mode="true"
+    @close="configView = false"
+    @switch="backToOverview"
+    @back-to-overview="backToOverview" />
 </template>
 
 <script setup>
 import {computed, defineAsyncComponent, nextTick, onMounted, provide, reactive, ref, watch} from "vue";
-import {useDisplay} from "vuetify";
 
 import CsxWindow from "./CsxWindow.vue";
 import DashboardPage from "./dashboard/DashboardPage.vue";
@@ -386,7 +391,11 @@ import {useRuntimeData} from "../composables/useRuntimeData.js";
 import {CACHE_CATEGORIES, useCacheActions} from "../composables/useCacheActions.js";
 import {createTabSections} from "../config/tabFields.js";
 import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
-const { dialogContentClass } = useCsxHostTheme();
+// 3.9.13：无参调用不登记任何根（rootRef 为空时 _roots.add 跳过；根
+// 主题登记由 CsxWindow 的 useCsxHostTheme(windowRef) 承担），只在入口
+// 层建立 SDK 订阅/observer（3.8.5 锁死：入口须自己挂主题同步，不靠
+// 子组件）；dialogContentClass 解构随 content-class 绑定与弹窗一并删除。
+useCsxHostTheme();
 
 const Config = defineAsyncComponent(() => import("./Config.vue"))
 const ChannelManager = defineAsyncComponent(() => import("./dashboard/ChannelManager.vue"))
@@ -453,15 +462,6 @@ async function toggleTransferPause() {
 }
 
 const api = props.api
-const display = useDisplay()
-// 3.9.11：配置弹窗全屏断点 xs（<600px）→ smAndDown（<960px）：
-// 3.9.10 的手机滚动修法（Config.vue ≤960px 块）要求弹窗内容盒
-// .v-overlay__content 成为唯一滚动体，而只有全屏模式下 Vuetify
-// 才给它 overflow-y:auto + height:100%；xs 只覆盖 <600px，
-// 600–960px 档（折叠屏/平板）的弹窗仍是居中非全屏、内容盒
-// overflow:visible、无物可滚。宿主自己的 PluginConfigDialog
-// 就是 !mdAndUp（<960px）全屏，本处与它对齐；>960px 桌面端不动。
-const isMobile = computed(() => display.smAndDown.value || (typeof window !== "undefined" && window.innerWidth <= 960))
 const fallbackVisible = ref(false)
 const fallbackMessage = ref("")
 const fallbackType = ref("success")
@@ -990,7 +990,7 @@ const manualVisible = ref(false)
 const stopVisible = ref(false)
 const stoppingTask = ref(null)
 const stopping = ref(false)
-const configVisible = ref(false)
+const configView = ref(false)
 const configLoading = ref(false)
 const configData = ref({})
 const cacheVisible = ref(false)
@@ -1170,7 +1170,7 @@ async function openConfig(target) {
       throw new Error("未能读取当前插件配置")
     }
     configData.value = JSON.parse(JSON.stringify(data.model))
-    configVisible.value = true
+    configView.value = true
   } catch (error) {
     notify(error.message || "加载配置失败", "error")
   } finally {
@@ -1178,10 +1178,11 @@ async function openConfig(target) {
   }
 }
 
-// 3.8.1：设置页“返回总览”——关设置弹窗并切回仪表盘（与单纯“关闭”
-// 只关弹窗不同，后者留在当前页签）。
+// 3.8.1：设置页“返回总览”——关配置页并切回仪表盘（与单纯“关闭”
+// 只关配置页不同，后者留在当前页签）。3.9.13：配置页不再是弹窗，
+// 是与 CsxWindow 同级的 v-else 页，关闭即卸载 Config、恢复工作台。
 function backToOverview() {
-  configVisible.value = false
+  configView.value = false
   mainTab.value = "dashboard"
 }
 

@@ -3,10 +3,13 @@
   内层 DashboardPage 不再裸挂；启用计数改走 useModuleSwitchCounts
  （与工作台同一口径），此前这里从不下发 counts，功能格永久显示
   “—”占位——加载完成后必为真实状态。
-  配置中心走与工作台同款 Config 弹窗；“返回总览”回到插件主页。 -->
+  配置中心走与工作台同款 Config 页切换（3.9.13 起不再是弹窗）；“返回总览”回到插件主页。 -->
 <template>
   <div :class="['app-page-dashboard-root', { 'is-host-dialog-page': isHostDialogPage }]">
+    <!-- 3.9.13：配置中心不再是 v-dialog 弹窗——CsxWindow 与 Config
+      同级页切换（v-if/v-else），Config 以 :page-mode="true" 整页渲染。 -->
     <CsxWindow
+      v-if="!configView"
       ref="csxWindowRef"
       title="网盘订阅助手"
       subtitle="点击任意状态或功能模块即可直达对应配置分组"
@@ -58,6 +61,20 @@
         @open-config="openConfig"
         @stop-all="notifyStopAll" />
     </CsxWindow>
+    <!-- 3.9.13：配置页与工作台同级切换（见上方 CsxWindow 的 v-if）；
+      v-else 必须紧跟 v-if 元素，故 Config 放在此处、确认框之前；
+      @switch 是此前死掉的事件（侧栏开关转发），接回工作台首页。 -->
+    <Config
+      v-else
+      :api="api"
+      :initial-config="configData"
+      :initial-section="configInitialSection"
+      :initial-page="configInitialPage"
+      :show-switch="false"
+      :page-mode="true"
+      @close="configView = false"
+      @switch="backToOverview"
+      @back-to-overview="backToOverview" />
 
     <ConfirmDialog
       v-model="searchConfirmVisible"
@@ -90,24 +107,12 @@
     </ConfirmDialog>
     <DoctorDialog v-model="doctorVisible" :api="api" :plugin-id="pluginId" />
 
-    <v-dialog v-model="configVisible" attach="body" max-width="62rem" :fullscreen="isMobile" class="config-dialog" :content-class="dialogContentClass">
-      <Config
-        v-if="configVisible"
-        :api="api"
-        :initial-config="configData"
-        :initial-section="configInitialSection"
-        :initial-page="configInitialPage"
-        :show-switch="false"
-        @close="configVisible = false"
-        @back-to-overview="backToOverview" />
-    </v-dialog>
     <div :class="['toast', { show: fallbackVisible }]" role="status">{{ fallbackMessage }}</div>
   </div>
 </template>
 
 <script setup>
 import { computed, defineAsyncComponent, onMounted, ref } from "vue";
-import { useDisplay } from "vuetify";
 // 3.8.1：复刻主题进联邦图（见 src/theme.js；main.js 只覆盖本地预览）。
 import "../theme.js";
 import CsxWindow from "./CsxWindow.vue";
@@ -139,9 +144,11 @@ const props = defineProps({
   hostSdk: { type: Object, default: null },
 });
 
-// 3.8.5：本页无 scope 根（只拿 dialogContentClass），显式 hostSdk 优先于
-// inject('moviepilot:sdk')，SDK 订阅仍由模块级单例建立一次。
-const { dialogContentClass } = useCsxHostTheme(null, props.hostSdk);
+// 3.8.5：本页无 scope 根，显式 hostSdk 优先于 inject('moviepilot:sdk')，
+// SDK 订阅仍由模块级单例建立一次。3.9.13：调用保留（入口须自己挂主题
+// 同步，不靠 CsxWindow 子组件），只删 dialogContentClass 解构——它只
+// 为已删的 v-dialog content-class 绑定取值。
+useCsxHostTheme(null, props.hostSdk);
 
 const api = props.api;
 const pluginId = props.pluginId;
@@ -155,13 +162,6 @@ function closeHostDialog() {
   }
 }
 
-const display = useDisplay();
-// 3.9.11：配置弹窗全屏断点 xs（<600px）→ smAndDown（<960px），与
-// PluginWorkbench 同改、与宿主 PluginConfigDialog 的 !mdAndUp 对齐；
-// 只有全屏模式下 Vuetify 才给 .v-overlay__content overflow-y:auto，
-// 600–960px 档否则无滚动体（见 Config.vue 末尾 ≤960px 块）。
-// >960px 桌面端不动。
-const isMobile = computed(() => display.smAndDown.value || (typeof window !== "undefined" && window.innerWidth <= 960));
 const dashboardRef = ref(null);
 const csxWindowRef = ref(null);
 const fallbackVisible = ref(false);
@@ -246,8 +246,8 @@ function notifyStopAll() {
   notify("停止任务请到插件主页的进行中任务卡操作", "info");
 }
 
-// 配置中心：与工作台同款弹窗；返回总览回到插件主页。
-const configVisible = ref(false);
+// 配置中心：与工作台同款页切换；返回总览回到插件主页。
+const configView = ref(false);
 const configLoading = ref(false);
 const configData = ref({});
 // 3.9.8：target = 首页格子/系统状态行指名的 {section, page}（原型
@@ -267,7 +267,7 @@ async function openConfig(target) {
       throw new Error("未能读取当前插件配置");
     }
     configData.value = JSON.parse(JSON.stringify(data.model));
-    configVisible.value = true;
+    configView.value = true;
   } catch (error) {
     notify(error.message || "加载配置失败", "error");
   } finally {
@@ -275,11 +275,11 @@ async function openConfig(target) {
   }
 }
 function backToOverview() {
-  configVisible.value = false;
+  configView.value = false;
   try {
     window.location.hash = "/plugin-app/CloudSubscribeX/main";
   } catch (_) {
-    // hash 跳转不可用时忽略，只关弹窗。
+    // hash 跳转不可用时忽略，只关配置页。
   }
 }
 </script>
