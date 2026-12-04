@@ -76,3 +76,16 @@ const driveBadgeText = computed(() => {
   return props.driveConnected ? "已连接" : "未连接"
 })
 </script>
+
+<style scoped>
+/* 3.9.14：三行 > 齐平贴右——原型 .irow 是 <div>（块级占满整行，
+  .rl{flex:1} 吸满剩余空间后 > 落在右缘），这里是 <button>；Chrome 下
+  <button> 即使 display:flex 也按内容定宽（实测三行 228/271/216px），
+  .rl{flex:1} 没有剩余空间可吸，徽章后的 > 跟着徽章走，三行不在同一右缘。
+  只给这三行补 width:100%，.rl 吸满后 > 贴右齐平；光给 .chev 加
+  margin-left:auto 没用（无剩余空间可推，实测无效）。只动本组件三行，
+  DoctorPanel 的 div.irow 不受影响。 */
+.irow {
+  width: 100%;
+}
+</style>

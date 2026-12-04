@@ -481,28 +481,14 @@ async function fetchMarketPlugin(pluginId) {
 
 async function fetchInstalledPluginDetail() {
   const currentPluginId = props.pluginId || props.sourcePluginId || "CloudSubscribeX";
-  let detail = null;
-  try {
-    const historyRes = await props.api.get(`plugin/history/${currentPluginId}`, {
-      params: {force: false},
-    });
-    const historyPlugin = historyRes?.data || historyRes;
-    if (historyPlugin && typeof historyPlugin === "object") {
-      detail = historyPlugin;
-    }
-  } catch (error) {
-    // 忽略未安装或获取异常
-  }
-
-  if (!hasRemoteRepoUrl(detail)) {
-    const marketPlugin = await fetchMarketPlugin(currentPluginId);
-    if (marketPlugin) {
-      detail = {...(detail || {}), ...marketPlugin};
-    }
-  }
-
-  if (detail) {
-    pluginDetail.value = detail;
+  // 3.9.14：不再调宿主 GET plugin/history/{id}——该端点按宿主文档对未识别
+  // 的插件回 404（unknown plugins return 404），而宿主 Api 拦截器会把任何
+  // 失败请求都弹成全局红 toast（本地 try/catch 拦不住），进配置中心即触发，
+  // 就是 3.9.9 起未定位的那枚“Not Found”。本函数要的详情（版本/作者/仓库
+  // 地址）市场列表同一份就有，直接走市场列表，不再经过 history。
+  const marketPlugin = await fetchMarketPlugin(currentPluginId);
+  if (marketPlugin) {
+    pluginDetail.value = marketPlugin;
   }
 }
 
