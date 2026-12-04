@@ -668,11 +668,11 @@ class TestKeptBehavior374(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.9.8：版本号同步升 3.9.8；发版说明禁英文单引号、反引号、$。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.8"', version_py)
+        self.assertIn('VERSION = "3.9.9"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.8")
+        self.assertEqual(entry["version"], "3.9.9")
         notes = entry["history"]["v3.9.8"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         # 3.9.8：发版说明是 Vue + Tailwind 一比一复刻原型。

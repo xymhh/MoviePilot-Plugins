@@ -374,16 +374,14 @@
 import {computed, defineAsyncComponent, nextTick, onMounted, provide, reactive, ref, watch} from "vue";
 import {useDisplay} from "vuetify";
 
-import ChannelManager from "./dashboard/ChannelManager.vue";
 import CsxWindow from "./CsxWindow.vue";
 import DashboardPage from "./dashboard/DashboardPage.vue";
-import OrganizeWorkbench from "./organize/OrganizeWorkbench.vue";
-import SearchTab from "./tabs/SearchTab.vue";
-import SubscribeTab from "./tabs/SubscribeTab.vue";
-import DownloadTab from "./tabs/DownloadTab.vue";
-import OrganizeTab from "./tabs/OrganizeTab.vue";
-import StrmTab from "./tabs/StrmTab.vue";
-import DriveTab from "./tabs/DriveTab.vue";
+// 3.9.9：七页签与整理工作台、渠道管理改异步加载——旧版全部静态 import
+// 打进首屏 expose chunk（88KB），联邦 remoteEntry + 该 chunk 到达前
+// 宿主只显示 “Loading...” 空白。首屏只需要 CsxWindow + DashboardPage；
+// 七页签平时 v-show 隐藏，异步组件挂载即开始并行拉取各自 chunk，
+// 首屏先绘出仪表盘，切页签时多半已加载完（未到则短暂空白，
+// 与旧版“全部阻塞首屏”相比是可接受的置换）。
 import {useRuntimeData} from "../composables/useRuntimeData.js";
 import {CACHE_CATEGORIES, useCacheActions} from "../composables/useCacheActions.js";
 import {createTabSections} from "../config/tabFields.js";
@@ -391,6 +389,14 @@ import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 const { dialogContentClass } = useCsxHostTheme();
 
 const Config = defineAsyncComponent(() => import("./Config.vue"))
+const ChannelManager = defineAsyncComponent(() => import("./dashboard/ChannelManager.vue"))
+const OrganizeWorkbench = defineAsyncComponent(() => import("./organize/OrganizeWorkbench.vue"))
+const SearchTab = defineAsyncComponent(() => import("./tabs/SearchTab.vue"))
+const SubscribeTab = defineAsyncComponent(() => import("./tabs/SubscribeTab.vue"))
+const DownloadTab = defineAsyncComponent(() => import("./tabs/DownloadTab.vue"))
+const OrganizeTab = defineAsyncComponent(() => import("./tabs/OrganizeTab.vue"))
+const StrmTab = defineAsyncComponent(() => import("./tabs/StrmTab.vue"))
+const DriveTab = defineAsyncComponent(() => import("./tabs/DriveTab.vue"))
 const DoctorDialog = defineAsyncComponent(() => import("./dialogs/DoctorDialog.vue"))
 const ConfirmDialog = defineAsyncComponent(() => import("./dialogs/ConfirmDialog.vue"));
 const ManualResourceDialog = defineAsyncComponent(() => import("./dialogs/ManualResourceDialog.vue"))
@@ -1051,8 +1057,11 @@ const dashboardRef = ref(null)
 // 3.8.0：CsxWindow 窗口壳 ref（页签切换时经它把窗口滚动区滚回顶部）。
 const csxWindowRef = ref(null)
 const dashboardRefreshing = computed(() => Boolean(dashboardRef.value?.refreshing))
-function refreshDashboard() {
-  dashboardRef.value?.refreshAll?.()
+// 3.9.9：await refreshAll——反馈（成功/失败 toast）由 DashboardPage
+// 的 refreshAll 在两路完成时发出，工作台只等它完成；旧版 fire-and-forget
+// 时按钮的 disabled 态是唯一的“反馈”，数据不变时与静默失败无异。
+async function refreshDashboard() {
+  await dashboardRef.value?.refreshAll?.()
 }
 
 // 3.7.6：立即搜索入口只剩首页底部快捷行（DashboardPage @immediate-search
