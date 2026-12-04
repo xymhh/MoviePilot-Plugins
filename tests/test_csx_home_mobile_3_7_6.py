@@ -227,7 +227,7 @@ class TestChannelCardRemoved376(unittest.TestCase):
             ("<SystemStatusCard", "系统状态卡"),
             ("<ModuleNavCard", "八模块导航格子"),
             ('class="card span12"', "路径配置拓扑"),
-            ('class="banner info"', "提示横幅"),
+            ("点击底栏快捷按钮", "提示横幅"),  # 3.9.9：顶栏新增同为 .banner.info 的瞬态加载条，须按提示文案定位底部横幅
         ]
         positions = []
         for marker, label in order:

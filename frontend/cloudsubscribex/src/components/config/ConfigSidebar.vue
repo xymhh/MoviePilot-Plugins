@@ -185,4 +185,16 @@ onMounted(() => nextTick(scrollActiveNavItemIntoView))
 .search-results .sr .badge {
   flex: none;
 }
+
+/* 3.9.9：窄屏横向导航——scrollIntoView 把激活项居中时，首尾标签不得贴
+   着容器边被切：给滚动容器留出滚动边距（scrollIntoView 会遵守它），
+   导航项本身也留一点滚动边距。只在 ≤960px 生效，桌面端不动。 */
+@media (max-width: 960px) {
+  .nav {
+    scroll-padding-inline: 12px;
+  }
+  .nav-item {
+    scroll-margin-inline: 4px;
+  }
+}
 </style>

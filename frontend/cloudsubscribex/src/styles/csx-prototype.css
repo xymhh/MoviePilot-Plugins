@@ -582,3 +582,66 @@
 .csx-scope[data-csx-theme="light"] .banner.error{ color:#b42318; }
 .csx-scope[data-csx-theme="light"] .banner.success{ color:#177245; }
 .csx-scope[data-csx-theme="light"] .toast{ background:#0f172a; color:#f8fafc; }
+
+/* ==========================================================================
+   3.9.9 手机端热修复追加覆盖区（不在原型正文内，勿与上文逐字节对照混淆）。
+   复现：手机浏览器 886×1920 物理像素（约 390 CSS px，DPR ~2.27，
+   另宿主弹窗内容盒比视口再窄一截），2026-12-04 12:38-12:41 只看不改；
+   桌面 1920 视口同一版本没问题。本区只收窄屏（≤599px）与无条件
+   防溢出规则，桌面形态不动；原型正文一行未动。
+   --------------------------------------------------------------------------
+   (2) 8 格竖排：正文 `.tiles` 是 repeat(auto-fill,minmax(195px,1fr))，
+   ≤599px 改 `1fr 1fr`——`1fr` 的最小值是 auto（内容最小宽），窄容器
+   下轨道不收缩；格内 `.tile .tn` 无 white-space，中文按字断行，
+   图标 18 + 两 gap 18 + 徽章约 65 + 内边距 24 吃掉约 125px 后，
+   390px 视口下格宽约 160px 只剩约 35px 给 4 字标题（约 52px），
+   标题被迫逐字竖排，宿主弹窗再窄一点时只剩 1 字宽。
+   修：轨道改 minmax(0,1fr)（轨道可缩到容器宽，不再以外溢硬撑）；
+   格子允许换行、标题 nowrap + 省略（徽章挤不下时换到第二行，
+   标题本身永不竖排）；徽章与标题在极窄时仍有省略兜底。
+   (3) 顶栏标题断行：正文 `.topbar h1` 是 flex + flex-wrap:wrap，
+   标题文本是匿名 flex 项，窄屏下先被压到 1 字宽再逐字断行
+   （“网盘订/阅助手”）。修：h1 改 nowrap，标题文本包 span 后
+   nowrap + flex:none，徽章 flex:none；≤599px 顶栏不换行，
+   两操作按钮只留图标（文字用 title 属性保留，见 CsxWindow）。
+   (4) Dock 截断：正文 `.dock` 虽有 overflow-x:auto，但无
+   min-width:0 / width 约束，宿主弹窗内容盒比视口窄时 Dock 跟着
+   窗体变宽，内容不溢出 Dock 本身、滚动不触发，末尾按钮落在
+   视口外被裁。修：Dock 锁 min-width:0 + width/max-width:100%，
+   强制滚动容器就是可见宽；≤599px 藏装饰性 dock-note、收紧按钮，
+   四按钮横向滚动可达最后一个。
+   --------------------------------------------------------------------------
+   (2) 防溢出基线（全宽档也生效，只收 min-content，不改桌面布局）：
+   bento 轨道 minmax(0,1fr)，卡片不再被内容最小宽顶出视口；
+   tiles 轨道下限取 min(195px,100%)，容器比 195px 窄时退为单列。
+   ========================================================================== */
+.bento{ grid-template-columns:repeat(12,minmax(0,1fr)); }
+.tiles{ grid-template-columns:repeat(auto-fill,minmax(min(195px,100%),1fr)); }
+.tile{ min-width:0; }
+.tile .tn{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tile .badge{ flex:none; }
+/* 顶栏标题永不逐字断行（见 CsxWindow 的 .csx-title-text）。 */
+.topbar h1{ flex-wrap:nowrap; }
+.topbar h1 .badge{ flex:none; }
+.topbar .titles{ min-width:0; }
+.topbar .actions{ flex:none; min-width:0; }
+.csx-title-text{ white-space:nowrap; flex:none; }
+/* Dock 滚动容器锁死可见宽，滚动必须发生在 Dock 自身内部。 */
+.dock{ min-width:0; width:100%; max-width:100%; flex-wrap:nowrap; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; }
+.dock .spacer{ flex:1 1 auto; min-width:0; }
+.dock > button{ flex-shrink:0; }
+@media (max-width:599px){
+  .tiles{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  .tile{ flex-wrap:wrap; row-gap:4px; padding:9px 10px; }
+  .tile .tn{ flex:1 1 auto; }
+  .tile .badge{ padding:2px 7px; font-size:.7rem; }
+  .topbar{ flex-wrap:nowrap; gap:8px; }
+  .topbar h1{ font-size:.95rem; }
+  /* 窄屏顶栏操作按钮只留图标：标题 6 字 + 已启用徽章 + 两图标
+     在 390px 下约 300px 可放下；文字由按钮 title 属性保留。 */
+  .topbar .actions .btn:not(.icon){ min-width:30px; width:30px; padding:4px 0; }
+  .topbar .actions .btn > span:not(.btn-ico){ display:none; }
+  .dock{ padding:10px 12px; gap:6px; }
+  .dock .btn{ padding:6px 12px; font-size:.8rem; }
+  .dock .dock-note{ display:none; }
+}

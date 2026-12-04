@@ -221,7 +221,7 @@ class TestAccountCard(unittest.TestCase):
         #（重拉 ui_options?scope=drive）；account/refresh 端点本身仍在，
         # 由工作台（换盘/重登后）调，不再由首页拼 drive:<盘> key 直调。
         self.assertIn("function refreshAll()", page, "刷新走 refreshAll")
-        self.assertIn("void loadAccount()", page, "refreshAll 重拉账户快照")
+        self.assertIn("await Promise.all([loadOverview(), loadAccount()])", page, "refreshAll 重拉账户快照")
         self.assertIn("const providerKey = computed(", page)
         self.assertNotIn("drive:${providerKey.value}", page, "3.9.8 首页不再拼 drive:<盘> key 调 account/refresh")
         workbench = _read_repo("frontend/cloudsubscribex/src/components/PluginWorkbench.vue")
@@ -361,7 +361,7 @@ class TestVersionUntouched(unittest.TestCase):
     def test_version_3_8_0_consistent(self):
         # 3.8.6 升版：网盘搜索按复刻原型重做。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.9.8"', version)
+        self.assertIn('"3.9.9"', version)
         self.assertNotIn('"3.8.5"', version)
 
     def test_no_package_or_version_file_change_markers(self):

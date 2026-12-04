@@ -24,6 +24,14 @@
   不再用 v-snackbar。图标改原型 P 对象描边 SVG，不再用 v-icon / mdi。 -->
 <template>
   <div ref="dashboardScopeRef" class="csx-scope">
+    <!-- 3.9.9：首屏加载态说明——联邦 chunk 到达、组件挂载后，两路首屏
+      请求完成前不再只有各卡自己的“加载中…”，顶栏先给一句正在加载；
+      首屏 /overview 成功后消失，失败时也消失（失败由刷新 toast 报出，
+      不留常驻假加载条）。 -->
+    <div v-if="!overviewLoaded && (overviewLoading || accountLoading)" class="banner info" role="status">
+      <span v-html="ico('info')" />
+      <span>正在加载首页状态…</span>
+    </div>
     <div class="bento">
     <AccountCard
       :account="account"
@@ -329,42 +337,77 @@ async function fullStrm() {
   }
 }
 
+// 3.9.9：进行中的请求复用同一份 promise——刷新点按不再因“已在加载”
+// 被静默丢弃（旧版 early return 无任何反馈），并返回成功/失败供
+// refreshAll 出 toast。两个调用方同时 await 同一份 promise 时，
+// 先完成的 finally 清掉引用不影响另一方（promise 本身已决议）。
+let overviewRequest = null
 async function loadOverview() {
-  if (!api?.get || overviewLoading.value) return
-  overviewLoading.value = true
-  overviewError.value = ""
+  if (!api?.get) return false
+  if (overviewRequest) return overviewRequest
+  overviewRequest = (async () => {
+    overviewLoading.value = true
+    overviewError.value = ""
+    try {
+      const result = await api.get(`plugin/${pluginId}/overview`)
+      if (!result?.success) throw new Error(result?.message || "获取数据失败")
+      overview.value = { ...overview.value, ...(result.data || {}) }
+      overviewLoaded.value = true
+      return true
+    } catch (e) {
+      overviewError.value = e?.message || "获取数据失败"
+      return false
+    } finally {
+      overviewLoading.value = false
+    }
+  })()
   try {
-    const result = await api.get(`plugin/${pluginId}/overview`)
-    if (!result?.success) throw new Error(result?.message || "获取数据失败")
-    overview.value = { ...overview.value, ...(result.data || {}) }
-    overviewLoaded.value = true
-  } catch (e) {
-    overviewError.value = e?.message || "获取数据失败"
+    return await overviewRequest
   } finally {
-    overviewLoading.value = false
+    overviewRequest = null
   }
 }
 
+let accountRequest = null
 async function loadAccount() {
-  if (!api?.get) return
-  accountLoading.value = true
+  if (!api?.get) return false
+  if (accountRequest) return accountRequest
+  accountRequest = (async () => {
+    accountLoading.value = true
+    try {
+      // ui_options?scope=drive 的 data.account：当前网盘的缓存账户快照
+      //（user_my_info / 存储空间，见 AccountCard 注释）。
+      const result = await api.get(`plugin/${pluginId}/ui_options?scope=drive`)
+      const data = result?.data?.data || result?.data || {}
+      if (result?.success === false) throw new Error(result?.message || "获取账户信息失败")
+      account.value = data.account && typeof data.account === "object" ? data.account : {}
+      return true
+    } catch (e) {
+      account.value = { connected: false, error: e?.message || "账户信息加载失败" }
+      return false
+    } finally {
+      accountLoading.value = false
+    }
+  })()
   try {
-    // ui_options?scope=drive 的 data.account：当前网盘的缓存账户快照
-    //（user_my_info / 存储空间，见 AccountCard 注释）。
-    const result = await api.get(`plugin/${pluginId}/ui_options?scope=drive`)
-    const data = result?.data?.data || result?.data || {}
-    if (result?.success === false) throw new Error(result?.message || "获取账户信息失败")
-    account.value = data.account && typeof data.account === "object" ? data.account : {}
-  } catch (e) {
-    account.value = { connected: false, error: e?.message || "账户信息加载失败" }
+    return await accountRequest
   } finally {
-    accountLoading.value = false
+    accountRequest = null
   }
 }
 
-function refreshAll() {
-  void loadOverview()
-  void loadAccount()
+// 3.9.9：刷新状态必须有可见反馈——旧版 fire-and-forget（void 两路），
+// 成功时数据往往不变、失败时 overviewError 只写进模板从不渲染的死状态，
+// 点按后与静默失败无法区分。现 await 两路完成再出 toast：成功
+// “状态已刷新”，失败报出第一条错误。返回布尔值供挂载方判断。
+async function refreshAll() {
+  const [overviewOk, accountOk] = await Promise.all([loadOverview(), loadAccount()])
+  if (overviewOk && accountOk) {
+    notify("状态已刷新")
+    return true
+  }
+  notify(`刷新失败：${overviewError.value || account.value?.error || "请稍后重试"}`, "error")
+  return false
 }
 
 const providerKey = computed(() => String(overview.value.provider?.key || "115"))

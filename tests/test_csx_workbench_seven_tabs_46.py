@@ -302,7 +302,7 @@ class TestSevenTabsStructure(unittest.TestCase):
     def test_version_stays_3_8_2(self):
         # 3.9.8 升版：version.py 唯一事实来源翻到 3.9.8，旧版本不得残留。
         version = _read(VERSION_PY)
-        self.assertIn('"3.9.8"', version)
+        self.assertIn('"3.9.9"', version)
         self.assertNotIn('"3.9.6"', version)
         self.assertNotIn('"3.9.5"', version)
         self.assertNotIn('"3.9.1"', version)

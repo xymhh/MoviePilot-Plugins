@@ -2140,4 +2140,30 @@ watch(
     overflow-y: auto;
   }
 }
+
+/* 3.9.9：窄屏根因修复——原型 @media (max-width:960px) 把 .config-body
+   改纵向（侧栏变顶条、主区独占整宽），但本文件 scoped 的
+   .config-layout{flex-direction:row} 特异度 (0,2,0) 压过原型规则 (0,1,0)，
+   窄屏下布局一直是横向：侧栏 flex:none + width:auto 按内容撑开，
+   6 个不换行导航项 + 计数徽章约 950~1025px，超出约 854px 的弹窗宽度，
+   .config-main（flex:1 1 0 + min-width:0）被挤到 0 宽、overflow:hidden
+   裁掉全部字段与顶栏 → 主区整片空白、返回总览点不到；导航条本身也被
+   弹窗边缘截断（只变高亮、主区不动）。桌面端不受影响（侧栏本就是
+   236px 定宽横向）。本规则与横向规则同特异度、后出现、又在媒体查询内，
+   只在 ≤960px 把纵向接回原型意图。 */
+@media (max-width: 960px) {
+  .config-layout {
+    flex-direction: column;
+  }
+  /* 纵向后主区是第二行：.stage（原型缺 min-height:0）不得把内容高度
+     顶出容器、挤占顶栏与 Dock；顶栏本身不得被压缩、不得被滚动内容盖住。 */
+  .config-main-body {
+    min-height: 0;
+  }
+  .config-main-header {
+    flex: none;
+    position: relative;
+    z-index: 5;
+  }
+}
 </style>

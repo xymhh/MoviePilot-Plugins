@@ -22,7 +22,7 @@
       <div class="app-ico" v-html="ico('cloud')" />
       <div class="titles">
         <h1>
-          {{ title }}
+          <span class="csx-title-text">{{ title }}</span>
           <span v-if="enabled" class="badge green">已启用</span>
         </h1>
         <div v-if="subtitle" class="sub">{{ subtitle }}</div>
@@ -95,6 +95,10 @@ defineExpose({ scrollBodyToTop })
   width: 100%;
   height: 100%;
   max-height: 100%;
+  /* 3.9.9：宿主弹窗内容盒比视口窄时，窗壳不得被内容最小宽顶宽——
+     顶栏/Dock 的可见宽以此为准，否则 Dock 滚动触发不了、末尾按钮
+     落在视口外被裁（手机 886×1920 复现 (4)）。 */
+  min-width: 0;
 }
 
 /* 原型 .dock 的按钮不换行：footer slot 里的按钮在 390px 窄屏下也不
