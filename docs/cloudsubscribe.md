@@ -1,6 +1,6 @@
 # 网盘订阅助手（CloudSubscribeX）使用指南
 
-> 版本：X（MoviePilot v3）。本指南按当前代码行为编写，不照搬上游旧版指南。
+> 版本：X（MoviePilot v3）。本指南按当前代码行为编写。
 
 ## 这是什么
 
