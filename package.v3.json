@@ -78,7 +78,7 @@
     "author": "xymhh",
     "level": 1,
     "release": true,
-    "system_version": ">=3.2.12",
+    "system_version": ">=3.0.0",
     "history": {
       "v3.1.1": "基于 DDSRem 3.1.0 的自用构建改名：插件 ID 由 P115StrmHelper 改为 P115StrmHelperX，与原插件彻底解耦，避免市场装混；首次启动自动从旧插件迁移配置、数据与同步数据库（停用状态，需手动启用）。修复同步服务停止死锁——生活事件监控线程在一次拉取内逐条处理事件时不响应停止信号，停止等待 25 秒超时后服务永久拒绝新任务且重载无法恢复；本次在拉取循环中增加停止检查，停止失败时清除停止标志。",
       "v3.1.2": "修复 Emby 媒体信息推送必 500：/emby/Items/SyncMediaInfo 只接受单个 UpdateItem 对象，而媒体信息中心在多版本时返回 list，原样 POST 触发反序列化异常（SerializationException: expecting 'UpdateItem', got '[{...}]'），导致 STRM 生成后 Emby 条目长期没有媒体信息。现于推送前归一化：list 取首项，非 dict 则跳过并告警。",
