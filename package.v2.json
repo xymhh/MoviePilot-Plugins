@@ -434,5 +434,21 @@
       "v1.31.7": "重复扫描页三处原生确认框换成 MP 原生对话框：单组删除、批量删除同视频组、一键还原全部改用共享 ConfirmDialog（Vuetify v-dialog），文案一字未动，确认按钮执行中转圈防重复点、执行中不可点外部关闭；取消只关框不调接口。云端浏览器点不了原生确认框的问题解决，还原可由自动化执行。后端、接口、配置一字未动。前端构建 6.34s 确定性校验通过，全量 pytest 2981 / unittest 2869 通过。"
     },
     "v3": false
+  },
+  "P115StrmHelperX": {
+    "name": "115网盘STRM助手 X",
+    "description": "115网盘STRM生成一条龙服务",
+    "labels": "云盘",
+    "version": "3.1.3",
+    "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Frontend/refs/heads/v2/src/assets/images/misc/u115.png",
+    "author": "xymhh",
+    "level": 1,
+    "release": true,
+    "system_version": ">=3.2.12",
+    "history": {
+      "v3.1.1": "基于 DDSRem 3.1.0 的自用构建改名：插件 ID 由 P115StrmHelper 改为 P115StrmHelperX，与原插件彻底解耦，避免市场装混；首次启动自动从旧插件迁移配置、数据与同步数据库（停用状态，需手动启用）。修复同步服务停止死锁——生活事件监控线程在一次拉取内逐条处理事件时不响应停止信号，停止等待 25 秒超时后服务永久拒绝新任务且重载无法恢复；本次在拉取循环中增加停止检查，停止失败时清除停止标志。",
+      "v3.1.2": "修复 Emby 媒体信息推送必 500：/emby/Items/SyncMediaInfo 只接受单个 UpdateItem 对象，而媒体信息中心在多版本时返回 list，原样 POST 触发反序列化异常（SerializationException: expecting 'UpdateItem', got '[{...}]'），导致 STRM 生成后 Emby 条目长期没有媒体信息。现于推送前归一化：list 取首项，非 dict 则跳过并告警。",
+      "v3.1.3": "修复「媒体库存在同名文件，且质量更好」时的死循环：MP 对覆盖跳过路径用 (路径, storage) 精确查旧成功记录，而历史里旧记录存的是显示名（115网盘Plus）、新任务用规范实例 ID（storage-…），查不到返回 None，插件原样上报后触发「整理历史暂存失败」，pending 项每 15 秒回放。现结算阶段在 stage_history 返回 None 时按路径用「当前 storage + 显示名/类型/ID」候选重查 prior，找到即正常结算，不再回放。"
+    }
   }
 }
