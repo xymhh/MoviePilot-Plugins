@@ -14,9 +14,8 @@ on:
         type: choice
         options:
           - plugins
-          - plugins.v2
           - plugins.v3
-        default: 'plugins.v2'
+        default: 'plugins.v3'
       # 手动输入要打包的插件ID
       plugin_id:
         description: '请输入 package.json 中的插件 ID (例如: AutoSignIn)'
@@ -41,7 +40,6 @@ on:
     paths:
       - 'package*.json'
       - 'plugins/**'
-      - 'plugins.v2/**'
       - 'plugins.v3/**'
       - '.github/workflows/plugins-release.yml'
 
@@ -166,7 +164,7 @@ jobs:
           fi
 
           # dist 落点因前端而异：npm 前端构建到 frontend/{id}/dist，
-          # pnpm 前端（网盘订阅助手）的 vite outDir 直接指向 plugins.v2/{id}/dist。
+          # pnpm 前端（网盘订阅助手）的 vite outDir 直接指向 plugins.v3/{id}/dist。
           # 两种都要能打包，所以按实际存在位置处理，并断言至少有一处产物。
           if [ -d "${FRONTEND_DIR}/dist" ]; then
             echo "Copying dist to ${PLUGIN_DIR}/dist/..."
@@ -195,7 +193,7 @@ jobs:
           #   "notes": "这里是 v1.0.0 版本的更新内容",
           #   "tag_name": "AutoSignIn_v1.0.0",
           #   "archive_base": "autosignin_v1.0.0",
-          #   "backend_worker_path": "plugins.v2",
+          #   "backend_worker_path": "plugins.v3",
           #   "backend_path": "autosignin",
           # }
 
