@@ -37,8 +37,6 @@ https://github.com/xymhh/MoviePilot-Plugins
 
 刷新市场后搜索“网盘订阅助手”或“115网盘STRM助手 X”安装。从旧插件 `CloudSubscribe` 迁移过来的配置，首次启动会自动复制（`enabled` 会被强制置为 `False`，需手动启用）。
 
-> 旧版本说明：V2 历史实现仍保留在 `plugins.v2/`，清单见 [`package.v2.json`](package.v2.json)（CloudSubscribeX 1.36.1，适用 ≥ 2.14.6），供仍在用 MoviePilot v2 的用户安装。V3 用户请安装 v3 版本，不要混用。
-
 ## 使用
 
 使用指南见 [`docs/cloudsubscribe.md`](docs/cloudsubscribe.md)：运转流程、必填配置、网盘与搜索源设置、STRM 与整理、TG 频道监控、常见问题。指南按 CloudSubscribeX 的当前行为编写。
@@ -52,16 +50,13 @@ MoviePilot-Plugins/
 ├── plugins.v3/          # MoviePilot v3 插件（当前版本）
 │   ├── cloudsubscribex/ # 网盘订阅助手（CloudSubscribeX）
 │   └── p115strmhelperx/ # 115网盘STRM助手 X（P115StrmHelperX）
-├── plugins.v2/          # MoviePilot v2 历史实现（仅维护，不再加新功能）
-│   ├── cloudsubscribex/ # X 1.36.1
 ├── frontend/            # 插件前端源码（Vue 模块联邦）
 ├── icons/               # 插件图标
 ├── tests/               # 插件测试
-├── scripts/             # lint、版本等价性校验等脚本
+├── scripts/             # lint、前端入口检查等脚本
 ├── docs/                # 用户指南与开发过程文档
 ├── package.v3.json      # v3 插件市场清单（版本、更新记录）
-├── package.v2.json      # v2 历史清单
-└── .github/workflows/   # lint、测试与自动发布
+└── .github/workflows/   # lint 与自动发布
 ```
 
 插件目录含 `__init__.py`（入口与元数据）、`version.py`（`VERSION`，`plugin_version` 引用它，不硬编码）、`pyproject.toml`（v3 依赖）与 `dist/`（前端构建产物）；CloudSubscribeX 的目录另有 `README.md`（源码目录说明）。
@@ -70,8 +65,7 @@ MoviePilot-Plugins/
 
 - 发布一个版本时，版本号必须同时更新三处：插件 `version.py` 里的 `VERSION`（`__init__.py` 的 `plugin_version = VERSION`）、`package.v3.json` 里该插件的 `version`、以及 `package.v3.json` 里对应版本的 `history`（最新一条置顶，按语义版本降序）。
 - 发布标签为 `<插件ID>_v<版本>`，例如 `CloudSubscribeX_v3.9.13`、`P115StrmHelperX_v3.1.3`；压缩包为 `<小写目录>_v<版本>.zip`，例如 `cloudsubscribex_v3.9.13.zip`。改动 `package.v3.json` 即触发自动发布。
-- V2 历史实现不再加新功能；修 V2 只改 `plugins.v2/` 与 `package.v2.json`，不要反向改坏 V3 实现。V2 的 CloudSubscribeX 条目已声明 `"v3": false`，V3 宿主不会回退加载它。
-- **版本规则**：V3 插件用 3.x.x，初始版本 3.0.0，不按“旧代主版本 +1”算；版本唯一来源是插件 `version.py` 里的 `VERSION`，`__init__.py` 写 `plugin_version = VERSION`，不硬编码；发布脚本 `.github/scripts/get_plugin_meta.py` 也是先读 `version.py`，读不到才回退到 `plugin_version`，并在检测发布时比对源码版本与清单版本，不一致就报错。V3 的 `history` 只记 V3 自己的发布线，不抄 V2 的旧记录（V2 的记录留在 `package.v2.json` 里）。`system_version` 是宿主最低版本，不是插件版本。跟这套规则冲突的旧门禁脚本 `check_plugin_versions.py` 和 `verify_plugin_versions.py` 都已删除，仓库里不再有独立的版本门禁脚本。
+- **版本规则**：V3 插件用 3.x.x，初始版本 3.0.0，不按“旧代主版本 +1”算；版本唯一来源是插件 `version.py` 里的 `VERSION`，`__init__.py` 写 `plugin_version = VERSION`，不硬编码；发布脚本 `.github/scripts/get_plugin_meta.py` 也是先读 `version.py`，读不到才回退到 `plugin_version`，并在检测发布时比对源码版本与清单版本，不一致就报错。V3 的 `history` 只记 V3 自己的发布线。`system_version` 是宿主最低版本，不是插件版本。跟这套规则冲突的旧门禁脚本 `check_plugin_versions.py` 和 `verify_plugin_versions.py` 都已删除，仓库里不再有独立的版本门禁脚本。
 - 开发过程文档（方案、验收、复盘）见 [`docs/`](docs/)，索引见 [`docs/README.md`](docs/README.md)。这些是开发记录，不是用户指南。
 
 ## 文档

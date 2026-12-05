@@ -31,7 +31,6 @@ GLOBAL_SELECTOR_PATTERN = re.compile(
 
 PACKAGE_BY_GENERATION = {
     "plugins": "package.json",
-    "plugins.v2": "package.v2.json",
     "plugins.v3": "package.v3.json",
 }
 
