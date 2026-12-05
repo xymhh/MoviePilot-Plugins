@@ -771,6 +771,13 @@ class P115Api:
         """
         严格获取文件或目录，无法确认状态时抛出存储查询异常
 
+        严格查询永远现场确认，不读 id/item 正缓存：正缓存是 30 分钟 TTL
+        的陈旧项，不能证明目标存在。MP 整理链的覆盖判定与 move() 的落地
+        核对都靠这条区分“不存在”和“查不出来”；读缓存会把没移动成功报成
+        成功（此前 move() 先写缓存再用 get_item 核对，等于自己证明自己，
+        整理记录写成功但源文件还在，转存永远清不掉）。与 CloudSubscribeX
+        驱动 3.7.8 的做法一致。
+
         :param path (Path): 文件或目录路径
 
         :return FileItem: 文件项，确认不存在时返回 None
@@ -778,10 +785,6 @@ class P115Api:
         :raises StorageQueryError: 网络、限流或接口异常导致无法确认文件状态
         """
         try:
-            cached_item = self._get_cached_item(path)
-            if cached_item:
-                return cached_item
-
             self._get_item_rate_limiter.acquire()
             return self._query_item(path)
         except (FileNotFoundError, NotADirectoryError):
@@ -1999,8 +2002,26 @@ class P115Api:
                         },
                     )
 
-            new_item = self.get_item(new_path)
+            # 落地核对必须用严格查询：上面刚把新路径写进正缓存，
+            # 用 get_item 查等于自己证明自己——没移动成功也会报成功，
+            # 整理记录写成功但源文件还在，转存永远清不掉。
+            # （与 CloudSubscribeX 驱动 move() 的做法一致。）
+            try:
+                new_item = self.get_item_strict(new_path)
+            except StorageQueryError as e:
+                logger.error(f"【P115DiskX】移动后无法确认目标: {new_path} - {e}")
+                return False
             if not new_item:
+                logger.error(f"【P115DiskX】移动后目标不存在: {new_path}")
+                return False
+            if (
+                fileitem.size is not None and new_item.size is not None
+                and int(fileitem.size) != int(new_item.size)
+            ):
+                logger.error(
+                    f"【P115DiskX】移动后大小不一致: {new_path} "
+                    f"源 {fileitem.size}，目标 {new_item.size}"
+                )
                 return False
             if new_item.name != new_name and not self.rename(new_item, new_name):
                 return False
