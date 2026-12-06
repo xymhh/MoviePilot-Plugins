@@ -21,6 +21,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+# MP2 线已停发（2026-12-06 删 package.v2.json）：本文件同时断言 v2 清单，随 v2 一起退役。
+if not (REPO_ROOT / "package.v2.json").is_file():
+    raise unittest.SkipTest("MP2 线已停发，package.v2.json 已删除")
+
 REMOVED_V3_DIRS = (
     "plugins.v3/cloudsubscribelite",
     "plugins.v3/p115diskx",

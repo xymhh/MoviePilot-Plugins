@@ -577,6 +577,10 @@ class TestModuleAndConfig(unittest.TestCase):
             self.assertIn(key, module)
             self.assertTrue(callable(module[key]))
 
+    @unittest.skipUnless(
+        os.path.exists(os.path.join(REPO_ROOT, "package.v2.json")),
+        "MP2 线已停发，package.v2.json 已删除",
+    )
     def test_version_is_1_11_0(self):
         module = _load_plugin_module()
         self.assertEqual(module.CloudSubscribeX.plugin_version, "1.36.1")

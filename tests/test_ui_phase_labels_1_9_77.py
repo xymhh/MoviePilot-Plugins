@@ -14,6 +14,10 @@ import unittest
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
 
+# MP2 线已停发（2026-12-06 删 package.v2.json）：本文件断言 v2 源码与清单，随 v2 一起退役。
+if not os.path.exists(os.path.join(project_root, "package.v2.json")):
+    raise unittest.SkipTest("MP2 线已停发，package.v2.json 已删除")
+
 TASK_UTILS = "frontend/cloudsubscribex/src/utils/taskUtils.js"
 INIT = "plugins.v2/cloudsubscribex/__init__.py"
 PACKAGE = "package.v2.json"
