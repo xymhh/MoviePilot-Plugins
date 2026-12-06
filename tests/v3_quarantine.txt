@@ -56,7 +56,6 @@ test_organize_strm_api_phase_c.py	# 27 passed in 35.84s
 test_p0_defaults.py	# 1 failed, 5 passed in 6.82s
 test_p115_upload_oss2_1_12_9.py	# 10 failed in 3.75s
 test_p115_upload_oss2_fallback_1_12_13.py	# 4 failed in 2.30s
-test_p115_upload_retry_1_12_0.py	# 4 failed in 2.72s
 test_pansou_mobile_cloud_type.py	# 2 failed, 13 passed in 2.75s
 test_platform_compatibility.py	# 2 failed, 8 passed in 16.83s
 test_rapid_miss_abort.py	# 1 error in 2.89s
@@ -100,7 +99,6 @@ test_unaired_undated_and_skip_reason_1_27_1.py	# 1 error in 4.46s
 test_upgrade_replace_step_1_29_1.py	# 1 error in 5.58s
 test_upload_heartbeat_streaming_poster_1_18_3.py	# 1 error in 3.91s
 test_upload_progress_1_12_18.py	# 1 error in 2.79s
-test_upload_proxy_1_9_78.py	# 6 failed, 2 passed, 3 errors in 2.38s
 test_upload_proxy_owner_1_9_84.py	# 4 passed, 5 errors in 2.21s
 test_yun139_caiyun_share.py	# 8 failed, 9 passed in 0.89s
 test_yun139_share_node_keys.py	# 8 failed in 0.67s

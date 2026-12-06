@@ -1,206 +1,119 @@
-"""1.12.0 驱动层上传重传单测。
+"""115 写操作重试门（v3）：``driver/p115/retry.guarded_call``。
 
-固定契约（凡人修仙传 S01E200 的教训：p115oss 分片上传没有重试，
-服务端收到的分块 md5 与客户端算出的不一致、两次失败在不同分块，
-一次失败就杀死整个任务）：
-
-1. 第 1 次失败、第 2 次成功 → 返回 True，客户端调 2 次，SHA1 只算 1 次；
-2. 3 次都失败 → 返回 False，客户端调 3 次，last_error 是拆包后的原错；
-3. 第 1 次成功 → 客户端只调 1 次，不睡觉；
-4. 客户端未初始化 → 返回 False，不调客户端、不睡觉；
-5. 退避按 2 秒、4 秒指数递增（±20% 抖动，见统一重试策略表）。
+v2 的 ``P115UploadService`` 整文件重传已随上传分支删除；v3 由 driver 的
+``guarded_call`` 统一做：熔断检查 → pacing 调用 → 429 按表退避重试 →
+熔断记账。本文件锁定调用次数、异常传播与熔断记账。
 """
 
 import os
 import sys
-import tempfile
 import unittest
-from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from plugin_env import (
-    OwnerDelegator,
-    load_module,
-    register_mock,
-    register_module,
-)
+from plugin_env import load_module, register_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v3")
-if plugins_v2_path not in sys.path:
-    sys.path.insert(0, plugins_v2_path)
+plugin_dir = os.path.join(project_root, "plugins.v3", "cloudsubscribex")
+if plugin_dir not in sys.path:
+    sys.path.insert(0, os.path.dirname(plugin_dir))
 
+for name, path in (
+    ("cloudsubscribex", plugin_dir),
+    ("cloudsubscribex.driver", os.path.join(plugin_dir, "driver")),
+    ("cloudsubscribex.driver.p115", os.path.join(plugin_dir, "driver", "p115")),
+):
+    package = register_module(name, package=True)
+    package.__path__ = [path]
 
-def _plugin_dir(*parts):
-    return os.path.join(plugins_v2_path, "cloudsubscribex", *parts)
-
-
-def _register_real_package(name, path):
-    module = register_module(name, package=True)
-    module.__path__ = [path]
-    return module
-
-
-register_module("app", package=True)
-register_module("app.core", package=True)
-register_mock("app.core.cache", TTLCache=MagicMock())
-register_module("app.utils", package=True)
-register_mock("app.utils.string", StringUtils=MagicMock())
-register_mock("app.log", logger=MagicMock())
-
-_register_real_package("cloudsubscribex", _plugin_dir())
-_core_pkg = _register_real_package("cloudsubscribex.core", _plugin_dir("core"))
-_core_pkg.OwnerDelegator = OwnerDelegator
-_register_real_package("cloudsubscribex.drive", _plugin_dir("drive"))
-_register_real_package("cloudsubscribex.drive.p115", _plugin_dir("drive", "p115"))
-_register_real_package("cloudsubscribex.utils", _plugin_dir("utils"))
-register_mock(
-    "cloudsubscribex.utils.cache",
-    create_platform_ttl_cache=MagicMock(return_value=MagicMock()),
+retry_module = load_module(
+    "cloudsubscribex.driver.p115.retry",
+    "plugins.v3/cloudsubscribex/driver/p115/retry.py",
 )
 
-p115_files_module = register_module(
-    "cloudsubscribex.drive.p115.files", package=True
-)
-p115_files_module.P115DirectoryReader = MagicMock()
-p115_files_module.P115FileService = MagicMock()
 
-load_module(
-    "cloudsubscribex.core.error_text",
-    "plugins.v3/cloudsubscribex/core/error_text.py",
-)
-upload_module = load_module(
-    "cloudsubscribex.upload.service",
-    "plugins.v3/cloudsubscribex/upload/service.py",
-)
-
-from p115oss.upload import MultipartUploadAbort  # noqa: E402
-
-FAKE_USER_KEY = "FAKEUSERKEY0123456789ABCDEF0123"
-UPLOAD_PARAMS = {
-    "pid": 3538356044075894093,
-    "filename": "05.mkv",
-    "filesha1": "8BC9718D179B4F83343A595713A631DC842BDAFA",
-    "filesize": 3239498038,
-    "user_id": 101991011,
-    "user_key": FAKE_USER_KEY,
-    "partsize": 16777216,
-    "callback": {},
-    "upload_id": "",
-}
+def _paced(func, *args, **kwargs):
+    return func(*args, **kwargs)
 
 
-def _abort_with_cause(cause):
-    try:
-        raise MultipartUploadAbort(dict(UPLOAD_PARAMS)) from cause
-    except MultipartUploadAbort as error:
-        return error
+class _Breaker:
+    def __init__(self, allowed=True):
+        self.allowed = allowed
+        self.failures = 0
+        self.successes = 0
+
+    def can_upload(self):
+        return self.allowed
+
+    def record_failure(self):
+        self.failures += 1
+
+    def record_success(self):
+        self.successes += 1
 
 
-_NO_CLIENT = object()
-
-
-class P115UploadRetryTests(unittest.TestCase):
+class GuardedCallTests(unittest.TestCase):
     def setUp(self):
-        self._saved = {
-            "P115_AVAILABLE": upload_module.P115_AVAILABLE,
-            "P115OSS_AVAILABLE": upload_module.P115OSS_AVAILABLE,
-            "OSS2_AVAILABLE": upload_module.OSS2_AVAILABLE,
-            "check_response": getattr(upload_module, "check_response", None),
-        }
-        upload_module.P115_AVAILABLE = True
-        upload_module.P115OSS_AVAILABLE = False
-        # 1.12.9 起 upload_file 默认走 oss2 自管分片；这里钉死回退路子
-        # （p115oss），只测外层整文件重传契约——分片级重试另有专测。
-        upload_module.OSS2_AVAILABLE = False
-        upload_module.check_response = MagicMock()
-        self.addCleanup(self._restore)
-
-    def _restore(self):
-        for key, value in self._saved.items():
-            setattr(upload_module, key, value)
-
-    def _make_service(self, upload_side_effect, client=_NO_CLIENT):
-        if client is _NO_CLIENT:
-            client = MagicMock()
-            client.upload_file.side_effect = upload_side_effect
-        self._client = client
-        owner = OwnerDelegator(SimpleNamespace(
-            client=client,
-            _target_file_cache=MagicMock(),
-            _get_component=lambda _component: MagicMock(),
-            _rate_limited_call=lambda func, *args, **kwargs: func(*args, **kwargs),
-        ))
-        directory_reader = upload_module.P115DirectoryReader
-        directory_reader.return_value.resolve_directory.return_value = (
-            SimpleNamespace(checked=True, directory_id=42)
+        patcher = patch.object(retry_module.time, "sleep")
+        self.sleep = patcher.start()
+        self.addCleanup(patcher.stop)
+        delay_patcher = patch.object(
+            retry_module, "retry_delay", return_value=0.0
         )
-        return upload_module.P115UploadService(owner)
+        delay_patcher.start()
+        self.addCleanup(delay_patcher.stop)
 
-    def test_retry_once_then_succeeds(self):
-        cause = OSError(5, "the server side failed to submit data")
-        service = self._make_service([
-            _abort_with_cause(cause),
-            MagicMock(return_value={"ok": True}),
-        ])
-        sha1_spy = MagicMock(
-            wraps=service._file_sha1, return_value="A" * 40
-        )
-        # _file_sha1 是 staticmethod，普通赋值会被 OwnerDelegator 委托
-        # 到宿主上、桩不上服务实例；object.__setattr__ 才能桩住。
-        object.__setattr__(service, "_file_sha1", sha1_spy)
-        with tempfile.TemporaryDirectory() as tempdir:
-            source = Path(tempdir) / "05.mkv"
-            source.write_bytes(b"0123456789")
-            with patch.object(upload_module.time, "sleep") as mock_sleep:
-                self.assertTrue(service.upload_file(str(source), "/"))
-            # 整文件第 1 次失败后退避 2 秒 ±20% 抖动。
-            mock_sleep.assert_called_once()
-            self.assertAlmostEqual(mock_sleep.call_args[0][0], 2.0, delta=0.45)
-        self.assertEqual(self._client.upload_file.call_count, 2)
-        self.assertEqual(sha1_spy.call_count, 1)
-        self.assertEqual(service.last_error, "")
+    def test_success_first_try_no_retry(self):
+        func = MagicMock(return_value={"state": True})
+        breaker = _Breaker()
+        result = retry_module.guarded_call(breaker, _paced, func, "x")
+        self.assertEqual(result, {"state": True})
+        self.assertEqual(func.call_count, 1)
+        self.assertEqual(breaker.successes, 1)
+        self.assertEqual(breaker.failures, 0)
+        self.sleep.assert_not_called()
 
-    def test_three_failures_give_up(self):
-        cause = OSError(5, "the server side failed to submit data")
-        service = self._make_service(_abort_with_cause(cause))
-        with tempfile.TemporaryDirectory() as tempdir:
-            source = Path(tempdir) / "05.mkv"
-            source.write_bytes(b"0123456789")
-            with patch.object(upload_module.time, "sleep") as mock_sleep:
-                self.assertFalse(service.upload_file(str(source), "/"))
-            # 整文件退避 2 秒、4 秒指数递增，各 ±20% 抖动。
-            delays = [call.args[0] for call in mock_sleep.call_args_list]
-            self.assertEqual(len(delays), 2)
-            self.assertAlmostEqual(delays[0], 2.0, delta=0.45)
-            self.assertAlmostEqual(delays[1], 4.0, delta=0.85)
-        self.assertEqual(self._client.upload_file.call_count, 3)
-        self.assertIn("the server side failed", service.last_error)
-        self.assertNotIn(FAKE_USER_KEY, service.last_error)
+    def test_ordinary_failure_is_not_retried(self):
+        func = MagicMock(side_effect=OSError("disk error"))
+        breaker = _Breaker()
+        with self.assertRaisesRegex(OSError, "disk error"):
+            retry_module.guarded_call(breaker, _paced, func)
+        self.assertEqual(func.call_count, 1)
+        self.assertEqual(breaker.failures, 1)
+        self.assertEqual(breaker.successes, 0)
 
-    def test_first_try_success_no_sleep(self):
-        service = self._make_service(
-            MagicMock(return_value={"ok": True})
-        )
-        with tempfile.TemporaryDirectory() as tempdir:
-            source = Path(tempdir) / "05.mkv"
-            source.write_bytes(b"0123456789")
-            with patch.object(upload_module.time, "sleep") as mock_sleep:
-                self.assertTrue(service.upload_file(str(source), "/"))
-            mock_sleep.assert_not_called()
-        self.assertEqual(self._client.upload_file.call_count, 1)
+    def test_429_retries_until_success(self):
+        func = MagicMock(side_effect=[RuntimeError("429"), {"state": True}])
+        breaker = _Breaker()
+        result = retry_module.guarded_call(breaker, _paced, func, max_attempts=3)
+        self.assertEqual(result, {"state": True})
+        self.assertEqual(func.call_count, 2)
+        self.sleep.assert_called_once_with(0.0)
+        self.assertEqual(breaker.successes, 1)
+        self.assertEqual(breaker.failures, 0)
 
-    def test_client_not_initialized_no_retry(self):
-        service = self._make_service(None, client=None)
-        with tempfile.TemporaryDirectory() as tempdir:
-            source = Path(tempdir) / "05.mkv"
-            source.write_bytes(b"0123456789")
-            with patch.object(upload_module.time, "sleep") as mock_sleep:
-                self.assertFalse(service.upload_file(str(source), "/"))
-            mock_sleep.assert_not_called()
-        self.assertIn("客户端未初始化", service.last_error)
+    def test_429_exhausted_raises_last_error(self):
+        func = MagicMock(side_effect=RuntimeError("429 forever"))
+        breaker = _Breaker()
+        with self.assertRaisesRegex(RuntimeError, "429 forever"):
+            retry_module.guarded_call(breaker, _paced, func, max_attempts=3)
+        self.assertEqual(func.call_count, 3)
+        self.assertEqual(breaker.failures, 1)
+
+    def test_open_breaker_skips_call(self):
+        func = MagicMock(return_value={"state": True})
+        breaker = _Breaker(allowed=False)
+        with self.assertRaisesRegex(RuntimeError, "熔断器开启中"):
+            retry_module.guarded_call(breaker, _paced, func)
+        func.assert_not_called()
+        self.assertEqual(breaker.failures, 0)
+        self.assertEqual(breaker.successes, 0)
+
+    def test_none_breaker_still_retries_429(self):
+        func = MagicMock(side_effect=[RuntimeError("429"), {"state": True}])
+        result = retry_module.guarded_call(None, _paced, func, max_attempts=2)
+        self.assertEqual(result, {"state": True})
+        self.assertEqual(func.call_count, 2)
 
 
 if __name__ == "__main__":
