@@ -13,6 +13,7 @@ from apscheduler.triggers.combining import OrTrigger
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+
 from fastapi import Depends
 
 from ..delegation import OwnerDelegator
@@ -33,6 +34,21 @@ from ..config_normalize import clamp_organize_schedule_interval_hours
 from ...emby.proxy import emby_proxy_status, restart_emby_proxy
 from ...telemetry import get_telemetry_status
 
+
+def _tz_aware_cron(expr: str) -> CronTrigger:
+    """把 crontab 表达式构造成带宿主 TZ 的 CronTrigger。
+
+    所有定时服务统一走这里：避免「签到按 settings.TZ、订阅按系统时区」漂移。
+    宿主 TZ 非法时回退系统时区并告警，不让插件加载失败。
+    """
+    try:
+        tz = pytz.timezone(str(getattr(settings, "TZ", "") or ""))
+    except Exception as error:  # noqa: BLE001 - 时区配置错误不能阻断插件加载
+        logger.warning(f"无效时区配置 {getattr(settings, 'TZ', '')!r}，定时任务回退系统时区：{error}")
+        tz = None
+    if tz is None:
+        return CronTrigger.from_crontab(expr)
+    return CronTrigger.from_crontab(expr, timezone=tz)
 
 class _WorkflowActionHandler(dict):
     """兼顾动作执行与 FastAPI 动作列表序列化。"""
@@ -885,7 +901,7 @@ class MoviePilotRegistration(OwnerDelegator):
             services.append({
                 "id": "CloudSubscribe_AutoSubscribe",
                 "name": "榜单自动订阅服务",
-                "trigger": CronTrigger.from_crontab(self._auto_subscribe_cron),
+                "trigger": _tz_aware_cron(self._auto_subscribe_cron),
                 "func": self.run_auto_subscribe,
                 "kwargs": {},
             })
@@ -895,7 +911,7 @@ class MoviePilotRegistration(OwnerDelegator):
                 services.append({
                     "id": "CloudSubscribe",
                     "name": "网盘订阅助手服务",
-                    "trigger": CronTrigger.from_crontab(self._cron),
+                    "trigger": _tz_aware_cron(self._cron),
                     "func": self.sync_subscribes,
                     "kwargs": {}
                 })
@@ -904,7 +920,7 @@ class MoviePilotRegistration(OwnerDelegator):
                 services.append({
                     "id": "CloudSubscribe",
                     "name": "网盘订阅助手服务",
-                    "trigger": CronTrigger.from_crontab("0 18-23 * * *"),
+                    "trigger": _tz_aware_cron("0 18-23 * * *"),
                     "func": self.sync_subscribes,
                     "kwargs": {}
                 })
@@ -912,7 +928,7 @@ class MoviePilotRegistration(OwnerDelegator):
             services.append({
                 "id": "CloudSubscribe",
                 "name": "网盘订阅助手服务",
-                "trigger": CronTrigger.from_crontab("0 18-23 * * *"),
+                "trigger": _tz_aware_cron("0 18-23 * * *"),
                 "func": self.sync_subscribes,
                 "kwargs": {}
             })
@@ -1045,7 +1061,7 @@ class MoviePilotRegistration(OwnerDelegator):
                 services.append({
                     "id": "CloudSubscribe_ShareStrmSync",
                     "name": "分享 STRM 定时同步",
-                    "trigger": CronTrigger.from_crontab(cron),
+                    "trigger": _tz_aware_cron(cron),
                     "func": self._run_scheduled_task,
                     "func_kwargs": {"task": "share_strm_sync"},
                     "kwargs": {},
@@ -1058,7 +1074,7 @@ class MoviePilotRegistration(OwnerDelegator):
                 services.append({
                     "id": "CloudSubscribe_ShareStrmCleanup",
                     "name": "分享 STRM 失效清理",
-                    "trigger": CronTrigger.from_crontab(cron),
+                    "trigger": _tz_aware_cron(cron),
                     "func": self._run_scheduled_task,
                     "func_kwargs": {"task": "share_strm_cleanup"},
                     "kwargs": {},

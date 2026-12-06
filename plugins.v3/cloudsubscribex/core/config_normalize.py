@@ -20,7 +20,35 @@ import datetime
 import re
 from typing import Any, Dict, Optional
 
+
 from app.log import logger
+
+#: 已退役配置键 -> 迁移目标（None 表示无替代，仅丢弃）。
+#: 丢弃时告警一次，避免用户改了旧键却不知道不生效（见 docs/plan/2026-12-06-...）。
+DEPRECATED_KEY_MIGRATIONS: dict[str, str | None] = {
+    "block_platform_downloads": "platform_download_policy",
+    "takeover_platform_downloads": "platform_download_policy",
+    "unblock_start_time": "（已退役，无替代）",
+    "unblock_end_time": "（已退役，无替代）",
+    "quality_prefer_enabled": "（已退役，无替代）",
+    "organize_source_path": "organize_staging_path",
+    "organize_after_transfer": "organize_after_upload",
+    "cs_lite_mode": "（已退役，无替代）",
+    "notify_template_organize": "（已退役，无替代）",
+    "organize_schedule_cron": "organize_schedule_interval_hours",
+}
+#: 已告警过的键（模块级，避免每次 normalize 刷屏）；纯函数外的唯一副作用。
+_WARNED_DEPRECATED_KEYS: set = set()
+
+
+def _warn_deprecated_key(key: str) -> None:
+    """废弃键丢弃时告警一次；同一进程内同键只告警一次。"""
+    if key in _WARNED_DEPRECATED_KEYS:
+        return
+    _WARNED_DEPRECATED_KEYS.add(key)
+    target = DEPRECATED_KEY_MIGRATIONS.get(key) or "（已退役，无替代）"
+    logger.warning(f"插件配置键 {key!r} 已退役，已忽略；请改用 {target}。")
+
 
 #: 整理定时改间隔（3.8.0）：新键 organize_schedule_interval_hours（小时）。
 ORGANIZE_SCHEDULE_INTERVAL_DEFAULT = 24
@@ -211,6 +239,8 @@ def normalize_plugin_config(config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             # 静默丢弃，不再写回、也不进运行期 _notify_templates。
             "notify_template_organize",
     ):
+        if deprecated_key in config:
+            _warn_deprecated_key(deprecated_key)
         config.pop(deprecated_key, None)
     if "platform_download_policy" in config:
         policy = str(config.get("platform_download_policy") or "block").strip().lower()

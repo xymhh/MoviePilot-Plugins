@@ -288,7 +288,7 @@ class CloudSubscribeX(_PluginBase):
     _search_circuit_breaker_enabled: bool = True
     _search_circuit_breaker_threshold: int = 3
     _search_circuit_breaker_cooldown: int = 60
-    _checkin_cron: str = "0 8 * * *"
+    _checkin_cron: str = "10 8 * * *"
     _checkin_auto_retry: bool = True
     _checkin_retry_count: int = 2
 
@@ -2365,7 +2365,7 @@ class CloudSubscribeX(_PluginBase):
         if self._subscribe_filter_mode == "include":
             logger.info(f"订阅过滤模式：指定模式，仅处理 {len(self._include_subscribes)} 个勾选订阅")
 
-        self._checkin_cron = str(config.get("checkin_cron") or "0 8 * * *").strip()
+        self._checkin_cron = str(config.get("checkin_cron") or "10 8 * * *").strip()
         self._checkin_auto_retry = bool(config.get("checkin_auto_retry", True))
         self._checkin_retry_count = max(1, min(10, int(config.get("checkin_retry_count", 2) or 2)))
 
