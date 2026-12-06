@@ -36,7 +36,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -65,7 +65,7 @@ install_app_mocks(
     "cloudsubscribex.search", "cloudsubscribex.search.magnet",
     "cloudsubscribex.search.types", "cloudsubscribex.search.matching",
     "cloudsubscribex.search.cache",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription",
     "cloudsubscribex.utils", "cloudsubscribex.utils.cache",
@@ -76,17 +76,17 @@ sync_siblings = (
     "retry", "rule_scoring", "subtitles", "television", "upgrade", "utils",
 )
 for _name in sync_siblings:
-    install_app_mocks(f"cloudsubscribex.handlers.sync.{_name}")
+    install_app_mocks(f"cloudsubscribex.subscribe.engine.{_name}")
 
 cloud_module = load_module(
-    "cloudsubscribex.core.cloud", "plugins.v2/cloudsubscribex/core/cloud.py"
+    "cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py"
 )
 transfer_module = load_module(
-    "cloudsubscribex.core.transfer", "plugins.v2/cloudsubscribex/core/transfer.py"
+    "cloudsubscribex.transfer.service", "plugins.v3/cloudsubscribex/transfer/service.py"
 )
 service_module = load_module(
-    "cloudsubscribex.handlers.sync.service",
-    "plugins.v2/cloudsubscribex/handlers/sync/service.py",
+    "cloudsubscribex.subscribe.engine.service",
+    "plugins.v3/cloudsubscribex/subscribe/engine/service.py",
 )
 
 CloudFile = cloud_module.CloudFile

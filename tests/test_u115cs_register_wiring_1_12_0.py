@@ -22,12 +22,12 @@ from test_downloader_plugin_1_9_86 import _plugin  # noqa: E402
 
 
 def _storage_module():
-    module = sys.modules.get("cloudsubscribex.drive.p115.storage")
+    module = sys.modules.get("cloudsubscribex.driver.p115.storage")
     if module is not None and hasattr(module, "register_u115cs_storage"):
         return module
     return load_module(
-        "cloudsubscribex.drive.p115.storage",
-        "plugins.v2/cloudsubscribex/drive/p115/storage.py",
+        "cloudsubscribex.driver.p115.storage",
+        "plugins.v3/cloudsubscribex/driver/p115/storage.py",
     )
 
 

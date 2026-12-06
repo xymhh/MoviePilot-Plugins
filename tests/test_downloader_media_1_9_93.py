@@ -22,7 +22,7 @@ from plugin_env import load_module
 
 _view = load_module(
     "cloudsubscribex.core.downloader_view",
-    "plugins.v2/cloudsubscribex/core/downloader_view.py",
+    "plugins.v3/cloudsubscribex/core/downloader_view.py",
 )
 
 

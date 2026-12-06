@@ -1,6 +1,6 @@
 """频道监控"订阅已接管"条目终态回写（Bug 2）。
 
-覆盖 core/tg_monitor.py 的接管分支：
+覆盖 tg/monitor.py 的接管分支：
 - _shorten_skip_reason：接管文案压成"订阅已接管 · N 个文件等待"，无"…"；
 - _resolve_skip_reason：接管文案返回 kind "subscribe_submitted"，其余为 "run"；
 - _apply_group_outcome：接管 skipped 写 kind + 短标签，skip_reason 存完整原文；
@@ -26,7 +26,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 _MISSING = object()
 _MODULES = (
-    "cloudsubscribex.core.tg_monitor",
+    "cloudsubscribex.tg.monitor",
 )
 
 
@@ -109,18 +109,18 @@ class TakeoverMonitorTests(unittest.TestCase):
         cls._saved_modules, cls._saved_attrs = _snapshot_modules(_MODULES)
         install_app_mocks()
         package = ensure_package("cloudsubscribex")
-        package.__path__ = [os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex")]
+        package.__path__ = [os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex")]
         core = ensure_package("cloudsubscribex.core")
         core.__path__ = [
-            os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex", "core")
+            os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "core")
         ]
         search = ensure_package("cloudsubscribex.search")
         search.__path__ = [
-            os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex", "search")
+            os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "search")
         ]
         cls.tg_module = load_module(
-            "cloudsubscribex.core.tg_monitor",
-            "plugins.v2/cloudsubscribex/core/tg_monitor.py",
+            "cloudsubscribex.tg.monitor",
+            "plugins.v3/cloudsubscribex/tg/monitor.py",
         )
         cls.TgChannelMonitor = cls.tg_module.TgChannelMonitor
 

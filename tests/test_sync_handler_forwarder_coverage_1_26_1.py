@@ -12,7 +12,7 @@ rebuild_strm_increment_by_tree；__init__.py 里有 hasattr 守卫，缺转发
 日志才暴露出来。
 
 本文件两道防线：
-1. 调用点扫描：静态扫 plugins.v2/cloudsubscribex 下所有
+1. 调用点扫描：静态扫 plugins.v3/cloudsubscribex 下所有
    sync_handler.<name>( 与 _sync_handler.<name>( 调用，逐个断言真实
    SyncHandler 类上有该属性——以后再漏转发，测试先红。
 2. 逐个委托断言：7 个新转发确实把调用（含关键字参数）递到具名组件。
@@ -41,12 +41,12 @@ install_app_mocks(
     "app.utils", "app.utils.http", "app.helper", "app.application", "app.adapters",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache", "cloudsubscribex.search.types",
     *[
-        f"cloudsubscribex.handlers.sync.{sibling}"
+        f"cloudsubscribex.subscribe.engine.{sibling}"
         for sibling in (
             "baseline", "cleanup", "episode_dedup", "history", "landed",
             "matching", "metadata", "movie", "naming", "notify",
@@ -61,13 +61,13 @@ install_real_ttl_cache()
 ensure_package("cloudsubscribex.core.sync_pause").is_paused = lambda *a, **k: False
 
 _service_module = load_module(
-    "cloudsubscribex.handlers.sync.service",
-    "plugins.v2/cloudsubscribex/handlers/sync/service.py",
+    "cloudsubscribex.subscribe.engine.service",
+    "plugins.v3/cloudsubscribex/subscribe/engine/service.py",
 )
 SyncHandler = _service_module.SyncHandler
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLUGIN_ROOT = os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex")
+PLUGIN_ROOT = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex")
 CALL_RE = re.compile(r"(?:sync_handler|_sync_handler)\.([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 
 # v1.19.0 漏掉的 7 个转发（v1.26.1 补上）。

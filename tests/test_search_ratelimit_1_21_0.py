@@ -35,7 +35,7 @@ def tearDownModule():
 
 ratelimit = load_module(
     "cloudsubscribex.search.ratelimit",
-    "plugins.v2/cloudsubscribex/search/ratelimit.py",
+    "plugins.v3/cloudsubscribex/search/ratelimit.py",
 )
 UnlockLimiter = ratelimit.UnlockLimiter
 

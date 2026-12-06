@@ -42,23 +42,23 @@ def tearDownModule():
 
 core_search = load_module(
     "cloudsubscribex.core.search",
-    "plugins.v2/cloudsubscribex/core/search.py",
+    "plugins.v3/cloudsubscribex/core/search.py",
 )
 definitions = load_module(
     "cloudsubscribex.core.definitions",
-    "plugins.v2/cloudsubscribex/core/definitions.py",
+    "plugins.v3/cloudsubscribex/core/definitions.py",
 )
 provider_module = load_module(
     "cloudsubscribex.search.provider",
-    "plugins.v2/cloudsubscribex/search/provider.py",
+    "plugins.v3/cloudsubscribex/search/provider.py",
 )
 scanner_module = load_module(
     "cloudsubscribex.search.scanner",
-    "plugins.v2/cloudsubscribex/search/scanner.py",
+    "plugins.v3/cloudsubscribex/search/scanner.py",
 )
 registry_module = load_module(
     "cloudsubscribex.search.registry",
-    "plugins.v2/cloudsubscribex/search/registry.py",
+    "plugins.v3/cloudsubscribex/search/registry.py",
 )
 # 注册表从 app.log 取 logger（测试里是 MagicMock）；换成真 logger 才能断言级别。
 registry_module.logger = logging.getLogger("app.plugins.cloudsubscribex")

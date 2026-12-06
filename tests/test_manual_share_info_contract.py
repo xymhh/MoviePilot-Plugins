@@ -29,7 +29,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -74,7 +74,7 @@ register_mock(
     CloudDriveCapability=MagicMock(),
 )
 register_mock("cloudsubscribex.core.media")
-register_mock("cloudsubscribex.core.transfer", HttpFileDownloadService=MagicMock())
+register_mock("cloudsubscribex.transfer.service", HttpFileDownloadService=MagicMock())
 register_mock("cloudsubscribex.search.matching", positive_ints=MagicMock())
 register_module(
     "cloudsubscribex.search.types",
@@ -100,15 +100,15 @@ ensure_package("cloudsubscribex.drive.yun139").__path__ = [_plugin_dir("yun139")
 register_mock("cloudsubscribex.drive.yun139.client")
 AliPanShareService = load_module(
     "cloudsubscribex.drive.alipan.share",
-    "plugins.v2/cloudsubscribex/drive/alipan/share.py",
+    "plugins.v3/cloudsubscribex/drive/alipan/share.py",
 ).AliPanShareService
 Yun139ShareService = load_module(
     "cloudsubscribex.drive.yun139.share",
-    "plugins.v2/cloudsubscribex/drive/yun139/share.py",
+    "plugins.v3/cloudsubscribex/drive/yun139/share.py",
 ).Yun139ShareService
 sync_module = load_module(
     "cloudsubscribex.core.api.sync",
-    "plugins.v2/cloudsubscribex/core/api/sync.py",
+    "plugins.v3/cloudsubscribex/core/api/sync.py",
 )
 
 

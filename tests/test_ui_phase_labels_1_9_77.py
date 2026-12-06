@@ -19,7 +19,7 @@ if not os.path.exists(os.path.join(project_root, "package.v2.json")):
     raise unittest.SkipTest("MP2 线已停发，package.v2.json 已删除")
 
 TASK_UTILS = "frontend/cloudsubscribex/src/utils/taskUtils.js"
-INIT = "plugins.v2/cloudsubscribex/__init__.py"
+INIT = "plugins.v3/cloudsubscribex/__init__.py"
 PACKAGE = "package.v2.json"
 
 

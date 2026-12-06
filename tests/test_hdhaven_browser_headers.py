@@ -45,7 +45,7 @@ register_mock("cloudsubscribex.utils.cache")
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 
 hdhaven_client_path = os.path.join(plugins_v2_path, "cloudsubscribex/search/hdhaven/client.py")
 spec_h = importlib.util.spec_from_file_location("cloudsubscribex.search.hdhaven.client", hdhaven_client_path)

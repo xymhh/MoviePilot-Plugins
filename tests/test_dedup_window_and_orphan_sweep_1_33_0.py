@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -38,15 +38,15 @@ ensure_package("cloudsubscribex.utils")
 
 strm_export = load_module(
     "cloudsubscribex.utils.strm_export",
-    "plugins.v2/cloudsubscribex/utils/strm_export.py",
+    "plugins.v3/cloudsubscribex/utils/strm_export.py",
 )
 cloud_module = load_module(
     "cloudsubscribex.core.cloud",
-    "plugins.v2/cloudsubscribex/core/cloud.py",
+    "plugins.v3/cloudsubscribex/core/cloud.py",
 )
 target_writer_module = load_module(
     "cloudsubscribex.core.target_writer",
-    "plugins.v2/cloudsubscribex/core/target_writer.py",
+    "plugins.v3/cloudsubscribex/core/target_writer.py",
 )
 
 LOCAL_ROOT = "/local/strm/115"

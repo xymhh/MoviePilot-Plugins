@@ -16,7 +16,7 @@ from plugin_env import ensure_package, install_app_mocks, load_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -32,7 +32,7 @@ api_package.__path__ = [
 
 _search_api = load_module(
     "cloudsubscribex.core.api.source_filter",
-    "plugins.v2/cloudsubscribex/core/api/source_filter.py",
+    "plugins.v3/cloudsubscribex/core/api/source_filter.py",
 )
 
 

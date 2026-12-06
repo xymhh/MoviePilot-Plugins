@@ -4,8 +4,8 @@
 点卡片、调 ``POST /api/v1/plugin/reload/...`` 都没有任何反应（reload 请求 100s 无响应）。
 py-spy 抓到卡住的线程：
 
-    stop (core/tg_monitor.py:623)   ← with monitors_lock:
-    start (core/tg_monitor.py:603)  ← 持同一把锁调用 other.stop()
+    stop (tg/monitor.py:623)   ← with monitors_lock:
+    start (tg/monitor.py:603)  ← 持同一把锁调用 other.stop()
 
 ``_shared_monitor_registry()`` 给的是 ``threading.Lock``（不可重入）。旧版本
 ``start()`` 在 ``with monitors_lock`` 内部遍历注册表并调用各旧实例的 ``stop()``，
@@ -27,14 +27,14 @@ install_app_mocks()
 
 # tg_monitor 用相对导入引用同包模块，必须把真实的包路径挂上
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_PKG = os.path.join(_ROOT, "plugins.v2", "cloudsubscribex")
+_PKG = os.path.join(_ROOT, "plugins.v3", "cloudsubscribex")
 register_package("cloudsubscribex", paths=[_PKG])
 register_package("cloudsubscribex.core", paths=[os.path.join(_PKG, "core")])
 register_package("cloudsubscribex.search", paths=[os.path.join(_PKG, "search")])
 
 tg = load_module(
-    "cloudsubscribex.core.tg_monitor",
-    "plugins.v2/cloudsubscribex/core/tg_monitor.py",
+    "cloudsubscribex.tg.monitor",
+    "plugins.v3/cloudsubscribex/tg/monitor.py",
 )
 
 

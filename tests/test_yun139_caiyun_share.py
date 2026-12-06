@@ -35,7 +35,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -49,7 +49,7 @@ register_module("cloudsubscribex", package=True)
 register_module("cloudsubscribex.search", package=True)
 types_module = load_module(
     "cloudsubscribex.search.types",
-    "plugins.v2/cloudsubscribex/search/types.py",
+    "plugins.v3/cloudsubscribex/search/types.py",
 )
 
 # ---- app.* 占位依赖 ----
@@ -102,7 +102,7 @@ register_module(
     SearchCandidate=dict,
 )
 register_mock("cloudsubscribex.core.media")
-register_mock("cloudsubscribex.core.transfer", HttpFileDownloadService=MagicMock())
+register_mock("cloudsubscribex.transfer.service", HttpFileDownloadService=MagicMock())
 register_mock("cloudsubscribex.search.matching", positive_ints=MagicMock())
 register_mock(
     "cloudsubscribex.utils.cache",
@@ -122,15 +122,15 @@ register_mock("cloudsubscribex.drive.yun139.client")
 
 Yun139ShareService = load_module(
     "cloudsubscribex.drive.yun139.share",
-    "plugins.v2/cloudsubscribex/drive/yun139/share.py",
+    "plugins.v3/cloudsubscribex/drive/yun139/share.py",
 ).Yun139ShareService
 
 sync_module = load_module(
     "cloudsubscribex.core.api.sync",
-    "plugins.v2/cloudsubscribex/core/api/sync.py",
+    "plugins.v3/cloudsubscribex/core/api/sync.py",
 )
 
-# 转存归类模块（handlers/sync/resources.py）依赖：占位掉与本次回归无关的部分
+# 转存归类模块（subscribe/engine/resources.py）依赖：占位掉与本次回归无关的部分
 register_mock(
     "cloudsubscribex.core.services.skip_stats",
     SkipStatsCollector=MagicMock(),
@@ -142,8 +142,8 @@ register_mock(
 )
 handlers_package = ensure_package("cloudsubscribex.handlers")
 handlers_package.__path__ = [_plugin_dir("handlers")]
-sync_package = ensure_package("cloudsubscribex.handlers.sync")
-sync_package.__path__ = [_plugin_dir("handlers", "sync")]
+sync_package = ensure_package("cloudsubscribex.subscribe.engine")
+sync_package.__path__ = [_plugin_dir("subscribe", "engine")]
 
 resource_type_from_url = types_module.resource_type_from_url
 resource_type_from_text = types_module.resource_type_from_text
@@ -254,12 +254,12 @@ class TestTransferClassification(unittest.TestCase):
 
     def _service(self):
         load_module(
-            "cloudsubscribex.handlers.sync.candidate_filter",
-            "plugins.v2/cloudsubscribex/handlers/sync/candidate_filter.py",
+            "cloudsubscribex.subscribe.engine.candidate_filter",
+            "plugins.v3/cloudsubscribex/subscribe/engine/candidate_filter.py",
         )
         module = load_module(
-            "cloudsubscribex.handlers.sync.resources",
-            "plugins.v2/cloudsubscribex/handlers/sync/resources.py",
+            "cloudsubscribex.subscribe.engine.resources",
+            "plugins.v3/cloudsubscribex/subscribe/engine/resources.py",
         )
         return module.ResourceTransferService.__new__(module.ResourceTransferService)
 

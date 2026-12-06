@@ -23,7 +23,7 @@ install_app_mocks(
     "app.db.subscribe_oper", "app.utils", "app.utils.string", "app.modules",
     "app.modules.filemanager", "app.modules.filemanager.transhandler",
     "cloudsubscribex", "cloudsubscribex.core",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification",
 )
 MediaType = set_media_type(movie="电影", tv="电视剧")
@@ -35,34 +35,34 @@ _notification.MediaServerResolver = MagicMock()
 _notification.MediaServerResolver.episode_numbers = MagicMock(return_value=(True, set()))
 _notification.MediaServerNotifier = MagicMock()
 
-# 真实加载 handlers/sync/utils.py（normalize_season/format_episode_ranges）
+# 真实加载 subscribe/engine/utils.py（normalize_season/format_episode_ranges）
 load_module(
-    "cloudsubscribex.handlers.sync.utils",
-    "plugins.v2/cloudsubscribex/handlers/sync/utils.py",
+    "cloudsubscribex.subscribe.engine.utils",
+    "plugins.v3/cloudsubscribex/subscribe/engine/utils.py",
 )
 # television.py 顶部引用 SkipStatsCollector 常量，先注册真实模块供相对导入
 load_module(
     "cloudsubscribex.core.services.skip_stats",
-    "plugins.v2/cloudsubscribex/core/services/skip_stats.py",
+    "plugins.v3/cloudsubscribex/core/services/skip_stats.py",
 )
 load_module(
-    "cloudsubscribex.handlers.sync.candidate_filter",
-    "plugins.v2/cloudsubscribex/handlers/sync/candidate_filter.py",
+    "cloudsubscribex.subscribe.engine.candidate_filter",
+    "plugins.v3/cloudsubscribex/subscribe/engine/candidate_filter.py",
 )
 _television = load_module(
-    "cloudsubscribex.handlers.sync.television",
-    "plugins.v2/cloudsubscribex/handlers/sync/television.py",
+    "cloudsubscribex.subscribe.engine.television",
+    "plugins.v3/cloudsubscribex/subscribe/engine/television.py",
 )
 _upgrade = load_module(
-    "cloudsubscribex.handlers.sync.upgrade",
-    "plugins.v2/cloudsubscribex/handlers/sync/upgrade.py",
+    "cloudsubscribex.subscribe.engine.upgrade",
+    "plugins.v3/cloudsubscribex/subscribe/engine/upgrade.py",
 )
 # Phase 3a 第 3 项：订阅入口开场/搜索收进 SubscribeFlowService；下面
 # FakeOwner 把三个方法委托给真实组件（不用 MagicMock：__getattr__ 给
 # 未定义方法返回的 MagicMock 恒真，check_subscribe_stopped 会直接返回）。
 _subscribe_flow = load_module(
-    "cloudsubscribex.handlers.sync.subscribe_flow",
-    "plugins.v2/cloudsubscribex/handlers/sync/subscribe_flow.py",
+    "cloudsubscribex.subscribe.engine.subscribe_flow",
+    "plugins.v3/cloudsubscribex/subscribe/engine/subscribe_flow.py",
 )
 SubscribeFlowService = _subscribe_flow.SubscribeFlowService
 TelevisionSyncProcessor = _television.TelevisionSyncProcessor
@@ -264,7 +264,7 @@ class FakeOwner:
         return False
 
     def _explicit_selection_values(self, resource):
-        # 真实实现见 plugins.v2/cloudsubscribex/handlers/sync/resources.py:675：
+        # 真实实现见 plugins.v3/cloudsubscribex/subscribe/engine/resources.py:675：
         # 读取资源上用户显式勾选的文件标识（预览面板单条/批量转存用）；
         # 普通资源没有勾选信息，返回空 → 后续按整包处理。
         # 这里必须显式返回二元组：FakeOwner.__getattr__ 的 MagicMock 默认值
@@ -274,7 +274,7 @@ class FakeOwner:
 
     def _filter_files_by_explicit_selection(self, files, target_file_ids=None,
                                             target_file_names=None, log_prefix=""):
-        # 真实实现见 plugins.v2/cloudsubscribex/handlers/sync/resources.py:695：
+        # 真实实现见 plugins.v3/cloudsubscribex/subscribe/engine/resources.py:695：
         # 未勾选任何文件时原样返回全部候选。
         if not target_file_ids and not target_file_names:
             return files
@@ -283,7 +283,7 @@ class FakeOwner:
     def _validated_resource_files(self, url, resource_title="", target_season=None, log_prefix="",
                                   target_file_ids=None, target_file_names=None,
                                   recognition_work_id=None, recognition_season=None):
-        # 签名对齐真实实现 plugins.v2/cloudsubscribex/handlers/sync/resources.py:795
+        # 签名对齐真实实现 plugins.v3/cloudsubscribex/subscribe/engine/resources.py:795
         # （target_file_ids/names 用于按勾选收敛文件；recognition_* 供 M2 影子识别）。
         return _share_files()
 

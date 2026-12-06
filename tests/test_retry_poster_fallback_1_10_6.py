@@ -29,7 +29,7 @@ from plugin_env import load_module, register_mock, register_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -61,14 +61,14 @@ register_mock(
 )
 
 transfer_module = load_module(
-    "cloudsubscribex.core.transfer", "plugins.v2/cloudsubscribex/core/transfer.py"
+    "cloudsubscribex.transfer.service", "plugins.v3/cloudsubscribex/transfer/service.py"
 )
 CrossTransferTaskManager = transfer_module.CrossTransferTaskManager
 CloudFile = transfer_module.CloudFile
 
 _view = load_module(
     "cloudsubscribex.core.downloader_view",
-    "plugins.v2/cloudsubscribex/core/downloader_view.py",
+    "plugins.v3/cloudsubscribex/core/downloader_view.py",
 )
 
 
@@ -240,7 +240,7 @@ class TestTaskMediaPosterFallback(unittest.TestCase):
 
 class TestRetryPassesStoredPoster(unittest.TestCase):
     def test_retry_media_uses_record_tmdb_id_and_image(self):
-        source = _read_source("handlers", "sync", "retry.py")
+        source = _read_source("subscribe", "engine", "retry.py")
         # tmdb_id：mediainfo 现认不到时用记录的兜底。
         self.assertIn(
             'getattr(mediainfo, "tmdb_id", None) or record.get("tmdb_id")',
@@ -250,9 +250,9 @@ class TestRetryPassesStoredPoster(unittest.TestCase):
         self.assertIn('"poster": str(record.get("image") or "")', source)
 
     def test_sync_and_subtitle_paths_pass_poster(self):
-        sync_source = _read_source("handlers", "sync", "transfer_ops.py")
+        sync_source = _read_source("subscribe", "engine", "transfer_ops.py")
         self.assertIn("mediainfo.get_poster_image()", sync_source)
-        subtitle_source = _read_source("handlers", "sync", "subtitles.py")
+        subtitle_source = _read_source("subscribe", "engine", "subtitles.py")
         self.assertIn("subtitle_mediainfo.get_poster_image()", subtitle_source)
         # 三个透传点的 media 字典都带 poster 键。
         for text in (sync_source, subtitle_source):

@@ -27,7 +27,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -39,15 +39,15 @@ register_module("app.schemas", MediaInfo=SimpleNamespace)
 
 install_app_mocks(
     "cloudsubscribex", "cloudsubscribex.core",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
 )
 ensure_package("cloudsubscribex.core").OwnerDelegator = OwnerDelegator
 
-_flow_module = sys.modules.get("cloudsubscribex.handlers.sync.subscribe_flow")
+_flow_module = sys.modules.get("cloudsubscribex.subscribe.engine.subscribe_flow")
 if _flow_module is None:
     _flow_module = load_module(
-        "cloudsubscribex.handlers.sync.subscribe_flow",
-        "plugins.v2/cloudsubscribex/handlers/sync/subscribe_flow.py",
+        "cloudsubscribex.subscribe.engine.subscribe_flow",
+        "plugins.v3/cloudsubscribex/subscribe/engine/subscribe_flow.py",
     )
 SubscribeFlowService = _flow_module.SubscribeFlowService
 # 跨文件 set_media_type() 每次都建一个新 MediaType 类；服务模块在加载时

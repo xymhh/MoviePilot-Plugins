@@ -25,7 +25,7 @@ install_app_mocks(
     "cloudsubscribex",
     "cloudsubscribex.core",
     "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
 )
 install_core_delegation()
 MediaType = set_media_type()
@@ -163,8 +163,8 @@ def _install_stubs():
 
 
 mp_organize = load_module(
-    "cloudsubscribex.handlers.sync.mp_organize",
-    "plugins.v2/cloudsubscribex/handlers/sync/mp_organize.py",
+    "cloudsubscribex.subscribe.engine.mp_organize",
+    "plugins.v3/cloudsubscribex/subscribe/engine/mp_organize.py",
 )
 MpOrganizeMixin = mp_organize.MpOrganizeMixin
 

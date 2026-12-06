@@ -32,12 +32,12 @@ install_app_mocks(
     "app.utils", "app.utils.http", "app.helper", "app.application", "app.adapters",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache", "cloudsubscribex.search.types",
     *[
-        f"cloudsubscribex.handlers.sync.{sibling}"
+        f"cloudsubscribex.subscribe.engine.{sibling}"
         for sibling in (
             "baseline", "cleanup", "episode_dedup", "history", "landed",
             "matching", "metadata", "movie", "naming", "notify",
@@ -52,8 +52,8 @@ install_real_ttl_cache()
 ensure_package("cloudsubscribex.core.sync_pause").is_paused = lambda *a, **k: False
 
 _service_module = load_module(
-    "cloudsubscribex.handlers.sync.service",
-    "plugins.v2/cloudsubscribex/handlers/sync/service.py",
+    "cloudsubscribex.subscribe.engine.service",
+    "plugins.v3/cloudsubscribex/subscribe/engine/service.py",
 )
 SyncHandler = _service_module.SyncHandler
 
@@ -88,7 +88,7 @@ class ExplicitCompositionTests(unittest.TestCase):
     def test_no_implicit_getattr_on_sync_handler(self):
         self.assertNotIn("__getattr__", vars(SyncHandler))
         source = open(
-            os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/handlers/sync/service.py"),
+            os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/subscribe/engine/service.py"),
             encoding="utf-8",
         ).read()
         # 注释里仍会提到 resolve_component（说明删掉了它）；只断言代码里没有
@@ -123,7 +123,7 @@ class ExplicitCompositionTests(unittest.TestCase):
     def test_effective_mediainfo_split_by_callsite(self):
         """重名方法按调用点分流：mp_organize 用本类版本，其余用 naming 版本。"""
         sync_root = os.path.join(
-            REPO_ROOT, "plugins.v2/cloudsubscribex/handlers/sync",
+            REPO_ROOT, "plugins.v3/cloudsubscribex/handlers/sync",
         )
         mp_source = open(os.path.join(sync_root, "mp_organize.py"), encoding="utf-8").read()
         self.assertIn("self._effective_mediainfo(", mp_source)

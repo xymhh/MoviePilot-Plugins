@@ -136,40 +136,40 @@ class ManualAddResolveTests(unittest.TestCase):
             "app.utils.string",
         )
         package = ensure_package("cloudsubscribex")
-        package.__path__ = [os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex")]
+        package.__path__ = [os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex")]
         core = ensure_package("cloudsubscribex.core")
         core.__path__ = [
-            os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex", "core")
+            os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "core")
         ]
         search = ensure_package("cloudsubscribex.search")
         search.__path__ = [
-            os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex", "search")
+            os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "search")
         ]
         services = ensure_package("cloudsubscribex.core.services")
         services.__path__ = [
             os.path.join(
-                REPO_ROOT, "plugins.v2", "cloudsubscribex", "core", "services"
+                REPO_ROOT, "plugins.v3", "cloudsubscribex", "core", "services"
             )
         ]
         load_module(
             "cloudsubscribex.core.media",
-            "plugins.v2/cloudsubscribex/core/media.py",
+            "plugins.v3/cloudsubscribex/core/media.py",
         )
         load_module(
             "cloudsubscribex.search.types",
-            "plugins.v2/cloudsubscribex/search/types.py",
+            "plugins.v3/cloudsubscribex/search/types.py",
         )
         load_module(
             "cloudsubscribex.core.services.media_resolve",
-            "plugins.v2/cloudsubscribex/core/services/media_resolve.py",
+            "plugins.v3/cloudsubscribex/core/services/media_resolve.py",
         )
         load_module(
             "cloudsubscribex.core.services.platform_agent",
-            "plugins.v2/cloudsubscribex/core/services/platform_agent.py",
+            "plugins.v3/cloudsubscribex/core/services/platform_agent.py",
         )
         cls.links_module = load_module(
             "cloudsubscribex.core.services.platform_links",
-            "plugins.v2/cloudsubscribex/core/services/platform_links.py",
+            "plugins.v3/cloudsubscribex/core/services/platform_links.py",
         )
         cls.PlatformLinkMixin = cls.links_module.PlatformLinkMixin
 

@@ -84,7 +84,7 @@ _ensure_attrs(
     parse_magnet_metadata=MagicMock(),
 )
 _ensure_package("cloudsubscribex.handlers")
-_ensure_package("cloudsubscribex.handlers.sync")
+_ensure_package("cloudsubscribex.subscribe.engine")
 _ensure_leaf("cloudsubscribex.core.services.runtime", sync_lock=MagicMock())
 _ensure_leaf(
     "cloudsubscribex.core.media",
@@ -92,13 +92,13 @@ _ensure_leaf(
     tmdb_id_of=MagicMock(),
 )
 _ensure_leaf("cloudsubscribex.utils.cache", create_platform_ttl_cache=MagicMock())
-if "cloudsubscribex.handlers.sync.utils" not in sys.modules:
+if "cloudsubscribex.subscribe.engine.utils" not in sys.modules:
     sync_utils_module = load_module(
-        "cloudsubscribex.handlers.sync.utils",
-        "plugins.v2/cloudsubscribex/handlers/sync/utils.py",
+        "cloudsubscribex.subscribe.engine.utils",
+        "plugins.v3/cloudsubscribex/subscribe/engine/utils.py",
     )
 else:
-    sync_utils_module = sys.modules["cloudsubscribex.handlers.sync.utils"]
+    sync_utils_module = sys.modules["cloudsubscribex.subscribe.engine.utils"]
 
 # _format_episode_ranges 必须走真实实现：全量运行时 utils 常被前面的
 # 文件 mock 掉（AutoMockModule 的同名属性是 MagicMock，格式化出来就是
@@ -108,30 +108,30 @@ _format_episode_ranges_impl = getattr(
 )
 if isinstance(_format_episode_ranges_impl, MagicMock):
     _format_episode_ranges_impl = load_module(
-        "cloudsubscribex.handlers.sync.utils_real",
-        "plugins.v2/cloudsubscribex/handlers/sync/utils.py",
+        "cloudsubscribex.subscribe.engine.utils_real",
+        "plugins.v3/cloudsubscribex/subscribe/engine/utils.py",
     ).format_episode_ranges
 
 # ---- 被测模块 ----
 skip_stats_module = load_module(
     "cloudsubscribex.core.services.skip_stats",
-    "plugins.v2/cloudsubscribex/core/services/skip_stats.py",
+    "plugins.v3/cloudsubscribex/core/services/skip_stats.py",
 )
 SkipStatsCollector = skip_stats_module.SkipStatsCollector
 
 # 网盘中文名走真实实现（与候选摘要「光鸭网盘 1（可用 1）」同一套命名）。
 search_types_module = load_module(
     "cloudsubscribex.search.types",
-    "plugins.v2/cloudsubscribex/search/types.py",
+    "plugins.v3/cloudsubscribex/search/types.py",
 )
 
 load_module(
-    "cloudsubscribex.handlers.sync.candidate_filter",
-    "plugins.v2/cloudsubscribex/handlers/sync/candidate_filter.py",
+    "cloudsubscribex.subscribe.engine.candidate_filter",
+    "plugins.v3/cloudsubscribex/subscribe/engine/candidate_filter.py",
 )
 resources_module = load_module(
-    "cloudsubscribex.handlers.sync.resources",
-    "plugins.v2/cloudsubscribex/handlers/sync/resources.py",
+    "cloudsubscribex.subscribe.engine.resources",
+    "plugins.v3/cloudsubscribex/subscribe/engine/resources.py",
 )
 ResourceTransferService = resources_module.ResourceTransferService
 
@@ -148,7 +148,7 @@ resources_module.MediaFileParser = _StubMediaFileParser
 
 sync_module = load_module(
     "cloudsubscribex.core.services.sync",
-    "plugins.v2/cloudsubscribex/core/services/sync.py",
+    "plugins.v3/cloudsubscribex/core/services/sync.py",
 )
 SyncExecutionService = sync_module.SyncExecutionService
 
@@ -199,7 +199,7 @@ class _StubOwner:
 
     @staticmethod
     def _resource_log_reference(share_url):
-        # 脱敏引用：测试里按 ? 前截断，真实实现见 handlers/sync/service.py:1338。
+        # 脱敏引用：测试里按 ? 前截断，真实实现见 subscribe/engine/service.py:1338。
         return str(share_url or "").split("?")[0]
 
     @staticmethod
@@ -507,10 +507,10 @@ def _read_plugin_source(relative_path: str) -> str:
 
 
 TELEVISION_SOURCE = _read_plugin_source(
-    "plugins.v2/cloudsubscribex/handlers/sync/television.py"
+    "plugins.v3/cloudsubscribex/subscribe/engine/television.py"
 )
 MOVIE_SOURCE = _read_plugin_source(
-    "plugins.v2/cloudsubscribex/handlers/sync/movie.py"
+    "plugins.v3/cloudsubscribex/subscribe/engine/movie.py"
 )
 
 

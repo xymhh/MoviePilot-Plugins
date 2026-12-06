@@ -10,9 +10,9 @@ user_key 登录凭证），真报错藏在异常的 __cause__ 里，插件没去
   __context__ 走到根因，从 OSError(errno, 响应字典) 或字典文本里
   抽 errno/error；sanitize_error_text 把 user_key/token 等凭证值
   换成 ***。
-- drive/p115/upload.py：upload_file 的 except 用拆包后的原因写
+- upload/service.py：upload_file 的 except 用拆包后的原因写
   last_error 与日志行（同一句）。
-- core/transfer.py：_describe_transfer_error 先脱敏再返回（任务
+- transfer/service.py：_describe_transfer_error 先脱敏再返回（任务
   error 落盘前的最后一道关）。
 - core/downloader_view.py：_task_media 的 season/episode 一律留空，
   卡片模板据此回退到 season_episode（S01E09），不再拼裸数字 "1 9"。
@@ -37,7 +37,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -79,18 +79,18 @@ p115_files_module.P115FileService = MagicMock()
 
 error_text_module = load_module(
     "cloudsubscribex.core.error_text",
-    "plugins.v2/cloudsubscribex/core/error_text.py",
+    "plugins.v3/cloudsubscribex/core/error_text.py",
 )
 transfer_module = load_module(
-    "cloudsubscribex.core.transfer", "plugins.v2/cloudsubscribex/core/transfer.py"
+    "cloudsubscribex.transfer.service", "plugins.v3/cloudsubscribex/transfer/service.py"
 )
 upload_module = load_module(
-    "cloudsubscribex.drive.p115.upload",
-    "plugins.v2/cloudsubscribex/drive/p115/upload.py",
+    "cloudsubscribex.upload.service",
+    "plugins.v3/cloudsubscribex/upload/service.py",
 )
 view_module = load_module(
     "cloudsubscribex.core.downloader_view",
-    "plugins.v2/cloudsubscribex/core/downloader_view.py",
+    "plugins.v3/cloudsubscribex/core/downloader_view.py",
 )
 
 from p115oss.upload import MultipartUploadAbort  # noqa: E402

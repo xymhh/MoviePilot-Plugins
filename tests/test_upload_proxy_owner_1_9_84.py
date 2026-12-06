@@ -19,7 +19,7 @@ import unittest
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-PKG = os.path.join(project_root, "plugins.v2", "cloudsubscribex")
+PKG = os.path.join(project_root, "plugins.v3", "cloudsubscribex")
 UPLOAD = os.path.join(PKG, "drive", "p115", "upload.py")
 CLIENT = os.path.join(PKG, "drive", "p115", "client.py")
 DEFINITION = os.path.join(PKG, "drive", "p115", "definition.py")

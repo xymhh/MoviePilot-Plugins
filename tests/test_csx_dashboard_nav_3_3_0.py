@@ -18,7 +18,7 @@ Config 各 import 一次，main.js 只覆盖本地预览）；DashboardPage 的
 进工作台 #footer Dock）；其余接线不变。
 
 只做静态断言（读源码文本）。注意：tests/test_sidebar_channels_1_9_89.py
-测的是 plugins.v2 的旧版注册表（v2 冻结不动），本文件测 plugins.v3。
+测的是 plugins.v3 的旧版注册表（v2 冻结不动），本文件测 plugins.v3。
 """
 
 from __future__ import annotations

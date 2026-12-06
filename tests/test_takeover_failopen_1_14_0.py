@@ -51,7 +51,7 @@ register_mock("torf", Torrent=MagicMock(), TorfError=_TorfError)
 
 events = load_module(
     "cloudsubscribex.core.hook.events",
-    "plugins.v2/cloudsubscribex/core/hook/events.py",
+    "plugins.v3/cloudsubscribex/core/hook/events.py",
 )
 
 PLATFORM_TORRENT = "https://tracker.example.com/abc123.torrent"

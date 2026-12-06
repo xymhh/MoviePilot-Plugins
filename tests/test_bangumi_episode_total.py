@@ -48,9 +48,9 @@ media_module = register_module(
     tmdb_identity_update=MagicMock(),
 )
 register_module("cloudsubscribex.handlers", package=True)
-register_module("cloudsubscribex.handlers.sync", package=True)
+register_module("cloudsubscribex.subscribe.engine", package=True)
 register_module(
-    "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.subscribe.engine.utils",
     normalize_season=lambda value, default=1: int(value or default),
 )
 register_module("cloudsubscribex.utils", package=True)
@@ -59,8 +59,8 @@ register_mock(
 )
 
 SyncMetadataService = load_module(
-    "cloudsubscribex.handlers.sync.metadata",
-    "plugins.v2/cloudsubscribex/handlers/sync/metadata.py",
+    "cloudsubscribex.subscribe.engine.metadata",
+    "plugins.v3/cloudsubscribex/subscribe/engine/metadata.py",
 ).SyncMetadataService
 
 

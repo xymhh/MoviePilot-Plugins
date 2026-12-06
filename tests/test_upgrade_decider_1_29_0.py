@@ -2,7 +2,7 @@
 
 覆盖三层：
 
-1. 新判定器本身（``handlers/sync/upgrade_decision.py`` 的
+1. 新判定器本身（``subscribe/engine/upgrade_decision.py`` 的
    ``decide_upgrade``，真实实现）：无旧版、评分升/降、评分相等时的
    阈值体积比较（largest/replace 委托 ``compare_quality``、smallest 镜像
    阈值、体积未知不换）、模板保留（含“模板符合不否决已判定的升级”、
@@ -32,7 +32,7 @@ from types import SimpleNamespace
 from test_episode_dedup import _MEDIA, _SUB, _make_handler
 
 _decision_module = sys.modules.get(
-    "cloudsubscribex.handlers.sync.upgrade_decision"
+    "cloudsubscribex.subscribe.engine.upgrade_decision"
 )
 assert _decision_module is not None, (
     "upgrade_decision 未被 test_episode_dedup 的加载链带入，"

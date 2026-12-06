@@ -10,7 +10,7 @@ register_mock("app.log", logger=MagicMock())
 
 _m = load_module(
     "cloudsubscribex.utils.deep_delete_match",
-    "plugins.v2/cloudsubscribex/utils/deep_delete_match.py",
+    "plugins.v3/cloudsubscribex/utils/deep_delete_match.py",
 )
 
 

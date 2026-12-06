@@ -42,7 +42,7 @@ install_app_mocks(
     "cloudsubscribex.drive",
     "cloudsubscribex.drive.common",
     "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache",
 )
@@ -56,7 +56,7 @@ register_mock(
 install_core_delegation()
 ensure_package("cloudsubscribex.core")
 
-transfer_ops = sys.modules.get("cloudsubscribex.handlers.sync.transfer_ops")
+transfer_ops = sys.modules.get("cloudsubscribex.subscribe.engine.transfer_ops")
 
 
 def _format_size(value):
@@ -78,16 +78,16 @@ sys.modules["cloudsubscribex.drive.common"].format_size = _format_size
 
 if transfer_ops is None:
     transfer_ops = load_module(
-        "cloudsubscribex.handlers.sync.transfer_ops",
-        "plugins.v2/cloudsubscribex/handlers/sync/transfer_ops.py",
+        "cloudsubscribex.subscribe.engine.transfer_ops",
+        "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
     )
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 
-notify_module = sys.modules.get("cloudsubscribex.handlers.sync.notify")
+notify_module = sys.modules.get("cloudsubscribex.subscribe.engine.notify")
 if notify_module is None:
     notify_module = load_module(
-        "cloudsubscribex.handlers.sync.notify",
-        "plugins.v2/cloudsubscribex/handlers/sync/notify.py",
+        "cloudsubscribex.subscribe.engine.notify",
+        "plugins.v3/cloudsubscribex/subscribe/engine/notify.py",
     )
 SyncNotificationService = notify_module.SyncNotificationService
 
@@ -357,7 +357,7 @@ install_app_mocks(
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.search.types",
     *[
-        f"cloudsubscribex.handlers.sync.{sibling}"
+        f"cloudsubscribex.subscribe.engine.{sibling}"
         for sibling in (
             "baseline", "cleanup", "episode_dedup", "history", "landed",
             "matching", "metadata", "movie", "naming", "notify",
@@ -390,11 +390,11 @@ for _name in (
         ensure_package(_name)
 install_real_ttl_cache()
 
-service_module = sys.modules.get("cloudsubscribex.handlers.sync.service")
+service_module = sys.modules.get("cloudsubscribex.subscribe.engine.service")
 if service_module is None:
     service_module = load_module(
-        "cloudsubscribex.handlers.sync.service",
-        "plugins.v2/cloudsubscribex/handlers/sync/service.py",
+        "cloudsubscribex.subscribe.engine.service",
+        "plugins.v3/cloudsubscribex/subscribe/engine/service.py",
     )
 SyncHandler = service_module.SyncHandler
 

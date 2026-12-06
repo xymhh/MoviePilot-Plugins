@@ -51,14 +51,14 @@ register_mock(
 
 # 动态加载 metadata.py
 SyncMetadataService = load_module(
-    "cloudsubscribex.handlers.sync.metadata",
-    "plugins.v2/cloudsubscribex/handlers/sync/metadata.py",
+    "cloudsubscribex.subscribe.engine.metadata",
+    "plugins.v3/cloudsubscribex/subscribe/engine/metadata.py",
 ).SyncMetadataService
 
 # 动态加载 runtime.py
 SyncRuntimeService = load_module(
     "cloudsubscribex.core.services.runtime",
-    "plugins.v2/cloudsubscribex/core/services/runtime.py",
+    "plugins.v3/cloudsubscribex/core/services/runtime.py",
 ).SyncRuntimeService
 
 
@@ -157,11 +157,11 @@ class TestSearchStateLifecycle(unittest.TestCase):
     def test_create_search_registry_simplifies_skipped_logs(self):
         """验证搜索渠道注册时，未配置的多个渠道日志聚合为单条输出，避免刷屏。"""
         from app.log import logger as mock_logger
-        load_module("cloudsubscribex.core.search", "plugins.v2/cloudsubscribex/core/search.py")
-        load_module("cloudsubscribex.core.definitions", "plugins.v2/cloudsubscribex/core/definitions.py")
-        load_module("cloudsubscribex.search.types", "plugins.v2/cloudsubscribex/search/types.py")
-        scanner_mod = load_module("cloudsubscribex.search.scanner", "plugins.v2/cloudsubscribex/search/scanner.py")
-        registry_mod = load_module("cloudsubscribex.search.registry", "plugins.v2/cloudsubscribex/search/registry.py")
+        load_module("cloudsubscribex.core.search", "plugins.v3/cloudsubscribex/core/search.py")
+        load_module("cloudsubscribex.core.definitions", "plugins.v3/cloudsubscribex/core/definitions.py")
+        load_module("cloudsubscribex.search.types", "plugins.v3/cloudsubscribex/search/types.py")
+        scanner_mod = load_module("cloudsubscribex.search.scanner", "plugins.v3/cloudsubscribex/search/scanner.py")
+        registry_mod = load_module("cloudsubscribex.search.registry", "plugins.v3/cloudsubscribex/search/registry.py")
 
         class _DummySource1:
             id = "dummy1"

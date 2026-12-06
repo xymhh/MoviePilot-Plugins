@@ -28,7 +28,7 @@ register_mock("cloudsubscribex.utils")
 register_mock("cloudsubscribex.utils.cache")
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 
 # 加载 hdhaven client
 hdhaven_client_path = os.path.join(plugins_v2_path, "cloudsubscribex/search/hdhaven/client.py")
@@ -41,11 +41,11 @@ HDHavenClient = mod_h.HDHavenClient
 HDHavenError = mod_h.HDHavenError
 
 # 加载 checkin service
-checkin_service_path = os.path.join(plugins_v2_path, "cloudsubscribex/core/services/checkin.py")
-spec_c = importlib.util.spec_from_file_location("cloudsubscribex.core.services.checkin", checkin_service_path)
+checkin_service_path = os.path.join(plugins_v2_path, "cloudsubscribex/checkin/service.py")
+spec_c = importlib.util.spec_from_file_location("cloudsubscribex.checkin.service", checkin_service_path)
 mod_c = importlib.util.module_from_spec(spec_c)
 mod_c.__package__ = "cloudsubscribex.core.services"
-sys.modules["cloudsubscribex.core.services.checkin"] = mod_c
+sys.modules["cloudsubscribex.checkin.service"] = mod_c
 mod_c.settings = MagicMock()
 mod_c.settings.TZ = "Asia/Shanghai"
 spec_c.loader.exec_module(mod_c)
@@ -227,7 +227,7 @@ class TestP115ClientCheckin(unittest.TestCase):
         sys.modules.setdefault("cloudsubscribex.drive.p115.files", MagicMock())
         sys.modules.setdefault("cloudsubscribex.drive.p115.share", MagicMock())
         sys.modules.setdefault("cloudsubscribex.drive.p115.offline", MagicMock())
-        sys.modules.setdefault("cloudsubscribex.drive.p115.upload", MagicMock())
+        sys.modules.setdefault("cloudsubscribex.upload.service", MagicMock())
         # 显式桩掉 drive.common：client.py 在类体里就实例化 DriveRateLimiter(
         # min_interval=0.8)，若落到真实模块/裸 object 会在导入期 TypeError。
         common_stub = types.ModuleType("cloudsubscribex.drive.common")

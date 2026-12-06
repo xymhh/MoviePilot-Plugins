@@ -8,11 +8,11 @@ from plugin_env import load_module
 
 _exceptions = load_module(
     "cloudsubscribex.core.exceptions",
-    "plugins.v2/cloudsubscribex/core/exceptions.py",
+    "plugins.v3/cloudsubscribex/core/exceptions.py",
 )
 _context = load_module(
     "cloudsubscribex.core.context",
-    "plugins.v2/cloudsubscribex/core/context.py",
+    "plugins.v3/cloudsubscribex/core/context.py",
 )
 
 

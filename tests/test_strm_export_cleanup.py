@@ -12,7 +12,7 @@ from plugin_env import ensure_package
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 
 ensure_package("app")
 ensure_package("app.log").logger = MagicMock()
@@ -30,7 +30,7 @@ module_name = "cloudsubscribex.drive.p115.strm_export"
 if module_name not in sys.modules:
     spec = importlib.util.spec_from_file_location(
         module_name,
-        os.path.join(plugins_v2_path, "cloudsubscribex", "drive", "p115", "strm_export.py"),
+        os.path.join(plugins_v2_path, "cloudsubscribex", "strm", "export_tree.py"),
     )
     export_module = importlib.util.module_from_spec(spec)
     export_module.__package__ = "cloudsubscribex.drive.p115"

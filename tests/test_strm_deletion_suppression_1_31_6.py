@@ -73,13 +73,13 @@ install_app_mocks(
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.api",
     "cloudsubscribex.core.media", "cloudsubscribex.core.services",
     "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.utils",
-    "cloudsubscribex.utils.cache", "cloudsubscribex.utils.notify_template",
+    "cloudsubscribex.utils.cache", "cloudsubscribex.notify.templates",
     "cloudsubscribex.search.types",
     *[
-        f"cloudsubscribex.handlers.sync.{sibling}"
+        f"cloudsubscribex.subscribe.engine.{sibling}"
         for sibling in (
             "baseline", "episode_dedup", "history", "landed",
             "matching", "metadata", "movie", "naming", "notify",
@@ -94,7 +94,7 @@ ensure_package("cloudsubscribex.core.sync_pause").is_paused = lambda *a, **k: Fa
 
 _suppression_module = load_module(
     "cloudsubscribex.utils.strm_deletion_suppression",
-    "plugins.v2/cloudsubscribex/utils/strm_deletion_suppression.py",
+    "plugins.v3/cloudsubscribex/utils/strm_deletion_suppression.py",
 )
 StrmDeletionSuppression = _suppression_module.StrmDeletionSuppression
 normalize_media_server_path = _suppression_module.normalize_media_server_path
@@ -103,32 +103,32 @@ is_deleted_strm_suppressed = _suppression_module.is_deleted_strm_suppressed
 
 load_module(
     "cloudsubscribex.utils.path_map",
-    "plugins.v2/cloudsubscribex/utils/path_map.py",
+    "plugins.v3/cloudsubscribex/utils/path_map.py",
 )
 load_module(
     "cloudsubscribex.utils.deep_delete_dedupe",
-    "plugins.v2/cloudsubscribex/utils/deep_delete_dedupe.py",
+    "plugins.v3/cloudsubscribex/utils/deep_delete_dedupe.py",
 )
 load_module(
     "cloudsubscribex.utils.deep_delete_match",
-    "plugins.v2/cloudsubscribex/utils/deep_delete_match.py",
+    "plugins.v3/cloudsubscribex/utils/deep_delete_match.py",
 )
 
 _service_module = load_module(
-    "cloudsubscribex.handlers.sync.service",
-    "plugins.v2/cloudsubscribex/handlers/sync/service.py",
+    "cloudsubscribex.subscribe.engine.service",
+    "plugins.v3/cloudsubscribex/subscribe/engine/service.py",
 )
 SyncHandler = _service_module.SyncHandler
 
 _media_library_module = load_module(
     "cloudsubscribex.core.api.media_library",
-    "plugins.v2/cloudsubscribex/core/api/media_library.py",
+    "plugins.v3/cloudsubscribex/core/api/media_library.py",
 )
 MediaLibraryApi = _media_library_module.MediaLibraryApi
 
 _cleanup_module = load_module(
-    "cloudsubscribex.handlers.sync.cleanup",
-    "plugins.v2/cloudsubscribex/handlers/sync/cleanup.py",
+    "cloudsubscribex.subscribe.engine.cleanup",
+    "plugins.v3/cloudsubscribex/subscribe/engine/cleanup.py",
 )
 HistoryCleanupService = _cleanup_module.HistoryCleanupService
 

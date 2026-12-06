@@ -30,7 +30,7 @@ class AutoMockModule(types.ModuleType):
         return value
 
 
-PLUGIN_ROOT = os.path.join(REPO_ROOT, "plugins.v2")
+PLUGIN_ROOT = os.path.join(REPO_ROOT, "plugins.v3")
 
 
 def _bind_real_path(module, parts: list[str]) -> None:
@@ -76,7 +76,7 @@ def _component_field_name(component_type):
     组件类的模块名 + 类名查后备映射；都查不到返回 None，调用方退回
     只写 _handler_components 缓存的旧行为。
     """
-    module = sys.modules.get("cloudsubscribex.handlers.sync.service")
+    module = sys.modules.get("cloudsubscribex.subscribe.engine.service")
     fields = getattr(module, "COMPONENT_FIELDS", None) if module is not None else None
     if fields:
         for field_name, cls in fields:
@@ -93,7 +93,7 @@ def _component_field_name(component_type):
 
 def _service_component_fields():
     """service.COMPONENT_FIELDS 读成 {字段名: 组件类}；未加载时为空。"""
-    module = sys.modules.get("cloudsubscribex.handlers.sync.service")
+    module = sys.modules.get("cloudsubscribex.subscribe.engine.service")
     fields = getattr(module, "COMPONENT_FIELDS", None) if module is not None else None
     return dict(fields or ())
 
@@ -101,31 +101,31 @@ def _service_component_fields():
 # service 模块未加载时的后备映射：字段名 -> （组件模块，类名）。
 # 只在调用方已真实加载对应组件模块时可用（占位 Mock 顶替时不保证）。
 _FIELD_MODULE = {
-    "movie": ("cloudsubscribex.handlers.sync.movie", "MovieSyncProcessor"),
-    "television": ("cloudsubscribex.handlers.sync.television", "TelevisionSyncProcessor"),
-    "history_cleanup": ("cloudsubscribex.handlers.sync.cleanup", "HistoryCleanupService"),
-    "history_retry": ("cloudsubscribex.handlers.sync.retry", "HistoryRetryService"),
-    "transfer_details": ("cloudsubscribex.handlers.sync.transfer_details", "TransferDetailsService"),
-    "media_targets": ("cloudsubscribex.handlers.sync.media_targets", "MediaTargetsService"),
-    "file_matching": ("cloudsubscribex.handlers.sync.matching", "FileMatchingService"),
-    "postprocess": ("cloudsubscribex.handlers.sync.postprocess", "PostprocessService"),
-    "upgrade_baseline": ("cloudsubscribex.handlers.sync.baseline", "UpgradeBaselineService"),
-    "upgrade_rule_scoring": ("cloudsubscribex.handlers.sync.rule_scoring", "UpgradeRuleScoringService"),
-    "episode_dedup": ("cloudsubscribex.handlers.sync.episode_dedup", "EpisodeDedupService"),
-    "landed_verify": ("cloudsubscribex.handlers.sync.landed", "LandedVerifyService"),
-    "resource_transfer": ("cloudsubscribex.handlers.sync.resources", "ResourceTransferService"),
-    "subtitles": ("cloudsubscribex.handlers.sync.subtitles", "SubtitleService"),
-    "upgrade": ("cloudsubscribex.handlers.sync.upgrade", "UpgradeService"),
-    "pt_upgrade": ("cloudsubscribex.handlers.sync.pt_upgrade", "PtUpgradeService"),
-    "metadata": ("cloudsubscribex.handlers.sync.metadata", "SyncMetadataService"),
-    "naming": ("cloudsubscribex.handlers.sync.naming", "SyncNamingService"),
-    "notifications": ("cloudsubscribex.handlers.sync.notify", "SyncNotificationService"),
-    "subscribe_flow": ("cloudsubscribex.handlers.sync.subscribe_flow", "SubscribeFlowService"),
-    "platform_history": ("cloudsubscribex.handlers.sync.platform_history", "PlatformHistoryService"),
-    "media_refresh": ("cloudsubscribex.handlers.sync.media_refresh", "MediaRefreshMixin"),
-    "mp_organize": ("cloudsubscribex.handlers.sync.mp_organize", "MpOrganizeMixin"),
-    "strm_ops": ("cloudsubscribex.handlers.sync.strm_ops", "StrmOpsMixin"),
-    "transfer_ops": ("cloudsubscribex.handlers.sync.transfer_ops", "TransferOpsMixin"),
+    "movie": ("cloudsubscribex.subscribe.engine.movie", "MovieSyncProcessor"),
+    "television": ("cloudsubscribex.subscribe.engine.television", "TelevisionSyncProcessor"),
+    "history_cleanup": ("cloudsubscribex.subscribe.engine.cleanup", "HistoryCleanupService"),
+    "history_retry": ("cloudsubscribex.subscribe.engine.retry", "HistoryRetryService"),
+    "transfer_details": ("cloudsubscribex.subscribe.engine.transfer_details", "TransferDetailsService"),
+    "media_targets": ("cloudsubscribex.subscribe.engine.media_targets", "MediaTargetsService"),
+    "file_matching": ("cloudsubscribex.subscribe.engine.matching", "FileMatchingService"),
+    "postprocess": ("cloudsubscribex.subscribe.engine.postprocess", "PostprocessService"),
+    "upgrade_baseline": ("cloudsubscribex.subscribe.engine.baseline", "UpgradeBaselineService"),
+    "upgrade_rule_scoring": ("cloudsubscribex.subscribe.engine.rule_scoring", "UpgradeRuleScoringService"),
+    "episode_dedup": ("cloudsubscribex.subscribe.engine.episode_dedup", "EpisodeDedupService"),
+    "landed_verify": ("cloudsubscribex.subscribe.engine.landed", "LandedVerifyService"),
+    "resource_transfer": ("cloudsubscribex.subscribe.engine.resources", "ResourceTransferService"),
+    "subtitles": ("cloudsubscribex.subscribe.engine.subtitles", "SubtitleService"),
+    "upgrade": ("cloudsubscribex.subscribe.engine.upgrade", "UpgradeService"),
+    "pt_upgrade": ("cloudsubscribex.subscribe.engine.pt_upgrade", "PtUpgradeService"),
+    "metadata": ("cloudsubscribex.subscribe.engine.metadata", "SyncMetadataService"),
+    "naming": ("cloudsubscribex.subscribe.engine.naming", "SyncNamingService"),
+    "notifications": ("cloudsubscribex.subscribe.engine.notify", "SyncNotificationService"),
+    "subscribe_flow": ("cloudsubscribex.subscribe.engine.subscribe_flow", "SubscribeFlowService"),
+    "platform_history": ("cloudsubscribex.subscribe.engine.platform_history", "PlatformHistoryService"),
+    "media_refresh": ("cloudsubscribex.subscribe.engine.media_refresh", "MediaRefreshMixin"),
+    "mp_organize": ("cloudsubscribex.subscribe.engine.mp_organize", "MpOrganizeMixin"),
+    "strm_ops": ("cloudsubscribex.subscribe.engine.strm_ops", "StrmOpsMixin"),
+    "transfer_ops": ("cloudsubscribex.subscribe.engine.transfer_ops", "TransferOpsMixin"),
 }
 
 
@@ -356,7 +356,7 @@ def install_core_state():
     ensure_package("cloudsubscribex.core")
     return load_module(
         "cloudsubscribex.core.state",
-        "plugins.v2/cloudsubscribex/core/state.py",
+        "plugins.v3/cloudsubscribex/core/state.py",
     )
 
 
@@ -375,7 +375,7 @@ def install_core_failure():
     ensure_package("cloudsubscribex.core")
     return load_module(
         "cloudsubscribex.core.failure",
-        "plugins.v2/cloudsubscribex/core/failure.py",
+        "plugins.v3/cloudsubscribex/core/failure.py",
     )
 
 
@@ -465,6 +465,11 @@ def register_mock(name: str, **attrs):
     """创建并注册 ``MagicMock`` 占位模块，未预置属性访问时自动返回 Mock。"""
     module = MagicMock()
     module.__path__ = []
+    # MagicMock 的 dunder 访问会抛 AttributeError：importlib 在后续
+    # ``from ..core import X`` 时会读 __spec__，缺了就报
+    # "AttributeError: __spec__"。显式补一个无 loader 的 spec。
+    module.__spec__ = importlib.machinery.ModuleSpec(name, None)
+    module.__loader__ = None
     for key, value in attrs.items():
         setattr(module, key, value)
     _register(name, module)

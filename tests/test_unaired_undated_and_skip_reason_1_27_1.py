@@ -37,7 +37,7 @@ import test_explicit_composition_1_19_0 as _handler_env  # noqa: E402
 import test_tg_skip_reason_short as _tg_env  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLUGIN_ROOT = os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex")
+PLUGIN_ROOT = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex")
 
 TelevisionSyncProcessor = _tv_env.TelevisionSyncProcessor
 SubscribeFlowService = _tv_env.SubscribeFlowService

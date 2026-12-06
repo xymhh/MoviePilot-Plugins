@@ -9,8 +9,8 @@ register_mock("app")
 register_mock("app.log", logger=MagicMock())
 
 notify_template = load_module(
-    "cloudsubscribex.utils.notify_template",
-    "plugins.v2/cloudsubscribex/utils/notify_template.py",
+    "cloudsubscribex.notify.templates",
+    "plugins.v3/cloudsubscribex/notify/templates.py",
 )
 
 

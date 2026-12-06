@@ -37,24 +37,24 @@ install_app_mocks(
     "app.core.metainfo",
 )
 
-register_package("cloudsubscribex", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex")])
-register_package("cloudsubscribex.core", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/core")])
+register_package("cloudsubscribex", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex")])
+register_package("cloudsubscribex.core", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/core")])
 register_package("cloudsubscribex.core.subscribe",
-                paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/core/subscribe")])
+                paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/core/subscribe")])
 register_package("cloudsubscribex.subscribe",
-                paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/subscribe")])
+                paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/subscribe")])
 register_package("cloudsubscribex.subscribe.netflix",
-                paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/subscribe/netflix")])
-register_package("cloudsubscribex.search", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/search")])
-register_package("cloudsubscribex.utils", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/utils")])
+                paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/subscribe/netflix")])
+register_package("cloudsubscribex.search", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/search")])
+register_package("cloudsubscribex.utils", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/utils")])
 
 _models_module = load_module(
-    "cloudsubscribex.core.subscribe.models", "plugins.v2/cloudsubscribex/core/subscribe/models.py"
+    "cloudsubscribex.core.subscribe.models", "plugins.v3/cloudsubscribex/core/subscribe/models.py"
 )
 _provider_module = load_module(
-    "cloudsubscribex.core.subscribe.provider", "plugins.v2/cloudsubscribex/core/subscribe/provider.py"
+    "cloudsubscribex.core.subscribe.provider", "plugins.v3/cloudsubscribex/core/subscribe/provider.py"
 )
-load_module("cloudsubscribex.core.subscribe.registry", "plugins.v2/cloudsubscribex/core/subscribe/registry.py")
+load_module("cloudsubscribex.core.subscribe.registry", "plugins.v3/cloudsubscribex/core/subscribe/registry.py")
 
 _subscribe_pkg = sys.modules["cloudsubscribex.core.subscribe"]
 _subscribe_pkg.MediaCandidate = _models_module.MediaCandidate
@@ -64,7 +64,7 @@ _subscribe_pkg.RankingProvider = _provider_module.RankingProvider
 
 _service_module = load_module(
     "cloudsubscribex.subscribe.netflix.service",
-    "plugins.v2/cloudsubscribex/subscribe/netflix/service.py",
+    "plugins.v3/cloudsubscribex/subscribe/netflix/service.py",
 )
 
 
@@ -78,7 +78,7 @@ register_module("cloudsubscribex.subscribe.netflix.client", NetflixClient=_StubN
 
 _netflix_module = load_module(
     "cloudsubscribex.subscribe.netflix.provider",
-    "plugins.v2/cloudsubscribex/subscribe/netflix/provider.py",
+    "plugins.v3/cloudsubscribex/subscribe/netflix/provider.py",
 )
 NetflixSubscribeProvider = _netflix_module.NetflixSubscribeProvider
 SubscribeContext = _provider_module.SubscribeContext

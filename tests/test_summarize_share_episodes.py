@@ -12,7 +12,7 @@ from plugin_env import install_app_mocks, load_module, register_module, ensure_p
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -65,8 +65,8 @@ register_module(
 install_app_mocks(
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.utils", "cloudsubscribex.utils.file_parser",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
-    "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
+    "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
 )
 
@@ -94,24 +94,24 @@ _ensure("cloudsubscribex.utils.cache").normalize_platform_cache_key = lambda key
 # 1.7.88 择优比较器：用真实实现（纯函数，无宿主依赖）
 load_module(
     "cloudsubscribex.utils.quality_compare",
-    "plugins.v2/cloudsubscribex/utils/quality_compare.py",
+    "plugins.v3/cloudsubscribex/utils/quality_compare.py",
 )
 _ensure("cloudsubscribex.drive.common").format_size = lambda n: f"{n}B"
-_ensure("cloudsubscribex.handlers.sync.utils").normalize_season = lambda s: int(s or 1)
-_ensure("cloudsubscribex.handlers.sync.utils").extract_ed2k_filename = MagicMock()
-_ensure("cloudsubscribex.handlers.sync.baseline").normalize_platform_cache_key = lambda key: key
+_ensure("cloudsubscribex.subscribe.engine.utils").normalize_season = lambda s: int(s or 1)
+_ensure("cloudsubscribex.subscribe.engine.utils").extract_ed2k_filename = MagicMock()
+_ensure("cloudsubscribex.subscribe.engine.baseline").normalize_platform_cache_key = lambda key: key
 
 # 兜底被测逻辑需要真实的 share_recognize（纯函数，不依赖宿主）
 load_module(
     "cloudsubscribex.utils.share_recognize",
-    "plugins.v2/cloudsubscribex/utils/share_recognize.py",
+    "plugins.v3/cloudsubscribex/utils/share_recognize.py",
 )
 
 
 # 加载被测模块
 naming_module = load_module(
-    "cloudsubscribex.handlers.sync.naming",
-    "plugins.v2/cloudsubscribex/handlers/sync/naming.py",
+    "cloudsubscribex.subscribe.engine.naming",
+    "plugins.v3/cloudsubscribex/subscribe/engine/naming.py",
 )
 SyncNamingService = naming_module.SyncNamingService
 

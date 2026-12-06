@@ -11,7 +11,7 @@ from plugin_env import ensure_package, load_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -59,11 +59,11 @@ package = ensure_package("cloudsubscribex")
 package.__path__ = [os.path.join(plugins_v2_path, "cloudsubscribex")]
 
 cloud_module = load_module(
-    "cloudsubscribex.core.cloud", "plugins.v2/cloudsubscribex/core/cloud.py",
+    "cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py",
 )
 delegation_module = load_module(
     "cloudsubscribex.core.delegation",
-    "plugins.v2/cloudsubscribex/core/delegation.py",
+    "plugins.v3/cloudsubscribex/core/delegation.py",
 )
 
 #: 用真实定义填充 core 包壳，避免触发 core/__init__.py 的 MoviePilot 依赖
@@ -81,7 +81,7 @@ api_package.__path__ = [
 
 redirect_module = load_module(
     "cloudsubscribex.core.api.redirect",
-    "plugins.v2/cloudsubscribex/core/api/redirect.py",
+    "plugins.v3/cloudsubscribex/emby/redirect.py",
 )
 RedirectApi = redirect_module.RedirectApi
 

@@ -34,7 +34,7 @@ install_app_mocks(
     "cloudsubscribex.drive",
     "cloudsubscribex.drive.scanner",
     "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache",
 )
@@ -46,11 +46,11 @@ ensure_package("cloudsubscribex.core")
 # 的同一对象断言就断了。已加载时直接复用，未加载（单跑本文件）时才加载。
 import sys
 
-transfer_ops = sys.modules.get("cloudsubscribex.handlers.sync.transfer_ops")
+transfer_ops = sys.modules.get("cloudsubscribex.subscribe.engine.transfer_ops")
 if transfer_ops is None:
     transfer_ops = load_module(
-        "cloudsubscribex.handlers.sync.transfer_ops",
-        "plugins.v2/cloudsubscribex/handlers/sync/transfer_ops.py",
+        "cloudsubscribex.subscribe.engine.transfer_ops",
+        "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
     )
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 

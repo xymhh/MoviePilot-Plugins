@@ -17,14 +17,14 @@ from plugin_env import install_app_mocks, load_module, register_package
 install_app_mocks()
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_PKG = os.path.join(_ROOT, "plugins.v2", "cloudsubscribex")
+_PKG = os.path.join(_ROOT, "plugins.v3", "cloudsubscribex")
 register_package("cloudsubscribex", paths=[_PKG])
 register_package("cloudsubscribex.core", paths=[os.path.join(_PKG, "core")])
 register_package("cloudsubscribex.search", paths=[os.path.join(_PKG, "search")])
 
 tg = load_module(
     "cloudsubscribex.core.tg_match",
-    "plugins.v2/cloudsubscribex/core/tg_match.py",
+    "plugins.v3/cloudsubscribex/core/tg_match.py",
 )
 
 

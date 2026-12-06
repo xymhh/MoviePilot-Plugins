@@ -14,18 +14,18 @@ import unittest
 
 from plugin_env import REPO_ROOT, load_module, register_package
 
-PKG = os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex")
+PKG = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex")
 FIXTURES = os.path.join(REPO_ROOT, "tests", "fixtures", "share_scan")
 
 
 def _load():
     register_package("cloudsubscribex", [PKG])
     register_package("cloudsubscribex.utils", [os.path.join(PKG, "utils")])
-    scan = load_module("cloudsubscribex.utils.share_scan", "plugins.v2/cloudsubscribex/utils/share_scan.py")
+    scan = load_module("cloudsubscribex.utils.share_scan", "plugins.v3/cloudsubscribex/utils/share_scan.py")
     ident = load_module("cloudsubscribex.utils.share_identity",
-                        "plugins.v2/cloudsubscribex/utils/share_identity.py")
+                        "plugins.v3/cloudsubscribex/utils/share_identity.py")
     recognize = load_module("cloudsubscribex.utils.share_recognize",
-                            "plugins.v2/cloudsubscribex/utils/share_recognize.py")
+                            "plugins.v3/cloudsubscribex/utils/share_recognize.py")
     return scan, ident, recognize
 
 
@@ -181,7 +181,7 @@ class WiringTest(unittest.TestCase):
     def test_validated_resource_files_applies_plan(self):
         import ast
 
-        path = os.path.join(PKG, "handlers", "sync", "resources.py")
+        path = os.path.join(PKG, "subscribe", "engine", "resources.py")
         with open(path, encoding="utf-8") as handle:
             tree = ast.parse(handle.read())
         called = False

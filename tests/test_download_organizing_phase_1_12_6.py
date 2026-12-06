@@ -35,7 +35,7 @@ from plugin_env import (  # noqa: E402
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -68,17 +68,17 @@ register_mock("cloudsubscribex.utils.cache", create_platform_ttl_cache=MagicMock
 
 load_module(
     "cloudsubscribex.core.media",
-    "plugins.v2/cloudsubscribex/core/media.py",
+    "plugins.v3/cloudsubscribex/core/media.py",
 )
 
 _view = load_module(
     "cloudsubscribex.core.downloader_view",
-    "plugins.v2/cloudsubscribex/core/downloader_view.py",
+    "plugins.v3/cloudsubscribex/core/downloader_view.py",
 )
 
 SyncRuntimeService = load_module(
     "cloudsubscribex.core.services.runtime",
-    "plugins.v2/cloudsubscribex/core/services/runtime.py",
+    "plugins.v3/cloudsubscribex/core/services/runtime.py",
 ).SyncRuntimeService
 
 STALL_TEXT = "整理停滞（队头阻塞，后续任务排队中）"

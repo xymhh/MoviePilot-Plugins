@@ -49,12 +49,12 @@ def tearDownModule():
 
 load_module(
     "cloudsubscribex.search.captcha_model",
-    "plugins.v2/cloudsubscribex/search/captcha_model.py",
+    "plugins.v3/cloudsubscribex/search/captcha_model.py",
 )
 ensure_package("cloudsubscribex.search.pinglian")
 pinglian_module = load_module(
     "cloudsubscribex.search.pinglian.captcha",
-    "plugins.v2/cloudsubscribex/search/pinglian/captcha.py",
+    "plugins.v3/cloudsubscribex/search/pinglian/captcha.py",
 )
 PinglianCaptchaRecognizer = pinglian_module.PinglianCaptchaRecognizer
 PinglianCaptchaError = pinglian_module.PinglianCaptchaError
@@ -85,7 +85,7 @@ _mock_submodule(
 )
 hdhive_module = load_module(
     "cloudsubscribex.search.hdhive.web.captcha",
-    "plugins.v2/cloudsubscribex/search/hdhive/web/captcha.py",
+    "plugins.v3/cloudsubscribex/search/hdhive/web/captcha.py",
 )
 HDHiveCaptchaRecognizer = hdhive_module.HDHiveCaptchaRecognizer
 HDHiveCaptchaError = hdhive_module.HDHiveCaptchaError

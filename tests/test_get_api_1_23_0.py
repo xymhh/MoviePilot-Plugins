@@ -267,35 +267,35 @@ SERVICE_METHOD_PARAMS = {
 
 # --- 真实加载的模块（按依赖顺序）与打桩的包 ---------------------------
 _REAL_MODULES = (
-    ("cloudsubscribex.utils.cache", "plugins.v2/cloudsubscribex/utils/cache.py"),
-    ("cloudsubscribex.core.sync_pause", "plugins.v2/cloudsubscribex/core/sync_pause.py"),
-    ("cloudsubscribex.core.task_center", "plugins.v2/cloudsubscribex/core/task_center.py"),
-    ("cloudsubscribex.core.services.runtime", "plugins.v2/cloudsubscribex/core/services/runtime.py"),
-    ("cloudsubscribex.core.services.offline", "plugins.v2/cloudsubscribex/core/services/offline.py"),
-    ("cloudsubscribex.core.services.platform", "plugins.v2/cloudsubscribex/core/services/platform.py"),
-    ("cloudsubscribex.core.subscribe.service", "plugins.v2/cloudsubscribex/core/subscribe/service.py"),
-    ("cloudsubscribex.core.api.source_filter", "plugins.v2/cloudsubscribex/core/api/source_filter.py"),
-    ("cloudsubscribex.core.api.title_parse", "plugins.v2/cloudsubscribex/core/api/title_parse.py"),
-    ("cloudsubscribex.core.api.emby_proxy_rules", "plugins.v2/cloudsubscribex/core/api/emby_proxy_rules.py"),
-    ("cloudsubscribex.core.api.emby_proxy", "plugins.v2/cloudsubscribex/core/api/emby_proxy.py"),
-    ("cloudsubscribex.core.api.page", "plugins.v2/cloudsubscribex/core/api/page.py"),
-    ("cloudsubscribex.core.api.account", "plugins.v2/cloudsubscribex/core/api/account.py"),
-    ("cloudsubscribex.core.api.doctor", "plugins.v2/cloudsubscribex/core/api/doctor.py"),
-    ("cloudsubscribex.core.api.duplicate", "plugins.v2/cloudsubscribex/core/api/duplicate.py"),
-    ("cloudsubscribex.core.api.qrcode", "plugins.v2/cloudsubscribex/core/api/qrcode.py"),
-    ("cloudsubscribex.core.api.redirect", "plugins.v2/cloudsubscribex/core/api/redirect.py"),
-    ("cloudsubscribex.core.api.channels", "plugins.v2/cloudsubscribex/core/api/channels.py"),
-    ("cloudsubscribex.core.api.checkin", "plugins.v2/cloudsubscribex/core/api/checkin.py"),
-    ("cloudsubscribex.core.api.config", "plugins.v2/cloudsubscribex/core/api/config.py"),
-    ("cloudsubscribex.core.api.media_library", "plugins.v2/cloudsubscribex/core/api/media_library.py"),
-    ("cloudsubscribex.core.api.sync", "plugins.v2/cloudsubscribex/core/api/sync.py"),
-    ("cloudsubscribex.core.api.search", "plugins.v2/cloudsubscribex/core/api/search.py"),
-    ("cloudsubscribex.core.api.tg", "plugins.v2/cloudsubscribex/core/api/tg.py"),
-    ("cloudsubscribex.core.api.funnel", "plugins.v2/cloudsubscribex/core/api/funnel.py"),
-    ("cloudsubscribex.core.api.strm_duplicates", "plugins.v2/cloudsubscribex/core/api/strm_duplicates.py"),
-    ("cloudsubscribex.core.api.recyclebin_restore", "plugins.v2/cloudsubscribex/core/api/recyclebin_restore.py"),
-    ("cloudsubscribex.core.api.runtime", "plugins.v2/cloudsubscribex/core/api/runtime.py"),
-    ("cloudsubscribex.core.api.registration", "plugins.v2/cloudsubscribex/core/api/registration.py"),
+    ("cloudsubscribex.utils.cache", "plugins.v3/cloudsubscribex/utils/cache.py"),
+    ("cloudsubscribex.core.sync_pause", "plugins.v3/cloudsubscribex/core/sync_pause.py"),
+    ("cloudsubscribex.core.task_center", "plugins.v3/cloudsubscribex/core/task_center.py"),
+    ("cloudsubscribex.core.services.runtime", "plugins.v3/cloudsubscribex/core/services/runtime.py"),
+    ("cloudsubscribex.core.services.offline", "plugins.v3/cloudsubscribex/core/services/offline.py"),
+    ("cloudsubscribex.core.services.platform", "plugins.v3/cloudsubscribex/core/services/platform.py"),
+    ("cloudsubscribex.core.subscribe.service", "plugins.v3/cloudsubscribex/core/subscribe/service.py"),
+    ("cloudsubscribex.core.api.source_filter", "plugins.v3/cloudsubscribex/core/api/source_filter.py"),
+    ("cloudsubscribex.core.api.title_parse", "plugins.v3/cloudsubscribex/core/api/title_parse.py"),
+    ("cloudsubscribex.core.api.emby_proxy_rules", "plugins.v3/cloudsubscribex/core/api/emby_proxy_rules.py"),
+    ("cloudsubscribex.core.api.emby_proxy", "plugins.v3/cloudsubscribex/core/api/emby_proxy.py"),
+    ("cloudsubscribex.core.api.page", "plugins.v3/cloudsubscribex/core/api/page.py"),
+    ("cloudsubscribex.core.api.account", "plugins.v3/cloudsubscribex/core/api/account.py"),
+    ("cloudsubscribex.core.api.doctor", "plugins.v3/cloudsubscribex/core/api/doctor.py"),
+    ("cloudsubscribex.core.api.duplicate", "plugins.v3/cloudsubscribex/core/api/duplicate.py"),
+    ("cloudsubscribex.core.api.qrcode", "plugins.v3/cloudsubscribex/core/api/qrcode.py"),
+    ("cloudsubscribex.core.api.redirect", "plugins.v3/cloudsubscribex/emby/redirect.py"),
+    ("cloudsubscribex.core.api.channels", "plugins.v3/cloudsubscribex/core/api/channels.py"),
+    ("cloudsubscribex.core.api.checkin", "plugins.v3/cloudsubscribex/core/api/checkin.py"),
+    ("cloudsubscribex.core.api.config", "plugins.v3/cloudsubscribex/core/api/config.py"),
+    ("cloudsubscribex.core.api.media_library", "plugins.v3/cloudsubscribex/core/api/media_library.py"),
+    ("cloudsubscribex.core.api.sync", "plugins.v3/cloudsubscribex/core/api/sync.py"),
+    ("cloudsubscribex.core.api.search", "plugins.v3/cloudsubscribex/core/api/search.py"),
+    ("cloudsubscribex.core.api.tg", "plugins.v3/cloudsubscribex/core/api/tg.py"),
+    ("cloudsubscribex.core.api.funnel", "plugins.v3/cloudsubscribex/core/api/funnel.py"),
+    ("cloudsubscribex.core.api.strm_duplicates", "plugins.v3/cloudsubscribex/core/api/strm_duplicates.py"),
+    ("cloudsubscribex.core.api.recyclebin_restore", "plugins.v3/cloudsubscribex/core/api/recyclebin_restore.py"),
+    ("cloudsubscribex.core.api.runtime", "plugins.v3/cloudsubscribex/core/api/runtime.py"),
+    ("cloudsubscribex.core.api.registration", "plugins.v3/cloudsubscribex/core/api/registration.py"),
 )
 
 # get_api() 解析 api_* 名字时按此顺序找定义者（与插件 _COMPONENT_TYPES
@@ -423,7 +423,7 @@ def _load_real_api_modules():
         "cloudsubscribex.search.types", "cloudsubscribex.search.hdhive",
         "cloudsubscribex.search.magnet", "cloudsubscribex.search.matching",
         "cloudsubscribex.utils", "cloudsubscribex.utils.http_client",
-        "cloudsubscribex.utils.notify_template",
+        "cloudsubscribex.notify.templates",
         "cloudsubscribex.utils.deep_delete_dedupe",
         "cloudsubscribex.utils.deep_delete_match",
     )
@@ -435,9 +435,9 @@ def _load_real_api_modules():
     # 已有条目就直接返回，不会纠正；task_center 导入即挂。error_text 是
     # failure 的纯 stdlib 依赖，一并强制加载。
     for name, path in (
-        ("cloudsubscribex.core.error_text", "plugins.v2/cloudsubscribex/core/error_text.py"),
-        ("cloudsubscribex.core.failure", "plugins.v2/cloudsubscribex/core/failure.py"),
-        ("cloudsubscribex.core.state", "plugins.v2/cloudsubscribex/core/state.py"),
+        ("cloudsubscribex.core.error_text", "plugins.v3/cloudsubscribex/core/error_text.py"),
+        ("cloudsubscribex.core.failure", "plugins.v3/cloudsubscribex/core/failure.py"),
+        ("cloudsubscribex.core.state", "plugins.v3/cloudsubscribex/core/state.py"),
     ):
         load_module(name, path)
     for name, path in _REAL_MODULES:
@@ -656,7 +656,7 @@ class GetApiTests(unittest.TestCase):
                 "cloudsubscribex.search.types", "cloudsubscribex.search.hdhive",
                 "cloudsubscribex.search.magnet", "cloudsubscribex.search.matching",
                 "cloudsubscribex.utils", "cloudsubscribex.utils.http_client",
-                "cloudsubscribex.utils.notify_template",
+                "cloudsubscribex.notify.templates",
                 "cloudsubscribex.utils.deep_delete_dedupe",
                 "cloudsubscribex.utils.deep_delete_match",
                 "fastapi", "fastapi.responses",
@@ -813,8 +813,8 @@ class GetApiTests(unittest.TestCase):
     def test_apikey_check_is_gone_from_runtime_modules(self):
         """第 5 项：两处手动比对已删；page.py 的 Emby webhook token 不动。"""
         for rel_path in (
-            "plugins.v2/cloudsubscribex/core/services/runtime.py",
-            "plugins.v2/cloudsubscribex/core/api/runtime.py",
+            "plugins.v3/cloudsubscribex/core/services/runtime.py",
+            "plugins.v3/cloudsubscribex/core/api/runtime.py",
         ):
             source = open(
                 os.path.join(REPO_ROOT, rel_path), encoding="utf-8"
@@ -823,7 +823,7 @@ class GetApiTests(unittest.TestCase):
             self.assertNotIn("API_TOKEN", source, rel_path)
         page_source = open(
             os.path.join(
-                REPO_ROOT, "plugins.v2/cloudsubscribex/core/api/page.py"
+                REPO_ROOT, "plugins.v3/cloudsubscribex/core/api/page.py"
             ),
             encoding="utf-8",
         ).read()

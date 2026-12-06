@@ -19,11 +19,11 @@ from test_finalize_mp_wait_1_12_6 import (
     _stub,
 )
 
-telemetry_module = sys.modules.get("cloudsubscribex.core.telemetry")
+telemetry_module = sys.modules.get("cloudsubscribex.telemetry.meter")
 if telemetry_module is None:
     telemetry_module = load_module(
-        "cloudsubscribex.core.telemetry",
-        "plugins.v2/cloudsubscribex/core/telemetry.py",
+        "cloudsubscribex.telemetry.meter",
+        "plugins.v3/cloudsubscribex/telemetry/meter.py",
     )
 api_meter = telemetry_module.api_meter
 

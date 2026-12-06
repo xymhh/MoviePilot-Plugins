@@ -31,7 +31,7 @@ from plugin_env import (  # noqa: E402
 )
 # 先 import：它在模块级装好 app 占位包并把 v3 包路径注册好；本文件
 # 自己的 install_app_mocks() 若放在它之后会把 core 包绑回 v2
-#（plugin_env.PLUGIN_ROOT 指向 plugins.v2），所以这里不再另调。
+#（plugin_env.PLUGIN_ROOT 指向 plugins.v3），所以这里不再另调。
 from test_transfer_fallback_3_2_0 import _make_ops  # noqa: E402
 
 # history_backfill 的相对导入（...core / ...core.media / .utils）走

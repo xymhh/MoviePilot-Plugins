@@ -28,23 +28,23 @@ install_app_mocks(
     "app.core.metainfo",
 )
 
-register_package("cloudsubscribex", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex")])
-register_package("cloudsubscribex.core", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/core")])
+register_package("cloudsubscribex", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex")])
+register_package("cloudsubscribex.core", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/core")])
 register_package("cloudsubscribex.core.subscribe",
-                 paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/core/subscribe")])
-register_package("cloudsubscribex.search", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/search")])
-register_package("cloudsubscribex.utils", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/utils")])
+                 paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/core/subscribe")])
+register_package("cloudsubscribex.search", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/search")])
+register_package("cloudsubscribex.utils", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/utils")])
 
 # 预先加载依赖模块
-load_module("cloudsubscribex.core.subscribe.models", "plugins.v2/cloudsubscribex/core/subscribe/models.py")
-load_module("cloudsubscribex.core.subscribe.provider", "plugins.v2/cloudsubscribex/core/subscribe/provider.py")
-load_module("cloudsubscribex.core.subscribe.registry", "plugins.v2/cloudsubscribex/core/subscribe/registry.py")
-load_module("cloudsubscribex.core.media", "plugins.v2/cloudsubscribex/core/media.py")
-load_module("cloudsubscribex.search.matching", "plugins.v2/cloudsubscribex/search/matching.py")
+load_module("cloudsubscribex.core.subscribe.models", "plugins.v3/cloudsubscribex/core/subscribe/models.py")
+load_module("cloudsubscribex.core.subscribe.provider", "plugins.v3/cloudsubscribex/core/subscribe/provider.py")
+load_module("cloudsubscribex.core.subscribe.registry", "plugins.v3/cloudsubscribex/core/subscribe/registry.py")
+load_module("cloudsubscribex.core.media", "plugins.v3/cloudsubscribex/core/media.py")
+load_module("cloudsubscribex.search.matching", "plugins.v3/cloudsubscribex/search/matching.py")
 
 AutoSubscribeService = load_module(
     "cloudsubscribex.core.subscribe.service",
-    "plugins.v2/cloudsubscribex/core/subscribe/service.py",
+    "plugins.v3/cloudsubscribex/core/subscribe/service.py",
 ).AutoSubscribeService
 
 

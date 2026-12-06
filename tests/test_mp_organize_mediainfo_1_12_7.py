@@ -43,8 +43,8 @@ except ImportError:  # 直接用 unittest 跑单文件时 tests/ 不在 path 上
     )
 
 mp_organize = load_module(
-    "cloudsubscribex.handlers.sync.mp_organize",
-    "plugins.v2/cloudsubscribex/handlers/sync/mp_organize.py",
+    "cloudsubscribex.subscribe.engine.mp_organize",
+    "plugins.v3/cloudsubscribex/subscribe/engine/mp_organize.py",
 )
 MpOrganizeMixin = mp_organize.MpOrganizeMixin
 

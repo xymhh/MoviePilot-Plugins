@@ -71,8 +71,8 @@ class PicklingTTLCache:
 
 register_module("app.core.cache", TTLCache=PicklingTTLCache)
 
-cloud_module = load_module("cloudsubscribex.core.cloud", "plugins.v2/cloudsubscribex/core/cloud.py")
-cache_module = load_module("cloudsubscribex.utils.cache", "plugins.v2/cloudsubscribex/utils/cache.py")
+cloud_module = load_module("cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py")
+cache_module = load_module("cloudsubscribex.utils.cache", "plugins.v3/cloudsubscribex/utils/cache.py")
 CloudFile = cloud_module.CloudFile
 DirectoryListing = cloud_module.DirectoryListing
 ShareLinkStatus = cloud_module.ShareLinkStatus

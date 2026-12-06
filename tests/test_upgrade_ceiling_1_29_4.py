@@ -1,6 +1,6 @@
 """v1.29.4 第 3 步：质量上限筛掉不搜。
 
-上限定义（见 ``handlers/sync/upgrade.py`` 的 ``QUALITY_CEILING_SCORE``）：
+上限定义（见 ``subscribe/engine/upgrade.py`` 的 ``QUALITY_CEILING_SCORE``）：
 MP v3.2.6 ``app/modules/filter/__init__.py`` 的 ``FilterModule.__get_order``
 规定“首层优先级为 100，后续每层减 1；数值越大越优先”，规则串按 ``>``
 分层、首个命中的层决定评分，因此规则评分最高只能到 100。基线里评分

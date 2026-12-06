@@ -11,7 +11,7 @@ from plugin_env import ensure_package, load_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -22,7 +22,7 @@ package = ensure_package("cloudsubscribex")
 package.__path__ = [os.path.join(plugins_v2_path, "cloudsubscribex")]
 
 cloud_module = load_module(
-    "cloudsubscribex.core.cloud", "plugins.v2/cloudsubscribex/core/cloud.py",
+    "cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py",
 )
 core_module = ensure_package("cloudsubscribex.core")
 core_module.__path__ = [os.path.join(plugins_v2_path, "cloudsubscribex", "core")]
@@ -35,7 +35,7 @@ utils_package.__path__ = [
 
 export_module = load_module(
     "cloudsubscribex.utils.strm_export",
-    "plugins.v2/cloudsubscribex/utils/strm_export.py",
+    "plugins.v3/cloudsubscribex/utils/strm_export.py",
 )
 rebuild_strm_by_export_tree = export_module.rebuild_strm_by_export_tree
 CloudDriveCapability = cloud_module.CloudDriveCapability

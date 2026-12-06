@@ -23,11 +23,11 @@ register_mock("cloudsubscribex.core.hook")
 # 片名候选登记表：hook 模块加载时即需要（1.6.27 片名先登记、选定后再接入）
 load_module(
     "cloudsubscribex.core.pending_titles",
-    "plugins.v2/cloudsubscribex/core/pending_titles.py",
+    "plugins.v3/cloudsubscribex/core/pending_titles.py",
 )
 SubscriptionSearchHook = load_module(
     "cloudsubscribex.core.hook.subscription",
-    "plugins.v2/cloudsubscribex/core/hook/subscription.py",
+    "plugins.v3/cloudsubscribex/core/hook/subscription.py",
 ).SubscriptionSearchHook
 
 
@@ -257,7 +257,7 @@ class TestPlatformCompatibility(unittest.TestCase):
         from pathlib import Path
 
         # _transient_target_defaults 随 history.py 拆分已迁到 media_targets.py
-        targets_file = Path("plugins.v2/cloudsubscribex/handlers/sync/media_targets.py")
+        targets_file = Path("plugins.v3/cloudsubscribex/subscribe/engine/media_targets.py")
         text = targets_file.read_text(encoding="utf-8")
         match = re.search(r"def _transient_target_defaults\(\)[^:]*:\s*return\s*\{([^}]+)\}", text)
         self.assertIsNotNone(match)
@@ -276,7 +276,7 @@ class TestPlatformCompatibility(unittest.TestCase):
         from pathlib import Path
 
         # 验证 platform_rules.py 源码声明了 _safe_subscribe_params 并防御了质量分辨率字段
-        rules_src = Path("plugins.v2/cloudsubscribex/handlers/search/platform_rules.py").read_text(encoding="utf-8")
+        rules_src = Path("plugins.v3/cloudsubscribex/handlers/search/platform_rules.py").read_text(encoding="utf-8")
         self.assertIn("def _safe_subscribe_params", rules_src)
         for req in ("quality", "resolution", "effect", "include", "exclude"):
             self.assertIn(f'"{req}"', rules_src)
@@ -318,7 +318,7 @@ class TestPlatformCompatibility(unittest.TestCase):
             "Any", "Dict", "List", "Optional", "Tuple", "Set", "Union",
             "Callable", "Iterable", "Sequence", "Mapping"
         }
-        root = Path("plugins.v2/cloudsubscribex")
+        root = Path("plugins.v3/cloudsubscribex")
         missing_typing_report = []
 
         for py_file in root.rglob("*.py"):

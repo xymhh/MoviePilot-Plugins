@@ -75,27 +75,27 @@ register_module(
 # ---- 动态加载真实模块 ----
 _search_core = load_module(
     "cloudsubscribex.core.search",
-    "plugins.v2/cloudsubscribex/core/search.py",
+    "plugins.v3/cloudsubscribex/core/search.py",
 )
 load_module(
     "cloudsubscribex.core.definitions",
-    "plugins.v2/cloudsubscribex/core/definitions.py",
+    "plugins.v3/cloudsubscribex/core/definitions.py",
 )
 client_module = load_module(
     "cloudsubscribex.search.dian115.client",
-    "plugins.v2/cloudsubscribex/search/dian115/client.py",
+    "plugins.v3/cloudsubscribex/search/dian115/client.py",
 )
 service_module = load_module(
     "cloudsubscribex.search.dian115.service",
-    "plugins.v2/cloudsubscribex/search/dian115/service.py",
+    "plugins.v3/cloudsubscribex/search/dian115/service.py",
 )
 load_module(
     "cloudsubscribex.search.provider",
-    "plugins.v2/cloudsubscribex/search/provider.py",
+    "plugins.v3/cloudsubscribex/search/provider.py",
 )
 definition_module = load_module(
     "cloudsubscribex.search.dian115.definition",
-    "plugins.v2/cloudsubscribex/search/dian115/definition.py",
+    "plugins.v3/cloudsubscribex/search/dian115/definition.py",
 )
 
 Dian115Client = client_module.Dian115Client

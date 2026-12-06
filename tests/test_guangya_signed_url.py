@@ -22,7 +22,7 @@ register_module("cloudsubscribex.drive", package=True)
 register_module("cloudsubscribex.drive.guangya", package=True)
 register_module("cloudsubscribex.core.cloud", CloudFile=object)
 register_module(
-    "cloudsubscribex.core.transfer", HttpFileDownloadService=MagicMock()
+    "cloudsubscribex.transfer.service", HttpFileDownloadService=MagicMock()
 )
 register_module(
     "cloudsubscribex.drive.common",
@@ -33,7 +33,7 @@ register_module(
 
 GuangyaFileService = load_module(
     "cloudsubscribex.drive.guangya.files",
-    "plugins.v2/cloudsubscribex/drive/guangya/files.py",
+    "plugins.v3/cloudsubscribex/drive/guangya/files.py",
 ).GuangyaFileService
 
 

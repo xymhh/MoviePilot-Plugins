@@ -16,7 +16,7 @@ from plugin_env import install_app_mocks
 install_app_mocks()
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_PKG = os.path.join(_ROOT, "plugins.v2", "cloudsubscribex")
+_PKG = os.path.join(_ROOT, "plugins.v3", "cloudsubscribex")
 
 _REMOVED = ("cross_transfer_downloader", "gopeed_url", "gopeed_token",
             "gopeed_path_prefix", "gopeed_connections")

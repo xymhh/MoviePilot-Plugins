@@ -60,12 +60,12 @@ sys.modules["app.core.config"].settings = SimpleNamespace(
 set_media_type(movie="电影", tv="电视剧")
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-V2_BASE = os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex")
+V2_BASE = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex")
 V3_BASE = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex")
 ISO = "csx375"
 SRC_DIR = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
 V3_API = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "core", "api")
-V2_API = os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex", "core", "api")
+V2_API = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "core", "api")
 
 # 被删的前端文件（相对仓库根目录）。
 DELETED_FRONTEND_FILES = (
@@ -230,10 +230,10 @@ class TestFailureBackendRemovedV3(unittest.TestCase):
         # v2 是 1.36.1 遗留副本，冻结不动；它的路由与处理器原样保留，
         # 由 test_get_api 的 ALLOWLIST 兜底前端零调用。
         registration = _read(
-            "plugins.v2/cloudsubscribex/core/api/registration.py"
+            "plugins.v3/cloudsubscribex/core/api/registration.py"
         )
-        runtime = _read("plugins.v2/cloudsubscribex/core/api/runtime.py")
-        page = _read("plugins.v2/cloudsubscribex/core/api/page.py")
+        runtime = _read("plugins.v3/cloudsubscribex/core/api/runtime.py")
+        page = _read("plugins.v3/cloudsubscribex/core/api/page.py")
         for route in DELETED_ROUTES:
             self.assertIn(
                 f'"path": "{route}"', registration, f"v2 路由不应动：{route}"

@@ -27,11 +27,11 @@ install_app_mocks(
     "app.utils", "app.utils.http", "app.helper", "app.application", "app.adapters",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache", "cloudsubscribex.search", "cloudsubscribex.search.types",
-    *[f"cloudsubscribex.handlers.sync.{name}" for name in _SYNC_COMPONENTS],
+    *[f"cloudsubscribex.subscribe.engine.{name}" for name in _SYNC_COMPONENTS],
 )
 MediaType = set_media_type(movie="movie", tv="tv")
 
@@ -51,7 +51,7 @@ sys.modules["cloudsubscribex.core.search"] = mock_core_search
 
 # 加载 matching.py
 matching_path = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "../plugins.v2/cloudsubscribex/search/matching.py")
+    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/search/matching.py")
 )
 spec_match = importlib.util.spec_from_file_location("cloudsubscribex.search.matching", matching_path)
 mod_match = importlib.util.module_from_spec(spec_match)
@@ -62,7 +62,7 @@ resource_title_matches = mod_match.resource_title_matches
 extract_season = mod_match.extract_season
 # 加载 utils/file_parser.py
 parser_path = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "../plugins.v2/cloudsubscribex/utils/file_parser.py")
+    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/utils/file_parser.py")
 )
 spec_p = importlib.util.spec_from_file_location("cloudsubscribex.utils.file_parser", parser_path)
 mod_p = importlib.util.module_from_spec(spec_p)
@@ -73,7 +73,7 @@ sys.modules["cloudsubscribex.utils.file_parser"] = mod_p
 
 # 加载 utils/magnet.py
 utils_mag_path = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "../plugins.v2/cloudsubscribex/utils/magnet.py")
+    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/utils/magnet.py")
 )
 spec_umag = importlib.util.spec_from_file_location("cloudsubscribex.utils.magnet", utils_mag_path)
 mod_umag = importlib.util.module_from_spec(spec_umag)
@@ -84,7 +84,7 @@ mock_utils.parse_magnet_metadata = mod_umag.parse_magnet_metadata
 
 # 加载 search/magnet.py
 magnet_path = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "../plugins.v2/cloudsubscribex/search/magnet.py")
+    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/search/magnet.py")
 )
 spec_mag = importlib.util.spec_from_file_location("cloudsubscribex.search.magnet", magnet_path)
 mod_mag = importlib.util.module_from_spec(spec_mag)
@@ -102,7 +102,7 @@ sys.modules["cloudsubscribex.search.piratebay"].__path__ = []
 sys.modules["cloudsubscribex.search.piratebay.client"] = mock_pb_client
 
 pb_path = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "../plugins.v2/cloudsubscribex/search/piratebay/service.py")
+    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/search/piratebay/service.py")
 )
 spec_pb = importlib.util.spec_from_file_location("cloudsubscribex.search.piratebay.service", pb_path)
 mod_pb = importlib.util.module_from_spec(spec_pb)
@@ -111,23 +111,23 @@ sys.modules["cloudsubscribex.search.piratebay.service"] = mod_pb
 spec_pb.loader.exec_module(mod_pb)
 PirateBaySearchService = mod_pb.PirateBaySearchService
 
-# 加载 handlers/sync/utils.py
+# 加载 subscribe/engine/utils.py
 utils_sync_path = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "../plugins.v2/cloudsubscribex/handlers/sync/utils.py")
+    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/subscribe/engine/utils.py")
 )
-spec_u = importlib.util.spec_from_file_location("cloudsubscribex.handlers.sync.utils", utils_sync_path)
+spec_u = importlib.util.spec_from_file_location("cloudsubscribex.subscribe.engine.utils", utils_sync_path)
 mod_u = importlib.util.module_from_spec(spec_u)
 spec_u.loader.exec_module(mod_u)
-sys.modules["cloudsubscribex.handlers.sync.utils"] = mod_u
+sys.modules["cloudsubscribex.subscribe.engine.utils"] = mod_u
 
-# 加载 handlers/sync/service.py
+# 加载 subscribe/engine/service.py
 service_path = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "../plugins.v2/cloudsubscribex/handlers/sync/service.py")
+    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/subscribe/engine/service.py")
 )
-spec_serv = importlib.util.spec_from_file_location("cloudsubscribex.handlers.sync.service", service_path)
+spec_serv = importlib.util.spec_from_file_location("cloudsubscribex.subscribe.engine.service", service_path)
 mod_serv = importlib.util.module_from_spec(spec_serv)
-mod_serv.__package__ = "cloudsubscribex.handlers.sync"
-sys.modules["cloudsubscribex.handlers.sync.service"] = mod_serv
+mod_serv.__package__ = "cloudsubscribex.subscribe.engine"
+sys.modules["cloudsubscribex.subscribe.engine.service"] = mod_serv
 spec_serv.loader.exec_module(mod_serv)
 SyncHandler = mod_serv.SyncHandler
 

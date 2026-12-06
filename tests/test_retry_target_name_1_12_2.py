@@ -29,7 +29,7 @@ install_app_mocks(
     "app.core", "app.core.context", "app.core.metainfo", "app.db",
     "app.db.subscribe_oper", "app.utils", "app.utils.string",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
 )
 set_media_type(movie="电影", tv="电视剧")
 sys.modules["cloudsubscribex.core"].OwnerDelegator = OwnerDelegator
@@ -37,8 +37,8 @@ sys.modules["cloudsubscribex.core"].CloudFile = MagicMock()
 sys.modules["cloudsubscribex.core"].CloudDriveCapability = MagicMock()
 
 HistoryRetryService = load_module(
-    "cloudsubscribex.handlers.sync.retry",
-    "plugins.v2/cloudsubscribex/handlers/sync/retry.py",
+    "cloudsubscribex.subscribe.engine.retry",
+    "plugins.v3/cloudsubscribex/subscribe/engine/retry.py",
 ).HistoryRetryService
 
 RECORD_TIME = "2026-11-16 12:24:44"

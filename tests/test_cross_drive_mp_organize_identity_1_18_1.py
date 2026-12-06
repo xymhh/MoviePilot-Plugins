@@ -46,11 +46,11 @@ from plugin_env import (  # noqa: E402
 
 # 与 test_ingest_pipeline_1_15_0.py 同样的理由：已加载时复用，未加载
 # 才加载，避免 fork 出第二个模块对象。
-transfer_ops = sys.modules.get("cloudsubscribex.handlers.sync.transfer_ops")
+transfer_ops = sys.modules.get("cloudsubscribex.subscribe.engine.transfer_ops")
 if transfer_ops is None:
     transfer_ops = load_module(
-        "cloudsubscribex.handlers.sync.transfer_ops",
-        "plugins.v2/cloudsubscribex/handlers/sync/transfer_ops.py",
+        "cloudsubscribex.subscribe.engine.transfer_ops",
+        "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
     )
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 
@@ -443,7 +443,7 @@ class OrganizeTargetResolveTest(unittest.TestCase):
     def test_fallback_uses_naming_service(self):
         import sys
 
-        utils_module = sys.modules.get("cloudsubscribex.handlers.sync.utils")
+        utils_module = sys.modules.get("cloudsubscribex.subscribe.engine.utils")
         if utils_module is None:
             self.skipTest("utils 模块未加载（全量套件里才可用）")
         calls = {}

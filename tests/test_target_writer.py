@@ -10,7 +10,7 @@ from plugin_env import load_module, register_mock, register_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -33,11 +33,11 @@ _register_real_package("cloudsubscribex", _plugin_dir())
 _register_real_package("cloudsubscribex.core", _plugin_dir("core"))
 
 cloud_module = load_module(
-    "cloudsubscribex.core.cloud", "plugins.v2/cloudsubscribex/core/cloud.py"
+    "cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py"
 )
 target_writer_module = load_module(
     "cloudsubscribex.core.target_writer",
-    "plugins.v2/cloudsubscribex/core/target_writer.py",
+    "plugins.v3/cloudsubscribex/core/target_writer.py",
 )
 
 CloudDriveCapability = cloud_module.CloudDriveCapability

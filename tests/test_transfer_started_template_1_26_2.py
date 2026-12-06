@@ -48,7 +48,7 @@ install_app_mocks(
     "cloudsubscribex.drive",
     "cloudsubscribex.drive.common",
     "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache",
 )
@@ -76,11 +76,11 @@ def _format_size(value):
 
 sys.modules["cloudsubscribex.drive.common"].format_size = _format_size
 
-notify_module = sys.modules.get("cloudsubscribex.handlers.sync.notify")
+notify_module = sys.modules.get("cloudsubscribex.subscribe.engine.notify")
 if notify_module is None:
     notify_module = load_module(
-        "cloudsubscribex.handlers.sync.notify",
-        "plugins.v2/cloudsubscribex/handlers/sync/notify.py",
+        "cloudsubscribex.subscribe.engine.notify",
+        "plugins.v3/cloudsubscribex/subscribe/engine/notify.py",
     )
 SyncNotificationService = notify_module.SyncNotificationService
 

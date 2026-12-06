@@ -11,7 +11,7 @@ from plugin_env import load_module, register_mock, register_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -38,7 +38,7 @@ aria2_module = importlib.import_module("cloudsubscribex.core.aria2")
 engine_module = importlib.import_module("cloudsubscribex.core.aria2.engine")
 residue_module = load_module(
     "cloudsubscribex.core.residue",
-    "plugins.v2/cloudsubscribex/core/residue.py",
+    "plugins.v3/cloudsubscribex/core/residue.py",
 )
 
 resolve_data_dir = aria2_module.resolve_data_dir

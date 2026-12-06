@@ -64,7 +64,7 @@ def _load_scheduler_module():
     )
     return load_module(
         "cloudsubscribex.core.scheduler",
-        "plugins.v2/cloudsubscribex/core/scheduler.py",
+        "plugins.v3/cloudsubscribex/core/scheduler.py",
     )
 
 
@@ -82,7 +82,7 @@ def _load_config_module():
     )
     return load_module(
         "cloudsubscribex.core.config_normalize",
-        "plugins.v2/cloudsubscribex/core/config_normalize.py",
+        "plugins.v3/cloudsubscribex/core/config_normalize.py",
     )
 
 
@@ -100,7 +100,7 @@ def _load_residue_module():
     )
     return load_module(
         "cloudsubscribex.core.services.residue",
-        "plugins.v2/cloudsubscribex/core/services/residue.py",
+        "plugins.v3/cloudsubscribex/core/services/residue.py",
     )
 
 
@@ -149,17 +149,17 @@ def _load_runtime_api_module():
     for _name, _path, _attrs in (
         (
             "cloudsubscribex.core.media",
-            "plugins.v2/cloudsubscribex/core/media.py",
+            "plugins.v3/cloudsubscribex/core/media.py",
             ("call_with_supported_kwargs", "recognize_media"),
         ),
         (
             "cloudsubscribex.core.sync_pause",
-            "plugins.v2/cloudsubscribex/core/sync_pause.py",
+            "plugins.v3/cloudsubscribex/core/sync_pause.py",
             ("snapshot", "set_paused"),
         ),
         (
             "cloudsubscribex.core.task_center",
-            "plugins.v2/cloudsubscribex/core/task_center.py",
+            "plugins.v3/cloudsubscribex/core/task_center.py",
             ("collect_tasks",),
         ),
     ):
@@ -187,7 +187,7 @@ def _load_runtime_api_module():
     try:
         return load_module(
             "cloudsubscribex.core.api.runtime",
-            "plugins.v2/cloudsubscribex/core/api/runtime.py",
+            "plugins.v3/cloudsubscribex/core/api/runtime.py",
         )
     finally:
         # fastapi 占位只在加载 runtime.py 这一刻需要：mp_search.py 在导入时
@@ -242,7 +242,7 @@ def _load_offline_module():
     core.CloudDriveCapability = _Capability
     return load_module(
         "cloudsubscribex.core.services.offline",
-        "plugins.v2/cloudsubscribex/core/services/offline.py",
+        "plugins.v3/cloudsubscribex/core/services/offline.py",
     )
 
 

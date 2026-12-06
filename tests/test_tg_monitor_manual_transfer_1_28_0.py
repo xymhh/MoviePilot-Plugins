@@ -303,11 +303,11 @@ class RetryFailedSharesRequeueCoreTest(_MonitorCase):
 
 class ApiRegistrationStaticTest(unittest.TestCase):
     def test_transfer_endpoint_is_instance_method_and_registered(self):
-        tg_source = _read(ROOT, "plugins.v2", "cloudsubscribex", "core", "api", "tg.py")
+        tg_source = _read(ROOT, "plugins.v3", "cloudsubscribex", "core", "api", "tg.py")
         self.assertIn("def api_vue_tg_transfer(self, payload: Dict[str, Any]) -> dict:", tg_source)
         self.assertIn("manual_transfer_items(", tg_source)
         self.assertNotIn("api_vue_start_manual_sync", tg_source)
-        registration = _read(ROOT, "plugins.v2", "cloudsubscribex", "core", "api", "registration.py")
+        registration = _read(ROOT, "plugins.v3", "cloudsubscribex", "core", "api", "registration.py")
         self.assertIn('"path": "/tg/transfer"', registration)
         self.assertIn('"endpoint": self.api_vue_tg_transfer', registration)
 

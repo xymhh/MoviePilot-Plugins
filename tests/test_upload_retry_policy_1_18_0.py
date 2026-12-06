@@ -24,7 +24,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -55,19 +55,19 @@ _register_real_package("cloudsubscribex.utils", _plugin_dir("utils"))
 
 load_module(
     "cloudsubscribex.core.error_text",
-    "plugins.v2/cloudsubscribex/core/error_text.py",
+    "plugins.v3/cloudsubscribex/core/error_text.py",
 )
 failure_module = load_module(
     "cloudsubscribex.core.failure",
-    "plugins.v2/cloudsubscribex/core/failure.py",
+    "plugins.v3/cloudsubscribex/core/failure.py",
 )
 policy_module = load_module(
-    "cloudsubscribex.drive.p115.upload_policy",
-    "plugins.v2/cloudsubscribex/drive/p115/upload_policy.py",
+    "cloudsubscribex.upload.service_policy",
+    "plugins.v3/cloudsubscribex/drive/p115/upload_policy.py",
 )
 common_module = load_module(
     "cloudsubscribex.drive.common",
-    "plugins.v2/cloudsubscribex/drive/common.py",
+    "plugins.v3/cloudsubscribex/drive/common.py",
 )
 
 from oss2.exceptions import ServerError as OssServerError  # noqa: E402

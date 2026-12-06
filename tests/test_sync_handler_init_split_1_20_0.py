@@ -26,12 +26,12 @@ install_app_mocks(
     "app.utils", "app.utils.http", "app.helper", "app.application", "app.adapters",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache", "cloudsubscribex.search.types",
     *[
-        f"cloudsubscribex.handlers.sync.{sibling}"
+        f"cloudsubscribex.subscribe.engine.{sibling}"
         for sibling in (
             "baseline", "cleanup", "episode_dedup", "history", "landed",
             "matching", "metadata", "movie", "naming", "notify",
@@ -45,8 +45,8 @@ install_core_delegation()
 install_real_ttl_cache()
 ensure_package("cloudsubscribex.core.sync_pause").is_paused = lambda *a, **k: False
 
-SERVICE_PATH = "plugins.v2/cloudsubscribex/handlers/sync/service.py"
-service = load_module("cloudsubscribex.handlers.sync.service", SERVICE_PATH)
+SERVICE_PATH = "plugins.v3/cloudsubscribex/subscribe/engine/service.py"
+service = load_module("cloudsubscribex.subscribe.engine.service", SERVICE_PATH)
 SyncHandler = service.SyncHandler
 # test_notification_config_1_12_17 把 notification mock 的
 # MediaServerResolver 置为 object；全量顺序下 ensure_package 会把它拷进

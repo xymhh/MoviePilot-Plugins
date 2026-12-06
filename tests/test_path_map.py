@@ -13,7 +13,7 @@ sys.path.insert(0, "tests")
 
 path_map = load_module(
     "cloudsubscribex.utils.path_map",
-    "plugins.v2/cloudsubscribex/utils/path_map.py",
+    "plugins.v3/cloudsubscribex/utils/path_map.py",
 )
 
 

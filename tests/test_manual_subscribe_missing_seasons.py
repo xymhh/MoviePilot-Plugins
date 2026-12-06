@@ -31,7 +31,7 @@ class NotExist:
 class MetaInfoStub:
     """最小 MetaInfo 替身：只保留生产代码读写的属性。
 
-    生产代码（handlers/sync/naming.py）会以 custom_words= 构造它，
+    生产代码（subscribe/engine/naming.py）会以 custom_words= 构造它，
     并读写 begin_season/begin_episode/episode_list；构造签名与属性
     必须跟得上，否则后加载 naming.py 的用例会拿到不兼容的替身
     （1.12.20：tmdb_tag 全量失败即因此起）。
@@ -142,15 +142,15 @@ register_mock("cloudsubscribex.core.hook")
 
 load_module(
     "cloudsubscribex.core.pending_titles",
-    "plugins.v2/cloudsubscribex/core/pending_titles.py",
+    "plugins.v3/cloudsubscribex/core/pending_titles.py",
 )
 seasons_module = load_module(
     "cloudsubscribex.core.subscribe.seasons",
-    "plugins.v2/cloudsubscribex/core/subscribe/seasons.py",
+    "plugins.v3/cloudsubscribex/core/subscribe/seasons.py",
 )
 hook_module = load_module(
     "cloudsubscribex.core.hook.subscription",
-    "plugins.v2/cloudsubscribex/core/hook/subscription.py",
+    "plugins.v3/cloudsubscribex/core/hook/subscription.py",
 )
 
 

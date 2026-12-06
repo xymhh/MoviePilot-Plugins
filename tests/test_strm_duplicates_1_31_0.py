@@ -34,7 +34,7 @@ from plugin_env import (  # noqa: E402
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -45,14 +45,14 @@ install_app_mocks(
     "app.schemas", "app.schemas.types", "app.utils", "app.utils.http",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.utils", "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
 )
 install_core_delegation()
 
 _utils = ensure_package("cloudsubscribex.utils")
 _strm = load_module(
     "cloudsubscribex.utils.strm",
-    "plugins.v2/cloudsubscribex/utils/strm.py",
+    "plugins.v3/cloudsubscribex/utils/strm.py",
 )
 _utils.StrmTemplateError = _strm.StrmTemplateError
 _utils.plan_share_strm_files = _strm.plan_share_strm_files
@@ -60,26 +60,26 @@ _utils.rebuild_strm_tree = MagicMock()
 _utils.rebuild_strm_by_export_tree = MagicMock()
 load_module(
     "cloudsubscribex.utils.legacy_strm",
-    "plugins.v2/cloudsubscribex/utils/legacy_strm.py",
+    "plugins.v3/cloudsubscribex/utils/legacy_strm.py",
 )
 # CloudFile 只出现在 strm_ops 的注解里，给一个真类型即可。
 ensure_package("cloudsubscribex.core").CloudFile = type("CloudFile", (), {})
 
 episode_parse = load_module(
     "cloudsubscribex.core.episode_parse",
-    "plugins.v2/cloudsubscribex/core/episode_parse.py",
+    "plugins.v3/cloudsubscribex/core/episode_parse.py",
 )
 EPISODE_TAG_PATTERN = episode_parse.EPISODE_TAG_PATTERN
 CN_EPISODE_PATTERN = episode_parse.CN_EPISODE_PATTERN
 
 naming_module = load_module(
-    "cloudsubscribex.handlers.sync.naming",
-    "plugins.v2/cloudsubscribex/handlers/sync/naming.py",
+    "cloudsubscribex.subscribe.engine.naming",
+    "plugins.v3/cloudsubscribex/subscribe/engine/naming.py",
 )
 
 duplicates_module = load_module(
-    "cloudsubscribex.handlers.sync.strm_duplicates",
-    "plugins.v2/cloudsubscribex/handlers/sync/strm_duplicates.py",
+    "cloudsubscribex.subscribe.engine.strm_duplicates",
+    "plugins.v3/cloudsubscribex/subscribe/engine/strm_duplicates.py",
 )
 StrmDuplicatesService = duplicates_module.StrmDuplicatesService
 parse_strm_identity = duplicates_module.parse_strm_identity
@@ -91,15 +91,15 @@ group_strm_files = duplicates_module.group_strm_files
 cleanup_sibling_strms = duplicates_module.cleanup_sibling_strms
 
 _strm_ops = load_module(
-    "cloudsubscribex.handlers.sync.strm_ops",
-    "plugins.v2/cloudsubscribex/handlers/sync/strm_ops.py",
+    "cloudsubscribex.subscribe.engine.strm_ops",
+    "plugins.v3/cloudsubscribex/subscribe/engine/strm_ops.py",
 )
 StrmOpsMixin = _strm_ops.StrmOpsMixin
 StrmGenerator = _strm.StrmGenerator
 
 api_module = load_module(
     "cloudsubscribex.core.api.strm_duplicates",
-    "plugins.v2/cloudsubscribex/core/api/strm_duplicates.py",
+    "plugins.v3/cloudsubscribex/core/api/strm_duplicates.py",
 )
 StrmDuplicatesApi = api_module.StrmDuplicatesApi
 

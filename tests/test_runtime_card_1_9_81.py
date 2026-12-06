@@ -178,7 +178,7 @@ class TestStripRemoved(unittest.TestCase):
     def test_downloader_projection_replaces_strip(self):
         backend = read(
             os.path.join(
-                project_root, "plugins.v2", "cloudsubscribex", "__init__.py"
+                project_root, "plugins.v3", "cloudsubscribex", "__init__.py"
             )
         )
         for token in (

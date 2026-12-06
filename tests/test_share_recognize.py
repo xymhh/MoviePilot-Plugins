@@ -12,14 +12,14 @@ import unittest
 
 from plugin_env import REPO_ROOT, load_module, register_package
 
-MODULE_PATH = "plugins.v2/cloudsubscribex/utils/share_recognize.py"
+MODULE_PATH = "plugins.v3/cloudsubscribex/utils/share_recognize.py"
 FIXTURES = os.path.join(REPO_ROOT, "tests", "fixtures", "share_scan")
 
 
 def _load():
-    register_package("cloudsubscribex", [os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex")])
+    register_package("cloudsubscribex", [os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex")])
     register_package("cloudsubscribex.utils",
-                     [os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex", "utils")])
+                     [os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex", "utils")])
     return load_module("cloudsubscribex.utils.share_recognize", MODULE_PATH)
 
 

@@ -33,7 +33,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -55,9 +55,9 @@ register_mock(
 )
 load_module(
     "cloudsubscribex.core.cloud",
-    "plugins.v2/cloudsubscribex/core/cloud.py",
+    "plugins.v3/cloudsubscribex/core/cloud.py",
 )
-register_mock("cloudsubscribex.core.transfer", HttpFileDownloadService=MagicMock())
+register_mock("cloudsubscribex.transfer.service", HttpFileDownloadService=MagicMock())
 
 # ---- drive 包层级与占位依赖 ----
 register_module("cloudsubscribex.drive", package=True)
@@ -86,7 +86,7 @@ register_package(
 
 share_module = load_module(
     "cloudsubscribex.drive.yun139.share",
-    "plugins.v2/cloudsubscribex/drive/yun139/share.py",
+    "plugins.v3/cloudsubscribex/drive/yun139/share.py",
 )
 Yun139ShareService = share_module.Yun139ShareService
 

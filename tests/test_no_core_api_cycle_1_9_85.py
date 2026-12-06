@@ -16,7 +16,7 @@ import unittest
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-PKG = os.path.join(project_root, "plugins.v2", "cloudsubscribex")
+PKG = os.path.join(project_root, "plugins.v3", "cloudsubscribex")
 API_DIR = os.path.join(PKG, "core", "api")
 
 

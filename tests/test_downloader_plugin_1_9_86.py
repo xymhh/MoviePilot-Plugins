@@ -1,6 +1,6 @@
 """1.9.86：插件本体的下载器投影方法。
 
-加载真实的 plugins.v2/cloudsubscribex/__init__.py（app.* 与第三方依赖
+加载真实的 plugins.v3/cloudsubscribex/__init__.py（app.* 与第三方依赖
 全部打桩），在裸实例上验证：下载器条目登记/移除、list_torrents 投影、
 torrent_files、stop_torrents 复用停止逻辑、remove_torrents 只清终态记录。
 """
@@ -138,7 +138,7 @@ def _load_plugin_module():
         "apscheduler.triggers", "apscheduler.triggers.cron",
         "apscheduler.triggers.interval", "pytz",
         "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.utils",
-        "cloudsubscribex.utils.notify_template",
+        "cloudsubscribex.notify.templates",
         "cloudsubscribex.core.aria2", "cloudsubscribex.core.api",
         "cloudsubscribex.core.hook", "cloudsubscribex.core.legacy_migration",
         "cloudsubscribex.core.media_scope", "cloudsubscribex.core.services",
@@ -155,7 +155,7 @@ def _load_plugin_module():
         API_TOKEN="test-token", TZ="Asia/Shanghai"
     )
     return load_module(
-        "cloudsubscribex", "plugins.v2/cloudsubscribex/__init__.py"
+        "cloudsubscribex", "plugins.v3/cloudsubscribex/__init__.py"
     )
 
 
@@ -212,7 +212,7 @@ class TestDownloaderEntryWiring(unittest.TestCase):
         """静态断言：stop_service 末尾必须调 _remove_downloader_entry。"""
         path = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "plugins.v2", "cloudsubscribex", "__init__.py",
+            "plugins.v3", "cloudsubscribex", "__init__.py",
         )
         source = open(path, encoding="utf-8").read()
         stop_at = source.index("def stop_service")
@@ -230,7 +230,7 @@ class TestDownloaderEntryWiring(unittest.TestCase):
         """
         path = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "plugins.v2", "cloudsubscribex", "__init__.py",
+            "plugins.v3", "cloudsubscribex", "__init__.py",
         )
         source = open(path, encoding="utf-8").read()
         apply_at = source.index("def _apply_plugin_config")

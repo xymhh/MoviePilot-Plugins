@@ -15,7 +15,7 @@
    加载失败、更新回滚到 1.12.11）。
 
 v1.28.1 例外（用户 2026-11-20 定方向 A）：直出 strm 时插件在
-handlers/sync/history_backfill.py 经 MP 官方外部登记映射补写一行
+subscribe/engine/history_backfill.py 经 MP 官方外部登记映射补写一行
 （origin="external"、downloader 为空、src 为真实 115 路径）；它是
 唯一的写入口，且清理的两个条件匹配不到补写行——本文件末尾的测试
 钉死这一点。
@@ -42,7 +42,7 @@ install_app_mocks(
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
     "cloudsubscribex.search", "cloudsubscribex.search.scanner",
     "cloudsubscribex.search.types", "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
 )
 set_media_type(movie="电影", tv="电视剧")
 core_pkg = sys.modules["cloudsubscribex.core"]
@@ -208,8 +208,8 @@ sys.modules["app.db.models.transferhistory"].TransferHistory = (
 )
 
 _platform_history = load_module(
-    "cloudsubscribex.handlers.sync.platform_history",
-    "plugins.v2/cloudsubscribex/handlers/sync/platform_history.py",
+    "cloudsubscribex.subscribe.engine.platform_history",
+    "plugins.v3/cloudsubscribex/subscribe/engine/platform_history.py",
 )
 PlatformHistoryService = _platform_history.PlatformHistoryService
 
@@ -280,7 +280,7 @@ class TestPlatformHistoryRemoved(unittest.TestCase):
         )
         plugin_root = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "plugins.v2",
+            "plugins.v3",
             "cloudsubscribex",
         )
         for root, _dirs, files in os.walk(plugin_root):

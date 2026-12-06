@@ -109,7 +109,7 @@ register_module(
 
 search_api_module = load_module(
     "cloudsubscribex.core.api.search",
-    "plugins.v2/cloudsubscribex/core/api/search.py",
+    "plugins.v3/cloudsubscribex/core/api/search.py",
 )
 
 # 只还原 cloudsubscribex.core.config（见文件头注释）。

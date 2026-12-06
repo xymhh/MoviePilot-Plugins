@@ -96,7 +96,7 @@ class _StubSearchHandler:
     """
 
 
-# install_app_mocks 先跑（它依赖 plugin_env 把包路径绑到 plugins.v2）；
+# install_app_mocks 先跑（它依赖 plugin_env 把包路径绑到 plugins.v3）；
 # 之后把 _bind_real_path 置空，再把 v3 包路径显式注册上去，否则
 # _ensure_parents 会把 subscribe.engine 等包的 __path__ 绑回 v2。
 # 集成收尾：search.service 在此被换成桩（engine/service.py 的首选导入
@@ -141,8 +141,8 @@ try:
         "cloudsubscribex.core.services.subscription",
         "cloudsubscribex.core.services.mp_organize_tracker",
         "cloudsubscribex.core.retry_index",
-        "cloudsubscribex.core.tg_monitor",
-        "cloudsubscribex.core.telemetry",
+        "cloudsubscribex.tg.monitor",
+        "cloudsubscribex.telemetry.meter",
         "cloudsubscribex.core.exceptions",
         "cloudsubscribex.core.bypass_guard",
         "cloudsubscribex.core.media_scope",

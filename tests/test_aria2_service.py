@@ -11,7 +11,7 @@ from plugin_env import load_module, register_mock, register_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -43,15 +43,15 @@ register_mock(
 )
 
 load_module(
-    "cloudsubscribex.core.cloud", "plugins.v2/cloudsubscribex/core/cloud.py"
+    "cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py"
 )
 load_module(
     "cloudsubscribex.core.target_writer",
-    "plugins.v2/cloudsubscribex/core/target_writer.py",
+    "plugins.v3/cloudsubscribex/core/target_writer.py",
 )
 transfer_module = load_module(
-    "cloudsubscribex.core.transfer",
-    "plugins.v2/cloudsubscribex/core/transfer.py",
+    "cloudsubscribex.transfer.service",
+    "plugins.v3/cloudsubscribex/transfer/service.py",
 )
 
 aria2_module = sys.modules["cloudsubscribex.core.aria2"]
@@ -129,7 +129,7 @@ class Aria2ServiceTest(unittest.TestCase):
     def setUp(self):
         # 其它测试文件可能把 transfer/aria2 换成 MagicMock；这里恢复真实模块，
         # 因为本服务在 download_file 内才延迟导入 _LinkRefresher/_ProgressGate。
-        sys.modules["cloudsubscribex.core.transfer"] = transfer_module
+        sys.modules["cloudsubscribex.transfer.service"] = transfer_module
         sys.modules["cloudsubscribex.core.aria2"] = aria2_module
         self._tmp = TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)

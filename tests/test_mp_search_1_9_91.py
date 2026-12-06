@@ -1,6 +1,6 @@
 """1.9.91：搜索接入 MoviePilot 原生搜索。
 
-加载真实的 plugins.v2/cloudsubscribex/__init__.py（app.* 与第三方依赖
+加载真实的 plugins.v3/cloudsubscribex/__init__.py（app.* 与第三方依赖
 全部打桩）与真实的 core/mp_search.py，在裸实例上验证：搜索映射、
 /torrent 种子接口、download 接管与任务 id 推导、get_module 声明，
 以及配置默认值与 API 注册的静态断言。
@@ -75,7 +75,7 @@ def _load_mp_search():
         return module
     return load_module(
         "cloudsubscribex.core.mp_search",
-        "plugins.v2/cloudsubscribex/core/mp_search.py",
+        "plugins.v3/cloudsubscribex/core/mp_search.py",
     )
 
 
@@ -603,7 +603,7 @@ class TestModuleAndConfig(unittest.TestCase):
 
     def test_config_default_and_frontend_field(self):
         config_path = os.path.join(
-            REPO_ROOT, "plugins.v2", "cloudsubscribex", "core", "config.py"
+            REPO_ROOT, "plugins.v3", "cloudsubscribex", "core", "config.py"
         )
         source = open(config_path, encoding="utf-8").read()
         self.assertIn('"mp_base_url": "http://127.0.0.1:3000"', source)
@@ -617,7 +617,7 @@ class TestModuleAndConfig(unittest.TestCase):
 
     def test_torrent_api_registered_anonymous(self):
         registration_path = os.path.join(
-            REPO_ROOT, "plugins.v2", "cloudsubscribex", "core", "api",
+            REPO_ROOT, "plugins.v3", "cloudsubscribex", "core", "api",
             "registration.py",
         )
         source = open(registration_path, encoding="utf-8").read()

@@ -4,7 +4,7 @@
 1. 心跳（core/upload_progress.start_upload_heartbeat）：分片卡住时
    条目不过期、卡不掉；停掉后条目正常过期；心跳绝不复活已删条目；
    条目长期不出现时线程自停；停滞时速度衰减；
-2. 流式进度（drive/p115/upload.py）：_oss2_part_progress_callback
+2. 流式进度（upload/service.py）：_oss2_part_progress_callback
    把分片内 consumed 映射成全局已传字节；_monotonic_progress_callback
    只放行递增值、传完永远放行；顺序上传全程收到片内中间值；
    并发上传上报单调递增、最终到 100%；
@@ -50,7 +50,7 @@ from test_upload_progress_1_12_18 import upload_progress, view
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 

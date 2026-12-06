@@ -58,27 +58,27 @@ import torf  # noqa: F401,E402
 
 http_client = load_module(
     "cloudsubscribex.search.http_client",
-    "plugins.v2/cloudsubscribex/search/http_client.py",
+    "plugins.v3/cloudsubscribex/search/http_client.py",
 )
 RequestGate = http_client.RequestGate
 # 更早的文件会把 utils.cache 注册成 mock（create_platform_ttl_cache 是
 # MagicMock）；这里先重载真实模块，缓存行为才可断言。
 load_module(
     "cloudsubscribex.utils.cache",
-    "plugins.v2/cloudsubscribex/utils/cache.py",
+    "plugins.v3/cloudsubscribex/utils/cache.py",
 )
 base_client_module = load_module(
     "cloudsubscribex.search.base_client",
-    "plugins.v2/cloudsubscribex/search/base_client.py",
+    "plugins.v3/cloudsubscribex/search/base_client.py",
 )
 BaseSearchClient = base_client_module.BaseSearchClient
 PirateBayClient = load_module(
     "cloudsubscribex.search.piratebay.client",
-    "plugins.v2/cloudsubscribex/search/piratebay/client.py",
+    "plugins.v3/cloudsubscribex/search/piratebay/client.py",
 ).PirateBayClient
 UIndexClient = load_module(
     "cloudsubscribex.search.uindex.client",
-    "plugins.v2/cloudsubscribex/search/uindex/client.py",
+    "plugins.v3/cloudsubscribex/search/uindex/client.py",
 ).UIndexClient
 
 

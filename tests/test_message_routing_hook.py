@@ -35,11 +35,11 @@ search_types.resource_type_from_url = fake_resource_type_from_url
 # 片名候选登记表：hook 模块加载时即需要（1.6.27 片名先登记、选定后再接入）
 load_module(
     "cloudsubscribex.core.pending_titles",
-    "plugins.v2/cloudsubscribex/core/pending_titles.py",
+    "plugins.v3/cloudsubscribex/core/pending_titles.py",
 )
 MessageRoutingHook = load_module(
     "cloudsubscribex.core.hook.message",
-    "plugins.v2/cloudsubscribex/core/hook/message.py",
+    "plugins.v3/cloudsubscribex/core/hook/message.py",
 ).MessageRoutingHook
 
 

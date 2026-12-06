@@ -17,7 +17,7 @@ from plugin_env import (
 )
 
 PKG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                   "plugins.v2", "cloudsubscribex")
+                   "plugins.v3", "cloudsubscribex")
 
 install_app_mocks("app.db", "app.db.models", "app.db.models.subscribe",
                   "app.db.subscribe_oper", "app.core", "app.core.config",
@@ -36,7 +36,7 @@ for _attr in ("CloudDriveCapability", "CloudDriveProvider", "CloudFile", "Search
 _pkg("cloudsubscribex.core.services")
 _pkg("cloudsubscribex.search")
 _pkg("cloudsubscribex.handlers")
-_pkg("cloudsubscribex.handlers.sync")
+_pkg("cloudsubscribex.subscribe.engine")
 utils_package = _pkg("cloudsubscribex.utils")
 if "MediaFileParser" not in vars(utils_package):
     utils_package.MediaFileParser = MagicMock()
@@ -48,15 +48,15 @@ if "cloudsubscribex.core.media" not in sys.modules:
     register_module("cloudsubscribex.core.media",
                     media_identity=MagicMock(), tmdb_id_of=MagicMock())
 
-load_module("cloudsubscribex.handlers.sync.utils",
-            "plugins.v2/cloudsubscribex/handlers/sync/utils.py")
+load_module("cloudsubscribex.subscribe.engine.utils",
+            "plugins.v3/cloudsubscribex/subscribe/engine/utils.py")
 load_module("cloudsubscribex.core.services.skip_stats",
-            "plugins.v2/cloudsubscribex/core/services/skip_stats.py")
-load_module("cloudsubscribex.handlers.sync.candidate_filter",
-            "plugins.v2/cloudsubscribex/handlers/sync/candidate_filter.py")
+            "plugins.v3/cloudsubscribex/core/services/skip_stats.py")
+load_module("cloudsubscribex.subscribe.engine.candidate_filter",
+            "plugins.v3/cloudsubscribex/subscribe/engine/candidate_filter.py")
 resources_module = load_module(
-    "cloudsubscribex.handlers.sync.resources",
-    "plugins.v2/cloudsubscribex/handlers/sync/resources.py",
+    "cloudsubscribex.subscribe.engine.resources",
+    "plugins.v3/cloudsubscribex/subscribe/engine/resources.py",
 )
 ResourceTransferService = resources_module.ResourceTransferService
 

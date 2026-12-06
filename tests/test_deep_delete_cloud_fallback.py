@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -33,7 +33,7 @@ install_app_mocks(
     "app.db", "app.db.subscribe_oper",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.utils", "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.utils.deep_delete_match",
 )
 ensure_package("cloudsubscribex.core").OwnerDelegator = _OwnerStub
@@ -43,8 +43,8 @@ ensure_package("cloudsubscribex.utils.deep_delete_match").match_history_record_t
 )
 
 cleanup_module = load_module(
-    "cloudsubscribex.handlers.sync.cleanup",
-    "plugins.v2/cloudsubscribex/handlers/sync/cleanup.py",
+    "cloudsubscribex.subscribe.engine.cleanup",
+    "plugins.v3/cloudsubscribex/subscribe/engine/cleanup.py",
 )
 HistoryCleanupService = cleanup_module.HistoryCleanupService
 

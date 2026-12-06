@@ -5,9 +5,9 @@
 同时 TMDB 日期错位把库里已有的 E05 判为未播出、从订阅 note 剔除。
 
 A: `utils/share_recognize.py` 暴露同源解析 `episode_from_name`；
-   `handlers/sync/naming.py` 在部分文件认不出时补判（不再只在整批无集号时兜底）。
+   `subscribe/engine/naming.py` 在部分文件认不出时补判（不再只在整批无集号时兜底）。
 
-B: `handlers/sync/television.py` 媒体库已存在的集不再按 TMDB 日期判未播出。
+B: `subscribe/engine/television.py` 媒体库已存在的集不再按 TMDB 日期判未播出。
 """
 import ast
 import importlib.util
@@ -18,7 +18,7 @@ import unittest
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-PKG = os.path.join(project_root, "plugins.v2", "cloudsubscribex")
+PKG = os.path.join(project_root, "plugins.v3", "cloudsubscribex")
 
 
 def read(rel):
@@ -84,7 +84,7 @@ class TestEpisodeFromNameA(unittest.TestCase):
 
 class TestASummarizeWiring(unittest.TestCase):
     def setUp(self):
-        self.source = read("handlers/sync/naming.py")
+        self.source = read("subscribe/engine/naming.py")
 
     def test_imports_episode_from_name(self):
         self.assertIn("from ...utils.share_recognize import episode_from_name", self.source)
@@ -142,7 +142,7 @@ class TestRealMethodBody(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.sr = load_share_recognize()
-        source = read("handlers/sync/naming.py")
+        source = read("subscribe/engine/naming.py")
         tree = ast.parse(source)
         fn = next(
             node for node in ast.walk(tree)
@@ -199,7 +199,7 @@ class TestRealMethodBody(unittest.TestCase):
 
 class TestBAiredInLibrary(unittest.TestCase):
     def setUp(self):
-        self.source = read("handlers/sync/television.py")
+        self.source = read("subscribe/engine/television.py")
         self.tree = ast.parse(self.source)
 
     def test_library_episodes_override_unaired(self):

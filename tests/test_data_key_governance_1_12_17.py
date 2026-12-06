@@ -30,7 +30,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 plugin_dir = os.path.join(plugins_v2_path, "cloudsubscribex")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
@@ -130,15 +130,15 @@ _DYNAMIC_RE = re.compile(
 
 # 已知能解析成已声明键的动态模式 → 代表性实例键（必须能通过 handles）。
 DYNAMIC_PATTERNS = {
-    # core/services/checkin.py：provider.history_key == f"{key}_checkin_history"
+    # checkin/service.py：provider.history_key == f"{key}_checkin_history"
     "provider.history_key": "p115_checkin_history",
     # search/budget.py：PointBudgetLedger.history_key == f"{id}_sub_points_history"
     "self.history_key": "dian115_sub_points_history",
     # core/legacy_migration.py：MARKER_KEY == "legacy_id_migration"
     "self.MARKER_KEY": "legacy_id_migration",
-    # handlers/sync/service.py：_OFFLINE_PENDING_KEY == "pending_offline_strm"
+    # subscribe/engine/service.py：_OFFLINE_PENDING_KEY == "pending_offline_strm"
     "self._OFFLINE_PENDING_KEY": "pending_offline_strm",
-    # core/services/checkin.py：_SCHEDULE_STATE_KEY == "checkin_schedule_state"
+    # checkin/service.py：_SCHEDULE_STATE_KEY == "checkin_schedule_state"
     "self._SCHEDULE_STATE_KEY": "checkin_schedule_state",
 }
 # 唯一允许的裸变量键：旧插件数据迁移逐键搬运（core/legacy_migration.py），

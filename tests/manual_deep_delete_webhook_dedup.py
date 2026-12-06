@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -54,17 +54,17 @@ core_package.render_template = lambda template, *args, **kwargs: str(template or
 core_package.resolve_template = lambda templates, key: (templates or {}).get(key, "")
 core_package.media = load_module(
     "ddtest.core.media",
-    "plugins.v2/cloudsubscribex/core/media.py",
+    "plugins.v3/cloudsubscribex/core/media.py",
 )
 core_package.media_scope = type(sys)("ddtest.core.media_scope")
 
 dedupe_module = load_module(
     "ddtest.utils.deep_delete_dedupe",
-    "plugins.v2/cloudsubscribex/utils/deep_delete_dedupe.py",
+    "plugins.v3/cloudsubscribex/utils/deep_delete_dedupe.py",
 )
 media_library = load_module(
     "ddtest.core.api.media_library",
-    "plugins.v2/cloudsubscribex/core/api/media_library.py",
+    "plugins.v3/cloudsubscribex/core/api/media_library.py",
 )
 
 TARGET = "/media/strm/115网盘/剧集/国漫/武神主宰 (2020) {tmdb-110181}"

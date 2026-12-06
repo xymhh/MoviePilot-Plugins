@@ -26,13 +26,13 @@ register_mock("cloudsubscribex.core.hook")
 
 pending_module = load_module(
     "cloudsubscribex.core.pending_titles",
-    "plugins.v2/cloudsubscribex/core/pending_titles.py",
+    "plugins.v3/cloudsubscribex/core/pending_titles.py",
 )
 PendingTitleStore = pending_module.PendingTitleStore
 normalize_title = pending_module.normalize_title
 subscription_module = load_module(
     "cloudsubscribex.core.hook.subscription",
-    "plugins.v2/cloudsubscribex/core/hook/subscription.py",
+    "plugins.v3/cloudsubscribex/core/hook/subscription.py",
 )
 SubscriptionSearchHook = subscription_module.SubscriptionSearchHook
 

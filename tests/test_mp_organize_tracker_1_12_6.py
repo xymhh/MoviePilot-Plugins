@@ -27,7 +27,7 @@ install_app_mocks(
 
 tracker_module = load_module(
     "cloudsubscribex.core.services.mp_organize_tracker",
-    "plugins.v2/cloudsubscribex/core/services/mp_organize_tracker.py",
+    "plugins.v3/cloudsubscribex/core/services/mp_organize_tracker.py",
 )
 MpOrganizeTracker = tracker_module.MpOrganizeTracker
 

@@ -13,7 +13,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -82,11 +82,11 @@ drive_common.extract_list = extract_list
 drive_common.CloudDriveFileServiceBase = object
 
 # 加载真实 cloud.py / definitions.py
-load_module("cloudsubscribex.core.cloud", "plugins.v2/cloudsubscribex/core/cloud.py")
-load_module("cloudsubscribex.core.definitions", "plugins.v2/cloudsubscribex/core/definitions.py")
+load_module("cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py")
+load_module("cloudsubscribex.core.definitions", "plugins.v3/cloudsubscribex/core/definitions.py")
 
 register_package("cloudsubscribex.core")
-register_mock("cloudsubscribex.core.transfer")
+register_mock("cloudsubscribex.transfer.service")
 
 register_package("cloudsubscribex.utils")
 register_mock("cloudsubscribex.utils.cache", create_platform_ttl_cache=MagicMock())
@@ -126,26 +126,26 @@ register_mock("cloudsubscribex.search.online_docs.client")
 
 TianyiShareService = load_module(
     "cloudsubscribex.drive.tianyi.share",
-    "plugins.v2/cloudsubscribex/drive/tianyi/share.py",
+    "plugins.v3/cloudsubscribex/drive/tianyi/share.py",
 ).TianyiShareService
 Yun139ShareService = load_module(
     "cloudsubscribex.drive.yun139.share",
-    "plugins.v2/cloudsubscribex/drive/yun139/share.py",
+    "plugins.v3/cloudsubscribex/drive/yun139/share.py",
 ).Yun139ShareService
 GuangyaShareService = load_module(
     "cloudsubscribex.drive.guangya.share",
-    "plugins.v2/cloudsubscribex/drive/guangya/share.py",
+    "plugins.v3/cloudsubscribex/drive/guangya/share.py",
 ).GuangyaShareService
 
 register_package("cloudsubscribex.drive.alipan", paths=[_plugin_dir("drive", "alipan")])
 AliPanShareService = load_module(
     "cloudsubscribex.drive.alipan.share",
-    "plugins.v2/cloudsubscribex/drive/alipan/share.py",
+    "plugins.v3/cloudsubscribex/drive/alipan/share.py",
 ).AliPanShareService
 
 OnlineDocsSourceDefinition = load_module(
     "cloudsubscribex.search.online_docs.definition",
-    "plugins.v2/cloudsubscribex/search/online_docs/definition.py",
+    "plugins.v3/cloudsubscribex/search/online_docs/definition.py",
 ).OnlineDocsSourceDefinition
 
 

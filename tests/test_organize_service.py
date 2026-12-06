@@ -28,12 +28,12 @@ set_media_type()
 
 plan = load_module(
     "organize_svc_test.utils.organize_plan",
-    "plugins.v2/cloudsubscribex/utils/organize_plan.py",
+    "plugins.v3/cloudsubscribex/utils/organize_plan.py",
 )
 sys.modules["organize_svc_test.utils"].organize_plan = plan
 service_module = load_module(
     "organize_svc_test.core.services.organize",
-    "plugins.v2/cloudsubscribex/core/services/organize.py",
+    "plugins.v3/cloudsubscribex/organize/service.py",
 )
 OrganizeService = service_module.OrganizeService
 TargetFile = service_module.TargetFile

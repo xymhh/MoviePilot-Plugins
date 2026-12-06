@@ -54,7 +54,7 @@ core_pkg.CloudDriveCapability = MagicMock()
 
 platform_module = load_module(
     "cloudsubscribex.core.services.platform",
-    "plugins.v2/cloudsubscribex/core/services/platform.py",
+    "plugins.v3/cloudsubscribex/core/services/platform.py",
 )
 PlatformIntegrationService = platform_module.PlatformIntegrationService
 # v1.24.0：_candidate_for_tmdb_id 搬到了 platform_agent mixin，

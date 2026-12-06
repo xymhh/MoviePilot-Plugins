@@ -36,12 +36,12 @@ install_app_mocks(
     "app.utils", "app.utils.http", "app.helper", "app.application", "app.adapters",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache", "cloudsubscribex.search.types",
     *[
-        f"cloudsubscribex.handlers.sync.{sibling}"
+        f"cloudsubscribex.subscribe.engine.{sibling}"
         for sibling in (
             "baseline", "cleanup", "episode_dedup", "history", "landed",
             "matching", "metadata", "movie", "naming", "notify",
@@ -56,8 +56,8 @@ install_real_ttl_cache()
 ensure_package("cloudsubscribex.core.sync_pause").is_paused = lambda *a, **k: False
 
 _service_module = load_module(
-    "cloudsubscribex.handlers.sync.service",
-    "plugins.v2/cloudsubscribex/handlers/sync/service.py",
+    "cloudsubscribex.subscribe.engine.service",
+    "plugins.v3/cloudsubscribex/subscribe/engine/service.py",
 )
 SyncHandler = _service_module.SyncHandler
 OwnerDelegator = sys.modules["cloudsubscribex.core"].OwnerDelegator
@@ -69,7 +69,7 @@ def _split_classes():
     """拆分出来的职责类：模块必须是真实加载的（不是占位包）。"""
     classes = []
     for name in SPLIT_MODULES:
-        module = sys.modules[f"cloudsubscribex.handlers.sync.{name}"]
+        module = sys.modules[f"cloudsubscribex.subscribe.engine.{name}"]
         if isinstance(module, AutoMockModule):
             raise AssertionError(f"{name} 被占位包顶替，装配测试失去意义")
         classes.append((name, module))
@@ -155,7 +155,7 @@ class ComponentWiringTests(unittest.TestCase):
         first = handler.transfer_ops
         second = handler.transfer_ops
         self.assertIs(first, second)
-        transfer_ops = sys.modules["cloudsubscribex.handlers.sync.transfer_ops"]
+        transfer_ops = sys.modules["cloudsubscribex.subscribe.engine.transfer_ops"]
         self.assertIs(
             handler.__dict__["_handler_components"][transfer_ops.TransferOpsMixin],
             first,
@@ -164,7 +164,7 @@ class ComponentWiringTests(unittest.TestCase):
 
     def test_staging_refcount_state_is_shared(self):
         """引用计数只有一份：``service`` 的再导出必须与 ``transfer_ops`` 同一对象。"""
-        transfer_ops = sys.modules["cloudsubscribex.handlers.sync.transfer_ops"]
+        transfer_ops = sys.modules["cloudsubscribex.subscribe.engine.transfer_ops"]
         self.assertIs(_service_module._STAGING_REFS, transfer_ops._STAGING_REFS)
         self.assertIs(_service_module._STAGING_REFS_LOCK, transfer_ops._STAGING_REFS_LOCK)
 
@@ -172,7 +172,7 @@ class ComponentWiringTests(unittest.TestCase):
         """测试打桩工具必须真盖住类方法（拆分后给宿主赋值已经盖不住）。"""
         handler = SyncHandler.__new__(SyncHandler)
         handler._plugin = SimpleNamespace()
-        transfer_ops = sys.modules["cloudsubscribex.handlers.sync.transfer_ops"]
+        transfer_ops = sys.modules["cloudsubscribex.subscribe.engine.transfer_ops"]
         sentinel = object()
         stub_component_method(
             handler, transfer_ops.TransferOpsMixin, "_transfer_file", sentinel,

@@ -7,7 +7,7 @@
 * 但 115 云下载任务条目 ``status`` 仍为 0，列表 UI 一直显示「等待下载 0.0%」。
 
 原因是 115 秒传命中时文件立即可用、任务条目状态却可能长期不翻转，而插件的完成判定
-只看网盘暂存目录（``handlers/sync/postprocess.py::_poll_offline_ready``），不依赖该状态。
+只看网盘暂存目录（``subscribe/engine/postprocess.py::_poll_offline_ready``），不依赖该状态。
 
 v1.13.3：本判定不再查插件 history（表已删除），改查 MP 自己的
 DownloadHistory（download_hash 对磁力任务就是 magnet 链接，含 info_hash）。
@@ -40,7 +40,7 @@ install_app_mocks(
     "cloudsubscribex.drive.common", "cloudsubscribex.search",
     "cloudsubscribex.search.types",
     "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync", "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.subscribe.engine", "cloudsubscribex.subscribe.engine.utils",
 )
 set_media_type(movie="电影", tv="电视剧")
 sys.modules["cloudsubscribex.core"].OwnerDelegator = OwnerDelegator
@@ -111,8 +111,8 @@ sys.modules["app.db.models.downloadhistory"].DownloadHistory = type(
 )
 
 _transfer_details = load_module(
-    "cloudsubscribex.handlers.sync.transfer_details",
-    "plugins.v2/cloudsubscribex/handlers/sync/transfer_details.py",
+    "cloudsubscribex.subscribe.engine.transfer_details",
+    "plugins.v3/cloudsubscribex/subscribe/engine/transfer_details.py",
 )
 TransferDetailsService = _transfer_details.TransferDetailsService
 
@@ -187,7 +187,7 @@ class OfflineFinalizedApiContractTest(unittest.TestCase):
 
     # v1.24.0：_merge_pending_finalize_tasks（含 finalized 标注）从
     # runtime.py 搬到了 core/services/offline.py，契约跟过去。
-    OFFLINE_FILE = "plugins.v2/cloudsubscribex/core/services/offline.py"
+    OFFLINE_FILE = "plugins.v3/cloudsubscribex/core/services/offline.py"
 
     def setUp(self):
         with open(self.OFFLINE_FILE, encoding="utf-8") as handle:

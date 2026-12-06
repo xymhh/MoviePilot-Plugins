@@ -35,7 +35,7 @@ install_app_mocks()
 MEDIA_TYPE = set_media_type()
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLUGINS_V2 = os.path.join(REPO_ROOT, "plugins.v2")
+PLUGINS_V2 = os.path.join(REPO_ROOT, "plugins.v3")
 
 ensure_package("cloudsubscribex").__path__ = [
     os.path.join(PLUGINS_V2, "cloudsubscribex")
@@ -50,13 +50,13 @@ ensure_package("cloudsubscribex.core.api").__path__ = [
     os.path.join(PLUGINS_V2, "cloudsubscribex", "core", "api")
 ]
 ensure_package("cloudsubscribex.handlers.search").__path__ = [
-    os.path.join(PLUGINS_V2, "cloudsubscribex", "handlers", "search")
+    os.path.join(PLUGINS_V2, "cloudsubscribex", "search")
 ]
 
 # 真实 tg_monitor：store 的 TG 归一化与插件的 _apply_tg_monitor_config 都复用它。
 tg_module = load_module(
-    "cloudsubscribex.core.tg_monitor",
-    "plugins.v2/cloudsubscribex/core/tg_monitor.py",
+    "cloudsubscribex.tg.monitor",
+    "plugins.v3/cloudsubscribex/tg/monitor.py",
 )
 
 
@@ -67,10 +67,10 @@ def _current_tg_module():
     同名模块，模块级 tg_module 变量会变旧；打补丁必须以运行时的
     sys.modules 为准，否则补丁打到旧对象上不生效。
     """
-    return sys.modules["cloudsubscribex.core.tg_monitor"]
+    return sys.modules["cloudsubscribex.tg.monitor"]
 channels_module = load_module(
     "cloudsubscribex.core.channels",
-    "plugins.v2/cloudsubscribex/core/channels.py",
+    "plugins.v3/cloudsubscribex/core/channels.py",
 )
 ChannelStore = channels_module.ChannelStore
 
@@ -144,7 +144,7 @@ register_mock("cloudsubscribex.search.scanner", SearchSourceRegistry=_FakeRegist
 
 api_channels_module = load_module(
     "cloudsubscribex.core.api.channels",
-    "plugins.v2/cloudsubscribex/core/api/channels.py",
+    "plugins.v3/cloudsubscribex/core/api/channels.py",
 )
 ChannelsApi = api_channels_module.ChannelsApi
 
@@ -395,7 +395,7 @@ def _load_search_service():
     )
     return load_module(
         "cloudsubscribex.handlers.search.service",
-        "plugins.v2/cloudsubscribex/handlers/search/service.py",
+        "plugins.v3/cloudsubscribex/handlers/search/service.py",
     )
 
 

@@ -12,7 +12,7 @@ sys.path.insert(0, "tests")
 
 legacy = load_module(
     "cloudsubscribex.utils.legacy_strm",
-    "plugins.v2/cloudsubscribex/utils/legacy_strm.py",
+    "plugins.v3/cloudsubscribex/utils/legacy_strm.py",
 )
 
 

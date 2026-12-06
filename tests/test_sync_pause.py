@@ -11,7 +11,7 @@ from plugin_env import load_module, register_mock
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(CURRENT_DIR)
-PLUGINS_V2 = os.path.join(PROJECT_ROOT, "plugins.v2")
+PLUGINS_V2 = os.path.join(PROJECT_ROOT, "plugins.v3")
 if PLUGINS_V2 not in sys.path:
     sys.path.insert(0, PLUGINS_V2)
 
@@ -52,7 +52,7 @@ import cloudsubscribex.core.database.models  # noqa: F401
 
 sync_pause = load_module(
     "cloudsubscribex.core.sync_pause",
-    "plugins.v2/cloudsubscribex/core/sync_pause.py",
+    "plugins.v3/cloudsubscribex/core/sync_pause.py",
 )
 
 

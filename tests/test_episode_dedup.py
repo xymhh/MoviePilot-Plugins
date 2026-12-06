@@ -39,7 +39,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -92,8 +92,8 @@ register_module(
 install_app_mocks(
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.utils", "cloudsubscribex.utils.file_parser",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
-    "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
+    "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
 )
 
@@ -121,31 +121,31 @@ _ensure("cloudsubscribex.utils.cache").normalize_platform_cache_key = lambda key
 # 1.7.88 择优比较器：用真实实现（纯函数，无宿主依赖）
 load_module(
     "cloudsubscribex.utils.quality_compare",
-    "plugins.v2/cloudsubscribex/utils/quality_compare.py",
+    "plugins.v3/cloudsubscribex/utils/quality_compare.py",
 )
 _ensure("cloudsubscribex.drive.common").format_size = lambda n: f"{n}B"
-_ensure("cloudsubscribex.handlers.sync.utils").normalize_season = lambda s: int(s or 1)
-_ensure("cloudsubscribex.handlers.sync.utils").extract_ed2k_filename = MagicMock()
-_ensure("cloudsubscribex.handlers.sync.utils").format_episode_ranges = MagicMock(return_value="")
-_ensure("cloudsubscribex.handlers.sync.baseline").normalize_platform_cache_key = lambda key: key
+_ensure("cloudsubscribex.subscribe.engine.utils").normalize_season = lambda s: int(s or 1)
+_ensure("cloudsubscribex.subscribe.engine.utils").extract_ed2k_filename = MagicMock()
+_ensure("cloudsubscribex.subscribe.engine.utils").format_episode_ranges = MagicMock(return_value="")
+_ensure("cloudsubscribex.subscribe.engine.baseline").normalize_platform_cache_key = lambda key: key
 
 # 加载被测模块
 episode_dedup_module = load_module(
-    "cloudsubscribex.handlers.sync.episode_dedup",
-    "plugins.v2/cloudsubscribex/handlers/sync/episode_dedup.py",
+    "cloudsubscribex.subscribe.engine.episode_dedup",
+    "plugins.v3/cloudsubscribex/subscribe/engine/episode_dedup.py",
 )
 EpisodeDedupService = episode_dedup_module.EpisodeDedupService
 
 # 加载 rule_scoring（被 _should_upgrade_candidate 依赖）
 rule_scoring_module = load_module(
-    "cloudsubscribex.handlers.sync.rule_scoring",
-    "plugins.v2/cloudsubscribex/handlers/sync/rule_scoring.py",
+    "cloudsubscribex.subscribe.engine.rule_scoring",
+    "plugins.v3/cloudsubscribex/subscribe/engine/rule_scoring.py",
 )
 
 # 加载 naming（被 _find_cloud_movie_file / _platform_target 依赖）
 naming_module = load_module(
-    "cloudsubscribex.handlers.sync.naming",
-    "plugins.v2/cloudsubscribex/handlers/sync/naming.py",
+    "cloudsubscribex.subscribe.engine.naming",
+    "plugins.v3/cloudsubscribex/subscribe/engine/naming.py",
 )
 
 
@@ -533,7 +533,7 @@ class EpisodeDedupSkipStatusContractTests(unittest.TestCase):
         词，无路可进基线；剩下的三路（MP 整理历史、手动基线、媒体服务器）
         都不读插件状态字段，基线文件里不再出现「跳过」。
         """
-        source = self._read("plugins.v2/cloudsubscribex/handlers/sync/baseline.py")
+        source = self._read("plugins.v3/cloudsubscribex/subscribe/engine/baseline.py")
         self.assertNotIn("_plugin_history_episode_files", source)
         self.assertNotIn("_baseline_plugin_cache", source)
         self.assertNotIn("跳过", source)
@@ -543,10 +543,10 @@ class EpisodeDedupSkipStatusContractTests(unittest.TestCase):
         成功（待修复）/ 处理中），所以不需要、也没有跳过的特殊分支；
         万一出现未知状态，retry_state_of 兜底为“无需重试”，不把它
         当失败、也不给重试入口；统计只数三类行。"""
-        retry_index = self._read("plugins.v2/cloudsubscribex/core/retry_index.py")
+        retry_index = self._read("plugins.v3/cloudsubscribex/core/retry_index.py")
         self.assertNotIn('"跳过"', retry_index)
         self.assertIn('return False, "当前记录无需重试"', retry_index)
-        summary = self._read("plugins.v2/cloudsubscribex/core/api/page.py")
+        summary = self._read("plugins.v3/cloudsubscribex/core/api/page.py")
         self.assertIn('== "失败"', summary)
         self.assertIn('== "处理中"', summary)
         self.assertNotIn('"跳过"', summary)
@@ -783,18 +783,18 @@ class TemplateNamedVersionTests(unittest.TestCase):
     def test_config_and_frontend_contract(self):
         """26. 开关在默认配置、运行期装配与前端表单里都存在。"""
         with open(
-            os.path.join(project_root, "plugins.v2/cloudsubscribex/core/config.py"),
+            os.path.join(project_root, "plugins.v3/cloudsubscribex/core/config.py"),
             encoding="utf-8",
         ) as handle:
             self.assertIn('"prefer_template_named_version": True', handle.read())
         with open(
-            os.path.join(project_root, "plugins.v2/cloudsubscribex/handlers/sync/service.py"),
+            os.path.join(project_root, "plugins.v3/cloudsubscribex/subscribe/engine/service.py"),
             encoding="utf-8",
         ) as handle:
             service_source = handle.read()
         self.assertIn("_prefer_template_named_version", service_source)
         with open(
-            os.path.join(project_root, "plugins.v2/cloudsubscribex/__init__.py"),
+            os.path.join(project_root, "plugins.v3/cloudsubscribex/__init__.py"),
             encoding="utf-8",
         ) as handle:
             plugin_source = handle.read()
@@ -937,7 +937,7 @@ class SkipMergeDoesNotPoisonHistoryTests(unittest.TestCase):
 
     def test_cross_success_repair_path_exists(self):
         """35. 手动保底链路：查无落盘的跨盘成功记录可人工重新转存。"""
-        source = self._read("plugins.v2/cloudsubscribex/core/retry_index.py")
+        source = self._read("plugins.v3/cloudsubscribex/core/retry_index.py")
         self.assertIn("def cross_success_needs_repair", source)
         self.assertIn('return True, "重新转存此记录"', source)
 

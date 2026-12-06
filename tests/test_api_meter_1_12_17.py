@@ -31,7 +31,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -73,19 +73,19 @@ p115_files_module.P115FileService = MagicMock()
 # 先加载 telemetry 再加载 upload：upload 顶层就 import api_meter，
 # 必须拿到同一个单例（import 系统会复用 sys.modules 里的这份）。
 telemetry_module = load_module(
-    "cloudsubscribex.core.telemetry",
-    "plugins.v2/cloudsubscribex/core/telemetry.py",
+    "cloudsubscribex.telemetry.meter",
+    "plugins.v3/cloudsubscribex/telemetry/meter.py",
 )
 api_meter = telemetry_module.api_meter
 format_snapshot = telemetry_module.format_snapshot
 
 load_module(
     "cloudsubscribex.core.error_text",
-    "plugins.v2/cloudsubscribex/core/error_text.py",
+    "plugins.v3/cloudsubscribex/core/error_text.py",
 )
 upload_module = load_module(
-    "cloudsubscribex.drive.p115.upload",
-    "plugins.v2/cloudsubscribex/drive/p115/upload.py",
+    "cloudsubscribex.upload.service",
+    "plugins.v3/cloudsubscribex/upload/service.py",
 )
 
 
@@ -328,7 +328,7 @@ class ControlCallMeterTests(unittest.TestCase):
             "cloudsubscribex.drive.p115.files",
             "cloudsubscribex.drive.p115.share",
             "cloudsubscribex.drive.p115.offline",
-            "cloudsubscribex.drive.p115.upload",
+            "cloudsubscribex.upload.service",
             "cloudsubscribex.drive.common",
             "cloudsubscribex.drive.p115.client",
         ):
@@ -341,7 +341,7 @@ class ControlCallMeterTests(unittest.TestCase):
         sys.modules["cloudsubscribex.drive.p115.files"] = MagicMock()
         sys.modules["cloudsubscribex.drive.p115.share"] = MagicMock()
         sys.modules["cloudsubscribex.drive.p115.offline"] = MagicMock()
-        sys.modules["cloudsubscribex.drive.p115.upload"] = MagicMock()
+        sys.modules["cloudsubscribex.upload.service"] = MagicMock()
         # 本文件的 core 是按真实包路径注册的空模块（只挂了 OwnerDelegator），
         # client.py 还要 from ...core import get_component/resolve_component，
         # 这里补上桩；utils.cache 在文件头已注册。

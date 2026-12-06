@@ -114,44 +114,44 @@ register_mock(
 
 core_search = load_module(
     "cloudsubscribex.core.search",
-    "plugins.v2/cloudsubscribex/core/search.py",
+    "plugins.v3/cloudsubscribex/core/search.py",
 )
 SearchQuery = core_search.SearchQuery
 load_module(
     "cloudsubscribex.search.matching",
-    "plugins.v2/cloudsubscribex/search/matching.py",
+    "plugins.v3/cloudsubscribex/search/matching.py",
 )
 utils_magnet = load_module(
     "cloudsubscribex.utils.magnet",
-    "plugins.v2/cloudsubscribex/utils/magnet.py",
+    "plugins.v3/cloudsubscribex/utils/magnet.py",
 )
 # 直接钉住模块内绑定的 MetaInfo：之后再有文件重注册 app.core.metainfo
 # 也不会影响本文件已绑定的名字。
 utils_magnet.MetaInfo = _test_metainfo
 load_module(
     "cloudsubscribex.search.magnet",
-    "plugins.v2/cloudsubscribex/search/magnet.py",
+    "plugins.v3/cloudsubscribex/search/magnet.py",
 )
 base_module = load_module(
     "cloudsubscribex.search.base",
-    "plugins.v2/cloudsubscribex/search/base.py",
+    "plugins.v3/cloudsubscribex/search/base.py",
 )
 PirateBaySearchService = load_module(
     "cloudsubscribex.search.piratebay.service",
-    "plugins.v2/cloudsubscribex/search/piratebay/service.py",
+    "plugins.v3/cloudsubscribex/search/piratebay/service.py",
 ).PirateBaySearchService
 uindex_service_module = load_module(
     "cloudsubscribex.search.uindex.service",
-    "plugins.v2/cloudsubscribex/search/uindex/service.py",
+    "plugins.v3/cloudsubscribex/search/uindex/service.py",
 )
 UIndexSearchService = uindex_service_module.UIndexSearchService
 JuyingSearchService = load_module(
     "cloudsubscribex.search.juying.service",
-    "plugins.v2/cloudsubscribex/search/juying/service.py",
+    "plugins.v3/cloudsubscribex/search/juying/service.py",
 ).JuyingSearchService
 WoniuSearchService = load_module(
     "cloudsubscribex.search.woniu.service",
-    "plugins.v2/cloudsubscribex/search/woniu/service.py",
+    "plugins.v3/cloudsubscribex/search/woniu/service.py",
 ).WoniuSearchService
 
 

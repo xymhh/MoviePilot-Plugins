@@ -30,7 +30,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -51,7 +51,7 @@ install_app_mocks(
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.core.history", "cloudsubscribex.utils",
     "cloudsubscribex.utils.file_parser", "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync", "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.subscribe.engine", "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
     "cloudsubscribex.search", "cloudsubscribex.search.types",
     "cloudsubscribex.utils.cache",
@@ -91,29 +91,29 @@ ensure_package("cloudsubscribex.drive.common").format_size = _format_size
 # 里其它文件可能已把它注册为占位模块（MagicMock），此时必须钉死为
 # None 走本地区间拼装，否则返回值不是字符串。
 _utils = load_module(
-    "cloudsubscribex.handlers.sync.utils",
-    "plugins.v2/cloudsubscribex/handlers/sync/utils.py",
+    "cloudsubscribex.subscribe.engine.utils",
+    "plugins.v3/cloudsubscribex/subscribe/engine/utils.py",
 )
 _utils.platform_format_ranges = None
 load_module(
     "cloudsubscribex.core.media",
-    "plugins.v2/cloudsubscribex/core/media.py",
+    "plugins.v3/cloudsubscribex/core/media.py",
 )
 _tpl = load_module(
-    "cloudsubscribex.utils.notify_template",
-    "plugins.v2/cloudsubscribex/utils/notify_template.py",
+    "cloudsubscribex.notify.templates",
+    "plugins.v3/cloudsubscribex/notify/templates.py",
 )
 _core = sys.modules["cloudsubscribex.core"]
 _core.render_template = _tpl.render_template
 _core.resolve_template = _tpl.resolve_template
 _backfill_module = load_module(
-    "cloudsubscribex.handlers.sync.history_backfill",
-    "plugins.v2/cloudsubscribex/handlers/sync/history_backfill.py",
+    "cloudsubscribex.subscribe.engine.history_backfill",
+    "plugins.v3/cloudsubscribex/subscribe/engine/history_backfill.py",
 )
 HistoryBackfillService = _backfill_module.HistoryBackfillService
 _notify = load_module(
-    "cloudsubscribex.handlers.sync.notify",
-    "plugins.v2/cloudsubscribex/handlers/sync/notify.py",
+    "cloudsubscribex.subscribe.engine.notify",
+    "plugins.v3/cloudsubscribex/subscribe/engine/notify.py",
 )
 
 _TV_CLOUD_DIR = (
@@ -390,7 +390,7 @@ class StrmHistoryBackfillTests(unittest.TestCase):
         """
         postprocess_path = os.path.join(
             project_root,
-            "plugins.v2", "cloudsubscribex", "handlers", "sync",
+            "plugins.v3", "cloudsubscribex", "subscribe", "engine",
             "postprocess.py",
         )
         with open(postprocess_path, encoding="utf-8") as handle:
@@ -436,7 +436,7 @@ class CompletedMediaInfoStubPickleTests(unittest.TestCase):
         # 问题；测试里只在 dumps/loads 瞬间把 sys.modules 指回本文件
         # 加载的真实模块，完事立刻恢复，不影响其它测试。
         context = {"__mediainfo__": stub, "title": "多喜一家人"}
-        notify_key = "cloudsubscribex.handlers.sync.notify"
+        notify_key = "cloudsubscribex.subscribe.engine.notify"
         previous_notify = sys.modules.get(notify_key)
         sys.modules[notify_key] = _notify
         try:

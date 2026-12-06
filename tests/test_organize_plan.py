@@ -7,7 +7,7 @@ from tests.plugin_env import load_module
 
 plan = load_module(
     "cloudsubscribex.utils.organize_plan",
-    "plugins.v2/cloudsubscribex/utils/organize_plan.py",
+    "plugins.v3/cloudsubscribex/utils/organize_plan.py",
 )
 
 

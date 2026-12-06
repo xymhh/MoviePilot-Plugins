@@ -6,7 +6,7 @@ import unittest
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -20,7 +20,7 @@ utils_package.__path__ = [os.path.join(plugins_v2_path, "cloudsubscribex", "util
 
 module = load_module(
     "cloudsubscribex.utils.deep_delete_dedupe",
-    "plugins.v2/cloudsubscribex/utils/deep_delete_dedupe.py",
+    "plugins.v3/cloudsubscribex/utils/deep_delete_dedupe.py",
 )
 DeepDeleteDeduplicator = module.DeepDeleteDeduplicator
 

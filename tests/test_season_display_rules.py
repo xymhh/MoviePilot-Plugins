@@ -11,7 +11,7 @@ from plugin_env import load_module
 
 _rules = load_module(
     "cloudsubscribex.core.api.season_rules",
-    "plugins.v2/cloudsubscribex/core/api/season_rules.py",
+    "plugins.v3/cloudsubscribex/core/api/season_rules.py",
 )
 
 _select = _rules._select_season_numbers

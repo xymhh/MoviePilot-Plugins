@@ -290,7 +290,7 @@ class TestHintOneSentence(unittest.TestCase):
         # enable_hint/mode_hint，最终都进 FieldSpec(hint=…)）。
         bad = []
         details = 0
-        for tree in ("plugins.v2", "plugins.v3"):
+        for tree in ("plugins.v3", "plugins.v3"):
             for path in glob.glob(
                 os.path.join(
                     REPO_ROOT, tree, "cloudsubscribex", "drive", "*", "definition.py"

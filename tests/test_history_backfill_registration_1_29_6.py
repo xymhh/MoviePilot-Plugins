@@ -30,7 +30,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -51,7 +51,7 @@ install_app_mocks(
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.core.history", "cloudsubscribex.utils",
     "cloudsubscribex.utils.file_parser", "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync", "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.subscribe.engine", "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
     "cloudsubscribex.search", "cloudsubscribex.search.types",
     "cloudsubscribex.utils.cache",
@@ -86,17 +86,17 @@ def _format_size(value):
 ensure_package("cloudsubscribex.drive.common").format_size = _format_size
 
 _utils = load_module(
-    "cloudsubscribex.handlers.sync.utils",
-    "plugins.v2/cloudsubscribex/handlers/sync/utils.py",
+    "cloudsubscribex.subscribe.engine.utils",
+    "plugins.v3/cloudsubscribex/subscribe/engine/utils.py",
 )
 _utils.platform_format_ranges = None
 load_module(
     "cloudsubscribex.core.media",
-    "plugins.v2/cloudsubscribex/core/media.py",
+    "plugins.v3/cloudsubscribex/core/media.py",
 )
 _backfill_module = load_module(
-    "cloudsubscribex.handlers.sync.history_backfill",
-    "plugins.v2/cloudsubscribex/handlers/sync/history_backfill.py",
+    "cloudsubscribex.subscribe.engine.history_backfill",
+    "plugins.v3/cloudsubscribex/subscribe/engine/history_backfill.py",
 )
 HistoryBackfillService = _backfill_module.HistoryBackfillService
 _build_backfill_registration = _backfill_module._build_backfill_registration
@@ -502,7 +502,7 @@ class StartupWiringTests(unittest.TestCase):
         """SyncHandler 有 repair 转发，委托给 history_backfill 组件。"""
         path = os.path.join(
             project_root,
-            "plugins.v2", "cloudsubscribex", "handlers", "sync", "service.py",
+            "plugins.v3", "cloudsubscribex", "subscribe", "engine", "service.py",
         )
         with open(path, encoding="utf-8") as handle:
             source = handle.read()
@@ -516,7 +516,7 @@ class StartupWiringTests(unittest.TestCase):
         """启动时在镜像清理之后调修复，且包在 try/except 里（失败不挡启动）。"""
         path = os.path.join(
             project_root,
-            "plugins.v2", "cloudsubscribex", "__init__.py",
+            "plugins.v3", "cloudsubscribex", "__init__.py",
         )
         with open(path, encoding="utf-8") as handle:
             lines = handle.readlines()

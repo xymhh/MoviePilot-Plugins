@@ -32,7 +32,7 @@ REMOVED_V3_DIRS = (
 )
 
 REMOVED_V2_DIRS = (
-    "plugins.v2/cloudsubscribelite",
+    "plugins.v3/cloudsubscribelite",
 )
 
 REMOVED_FRONTEND_DIRS = (

@@ -31,7 +31,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -71,10 +71,10 @@ p115_files_module.P115DirectoryReader = MagicMock()
 p115_files_module.P115FileService = MagicMock()
 
 cloud_module = load_module(
-    "cloudsubscribex.core.cloud", "plugins.v2/cloudsubscribex/core/cloud.py"
+    "cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py"
 )
 transfer_module = load_module(
-    "cloudsubscribex.core.transfer", "plugins.v2/cloudsubscribex/core/transfer.py"
+    "cloudsubscribex.transfer.service", "plugins.v3/cloudsubscribex/transfer/service.py"
 )
 
 CloudFile = cloud_module.CloudFile

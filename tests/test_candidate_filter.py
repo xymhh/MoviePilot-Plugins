@@ -14,8 +14,8 @@ import unittest
 from plugin_env import load_module
 
 _filter = load_module(
-    "cloudsubscribex.handlers.sync.candidate_filter",
-    "plugins.v2/cloudsubscribex/handlers/sync/candidate_filter.py",
+    "cloudsubscribex.subscribe.engine.candidate_filter",
+    "plugins.v3/cloudsubscribex/subscribe/engine/candidate_filter.py",
 )
 
 

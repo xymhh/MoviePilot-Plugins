@@ -28,7 +28,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -67,14 +67,14 @@ register_mock("cloudsubscribex.search.matching", normalize_season=MagicMock(retu
 # 真实类型定义表：归一化与展示名必须是线上那一份
 types_module = load_module(
     "cloudsubscribex.search.types",
-    "plugins.v2/cloudsubscribex/search/types.py",
+    "plugins.v3/cloudsubscribex/search/types.py",
 )
 
 # 网盘能力/跨盘任务/驱动扫描器都用真实模块（同进程内其它测试可能已把它们注册成
 # Mock，这里显式按文件加载覆盖，保证能力枚举是真实的）。
-load_module("cloudsubscribex.core.cloud", "plugins.v2/cloudsubscribex/core/cloud.py")
-load_module("cloudsubscribex.core.transfer", "plugins.v2/cloudsubscribex/core/transfer.py")
-load_module("cloudsubscribex.drive.scanner", "plugins.v2/cloudsubscribex/drive/scanner.py")
+load_module("cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py")
+load_module("cloudsubscribex.transfer.service", "plugins.v3/cloudsubscribex/transfer/service.py")
+load_module("cloudsubscribex.drive.scanner", "plugins.v3/cloudsubscribex/drive/scanner.py")
 
 # 出站请求捕获
 _SEARCH_PAYLOADS = []
@@ -110,15 +110,15 @@ _register_real_package("cloudsubscribex.search.pansou", _plugin_dir("search", "p
 
 client_module = load_module(
     "cloudsubscribex.search.pansou.client",
-    "plugins.v2/cloudsubscribex/search/pansou/client.py",
+    "plugins.v3/cloudsubscribex/search/pansou/client.py",
 )
 service_module = load_module(
     "cloudsubscribex.search.pansou.service",
-    "plugins.v2/cloudsubscribex/search/pansou/service.py",
+    "plugins.v3/cloudsubscribex/search/pansou/service.py",
 )
 drive_manager_module = load_module(
     "cloudsubscribex.core.drive_manager",
-    "plugins.v2/cloudsubscribex/core/drive_manager.py",
+    "plugins.v3/cloudsubscribex/core/drive_manager.py",
 )
 
 PanSouClient = client_module.PanSouClient

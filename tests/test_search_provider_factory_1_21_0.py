@@ -51,17 +51,17 @@ def tearDownModule():
 
 core_search = load_module(
     "cloudsubscribex.core.search",
-    "plugins.v2/cloudsubscribex/core/search.py",
+    "plugins.v3/cloudsubscribex/core/search.py",
 )
 SearchCapability = core_search.SearchCapability
 SearchPolicy = core_search.SearchPolicy
 load_module(
     "cloudsubscribex.core.definitions",
-    "plugins.v2/cloudsubscribex/core/definitions.py",
+    "plugins.v3/cloudsubscribex/core/definitions.py",
 )
 provider_module = load_module(
     "cloudsubscribex.search.provider",
-    "plugins.v2/cloudsubscribex/search/provider.py",
+    "plugins.v3/cloudsubscribex/search/provider.py",
 )
 build_search_provider = provider_module.build_search_provider
 MAGNET_CAPABILITIES = provider_module.MAGNET_CAPABILITIES
@@ -356,15 +356,15 @@ class DefinitionWiringTests(unittest.TestCase):
             cls._saved_sys_modules[_name] = sys.modules.get(_name)
         load_module(
             "cloudsubscribex.core.search",
-            "plugins.v2/cloudsubscribex/core/search.py",
+            "plugins.v3/cloudsubscribex/core/search.py",
         )
         load_module(
             "cloudsubscribex.core.definitions",
-            "plugins.v2/cloudsubscribex/core/definitions.py",
+            "plugins.v3/cloudsubscribex/core/definitions.py",
         )
         load_module(
             "cloudsubscribex.search.provider",
-            "plugins.v2/cloudsubscribex/search/provider.py",
+            "plugins.v3/cloudsubscribex/search/provider.py",
         )
         # 真实 definition + 假 client/service 子模块（只验证接线，不加载真实客户端）。
         ensure_package("cloudsubscribex.search.piratebay")
@@ -379,7 +379,7 @@ class DefinitionWiringTests(unittest.TestCase):
         )
         cls.piratebay = load_module(
             "cloudsubscribex.search.piratebay.definition",
-            "plugins.v2/cloudsubscribex/search/piratebay/definition.py",
+            "plugins.v3/cloudsubscribex/search/piratebay/definition.py",
         ).PirateBaySourceDefinition
 
         ensure_package("cloudsubscribex.search.juying")
@@ -398,7 +398,7 @@ class DefinitionWiringTests(unittest.TestCase):
         )
         cls.juying = load_module(
             "cloudsubscribex.search.juying.definition",
-            "plugins.v2/cloudsubscribex/search/juying/definition.py",
+            "plugins.v3/cloudsubscribex/search/juying/definition.py",
         ).JuyingSourceDefinition
 
         ensure_package("cloudsubscribex.search.pansou")
@@ -412,7 +412,7 @@ class DefinitionWiringTests(unittest.TestCase):
         )
         cls.pansou = load_module(
             "cloudsubscribex.search.pansou.definition",
-            "plugins.v2/cloudsubscribex/search/pansou/definition.py",
+            "plugins.v3/cloudsubscribex/search/pansou/definition.py",
         ).PanSouSourceDefinition
 
         ensure_package("cloudsubscribex.search.online_docs")
@@ -426,7 +426,7 @@ class DefinitionWiringTests(unittest.TestCase):
         )
         cls.online_docs = load_module(
             "cloudsubscribex.search.online_docs.definition",
-            "plugins.v2/cloudsubscribex/search/online_docs/definition.py",
+            "plugins.v3/cloudsubscribex/search/online_docs/definition.py",
         ).OnlineDocsSourceDefinition
 
         ensure_package("cloudsubscribex.search.dian115")
@@ -462,7 +462,7 @@ class DefinitionWiringTests(unittest.TestCase):
         )
         cls.dian115 = load_module(
             "cloudsubscribex.search.dian115.definition",
-            "plugins.v2/cloudsubscribex/search/dian115/definition.py",
+            "plugins.v3/cloudsubscribex/search/dian115/definition.py",
         ).Dian115SourceDefinition
 
     @classmethod
@@ -609,23 +609,23 @@ class RegistryWiringTests(unittest.TestCase):
             cls._saved_sys_modules[_name] = sys.modules.get(_name)
         load_module(
             "cloudsubscribex.core.search",
-            "plugins.v2/cloudsubscribex/core/search.py",
+            "plugins.v3/cloudsubscribex/core/search.py",
         )
         load_module(
             "cloudsubscribex.core.definitions",
-            "plugins.v2/cloudsubscribex/core/definitions.py",
+            "plugins.v3/cloudsubscribex/core/definitions.py",
         )
         load_module(
             "cloudsubscribex.search.provider",
-            "plugins.v2/cloudsubscribex/search/provider.py",
+            "plugins.v3/cloudsubscribex/search/provider.py",
         )
         cls.scanner_module = load_module(
             "cloudsubscribex.search.scanner",
-            "plugins.v2/cloudsubscribex/search/scanner.py",
+            "plugins.v3/cloudsubscribex/search/scanner.py",
         )
         cls.registry_module = load_module(
             "cloudsubscribex.search.registry",
-            "plugins.v2/cloudsubscribex/search/registry.py",
+            "plugins.v3/cloudsubscribex/search/registry.py",
         )
         cls._saved_definitions = dict(
             cls.scanner_module.SearchSourceRegistry._definitions
@@ -652,7 +652,7 @@ class RegistryWiringTests(unittest.TestCase):
 
         definitions = _load(
             "cloudsubscribex.core.definitions",
-            "plugins.v2/cloudsubscribex/core/definitions.py",
+            "plugins.v3/cloudsubscribex/core/definitions.py",
         )
         created = {}
 

@@ -46,7 +46,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -104,7 +104,7 @@ install_app_mocks(
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.core.history", "cloudsubscribex.utils",
     "cloudsubscribex.utils.file_parser", "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync", "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.subscribe.engine", "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
     "cloudsubscribex.search", "cloudsubscribex.search.types",
 )
@@ -133,7 +133,7 @@ _ensure("cloudsubscribex.utils.cache").normalize_platform_cache_key = lambda key
 _ensure("cloudsubscribex.utils.cache").create_platform_ttl_cache = MagicMock()
 _ensure("cloudsubscribex.drive.common").format_size = lambda n: f"{n}B"
 _ensure("cloudsubscribex.drive.common").positive_int = lambda v: int(v or 0)
-_ensure("cloudsubscribex.handlers.sync.utils").normalize_season = lambda s: int(s or 1)
+_ensure("cloudsubscribex.subscribe.engine.utils").normalize_season = lambda s: int(s or 1)
 _ensure("cloudsubscribex.search.types").normalize_resource_type = lambda v: str(v or "")
 _ensure("cloudsubscribex.search.types").resource_type_from_url = lambda url: "cloud"
 
@@ -148,32 +148,32 @@ _ensure("cloudsubscribex.utils.file_parser").MediaFileParser = _StubMediaFilePar
 
 # 加载被测模块（与 test_episode_dedup / test_landed_verify 同款加载方式）
 episode_dedup_module = load_module(
-    "cloudsubscribex.handlers.sync.episode_dedup",
-    "plugins.v2/cloudsubscribex/handlers/sync/episode_dedup.py",
+    "cloudsubscribex.subscribe.engine.episode_dedup",
+    "plugins.v3/cloudsubscribex/subscribe/engine/episode_dedup.py",
 )
 EpisodeDedupService = episode_dedup_module.EpisodeDedupService
 
 baseline_module = load_module(
-    "cloudsubscribex.handlers.sync.baseline",
-    "plugins.v2/cloudsubscribex/handlers/sync/baseline.py",
+    "cloudsubscribex.subscribe.engine.baseline",
+    "plugins.v3/cloudsubscribex/subscribe/engine/baseline.py",
 )
 UpgradeBaselineService = baseline_module.UpgradeBaselineService
 
 rule_scoring_module = load_module(
-    "cloudsubscribex.handlers.sync.rule_scoring",
-    "plugins.v2/cloudsubscribex/handlers/sync/rule_scoring.py",
+    "cloudsubscribex.subscribe.engine.rule_scoring",
+    "plugins.v3/cloudsubscribex/subscribe/engine/rule_scoring.py",
 )
 UpgradeRuleScoringService = rule_scoring_module.UpgradeRuleScoringService
 
 naming_module = load_module(
-    "cloudsubscribex.handlers.sync.naming",
-    "plugins.v2/cloudsubscribex/handlers/sync/naming.py",
+    "cloudsubscribex.subscribe.engine.naming",
+    "plugins.v3/cloudsubscribex/subscribe/engine/naming.py",
 )
 SyncNamingService = naming_module.SyncNamingService
 
 retry_index_module = load_module(
     "cloudsubscribex.core.retry_index",
-    "plugins.v2/cloudsubscribex/core/retry_index.py",
+    "plugins.v3/cloudsubscribex/core/retry_index.py",
 )
 
 # 冻结副本引用的基线模块全局量（本文件内绑定，不动共享模块）

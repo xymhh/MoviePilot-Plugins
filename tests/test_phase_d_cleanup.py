@@ -166,7 +166,7 @@ def _ensure_loaded():
             "cloudsubscribex.core.api", "cloudsubscribex.search",
             "cloudsubscribex.utils",
         )
-        # 置空 _bind_real_path：否则占位包会被绑回 plugins.v2（见阶段 C 测试）。
+        # 置空 _bind_real_path：否则占位包会被绑回 plugins.v3（见阶段 C 测试）。
         plugin_env._bind_real_path = lambda module, parts: None
         for name, rel in (
             ("cloudsubscribex", ""),
@@ -186,7 +186,7 @@ def _ensure_loaded():
         # utils/notify_template 依赖 jinja2（单测环境未装）：config.py
         # 只用它的 DEFAULT_TEMPLATES，用空 dict 桩代替。
         register_module(
-            "cloudsubscribex.utils.notify_template", DEFAULT_TEMPLATES={}
+            "cloudsubscribex.notify.templates", DEFAULT_TEMPLATES={}
         )
         # get_default_config 的动态默认值收集会 import 驱动/搜索渠道扫描器
         # 与签到契约——本次只验证字面默认值，全部桩成空，避免拉起重依赖。

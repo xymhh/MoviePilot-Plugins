@@ -17,7 +17,7 @@ current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
 if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -29,11 +29,11 @@ install_app_mocks(
 
 quota_module = load_module(
     "cloudsubscribex.core.services.upload_quota",
-    "plugins.v2/cloudsubscribex/core/services/upload_quota.py",
+    "plugins.v3/cloudsubscribex/core/services/upload_quota.py",
 )
 http_module = load_module(
     "cloudsubscribex.utils.http_client",
-    "plugins.v2/cloudsubscribex/utils/http_client.py",
+    "plugins.v3/cloudsubscribex/utils/http_client.py",
 )
 
 UploadQuota = quota_module.UploadQuota
@@ -167,7 +167,7 @@ class TestTransferWiring(unittest.TestCase):
 
     def setUp(self):
         path = os.path.join(
-            project_root, "plugins.v2", "cloudsubscribex", "core", "transfer.py"
+            project_root, "plugins.v3", "cloudsubscribex", "core", "transfer.py"
         )
         with open(path, encoding="utf-8") as handle:
             self.source = handle.read()

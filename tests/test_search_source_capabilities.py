@@ -15,15 +15,15 @@ install_app_mocks(
 
 core_definitions = load_module(
     "cloudsubscribex.core.definitions",
-    "plugins.v2/cloudsubscribex/core/definitions.py",
+    "plugins.v3/cloudsubscribex/core/definitions.py",
 )
 scanner_module = load_module(
     "cloudsubscribex.search.scanner",
-    "plugins.v2/cloudsubscribex/search/scanner.py",
+    "plugins.v3/cloudsubscribex/search/scanner.py",
 )
 tg_definition = load_module(
     "cloudsubscribex.search.tgchannels.definition",
-    "plugins.v2/cloudsubscribex/search/tgchannels/definition.py",
+    "plugins.v3/cloudsubscribex/search/tgchannels/definition.py",
 )
 
 SearchSourceDefinition = core_definitions.SearchSourceDefinition

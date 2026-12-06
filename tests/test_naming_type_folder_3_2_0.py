@@ -46,7 +46,7 @@ install_app_mocks(
     "cloudsubscribex.subscribe.engine.utils",
 )
 
-# install_app_mocks 会把 cloudsubscribex 包路径绑回 plugins.v2；
+# install_app_mocks 会把 cloudsubscribex 包路径绑回 plugins.v3；
 # 这里按 test_subscribe_phase_d 的做法置空绑定，再把 v3 包路径显式注册上去，
 # 否则 engine 的相对导入（.baseline / .utils / ...core）找不到 v3 模块。
 _ORIG_BIND_REAL_PATH = plugin_env._bind_real_path
@@ -117,7 +117,7 @@ class TestNamingTypeFolder320(unittest.TestCase):
         naming.logger = self._original_logger
 
     def test_loads_v3_naming_module(self):
-        """本文件测的是 v3 位置，不是 v2 的 handlers/sync/naming.py。"""
+        """本文件测的是 v3 位置，不是 v2 的 subscribe/engine/naming.py。"""
         self.assertTrue(
             str(getattr(naming, "__file__", "")).replace(os.sep, "/").endswith(
                 "plugins.v3/cloudsubscribex/subscribe/engine/naming.py"

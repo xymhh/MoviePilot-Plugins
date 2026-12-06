@@ -232,7 +232,7 @@ def _load_v3_plugin_module():
     """沿用 test_downloader_plugin_1_9_86 的 mock 环境，加载真实 v3 壳。
 
     注意顺序：``install_app_mocks`` 本身依赖 ``_bind_real_path`` 把占位包
-    绑到 ``plugins.v2``（它内部真实加载 ``core/failure.py`` 等 v2 模块）；
+    绑到 ``plugins.v3``（它内部真实加载 ``core/failure.py`` 等 v2 模块）；
     所以置空只能放在 ``install_app_mocks`` 之后、v3 路径注册之前。置空后
     ``load_module`` 里的 ``_ensure_parents`` 不会再把刚注册好的 v3 路径
     绑回 v2（否则 ``from .core.config import ...`` 会载入 v2 配置：新键
@@ -335,10 +335,10 @@ def _load_v3_plugin_module():
     # 全量进程里先跑的旧测试可能把 handlers.sync.naming 留成桩模块；
     # v3 naming 加载时 `from .naming import _TMDB_TAG_RE` 会取到
     # MagicMock。这里先把非 v3 的 naming 驱逐，让真实 v3 模块加载。
-    _naming = sys.modules.get("cloudsubscribex.handlers.sync.naming")
+    _naming = sys.modules.get("cloudsubscribex.subscribe.engine.naming")
     if _naming is not None and "plugins.v3" not in str(
             getattr(_naming, "__file__", "")):
-        sys.modules.pop("cloudsubscribex.handlers.sync.naming", None)
+        sys.modules.pop("cloudsubscribex.subscribe.engine.naming", None)
     # 同理：先跑的测试（如 test_config_whitelist_1_12_20）可能已把 v2 的
     # core/config.py 留在 sys.modules；壳顶层 `from .core.config import ...`
     # 会直接复用它（新键缺失、strm 默认值是旧的），必须先驱逐 v2 配置。
@@ -360,7 +360,7 @@ _V3_PACKAGE_PATHS = [
     ("cloudsubscribex.drive", "drive"),
     ("cloudsubscribex.drive.p115", "drive/p115"),
     ("cloudsubscribex.handlers", "handlers"),
-    ("cloudsubscribex.handlers.sync", "handlers/sync"),
+    ("cloudsubscribex.subscribe.engine", "handlers/sync"),
     ("cloudsubscribex.search", "search"),
     # 注意：organize / strm 不在这里注册——register_package 会建
     # AutoMockModule 占位包，`from .organize import ...` 会取到

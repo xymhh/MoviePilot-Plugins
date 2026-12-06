@@ -23,7 +23,7 @@ from plugin_env import load_module, register_mock, register_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -34,7 +34,7 @@ register_module("cloudsubscribex.search", package=True)
 
 types_module = load_module(
     "cloudsubscribex.search.types",
-    "plugins.v2/cloudsubscribex/search/types.py",
+    "plugins.v3/cloudsubscribex/search/types.py",
 )
 ensure_magnet_for_cloud_policy = types_module.ensure_magnet_for_cloud_policy
 
@@ -101,7 +101,7 @@ class DriveManagerMagnetFilterTests(unittest.TestCase):
         for name in (
             "cloudsubscribex.core",
             "cloudsubscribex.core.cloud",
-            "cloudsubscribex.core.transfer",
+            "cloudsubscribex.transfer.service",
             "cloudsubscribex.drive",
             "cloudsubscribex.drive.scanner",
             "cloudsubscribex.search.types",
@@ -120,7 +120,7 @@ class DriveManagerMagnetFilterTests(unittest.TestCase):
             CloudDriveRegistry=object,
         )
         register_mock(
-            "cloudsubscribex.core.transfer",
+            "cloudsubscribex.transfer.service",
             CrossTransferTaskManager=MagicMock(),
         )
         register_module("cloudsubscribex.drive", package=True)
@@ -131,7 +131,7 @@ class DriveManagerMagnetFilterTests(unittest.TestCase):
         )
         manager_module = load_module(
             "cloudsubscribex.core.drive_manager",
-            "plugins.v2/cloudsubscribex/core/drive_manager.py",
+            "plugins.v3/cloudsubscribex/core/drive_manager.py",
         )
         self.CloudDriveManager = manager_module.CloudDriveManager
 

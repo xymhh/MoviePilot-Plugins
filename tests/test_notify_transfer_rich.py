@@ -16,7 +16,7 @@ install_app_mocks(
     "app", "app.log", "app.schemas", "app.schemas.types",
     "cloudsubscribex", "cloudsubscribex.core",
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
 )
 register_mock("app.log", logger=MagicMock())
 register_mock(
@@ -25,8 +25,8 @@ register_mock(
 )
 
 _tpl = load_module(
-    "cloudsubscribex.utils.notify_template",
-    "plugins.v2/cloudsubscribex/utils/notify_template.py",
+    "cloudsubscribex.notify.templates",
+    "plugins.v3/cloudsubscribex/notify/templates.py",
 )
 
 _core = sys.modules["cloudsubscribex.core"]
@@ -49,8 +49,8 @@ def _format_size(value):
 _drive.format_size = _format_size
 
 _notify = load_module(
-    "cloudsubscribex.handlers.sync.notify",
-    "plugins.v2/cloudsubscribex/handlers/sync/notify.py",
+    "cloudsubscribex.subscribe.engine.notify",
+    "plugins.v3/cloudsubscribex/subscribe/engine/notify.py",
 )
 Service = _notify.SyncNotificationService
 

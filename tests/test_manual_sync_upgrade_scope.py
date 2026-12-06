@@ -50,7 +50,7 @@ ensure_package("cloudsubscribex.utils")
 
 _sync_api = load_module(
     "cloudsubscribex.core.api.sync",
-    "plugins.v2/cloudsubscribex/core/api/sync.py",
+    "plugins.v3/cloudsubscribex/core/api/sync.py",
 )
 SyncApi = _sync_api.SyncApi
 

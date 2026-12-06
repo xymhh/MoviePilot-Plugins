@@ -35,9 +35,9 @@ install_app_mocks(
     "app.helper", "app.helper.directory", "app.sdk", "app.sdk.classification",
     "app.modules.themoviedb", "app.modules.themoviedb.category",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.utils", "cloudsubscribex.utils.cache",
-    *[f"cloudsubscribex.handlers.sync.{name}" for name in _SYNC_COMPONENTS],
+    *[f"cloudsubscribex.subscribe.engine.{name}" for name in _SYNC_COMPONENTS],
 )
 
 ensure_package("cloudsubscribex.core").OwnerDelegator = OwnerDelegator
@@ -45,8 +45,8 @@ ensure_package("cloudsubscribex.core").CloudFile = MagicMock()
 
 MediaType = set_media_type(movie="电影", tv="电视剧")
 naming = load_module(
-    "cloudsubscribex.handlers.sync.naming",
-    "plugins.v2/cloudsubscribex/handlers/sync/naming.py",
+    "cloudsubscribex.subscribe.engine.naming",
+    "plugins.v3/cloudsubscribex/subscribe/engine/naming.py",
 )
 SyncNamingService = naming.SyncNamingService
 naming.media_identity = lambda value: (

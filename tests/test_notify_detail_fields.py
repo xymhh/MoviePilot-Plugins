@@ -23,7 +23,7 @@ install_app_mocks(
     "cloudsubscribex.core.media", "cloudsubscribex.drive",
     "cloudsubscribex.drive.common", "cloudsubscribex.search",
     "cloudsubscribex.search.types", "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync", "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.subscribe.engine", "cloudsubscribex.subscribe.engine.utils",
 )
 set_media_type(movie="电影", tv="电视剧")
 
@@ -33,8 +33,8 @@ _core.CloudFile = object
 sys.modules["app.log"].logger = MagicMock()
 
 _transfer_details = load_module(
-    "cloudsubscribex.handlers.sync.transfer_details",
-    "plugins.v2/cloudsubscribex/handlers/sync/transfer_details.py",
+    "cloudsubscribex.subscribe.engine.transfer_details",
+    "plugins.v3/cloudsubscribex/subscribe/engine/transfer_details.py",
 )
 HistoryMixin = _transfer_details.TransferDetailsService
 

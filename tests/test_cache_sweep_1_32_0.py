@@ -26,7 +26,7 @@ from plugin_env import ensure_package, install_app_mocks, load_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -41,19 +41,19 @@ ensure_package("cloudsubscribex.core.aria2")
 
 delegation_module = load_module(
     "cloudsubscribex.core.delegation",
-    "plugins.v2/cloudsubscribex/core/delegation.py",
+    "plugins.v3/cloudsubscribex/core/delegation.py",
 )
 residue_module = load_module(
     "cloudsubscribex.core.residue",
-    "plugins.v2/cloudsubscribex/core/residue.py",
+    "plugins.v3/cloudsubscribex/core/residue.py",
 )
 residue_service_module = load_module(
     "cloudsubscribex.core.services.residue",
-    "plugins.v2/cloudsubscribex/core/services/residue.py",
+    "plugins.v3/cloudsubscribex/core/services/residue.py",
 )
 cache_watch_module = load_module(
     "cloudsubscribex.core.services.cache_watch",
-    "plugins.v2/cloudsubscribex/core/services/cache_watch.py",
+    "plugins.v3/cloudsubscribex/core/services/cache_watch.py",
 )
 
 

@@ -12,13 +12,13 @@ from plugin_env import load_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
 rpc_module = load_module(
     "aria2_rpc_under_test",
-    "plugins.v2/cloudsubscribex/core/aria2/rpc.py",
+    "plugins.v3/cloudsubscribex/core/aria2/rpc.py",
 )
 Aria2Error = rpc_module.Aria2Error
 Aria2Rpc = rpc_module.Aria2Rpc

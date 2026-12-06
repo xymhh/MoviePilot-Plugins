@@ -40,30 +40,30 @@ install_app_mocks(
     "app.core.metainfo",
 )
 
-register_package("cloudsubscribex", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex")])
-register_package("cloudsubscribex.core", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/core")])
+register_package("cloudsubscribex", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex")])
+register_package("cloudsubscribex.core", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/core")])
 register_package("cloudsubscribex.core.subscribe",
-                paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/core/subscribe")])
+                paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/core/subscribe")])
 register_package("cloudsubscribex.subscribe",
-                paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/subscribe")])
+                paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/subscribe")])
 register_package("cloudsubscribex.subscribe.anilist",
-                paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/subscribe/anilist")])
+                paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/subscribe/anilist")])
 register_package("cloudsubscribex.subscribe.bangumi",
-                paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/subscribe/bangumi")])
+                paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/subscribe/bangumi")])
 register_package("cloudsubscribex.subscribe.douban",
-                paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/subscribe/douban")])
+                paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/subscribe/douban")])
 register_package("cloudsubscribex.subscribe.tmdb",
-                paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/subscribe/tmdb")])
-register_package("cloudsubscribex.search", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/search")])
-register_package("cloudsubscribex.utils", paths=[os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/utils")])
+                paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/subscribe/tmdb")])
+register_package("cloudsubscribex.search", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/search")])
+register_package("cloudsubscribex.utils", paths=[os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/utils")])
 
 _models_module = load_module(
-    "cloudsubscribex.core.subscribe.models", "plugins.v2/cloudsubscribex/core/subscribe/models.py"
+    "cloudsubscribex.core.subscribe.models", "plugins.v3/cloudsubscribex/core/subscribe/models.py"
 )
 _provider_module = load_module(
-    "cloudsubscribex.core.subscribe.provider", "plugins.v2/cloudsubscribex/core/subscribe/provider.py"
+    "cloudsubscribex.core.subscribe.provider", "plugins.v3/cloudsubscribex/core/subscribe/provider.py"
 )
-load_module("cloudsubscribex.core.subscribe.registry", "plugins.v2/cloudsubscribex/core/subscribe/registry.py")
+load_module("cloudsubscribex.core.subscribe.registry", "plugins.v3/cloudsubscribex/core/subscribe/registry.py")
 
 # 各 provider 用 `from ...core.subscribe import MediaCandidate, ...` 取父包
 # 属性；父包是 AutoMockModule，不贴回真实类会拿到 MagicMock。这里按
@@ -87,19 +87,19 @@ _provider_module.MediaType = _MediaTypeStub
 
 _anilist_module = load_module(
     "cloudsubscribex.subscribe.anilist.provider",
-    "plugins.v2/cloudsubscribex/subscribe/anilist/provider.py",
+    "plugins.v3/cloudsubscribex/subscribe/anilist/provider.py",
 )
 _bangumi_module = load_module(
     "cloudsubscribex.subscribe.bangumi.provider",
-    "plugins.v2/cloudsubscribex/subscribe/bangumi/provider.py",
+    "plugins.v3/cloudsubscribex/subscribe/bangumi/provider.py",
 )
 _douban_module = load_module(
     "cloudsubscribex.subscribe.douban.provider",
-    "plugins.v2/cloudsubscribex/subscribe/douban/provider.py",
+    "plugins.v3/cloudsubscribex/subscribe/douban/provider.py",
 )
 _tmdb_module = load_module(
     "cloudsubscribex.subscribe.tmdb.provider",
-    "plugins.v2/cloudsubscribex/subscribe/tmdb/provider.py",
+    "plugins.v3/cloudsubscribex/subscribe/tmdb/provider.py",
 )
 
 

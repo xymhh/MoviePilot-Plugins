@@ -42,7 +42,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 plugin_dir = os.path.join(plugins_v2_path, "cloudsubscribex")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
@@ -60,7 +60,7 @@ install_app_mocks(
     "cloudsubscribex.core.media", "cloudsubscribex.drive",
     "cloudsubscribex.search",
     "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync", "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.subscribe.engine", "cloudsubscribex.subscribe.engine.utils",
 )
 
 sys.modules["app.core.config"].settings = types.SimpleNamespace(
@@ -85,7 +85,7 @@ register_package(
 )
 register_package(
     f"{PKG}.handlers.sync",
-    paths=[os.path.join(plugin_dir, "handlers", "sync")],
+    paths=[os.path.join(plugin_dir, "subscribe", "engine")],
 )
 _core_pkg = ensure_package(f"{PKG}.core")
 _core_pkg.OwnerDelegator = OwnerDelegator
@@ -163,7 +163,7 @@ retry_index_module = _load_once(
 )
 _retry = _load_once(
     f"{PKG}.handlers.sync.retry",
-    os.path.join(plugin_dir, "handlers", "sync", "retry.py"),
+    os.path.join(plugin_dir, "subscribe", "engine", "retry.py"),
 )
 HistoryRetryService = _retry.HistoryRetryService
 

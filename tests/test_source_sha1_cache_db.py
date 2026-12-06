@@ -26,7 +26,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 plugin_dir = os.path.join(plugins_v2_path, "cloudsubscribex")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)

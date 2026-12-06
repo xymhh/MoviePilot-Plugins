@@ -13,7 +13,7 @@ from plugin_env import load_module, register_mock
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(CURRENT_DIR)
-PLUGINS_V2 = os.path.join(PROJECT_ROOT, "plugins.v2")
+PLUGINS_V2 = os.path.join(PROJECT_ROOT, "plugins.v3")
 if PLUGINS_V2 not in sys.path:
     sys.path.insert(0, PLUGINS_V2)
 
@@ -56,21 +56,21 @@ _register_real_package("cloudsubscribex.core.database", _plugin_dir("core", "dat
 
 models = _load_once(
     "cloudsubscribex.core.database.models",
-    "plugins.v2/cloudsubscribex/core/database/models.py",
+    "plugins.v3/cloudsubscribex/core/database/models.py",
 )
 manager_module = _load_once(
     "cloudsubscribex.core.database.manager",
-    "plugins.v2/cloudsubscribex/core/database/manager.py",
+    "plugins.v3/cloudsubscribex/core/database/manager.py",
 )
 create_engine = manager_module.create_engine
 sessionmaker = manager_module.sessionmaker
 state = _load_once(
     "cloudsubscribex.core.state",
-    "plugins.v2/cloudsubscribex/core/state.py",
+    "plugins.v3/cloudsubscribex/core/state.py",
 )
 task_center = _load_once(
     "cloudsubscribex.core.task_center",
-    "plugins.v2/cloudsubscribex/core/task_center.py",
+    "plugins.v3/cloudsubscribex/core/task_center.py",
 )
 
 

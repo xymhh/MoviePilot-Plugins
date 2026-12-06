@@ -21,7 +21,7 @@ install_app_mocks(
     "app.db.subscribe_oper", "app.utils", "app.utils.string", "app.modules",
     "app.modules.filemanager", "app.modules.filemanager.transhandler",
     "cloudsubscribex", "cloudsubscribex.core",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification",
 )
 set_media_type(movie="电影", tv="电视剧")
@@ -36,20 +36,20 @@ _notification.MediaServerResolver.episode_numbers = MagicMock(
 _notification.MediaServerNotifier = MagicMock()
 
 load_module(
-    "cloudsubscribex.handlers.sync.utils",
-    "plugins.v2/cloudsubscribex/handlers/sync/utils.py",
+    "cloudsubscribex.subscribe.engine.utils",
+    "plugins.v3/cloudsubscribex/subscribe/engine/utils.py",
 )
 load_module(
     "cloudsubscribex.core.services.skip_stats",
-    "plugins.v2/cloudsubscribex/core/services/skip_stats.py",
+    "plugins.v3/cloudsubscribex/core/services/skip_stats.py",
 )
 load_module(
-    "cloudsubscribex.handlers.sync.candidate_filter",
-    "plugins.v2/cloudsubscribex/handlers/sync/candidate_filter.py",
+    "cloudsubscribex.subscribe.engine.candidate_filter",
+    "plugins.v3/cloudsubscribex/subscribe/engine/candidate_filter.py",
 )
 _upgrade = load_module(
-    "cloudsubscribex.handlers.sync.upgrade",
-    "plugins.v2/cloudsubscribex/handlers/sync/upgrade.py",
+    "cloudsubscribex.subscribe.engine.upgrade",
+    "plugins.v3/cloudsubscribex/subscribe/engine/upgrade.py",
 )
 plan_upgrade_episode_order = _upgrade.plan_upgrade_episode_order
 

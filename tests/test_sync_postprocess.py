@@ -36,7 +36,7 @@ register_mock("cloudsubscribex.search.subs_filter")
 # 加载 file_parser
 utils_file_parser = load_module(
     "cloudsubscribex.utils.file_parser",
-    "plugins.v2/cloudsubscribex/utils/file_parser.py",
+    "plugins.v3/cloudsubscribex/utils/file_parser.py",
 )
 register_package(
     "cloudsubscribex.utils",
@@ -44,21 +44,21 @@ register_package(
 )
 
 register_package("cloudsubscribex.handlers")
-register_package("cloudsubscribex.handlers.sync")
+register_package("cloudsubscribex.subscribe.engine")
 load_module(
-    "cloudsubscribex.handlers.sync.utils",
-    "plugins.v2/cloudsubscribex/handlers/sync/utils.py",
+    "cloudsubscribex.subscribe.engine.utils",
+    "plugins.v3/cloudsubscribex/subscribe/engine/utils.py",
 )
 
 # 终态写重试索引用真实 core.retry_index（行构造逻辑本身就是被测对象）。
 load_module(
     "cloudsubscribex.core.retry_index",
-    "plugins.v2/cloudsubscribex/core/retry_index.py",
+    "plugins.v3/cloudsubscribex/core/retry_index.py",
 )
 
 _postprocess = load_module(
-    "cloudsubscribex.handlers.sync.postprocess",
-    "plugins.v2/cloudsubscribex/handlers/sync/postprocess.py",
+    "cloudsubscribex.subscribe.engine.postprocess",
+    "plugins.v3/cloudsubscribex/subscribe/engine/postprocess.py",
 )
 DirectoryFileIndex = _postprocess.DirectoryFileIndex
 PostprocessBatchContext = _postprocess.PostprocessBatchContext
@@ -264,7 +264,7 @@ class TestPostprocessServiceHelpers(unittest.TestCase):
             "monitored_item": {"next_check_at": 900.0, "_monitor_until": 1200.0, "skip_history": True},
         }
         # _due_pending_keys 已从静态方法改为实例方法（新增 pending_keys 参数），
-        # 真实实现见 plugins.v2/cloudsubscribex/handlers/sync/postprocess.py:306。
+        # 真实实现见 plugins.v3/cloudsubscribex/subscribe/engine/postprocess.py:306。
         service = DummyPostprocessService()
         due = service._due_pending_keys(pending, now)
         self.assertEqual(due, ["due_item"])
@@ -740,17 +740,17 @@ class TestTerminalStateSyncsMonitor(unittest.TestCase):
 
     def setUp(self):
         self.monitor = _RecordingMonitor()
-        self._real_tg_module = sys.modules.get("cloudsubscribex.core.tg_monitor")
-        sys.modules["cloudsubscribex.core.tg_monitor"] = types.SimpleNamespace(
+        self._real_tg_module = sys.modules.get("cloudsubscribex.tg.monitor")
+        sys.modules["cloudsubscribex.tg.monitor"] = types.SimpleNamespace(
             get_channel_monitor=lambda plugin: self.monitor,
         )
         self.addCleanup(self._restore_tg_module)
 
     def _restore_tg_module(self):
         if self._real_tg_module is None:
-            sys.modules.pop("cloudsubscribex.core.tg_monitor", None)
+            sys.modules.pop("cloudsubscribex.tg.monitor", None)
         else:
-            sys.modules["cloudsubscribex.core.tg_monitor"] = self._real_tg_module
+            sys.modules["cloudsubscribex.tg.monitor"] = self._real_tg_module
 
     def _service(self):
         service = DummyPostprocessService()

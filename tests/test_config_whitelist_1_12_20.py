@@ -2,7 +2,7 @@
 
 白名单：_apply_plugin_config 的 setattr 循环只把白名单键落到实例属性上；
 白名单外的新键直接忽略并记 warning，绝不抛错。白名单 = 默认键（AST 从
-core/config.py 的 get_default_config() 顶层键 + utils/notify_template.py
+core/config.py 的 get_default_config() 顶层键 + notify/templates.py
 的 DEFAULT_TEMPLATES 键）+ 非默认键（config.get 字面量里不在默认键中的 +
 签到契约 credential_keys 等动态键）+ 签到动态键后缀规则。
 参数表：CONCURRENCY_AND_COOLDOWN_PARAMS 是九个值的唯一事实来源；
@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 from test_downloader_plugin_1_9_86 import _load_plugin_module
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLUGIN_DIR = os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex")
+PLUGIN_DIR = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex")
 
 #: 签到动态键：{provider}_checkin_enabled / {provider}_checkin_mode，
 #: 由签到契约在运行期按渠道生成；后缀规则覆盖，不枚举。

@@ -73,7 +73,7 @@ install_app_mocks(
     "cloudsubscribex.core.services", "cloudsubscribex.core.services.media_resolve",
 )
 
-# install_app_mocks 会把 cloudsubscribex 包路径绑回 plugins.v2；
+# install_app_mocks 会把 cloudsubscribex 包路径绑回 plugins.v3；
 # 这里按 test_naming_type_folder_3_2_0 的做法置空绑定，再把 v3 包路径
 # 显式注册上去，否则 engine 的相对导入找不到 v3 模块。
 _ORIG_BIND_REAL_PATH = plugin_env._bind_real_path
@@ -97,7 +97,7 @@ finally:
 
 ensure_package("cloudsubscribex.core").OwnerDelegator = OwnerDelegator
 # ensure_package 会把 core 包 __path__ 重新绑回 plugin_env.PLUGIN_ROOT
-#（plugins.v2）；v3 代码里的 ``from ..core.X import`` 随后会解析到 v2
+#（plugins.v3）；v3 代码里的 ``from ..core.X import`` 随后会解析到 v2
 # 文件。organize/service.py 自 3.8.0 起 import ..core.config_normalize，
 # v2 没有该函数，单文件跑会 ImportError（全量跑时靠先加载的 v3 模块
 # 顶掉才碰巧通过）。这里把 v3 路径重新钉死。

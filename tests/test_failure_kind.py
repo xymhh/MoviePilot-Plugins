@@ -28,7 +28,7 @@ install_app_mocks(
     "cloudsubscribex.core.media", "cloudsubscribex.drive",
     "cloudsubscribex.drive.common", "cloudsubscribex.search",
     "cloudsubscribex.search.types", "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync", "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.subscribe.engine", "cloudsubscribex.subscribe.engine.utils",
 )
 set_media_type(movie="电影", tv="电视剧")
 core_pkg = sys.modules["cloudsubscribex.core"]
@@ -38,12 +38,12 @@ core_pkg.CloudFile = MagicMock()
 
 failure = load_module(
     "cloudsubscribex.core.failure",
-    "plugins.v2/cloudsubscribex/core/failure.py",
+    "plugins.v3/cloudsubscribex/core/failure.py",
 )
 
 retry_index = load_module(
     "cloudsubscribex.core.retry_index",
-    "plugins.v2/cloudsubscribex/core/retry_index.py",
+    "plugins.v3/cloudsubscribex/core/retry_index.py",
 )
 
 
@@ -297,11 +297,11 @@ class QuarkShareStatusTest(unittest.TestCase):
         )
         load_module(
             "cloudsubscribex.core.cloud",
-            "plugins.v2/cloudsubscribex/core/cloud.py",
+            "plugins.v3/cloudsubscribex/core/cloud.py",
         )
         load_module(
             "cloudsubscribex.drive.common",
-            "plugins.v2/cloudsubscribex/drive/common.py",
+            "plugins.v3/cloudsubscribex/drive/common.py",
         )
         register_module(
             "cloudsubscribex.drive.quark.files",
@@ -311,7 +311,7 @@ class QuarkShareStatusTest(unittest.TestCase):
         )
         cls.share = load_module(
             "cloudsubscribex.drive.quark.share",
-            "plugins.v2/cloudsubscribex/drive/quark/share.py",
+            "plugins.v3/cloudsubscribex/drive/quark/share.py",
         )
 
     @classmethod

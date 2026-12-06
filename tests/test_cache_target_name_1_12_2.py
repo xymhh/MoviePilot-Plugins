@@ -31,7 +31,7 @@ from plugin_env import load_module, register_mock, register_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -63,13 +63,13 @@ register_mock(
 )
 
 transfer_module = load_module(
-    "cloudsubscribex.core.transfer", "plugins.v2/cloudsubscribex/core/transfer.py"
+    "cloudsubscribex.transfer.service", "plugins.v3/cloudsubscribex/transfer/service.py"
 )
 CrossTransferTaskManager = transfer_module.CrossTransferTaskManager
 CloudFile = transfer_module.CloudFile
 
 residue_module = load_module(
-    "cloudsubscribex.core.residue", "plugins.v2/cloudsubscribex/core/residue.py"
+    "cloudsubscribex.core.residue", "plugins.v3/cloudsubscribex/core/residue.py"
 )
 scan_residue = residue_module.scan_residue
 

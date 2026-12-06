@@ -99,17 +99,17 @@ register_mock(
 # ---- 真实模块：core/search.py、animegarden/service.py、search/provider.py ----
 _search_core = load_module(
     "cloudsubscribex.core.search",
-    "plugins.v2/cloudsubscribex/core/search.py",
+    "plugins.v3/cloudsubscribex/core/search.py",
 )
 SearchCapability = _search_core.SearchCapability
 SearchPolicy = _search_core.SearchPolicy
 AnimeGardenSearchService = load_module(
     "cloudsubscribex.search.animegarden.service",
-    "plugins.v2/cloudsubscribex/search/animegarden/service.py",
+    "plugins.v3/cloudsubscribex/search/animegarden/service.py",
 ).AnimeGardenSearchService
 _search_provider_module = load_module(
     "cloudsubscribex.search.provider",
-    "plugins.v2/cloudsubscribex/search/provider.py",
+    "plugins.v3/cloudsubscribex/search/provider.py",
 )
 build_search_provider = _search_provider_module.build_search_provider
 MAGNET_CAPABILITIES = _search_provider_module.MAGNET_CAPABILITIES

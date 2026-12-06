@@ -28,7 +28,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -55,7 +55,7 @@ install_app_mocks(
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.core.history", "cloudsubscribex.utils",
     "cloudsubscribex.utils.file_parser", "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync", "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.subscribe.engine", "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
     "cloudsubscribex.search", "cloudsubscribex.search.types",
 )
@@ -79,13 +79,13 @@ _ensure("cloudsubscribex.core.history").history_group_key = MagicMock(
 )
 _ensure("cloudsubscribex.drive.common").format_size = lambda n: f"{n}B"
 _ensure("cloudsubscribex.drive.common").positive_int = lambda v: int(v or 0)
-_ensure("cloudsubscribex.handlers.sync.utils").normalize_season = lambda s: int(s or 1)
+_ensure("cloudsubscribex.subscribe.engine.utils").normalize_season = lambda s: int(s or 1)
 _ensure("cloudsubscribex.search.types").normalize_resource_type = lambda v: str(v or "")
 _ensure("cloudsubscribex.search.types").resource_type_from_url = lambda url: "cloud"
 
 history_module = load_module(
-    "cloudsubscribex.handlers.sync.media_targets",
-    "plugins.v2/cloudsubscribex/handlers/sync/media_targets.py",
+    "cloudsubscribex.subscribe.engine.media_targets",
+    "plugins.v3/cloudsubscribex/subscribe/engine/media_targets.py",
 )
 HistoryService = history_module.MediaTargetsService
 

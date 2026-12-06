@@ -17,11 +17,11 @@ ensure_package("cloudsubscribex.core")
 ensure_package("cloudsubscribex.search")
 share_link = load_module(
     "cloudsubscribex.core.share_link",
-    "plugins.v2/cloudsubscribex/core/share_link.py",
+    "plugins.v3/cloudsubscribex/core/share_link.py",
 )
 search_types = load_module(
     "cloudsubscribex.search.types",
-    "plugins.v2/cloudsubscribex/search/types.py",
+    "plugins.v3/cloudsubscribex/search/types.py",
 )
 
 

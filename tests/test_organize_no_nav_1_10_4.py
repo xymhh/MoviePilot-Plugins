@@ -31,7 +31,7 @@ def _exists(rel_path: str) -> bool:
 class TestOrganizeNoNav(unittest.TestCase):
     def test_sidebar_nav_has_no_organize_entry(self):
         registration = _read(
-            "plugins.v2/cloudsubscribex/core/api/registration.py"
+            "plugins.v3/cloudsubscribex/core/api/registration.py"
         )
         self.assertNotIn('"nav_key": "organize"', registration)
         self.assertIn('"nav_key": "channels"', registration)
@@ -80,7 +80,7 @@ class TestOrganizeSettingsStayInConfig(unittest.TestCase):
     def test_organize_backend_api_removed(self):
         # 1.12.20：手动整理台的后端 API 路由已随整理台一起删除。
         registration = _read(
-            "plugins.v2/cloudsubscribex/core/api/registration.py"
+            "plugins.v3/cloudsubscribex/core/api/registration.py"
         )
         for path in (
             "/organize/status",
@@ -95,8 +95,8 @@ class TestOrganizeSettingsStayInConfig(unittest.TestCase):
     def test_organize_service_still_scheduled(self):
         # 整理服务本身仍在；v1.27.0 起定时任务改由 MP 调度（get_service 声明）。
         # v1.30.0 阶段 4：04:00 任务改为漏斗扫描对账触发器。
-        plugin_init = _read("plugins.v2/cloudsubscribex/__init__.py")
-        registration = _read("plugins.v2/cloudsubscribex/core/api/registration.py")
+        plugin_init = _read("plugins.v3/cloudsubscribex/__init__.py")
+        registration = _read("plugins.v3/cloudsubscribex/core/api/registration.py")
         self.assertIn('"organize": self._run_scheduled_organize_scan', plugin_init)
         self.assertIn('"CloudSubscribe_Organize"', registration)
         self.assertIn("OrganizeService", plugin_init)

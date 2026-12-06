@@ -12,12 +12,12 @@
 - 同步链路任务字典里没原因时，记录也跟着空（吞噬星空 S01E234）。
 
 本版四处改动：
-- drive/p115/upload.py：upload_file 把每次失败的原因留进 last_error。
-- core/transfer.py：CrossDriveTransfer.transfer 失败时把原因记进
+- upload/service.py：upload_file 把每次失败的原因留进 last_error。
+- transfer/service.py：CrossDriveTransfer.transfer 失败时把原因记进
   self.last_error；_run 的 not_written 分支把底层原因拼进
   RuntimeError（任务 error → 历史记录失败原因）。
-- handlers/sync/transfer_ops.py：任务里没原因时按失败阶段兜底。
-- handlers/sync/retry.py：重试优先用本次尝试记下来的新原因。
+- subscribe/engine/transfer_ops.py：任务里没原因时按失败阶段兜底。
+- subscribe/engine/retry.py：重试优先用本次尝试记下来的新原因。
 """
 
 import hashlib
@@ -41,7 +41,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -82,11 +82,11 @@ p115_files_module.P115DirectoryReader = MagicMock()
 p115_files_module.P115FileService = MagicMock()
 
 transfer_module = load_module(
-    "cloudsubscribex.core.transfer", "plugins.v2/cloudsubscribex/core/transfer.py"
+    "cloudsubscribex.transfer.service", "plugins.v3/cloudsubscribex/transfer/service.py"
 )
 upload_module = load_module(
-    "cloudsubscribex.drive.p115.upload",
-    "plugins.v2/cloudsubscribex/drive/p115/upload.py",
+    "cloudsubscribex.upload.service",
+    "plugins.v3/cloudsubscribex/upload/service.py",
 )
 
 CrossDriveTransfer = transfer_module.CrossDriveTransfer
@@ -440,7 +440,7 @@ class FailureReasonWiringTests(unittest.TestCase):
     """重试与同步链路的源码接线：原因必须来自本次尝试、不得留空。"""
 
     def test_retry_prefers_fresh_failure_reason(self):
-        text = _read_source("handlers", "sync", "retry.py")
+        text = _read_source("subscribe", "engine", "retry.py")
         # Phase 5：_transfer_failure_reason 在 transfer_ops 组件上，
         # retry 经 owner.transfer_ops 调用。
         self.assertIn(
@@ -456,7 +456,7 @@ class FailureReasonWiringTests(unittest.TestCase):
         )
 
     def test_sync_failure_reason_falls_back_to_phase(self):
-        text = _read_source("handlers", "sync", "transfer_ops.py")
+        text = _read_source("subscribe", "engine", "transfer_ops.py")
         self.assertIn("跨盘转存失败（阶段：", text)
         self.assertIn("self._remember_transfer_failure(file_item, failure_reason)", text)
 

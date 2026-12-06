@@ -775,7 +775,7 @@ class TestQuarkDownloader(unittest.TestCase):
 
 
 class TestDownloadEngine(unittest.TestCase):
-    """下载引擎（原 core/transfer.py 的 HttpFileDownloadService）本地验证。"""
+    """下载引擎（原 transfer/service.py 的 HttpFileDownloadService）本地验证。"""
 
     def test_download_from_local_http_server(self):
         service_mod = TMODS["downloader_download"]

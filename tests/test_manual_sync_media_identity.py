@@ -93,7 +93,7 @@ register_module("cloudsubscribex.utils.cache", create_platform_ttl_cache=_FakeCa
 
 sync_module = load_module(
     "cloudsubscribex.core.api.sync",
-    "plugins.v2/cloudsubscribex/core/api/sync.py",
+    "plugins.v3/cloudsubscribex/core/api/sync.py",
 )
 
 

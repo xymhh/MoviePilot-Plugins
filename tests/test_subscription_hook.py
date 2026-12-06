@@ -23,11 +23,11 @@ register_mock("cloudsubscribex.core.hook")
 # 片名候选登记表：hook 模块加载时即需要（1.6.27 片名先登记、选定后再接入）
 load_module(
     "cloudsubscribex.core.pending_titles",
-    "plugins.v2/cloudsubscribex/core/pending_titles.py",
+    "plugins.v3/cloudsubscribex/core/pending_titles.py",
 )
 SubscriptionSearchHook = load_module(
     "cloudsubscribex.core.hook.subscription",
-    "plugins.v2/cloudsubscribex/core/hook/subscription.py",
+    "plugins.v3/cloudsubscribex/core/hook/subscription.py",
 ).SubscriptionSearchHook
 
 

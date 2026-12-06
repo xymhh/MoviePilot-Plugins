@@ -61,7 +61,7 @@ def _load_organize_modules():
     # 注意：app.core.metainfo 在仓库里没有真实模块（MP 运行时才有），
     # 打桩是唯一办法；但 cloudsubscribex.core.media 有真实 v3 模块，
     # 必须加载真实文件——打裸桩会遮住 media_identity，让后加载的
-    # handlers/sync/naming.py 导入失败（strm 用例因此挂掉）。
+    # subscribe/engine/naming.py 导入失败（strm 用例因此挂掉）。
     register_module("app.core.metainfo", MetaInfo=_FakeMetaInfo)
     load_module(
         "cloudsubscribex.core.media",
@@ -93,7 +93,7 @@ def _load_organize_modules():
         "plugins.v3/cloudsubscribex/core/services/media_resolve.py",
     )
     # load_module 的 _ensure_parents 会把 cloudsubscribex.core 的
-    # __path__ 绑回 plugins.v2；organize/service.py 自 3.8.0 起 import
+    # __path__ 绑回 plugins.v3；organize/service.py 自 3.8.0 起 import
     # ..core.config_normalize（v2 没有），加载前把 v3 路径重新钉死。
     register_package(
         "cloudsubscribex.core", paths=["plugins.v3/cloudsubscribex/core"]

@@ -14,7 +14,7 @@ _project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 _title_parse = load_module(
     "cs_title_parse",
-    os.path.join(_project_root, "plugins.v2/cloudsubscribex/core/api/title_parse.py"),
+    os.path.join(_project_root, "plugins.v3/cloudsubscribex/core/api/title_parse.py"),
 )
 
 

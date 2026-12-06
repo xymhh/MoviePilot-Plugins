@@ -37,7 +37,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -58,7 +58,7 @@ install_app_mocks(
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.core.history", "cloudsubscribex.utils",
     "cloudsubscribex.utils.file_parser", "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync", "cloudsubscribex.handlers.sync.utils",
+    "cloudsubscribex.subscribe.engine", "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
     "cloudsubscribex.search", "cloudsubscribex.search.types",
     "cloudsubscribex.utils.cache",
@@ -104,7 +104,7 @@ _ensure("cloudsubscribex.core.history").history_group_key = MagicMock(
 _ensure("cloudsubscribex.utils.cache").normalize_platform_cache_key = lambda key: key
 _ensure("cloudsubscribex.utils.cache").create_platform_ttl_cache = MagicMock()
 _ensure("cloudsubscribex.drive.common").positive_int = lambda v: int(v or 0)
-_ensure("cloudsubscribex.handlers.sync.utils").normalize_season = lambda s: int(s or 1)
+_ensure("cloudsubscribex.subscribe.engine.utils").normalize_season = lambda s: int(s or 1)
 _ensure("cloudsubscribex.search.types").normalize_resource_type = lambda v: str(v or "")
 _ensure("cloudsubscribex.search.types").resource_type_from_url = lambda url: "cloud"
 
@@ -118,8 +118,8 @@ class _StubMediaFileParser:
 _ensure("cloudsubscribex.utils.file_parser").MediaFileParser = _StubMediaFileParser
 
 _tpl = load_module(
-    "cloudsubscribex.utils.notify_template",
-    "plugins.v2/cloudsubscribex/utils/notify_template.py",
+    "cloudsubscribex.notify.templates",
+    "plugins.v3/cloudsubscribex/notify/templates.py",
 )
 _core = sys.modules["cloudsubscribex.core"]
 _core.render_template = _tpl.render_template
@@ -139,18 +139,18 @@ def _format_size(value):
 sys.modules["cloudsubscribex.drive.common"].format_size = _format_size
 
 notify_module = load_module(
-    "cloudsubscribex.handlers.sync.notify",
-    "plugins.v2/cloudsubscribex/handlers/sync/notify.py",
+    "cloudsubscribex.subscribe.engine.notify",
+    "plugins.v3/cloudsubscribex/subscribe/engine/notify.py",
 )
 SyncNotificationService = notify_module.SyncNotificationService
 transfer_details_module = load_module(
-    "cloudsubscribex.handlers.sync.transfer_details",
-    "plugins.v2/cloudsubscribex/handlers/sync/transfer_details.py",
+    "cloudsubscribex.subscribe.engine.transfer_details",
+    "plugins.v3/cloudsubscribex/subscribe/engine/transfer_details.py",
 )
 TransferDetailsService = transfer_details_module.TransferDetailsService
 tracker_module = load_module(
     "cloudsubscribex.core.services.mp_organize_tracker",
-    "plugins.v2/cloudsubscribex/core/services/mp_organize_tracker.py",
+    "plugins.v3/cloudsubscribex/core/services/mp_organize_tracker.py",
 )
 MpOrganizeTracker = tracker_module.MpOrganizeTracker
 
@@ -863,8 +863,8 @@ def _install_trigger_stubs():
 _install_trigger_stubs()
 
 mp_organize_module = load_module(
-    "cloudsubscribex.handlers.sync.mp_organize",
-    "plugins.v2/cloudsubscribex/handlers/sync/mp_organize.py",
+    "cloudsubscribex.subscribe.engine.mp_organize",
+    "plugins.v3/cloudsubscribex/subscribe/engine/mp_organize.py",
 )
 MpOrganizeMixin = mp_organize_module.MpOrganizeMixin
 PLUGIN_TRIGGER_DOWNLOADER = mp_organize_module.PLUGIN_TRIGGER_DOWNLOADER

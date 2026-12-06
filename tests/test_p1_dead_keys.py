@@ -17,7 +17,7 @@ from plugin_env import ensure_package, install_app_mocks, load_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -37,17 +37,17 @@ utils = ensure_package("cloudsubscribex.utils")
 utils.__path__ = [os.path.join(plugins_v2_path, "cloudsubscribex", "utils")]
 
 load_module(
-    "cloudsubscribex.utils.notify_template",
-    "plugins.v2/cloudsubscribex/utils/notify_template.py",
+    "cloudsubscribex.notify.templates",
+    "plugins.v3/cloudsubscribex/notify/templates.py",
 )
 load_module(
     "cloudsubscribex.core.media",
-    "plugins.v2/cloudsubscribex/core/media.py",
+    "plugins.v3/cloudsubscribex/core/media.py",
 )
 
 config_module = load_module(
     "cloudsubscribex.core.config",
-    "plugins.v2/cloudsubscribex/core/config.py",
+    "plugins.v3/cloudsubscribex/core/config.py",
 )
 
 DEAD_KEYS = (

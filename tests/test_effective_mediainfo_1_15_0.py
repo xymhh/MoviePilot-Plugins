@@ -1,6 +1,6 @@
 """1.15.0 Phase 3a 第 6 项：_effective_mediainfo 合一。
 
-唯一实现是 handlers/sync/utils.py 的 resolve_effective_mediainfo；
+唯一实现是 subscribe/engine/utils.py 的 resolve_effective_mediainfo；
 mp_organize 的 (mediainfo, media) 与 naming 的 (subscribe, mediainfo)
 两个旧方法只是薄适配，签名不变；trigger_mp_organize 一次整理只
 解析一次有效 MediaInfo（目标目录解析复用同一份）。
@@ -27,7 +27,7 @@ install_app_mocks(
     "cloudsubscribex",
     "cloudsubscribex.core",
     "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.utils",
     "cloudsubscribex.utils.file_parser",
 )
@@ -66,8 +66,8 @@ def _install_stubs():
 _install_stubs()
 
 utils_module = load_module(
-    "cloudsubscribex.handlers.sync.utils",
-    "plugins.v2/cloudsubscribex/handlers/sync/utils.py",
+    "cloudsubscribex.subscribe.engine.utils",
+    "plugins.v3/cloudsubscribex/subscribe/engine/utils.py",
 )
 resolve_effective_mediainfo = utils_module.resolve_effective_mediainfo
 
@@ -247,8 +247,8 @@ def _install_mp_stubs():
 _install_mp_stubs()
 
 mp_organize = load_module(
-    "cloudsubscribex.handlers.sync.mp_organize",
-    "plugins.v2/cloudsubscribex/handlers/sync/mp_organize.py",
+    "cloudsubscribex.subscribe.engine.mp_organize",
+    "plugins.v3/cloudsubscribex/subscribe/engine/mp_organize.py",
 )
 MpOrganizeMixin = mp_organize.MpOrganizeMixin
 

@@ -27,7 +27,7 @@ install_app_mocks(
     "cloudsubscribex.search",
     "cloudsubscribex.search.matching",
     "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
 )
 set_media_type(movie="电影", tv="电视剧")
 
@@ -37,21 +37,21 @@ core_pkg.OwnerDelegator = OwnerDelegator
 # 导入真实 search.matching 模块供 matching.py 使用
 _search_matching = load_module(
     "cloudsubscribex.search.matching",
-    "plugins.v2/cloudsubscribex/search/matching.py",
+    "plugins.v3/cloudsubscribex/search/matching.py",
 )
 sys.modules["cloudsubscribex.search.matching"] = _search_matching
 
 # 导入真实 file_matcher 供 matching.py 使用
 _file_matcher = load_module(
     "cloudsubscribex.utils.file_matcher",
-    "plugins.v2/cloudsubscribex/utils/file_matcher.py",
+    "plugins.v3/cloudsubscribex/utils/file_matcher.py",
 )
 sys.modules["cloudsubscribex.utils.file_matcher"] = _file_matcher
 sys.modules["cloudsubscribex.utils"].FileMatcher = _file_matcher.FileMatcher
 
 _matching = load_module(
-    "cloudsubscribex.handlers.sync.matching",
-    "plugins.v2/cloudsubscribex/handlers/sync/matching.py",
+    "cloudsubscribex.subscribe.engine.matching",
+    "plugins.v3/cloudsubscribex/subscribe/engine/matching.py",
 )
 
 

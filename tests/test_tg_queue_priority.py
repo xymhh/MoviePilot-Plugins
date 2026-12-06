@@ -15,7 +15,7 @@ from plugin_env import ensure_package, install_app_mocks, load_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -29,8 +29,8 @@ search = ensure_package("cloudsubscribex.search")
 search.__path__ = [os.path.join(plugins_v2_path, "cloudsubscribex", "search")]
 
 tg_module = load_module(
-    "cloudsubscribex.core.tg_monitor",
-    "plugins.v2/cloudsubscribex/core/tg_monitor.py",
+    "cloudsubscribex.tg.monitor",
+    "plugins.v3/cloudsubscribex/tg/monitor.py",
 )
 TgChannelMonitor = tg_module.TgChannelMonitor
 

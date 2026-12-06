@@ -16,7 +16,7 @@ install_app_mocks(
     "app.utils", "app.utils.http", "app.helper", "app.application", "app.adapters",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache", "cloudsubscribex.search.types",
@@ -31,19 +31,19 @@ mock_utils = ensure_package("cloudsubscribex.utils")
 # 加载实际的 MediaFileParser
 MediaFileParser = load_module(
     "cloudsubscribex.utils.file_parser",
-    "plugins.v2/cloudsubscribex/utils/file_parser.py",
+    "plugins.v3/cloudsubscribex/utils/file_parser.py",
 ).MediaFileParser
 mock_utils.MediaFileParser = MediaFileParser
 mock_utils.parse_magnet_metadata = MagicMock()
 
 # 加载 resources.py 中的 SyncResourceManager
 load_module(
-    "cloudsubscribex.handlers.sync.candidate_filter",
-    "plugins.v2/cloudsubscribex/handlers/sync/candidate_filter.py",
+    "cloudsubscribex.subscribe.engine.candidate_filter",
+    "plugins.v3/cloudsubscribex/subscribe/engine/candidate_filter.py",
 )
 ResourceTransferService = load_module(
-    "cloudsubscribex.handlers.sync.resources",
-    "plugins.v2/cloudsubscribex/handlers/sync/resources.py",
+    "cloudsubscribex.subscribe.engine.resources",
+    "plugins.v3/cloudsubscribex/subscribe/engine/resources.py",
 ).ResourceTransferService
 
 
@@ -190,12 +190,12 @@ install_app_mocks(
     "app.utils", "app.utils.http", "app.helper", "app.application", "app.adapters",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache", "cloudsubscribex.search.types",
     *[
-        f"cloudsubscribex.handlers.sync.{sibling}"
+        f"cloudsubscribex.subscribe.engine.{sibling}"
         for sibling in (
             "baseline", "cleanup", "history", "matching", "metadata", "movie",
             "naming", "notify", "platform_history", "pt_upgrade",
@@ -210,21 +210,21 @@ install_app_mocks(
 # 这里按真实实现加载 magnet 及其依赖，保证导入链可用。
 load_module(
     "cloudsubscribex.search.matching",
-    "plugins.v2/cloudsubscribex/search/matching.py",
+    "plugins.v3/cloudsubscribex/search/matching.py",
 )
 load_module(
     "cloudsubscribex.utils.magnet",
-    "plugins.v2/cloudsubscribex/utils/magnet.py",
+    "plugins.v3/cloudsubscribex/utils/magnet.py",
 )
 load_module(
     "cloudsubscribex.search.magnet",
-    "plugins.v2/cloudsubscribex/search/magnet.py",
+    "plugins.v3/cloudsubscribex/search/magnet.py",
 )
 
 # 加载 service.py 中的真实 SyncHandler
 SyncHandler = load_module(
-    "cloudsubscribex.handlers.sync.service",
-    "plugins.v2/cloudsubscribex/handlers/sync/service.py",
+    "cloudsubscribex.subscribe.engine.service",
+    "plugins.v3/cloudsubscribex/subscribe/engine/service.py",
 ).SyncHandler
 
 

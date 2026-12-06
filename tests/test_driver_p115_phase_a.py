@@ -1026,7 +1026,7 @@ def _load_shell_module():
         "apscheduler.triggers", "apscheduler.triggers.cron",
         "apscheduler.triggers.interval", "pytz",
         "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.utils",
-        "cloudsubscribex.utils.notify_template",
+        "cloudsubscribex.notify.templates",
         "cloudsubscribex.notify", "cloudsubscribex.notify.templates",
         "cloudsubscribex.notify.webhook",
         "cloudsubscribex.emby", "cloudsubscribex.emby.redirect",
@@ -1047,7 +1047,7 @@ def _load_shell_module():
         PROXY_HOST="",
     )
     # #46 集成：core.api 占位包的 __path__ 被 plugin_env 指到 v2 目录
-    #（PLUGIN_ROOT=plugins.v2），v2 没有 v3 才有的 share_cleanup.py，壳
+    #（PLUGIN_ROOT=plugins.v3），v2 没有 v3 才有的 share_cleanup.py，壳
     # 里 `from .core.api.share_cleanup import ShareCleanupApi` 会
     # ModuleNotFoundError；指回 v3 目录后子模块能正常解析（属性访问仍走
     # 占位 Mock，不执行真实 core/api/__init__.py）。

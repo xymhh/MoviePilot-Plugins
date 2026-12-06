@@ -25,7 +25,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -66,30 +66,30 @@ p115_files_module.P115FileService = MagicMock()
 
 load_module(
     "cloudsubscribex.core.error_text",
-    "plugins.v2/cloudsubscribex/core/error_text.py",
+    "plugins.v3/cloudsubscribex/core/error_text.py",
 )
 failure_module = load_module(
     "cloudsubscribex.core.failure",
-    "plugins.v2/cloudsubscribex/core/failure.py",
+    "plugins.v3/cloudsubscribex/core/failure.py",
 )
 # api_meter 是进程内单例：只在还没人加载过 telemetry 时才加载，
 # 绝不能无条件重载——重载会造出第二个 api_meter，别的测试文件
 # （test_api_meter / test_episode_telemetry）绑的是旧实例，快照就对不上。
-telemetry_module = sys.modules.get("cloudsubscribex.core.telemetry")
+telemetry_module = sys.modules.get("cloudsubscribex.telemetry.meter")
 if telemetry_module is None:
     telemetry_module = load_module(
-        "cloudsubscribex.core.telemetry",
-        "plugins.v2/cloudsubscribex/core/telemetry.py",
+        "cloudsubscribex.telemetry.meter",
+        "plugins.v3/cloudsubscribex/telemetry/meter.py",
     )
 # 先加载真实 drive.common：upload.py 的数据面兜底限流器在函数内
 # 现取 DriveRateLimiter，全量测试里桩过的 common 会让它退回空操作。
 load_module(
     "cloudsubscribex.drive.common",
-    "plugins.v2/cloudsubscribex/drive/common.py",
+    "plugins.v3/cloudsubscribex/drive/common.py",
 )
 upload_module = load_module(
-    "cloudsubscribex.drive.p115.upload",
-    "plugins.v2/cloudsubscribex/drive/p115/upload.py",
+    "cloudsubscribex.upload.service",
+    "plugins.v3/cloudsubscribex/upload/service.py",
 )
 
 from oss2.exceptions import ServerError as OssServerError  # noqa: E402

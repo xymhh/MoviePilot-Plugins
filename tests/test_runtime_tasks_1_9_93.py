@@ -36,7 +36,7 @@ _MEDIA_TYPE = set_media_type(movie="电影", tv="电视剧")
 
 _runtime = load_module(
     "cloudsubscribex.core.services.runtime",
-    "plugins.v2/cloudsubscribex/core/services/runtime.py",
+    "plugins.v3/cloudsubscribex/core/services/runtime.py",
 )
 
 TV_VALUE = _MEDIA_TYPE.TV.value

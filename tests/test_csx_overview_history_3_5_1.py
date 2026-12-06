@@ -41,7 +41,7 @@ from plugin_env import (
 )
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-V2_BASE = os.path.join(REPO_ROOT, "plugins.v2", "cloudsubscribex")
+V2_BASE = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex")
 V3_BASE = os.path.join(REPO_ROOT, "plugins.v3", "cloudsubscribex")
 PKG = "cloudsubscribex"
 ISO = "csx351"

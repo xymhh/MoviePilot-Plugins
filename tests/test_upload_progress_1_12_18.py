@@ -46,7 +46,7 @@ from test_downloader_plugin_1_9_86 import _Torrent, _plugin
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -69,11 +69,11 @@ _register_real_package("cloudsubscribex.drive.p115", _plugin_dir("drive", "p115"
 
 upload_progress = load_module(
     "cloudsubscribex.core.upload_progress",
-    "plugins.v2/cloudsubscribex/core/upload_progress.py",
+    "plugins.v3/cloudsubscribex/core/upload_progress.py",
 )
 view = load_module(
     "cloudsubscribex.core.downloader_view",
-    "plugins.v2/cloudsubscribex/core/downloader_view.py",
+    "plugins.v3/cloudsubscribex/core/downloader_view.py",
 )
 
 MB = 1024 * 1024

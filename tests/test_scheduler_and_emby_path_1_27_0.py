@@ -44,7 +44,7 @@ from plugin_env import install_app_mocks, load_module  # noqa: E402
 
 EMBY_UPDATE_NAME = "cloudsubscribex.handlers.notification.emby_path_update"
 MEDIA_SERVER_NAME = "cloudsubscribex.handlers.notification.media_server"
-MEDIA_REFRESH_NAME = "cloudsubscribex.handlers.sync.media_refresh"
+MEDIA_REFRESH_NAME = "cloudsubscribex.subscribe.engine.media_refresh"
 SCHEDULER_NAME = "cloudsubscribex.core.scheduler"
 
 
@@ -71,7 +71,7 @@ class _ModuleSandbox:
 def _emby_update_module(sandbox):
     return sandbox.load(
         EMBY_UPDATE_NAME,
-        "plugins.v2/cloudsubscribex/handlers/notification/emby_path_update.py",
+        "plugins.v3/cloudsubscribex/handlers/notification/emby_path_update.py",
     )
 
 
@@ -86,7 +86,7 @@ class ObservedSchedulerRegistryTests(unittest.TestCase):
         cls.sandbox = _ModuleSandbox()
         install_app_mocks("app.core", "app.core.config")
         sys.modules["app.core.config"].settings = SimpleNamespace(TZ="Asia/Shanghai")
-        cls.module = cls.sandbox.load(SCHEDULER_NAME, "plugins.v2/cloudsubscribex/core/scheduler.py")
+        cls.module = cls.sandbox.load(SCHEDULER_NAME, "plugins.v3/cloudsubscribex/core/scheduler.py")
 
     @classmethod
     def tearDownClass(cls):
@@ -164,7 +164,7 @@ def _real_maintenance_services(owner):
             return False
 
     owner._cron_is_valid = _cron_is_valid
-    root = Path(__file__).resolve().parents[1] / "plugins.v2" / "cloudsubscribex"
+    root = Path(__file__).resolve().parents[1] / "plugins.v3" / "cloudsubscribex"
     source = (root / "core" / "api" / "registration.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     func_src = None
@@ -329,7 +329,7 @@ class PluginScheduledTaskTests(unittest.TestCase):
         self.assertNotIn("CloudSubscribe_Organize", services)
 
     def test_get_service_declares_maintenance_and_config_keys_refresh_mp(self):
-        root = Path(__file__).resolve().parents[1] / "plugins.v2" / "cloudsubscribex"
+        root = Path(__file__).resolve().parents[1] / "plugins.v3" / "cloudsubscribex"
         registration = (root / "core" / "api" / "registration.py").read_text(encoding="utf-8")
         body = registration[registration.index("    def get_service(self)"):]
         body = body[:body.index("    def _maintenance_services(self)")]
@@ -499,11 +499,11 @@ class EmbyNotifierPathTests(unittest.TestCase):
         cls.update_module = _emby_update_module(cls.sandbox)
         cls.sandbox.load(
             "cloudsubscribex.utils.path_map",
-            "plugins.v2/cloudsubscribex/utils/path_map.py",
+            "plugins.v3/cloudsubscribex/utils/path_map.py",
         )
         cls.module = cls.sandbox.load(
             MEDIA_SERVER_NAME,
-            "plugins.v2/cloudsubscribex/handlers/notification/media_server.py",
+            "plugins.v3/cloudsubscribex/handlers/notification/media_server.py",
         )
 
     @classmethod
@@ -591,20 +591,20 @@ class MediaRefreshPathTests(unittest.TestCase):
         install_app_mocks(
             "app.chain", "app.chain.mediaserver", "app.helper", "app.helper.mediaserver",
             "app.utils", "app.utils.http", "app.schemas", "app.schemas.types",
-            "cloudsubscribex.handlers", "cloudsubscribex.handlers.sync",
+            "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
         )
         cls.update_module = _emby_update_module(cls.sandbox)
         cls.sandbox.load(
             "cloudsubscribex.utils.path_map",
-            "plugins.v2/cloudsubscribex/utils/path_map.py",
+            "plugins.v3/cloudsubscribex/utils/path_map.py",
         )
         cls.media_server = cls.sandbox.load(
             MEDIA_SERVER_NAME,
-            "plugins.v2/cloudsubscribex/handlers/notification/media_server.py",
+            "plugins.v3/cloudsubscribex/handlers/notification/media_server.py",
         )
         cls.module = cls.sandbox.load(
             MEDIA_REFRESH_NAME,
-            "plugins.v2/cloudsubscribex/handlers/sync/media_refresh.py",
+            "plugins.v3/cloudsubscribex/subscribe/engine/media_refresh.py",
         )
 
     @classmethod

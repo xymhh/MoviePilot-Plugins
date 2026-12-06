@@ -30,13 +30,13 @@ from plugin_env import (
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(CURRENT_DIR)
-PLUGIN_DIR = os.path.join(PROJECT_ROOT, "plugins.v2", "cloudsubscribex")
+PLUGIN_DIR = os.path.join(PROJECT_ROOT, "plugins.v3", "cloudsubscribex")
 
 install_app_mocks(
     "cloudsubscribex",
     "cloudsubscribex.core",
     "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification",
 )
 install_core_delegation()
@@ -75,8 +75,8 @@ register_mock(
 )
 
 _media_refresh_module = load_module(
-    "cloudsubscribex.handlers.sync.media_refresh",
-    "plugins.v2/cloudsubscribex/handlers/sync/media_refresh.py",
+    "cloudsubscribex.subscribe.engine.media_refresh",
+    "plugins.v3/cloudsubscribex/subscribe/engine/media_refresh.py",
 )
 MediaRefreshMixin = _media_refresh_module.MediaRefreshMixin
 

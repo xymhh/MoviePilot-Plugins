@@ -33,11 +33,11 @@ from plugin_env import load_module  # noqa: E402
 
 runtime_mod = load_module(
     "cloudsubscribex.core.services.runtime",
-    "plugins.v2/cloudsubscribex/core/services/runtime.py",
+    "plugins.v3/cloudsubscribex/core/services/runtime.py",
 )
 tracker_mod = load_module(
     "cloudsubscribex.core.services.mp_organize_tracker",
-    "plugins.v2/cloudsubscribex/core/services/mp_organize_tracker.py",
+    "plugins.v3/cloudsubscribex/core/services/mp_organize_tracker.py",
 )
 _organizing_task_id = runtime_mod._organizing_task_id
 

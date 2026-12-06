@@ -36,7 +36,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -79,7 +79,7 @@ if isinstance(_existing_cloud, types.ModuleType) and isinstance(
 else:
     core_cloud = load_module(
         "cloudsubscribex.core.cloud",
-        "plugins.v2/cloudsubscribex/core/cloud.py",
+        "plugins.v3/cloudsubscribex/core/cloud.py",
     )
 CloudDriveCapability = core_cloud.CloudDriveCapability
 CloudFile = core_cloud.CloudFile
@@ -111,8 +111,8 @@ register_module(
 )
 
 storage = load_module(
-    "cloudsubscribex.drive.p115.storage",
-    "plugins.v2/cloudsubscribex/drive/p115/storage.py",
+    "cloudsubscribex.driver.p115.storage",
+    "plugins.v3/cloudsubscribex/driver/p115/storage.py",
 )
 U115CSStorage = storage.U115CSStorage
 

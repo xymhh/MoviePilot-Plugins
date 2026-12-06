@@ -22,11 +22,11 @@ search_types.resource_type_from_url = lambda url: "115" if "115.com" in url else
 
 pending_module = load_module(
     "cloudsubscribex.core.pending_titles",
-    "plugins.v2/cloudsubscribex/core/pending_titles.py",
+    "plugins.v3/cloudsubscribex/core/pending_titles.py",
 )
 message_module = load_module(
     "cloudsubscribex.core.hook.message",
-    "plugins.v2/cloudsubscribex/core/hook/message.py",
+    "plugins.v3/cloudsubscribex/core/hook/message.py",
 )
 MessageRoutingHook = message_module.MessageRoutingHook
 

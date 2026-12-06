@@ -10,7 +10,7 @@ register_mock("app.log", logger=MagicMock())
 
 _q = load_module(
     "cloudsubscribex.utils.quality_compare",
-    "plugins.v2/cloudsubscribex/utils/quality_compare.py",
+    "plugins.v3/cloudsubscribex/utils/quality_compare.py",
 )
 
 MB = 1024 * 1024

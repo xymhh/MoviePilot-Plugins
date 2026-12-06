@@ -9,8 +9,8 @@ install_app_mocks("app", "app.log", "app.schemas", "app.schemas.types")
 register_mock("app.log", logger=MagicMock())
 
 _tpl = load_module(
-    "cloudsubscribex.utils.notify_template",
-    "plugins.v2/cloudsubscribex/utils/notify_template.py",
+    "cloudsubscribex.notify.templates",
+    "plugins.v3/cloudsubscribex/notify/templates.py",
 )
 
 TITLES = ["武神主宰 (2020)"]

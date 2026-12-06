@@ -11,7 +11,7 @@ install_app_mocks(
 
 discovery = load_module(
     "cloudsubscribex.core.services.discovery",
-    "plugins.v2/cloudsubscribex/core/services/discovery.py",
+    "plugins.v3/cloudsubscribex/core/services/discovery.py",
 )
 
 Candidate = discovery.Candidate

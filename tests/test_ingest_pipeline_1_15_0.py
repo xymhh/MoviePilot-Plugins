@@ -43,7 +43,7 @@ install_app_mocks(
     "cloudsubscribex.drive",
     "cloudsubscribex.drive.scanner",
     "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache",
 )
@@ -54,11 +54,11 @@ ensure_package("cloudsubscribex.core")
 # 才加载，避免 fork 出第二个模块对象。
 import sys
 
-transfer_ops = sys.modules.get("cloudsubscribex.handlers.sync.transfer_ops")
+transfer_ops = sys.modules.get("cloudsubscribex.subscribe.engine.transfer_ops")
 if transfer_ops is None:
     transfer_ops = load_module(
-        "cloudsubscribex.handlers.sync.transfer_ops",
-        "plugins.v2/cloudsubscribex/handlers/sync/transfer_ops.py",
+        "cloudsubscribex.subscribe.engine.transfer_ops",
+        "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
     )
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 

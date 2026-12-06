@@ -10,10 +10,10 @@ import unittest
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
 
-UPLOAD = "plugins.v2/cloudsubscribex/drive/p115/upload.py"
-PROXY = "plugins.v2/cloudsubscribex/drive/p115/upload_proxy.py"
-CLIENT = "plugins.v2/cloudsubscribex/drive/p115/client.py"
-INIT = "plugins.v2/cloudsubscribex/__init__.py"
+UPLOAD = "plugins.v3/cloudsubscribex/upload/service.py"
+PROXY = "plugins.v3/cloudsubscribex/driver/p115/upload_proxy.py"
+CLIENT = "plugins.v3/cloudsubscribex/drive/p115/client.py"
+INIT = "plugins.v3/cloudsubscribex/__init__.py"
 
 
 def read(rel):

@@ -11,7 +11,7 @@ from plugin_env import ensure_package, install_app_mocks, load_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -27,12 +27,12 @@ api_package.__path__ = [
 
 rules = load_module(
     "cloudsubscribex.core.api.emby_proxy_rules",
-    "plugins.v2/cloudsubscribex/core/api/emby_proxy_rules.py",
+    "plugins.v3/cloudsubscribex/core/api/emby_proxy_rules.py",
 )
 api_package.emby_proxy_rules = rules
 main = load_module(
     "cloudsubscribex.core.api.emby_proxy",
-    "plugins.v2/cloudsubscribex/core/api/emby_proxy.py",
+    "plugins.v3/cloudsubscribex/core/api/emby_proxy.py",
 )
 
 PICKCODE = "akoocdeuj01e3hhcu"

@@ -997,10 +997,10 @@ class TestNoClassmethodAndRegistration(unittest.TestCase):
 
     def test_old_files_deleted(self):
         for rel in (
-            "plugins.v3/cloudsubscribex/core/tg_monitor.py",
+            "plugins.v3/cloudsubscribex/tg/monitor.py",
             "plugins.v3/cloudsubscribex/core/channels.py",
             "plugins.v3/cloudsubscribex/core/checkin_manager.py",
-            "plugins.v3/cloudsubscribex/core/services/checkin.py",
+            "plugins.v3/cloudsubscribex/checkin/service.py",
         ):
             self.assertFalse(
                 os.path.exists(os.path.join(REPO_ROOT, rel)), rel

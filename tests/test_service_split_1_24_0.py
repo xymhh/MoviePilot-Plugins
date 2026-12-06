@@ -47,27 +47,27 @@ from plugin_env import (  # noqa: E402
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 _REAL_MODULES = (
-    ("cloudsubscribex.utils.cache", "plugins.v2/cloudsubscribex/utils/cache.py"),
-    ("cloudsubscribex.core.sync_pause", "plugins.v2/cloudsubscribex/core/sync_pause.py"),
-    ("cloudsubscribex.core.task_center", "plugins.v2/cloudsubscribex/core/task_center.py"),
-    ("cloudsubscribex.core.media", "plugins.v2/cloudsubscribex/core/media.py"),
-    ("cloudsubscribex.core.config_normalize", "plugins.v2/cloudsubscribex/core/config_normalize.py"),
-    ("cloudsubscribex.core.services.subscription", "plugins.v2/cloudsubscribex/core/services/subscription.py"),
-    ("cloudsubscribex.core.services.runtime", "plugins.v2/cloudsubscribex/core/services/runtime.py"),
-    ("cloudsubscribex.core.services.offline", "plugins.v2/cloudsubscribex/core/services/offline.py"),
-    ("cloudsubscribex.core.services.media_resolve", "plugins.v2/cloudsubscribex/core/services/media_resolve.py"),
-    ("cloudsubscribex.core.services.platform", "plugins.v2/cloudsubscribex/core/services/platform.py"),
-    ("cloudsubscribex.core.config", "plugins.v2/cloudsubscribex/core/config.py"),
-    ("cloudsubscribex.core.api.source_filter", "plugins.v2/cloudsubscribex/core/api/source_filter.py"),
-    ("cloudsubscribex.core.api.title_parse", "plugins.v2/cloudsubscribex/core/api/title_parse.py"),
-    ("cloudsubscribex.core.api.page", "plugins.v2/cloudsubscribex/core/api/page.py"),
-    ("cloudsubscribex.core.api.search", "plugins.v2/cloudsubscribex/core/api/search.py"),
-    ("cloudsubscribex.core.api.sync", "plugins.v2/cloudsubscribex/core/api/sync.py"),
-    ("cloudsubscribex.core.api.runtime", "plugins.v2/cloudsubscribex/core/api/runtime.py"),
-    ("cloudsubscribex.handlers.search.service", "plugins.v2/cloudsubscribex/handlers/search/service.py"),
-    ("cloudsubscribex.handlers.sync.service", "plugins.v2/cloudsubscribex/handlers/sync/service.py"),
-    ("cloudsubscribex.core.hook.subscription", "plugins.v2/cloudsubscribex/core/hook/subscription.py"),
-    ("cloudsubscribex.core.hook.message", "plugins.v2/cloudsubscribex/core/hook/message.py"),
+    ("cloudsubscribex.utils.cache", "plugins.v3/cloudsubscribex/utils/cache.py"),
+    ("cloudsubscribex.core.sync_pause", "plugins.v3/cloudsubscribex/core/sync_pause.py"),
+    ("cloudsubscribex.core.task_center", "plugins.v3/cloudsubscribex/core/task_center.py"),
+    ("cloudsubscribex.core.media", "plugins.v3/cloudsubscribex/core/media.py"),
+    ("cloudsubscribex.core.config_normalize", "plugins.v3/cloudsubscribex/core/config_normalize.py"),
+    ("cloudsubscribex.core.services.subscription", "plugins.v3/cloudsubscribex/core/services/subscription.py"),
+    ("cloudsubscribex.core.services.runtime", "plugins.v3/cloudsubscribex/core/services/runtime.py"),
+    ("cloudsubscribex.core.services.offline", "plugins.v3/cloudsubscribex/core/services/offline.py"),
+    ("cloudsubscribex.core.services.media_resolve", "plugins.v3/cloudsubscribex/core/services/media_resolve.py"),
+    ("cloudsubscribex.core.services.platform", "plugins.v3/cloudsubscribex/core/services/platform.py"),
+    ("cloudsubscribex.core.config", "plugins.v3/cloudsubscribex/core/config.py"),
+    ("cloudsubscribex.core.api.source_filter", "plugins.v3/cloudsubscribex/core/api/source_filter.py"),
+    ("cloudsubscribex.core.api.title_parse", "plugins.v3/cloudsubscribex/core/api/title_parse.py"),
+    ("cloudsubscribex.core.api.page", "plugins.v3/cloudsubscribex/core/api/page.py"),
+    ("cloudsubscribex.core.api.search", "plugins.v3/cloudsubscribex/core/api/search.py"),
+    ("cloudsubscribex.core.api.sync", "plugins.v3/cloudsubscribex/core/api/sync.py"),
+    ("cloudsubscribex.core.api.runtime", "plugins.v3/cloudsubscribex/core/api/runtime.py"),
+    ("cloudsubscribex.handlers.search.service", "plugins.v3/cloudsubscribex/handlers/search/service.py"),
+    ("cloudsubscribex.subscribe.engine.service", "plugins.v3/cloudsubscribex/subscribe/engine/service.py"),
+    ("cloudsubscribex.core.hook.subscription", "plugins.v3/cloudsubscribex/core/hook/subscription.py"),
+    ("cloudsubscribex.core.hook.message", "plugins.v3/cloudsubscribex/core/hook/message.py"),
 )
 
 
@@ -194,13 +194,13 @@ def _load_real_modules():
         "cloudsubscribex.core.subscribe.registry",
         "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
         "cloudsubscribex.handlers", "cloudsubscribex.handlers.search",
-        "cloudsubscribex.handlers.sync", "cloudsubscribex.handlers.notification",
+        "cloudsubscribex.subscribe.engine", "cloudsubscribex.handlers.notification",
         "cloudsubscribex.handlers.subscription",
         "cloudsubscribex.search", "cloudsubscribex.search.scanner",
         "cloudsubscribex.search.types", "cloudsubscribex.search.hdhive",
         "cloudsubscribex.search.magnet", "cloudsubscribex.search.matching",
         "cloudsubscribex.utils", "cloudsubscribex.utils.http_client",
-        "cloudsubscribex.utils.notify_template",
+        "cloudsubscribex.notify.templates",
         "cloudsubscribex.utils.deep_delete_dedupe",
         "cloudsubscribex.utils.deep_delete_match",
     )
@@ -212,9 +212,9 @@ def _load_real_modules():
     # 那里是把整个搜索子模块都 mock 掉）。
     register_module("bs4", BeautifulSoup=MagicMock())
     for name, path in (
-        ("cloudsubscribex.core.error_text", "plugins.v2/cloudsubscribex/core/error_text.py"),
-        ("cloudsubscribex.core.failure", "plugins.v2/cloudsubscribex/core/failure.py"),
-        ("cloudsubscribex.core.state", "plugins.v2/cloudsubscribex/core/state.py"),
+        ("cloudsubscribex.core.error_text", "plugins.v3/cloudsubscribex/core/error_text.py"),
+        ("cloudsubscribex.core.failure", "plugins.v3/cloudsubscribex/core/failure.py"),
+        ("cloudsubscribex.core.state", "plugins.v3/cloudsubscribex/core/state.py"),
     ):
         load_module(name, path)
     for name, path in _REAL_MODULES:
@@ -225,7 +225,7 @@ def _load_real_modules():
     # 一并真实加载。
     _load_package_init(
         "cloudsubscribex.core.services",
-        "plugins.v2/cloudsubscribex/core/services/__init__.py",
+        "plugins.v3/cloudsubscribex/core/services/__init__.py",
     )
 
 
@@ -396,7 +396,7 @@ class TestServiceSplit1240(unittest.TestCase):
         _LOADED["media"] = sys.modules["cloudsubscribex.core.media"]
         _LOADED["media_resolve"] = sys.modules["cloudsubscribex.core.services.media_resolve"]
         _LOADED["services_pkg"] = sys.modules["cloudsubscribex.core.services"]
-        _LOADED["sync_handler"] = sys.modules["cloudsubscribex.handlers.sync.service"]
+        _LOADED["sync_handler"] = sys.modules["cloudsubscribex.subscribe.engine.service"]
         _LOADED["search_handler"] = sys.modules["cloudsubscribex.handlers.search.service"]
         _LOADED["hook_subscription"] = sys.modules["cloudsubscribex.core.hook.subscription"]
         _LOADED["hook_message"] = sys.modules["cloudsubscribex.core.hook.message"]
@@ -536,11 +536,11 @@ class TestServiceSplit1240(unittest.TestCase):
             "_tmdb_id_of", vars(_LOADED["hook_subscription"].SubscriptionSearchHook)
         )
         message_src = open(
-            os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/core/hook/message.py"),
+            os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/core/hook/message.py"),
             encoding="utf-8",
         ).read()
         subscription_src = open(
-            os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/core/hook/subscription.py"),
+            os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/core/hook/subscription.py"),
             encoding="utf-8",
         ).read()
         for src in (message_src, subscription_src):
@@ -753,7 +753,7 @@ class TestServiceSplit1240(unittest.TestCase):
         # 搜索/网盘/传输，服务层对象从 services/__init__ 拿；且 core
         # 反向引用 services 会成环）
         core_src = open(
-            os.path.join(REPO_ROOT, "plugins.v2/cloudsubscribex/core/__init__.py"),
+            os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/core/__init__.py"),
             encoding="utf-8",
         ).read()
         self.assertNotIn("UploadQuota", core_src)

@@ -51,7 +51,7 @@ def _load_registration_module():
     ensure_package("cloudsubscribex.core.api.emby_proxy")
     return load_module(
         "cloudsubscribex.core.api.registration",
-        "plugins.v2/cloudsubscribex/core/api/registration.py",
+        "plugins.v3/cloudsubscribex/core/api/registration.py",
     )
 
 

@@ -345,7 +345,7 @@ class AliasAndRemovalTest(unittest.TestCase):
 
     def test_handlers_search_directory_is_gone(self):
         self.assertFalse(
-            os.path.exists(os.path.join(PLUGIN_DIR, "handlers", "search"))
+            os.path.exists(os.path.join(PLUGIN_DIR, "search"))
         )
 
     def test_no_new_classmethod(self):

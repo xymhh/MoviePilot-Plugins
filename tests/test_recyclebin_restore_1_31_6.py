@@ -29,13 +29,13 @@ from plugin_env import (  # noqa: E402
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
 # 只恢复本文件新增的两个模块名；共享 mock 包沿用已有写法，不动。
 _ADDED_MODULES = (
-    "cloudsubscribex.handlers.sync.recyclebin_restore",
+    "cloudsubscribex.subscribe.engine.recyclebin_restore",
     "cloudsubscribex.core.api.recyclebin_restore",
 )
 _SAVED_ADDED = {name: sys.modules.get(name) for name in _ADDED_MODULES}
@@ -47,19 +47,19 @@ install_app_mocks(
     "app.schemas", "app.schemas.types", "app.utils", "app.utils.http",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.utils", "cloudsubscribex.handlers",
-    "cloudsubscribex.handlers.sync",
+    "cloudsubscribex.subscribe.engine",
 )
 install_core_delegation()
 
 restore_module = load_module(
-    "cloudsubscribex.handlers.sync.recyclebin_restore",
-    "plugins.v2/cloudsubscribex/handlers/sync/recyclebin_restore.py",
+    "cloudsubscribex.subscribe.engine.recyclebin_restore",
+    "plugins.v3/cloudsubscribex/subscribe/engine/recyclebin_restore.py",
 )
 RecyclebinRestoreService = restore_module.RecyclebinRestoreService
 
 api_module = load_module(
     "cloudsubscribex.core.api.recyclebin_restore",
-    "plugins.v2/cloudsubscribex/core/api/recyclebin_restore.py",
+    "plugins.v3/cloudsubscribex/core/api/recyclebin_restore.py",
 )
 RecyclebinRestoreApi = api_module.RecyclebinRestoreApi
 
@@ -334,8 +334,8 @@ class NoPermanentDeleteTests(_RestoreBase):
     def test_restore_path_never_calls_permanent_delete(self):
         """恢复路径只做还原：新服务与 drive 层源码里不得出现永久删除调用。"""
         for relative in (
-            "plugins.v2/cloudsubscribex/handlers/sync/recyclebin_restore.py",
-            "plugins.v2/cloudsubscribex/drive/p115/files.py",
+            "plugins.v3/cloudsubscribex/subscribe/engine/recyclebin_restore.py",
+            "plugins.v3/cloudsubscribex/drive/p115/files.py",
         ):
             path = os.path.join(project_root, relative)
             with open(path, encoding="utf-8") as handle:

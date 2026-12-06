@@ -42,7 +42,7 @@ install_app_mocks(
 )
 install_core_delegation()
 
-# install_app_mocks 会把 cloudsubscribex 包路径绑回 plugins.v2；
+# install_app_mocks 会把 cloudsubscribex 包路径绑回 plugins.v3；
 # 按 test_download_rename_mp_template_3_2_0 的做法置空绑定，再把 v3
 # 包路径显式注册上去，否则 engine 的相对导入找不到 v3 模块。
 _ORIG_BIND_REAL_PATH = plugin_env._bind_real_path

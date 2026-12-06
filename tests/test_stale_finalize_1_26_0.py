@@ -61,13 +61,13 @@ except ImportError:  # 直接用 unittest 跑单文件时 tests/ 不在 path 上
     )
 
 SyncHandler = _service_module.SyncHandler
-_postprocess_module = sys.modules["cloudsubscribex.handlers.sync.postprocess"]
+_postprocess_module = sys.modules["cloudsubscribex.subscribe.engine.postprocess"]
 DirectoryFileIndex = _postprocess_module.DirectoryFileIndex
 PostprocessService = _postprocess_module.PostprocessService
 
 _offline_module = load_module(
     "cloudsubscribex.core.services.offline",
-    "plugins.v2/cloudsubscribex/core/services/offline.py",
+    "plugins.v3/cloudsubscribex/core/services/offline.py",
 )
 OfflineTaskService = _offline_module.OfflineTaskService
 

@@ -28,7 +28,7 @@ from plugin_env import (
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v2")
+plugins_v2_path = os.path.join(project_root, "plugins.v3")
 if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
@@ -57,7 +57,7 @@ for _attr in ("CloudDriveCapability", "CloudDriveProvider", "CloudFile", "Search
         setattr(core, _attr, MagicMock())
 ensure_package("cloudsubscribex.core.services")
 ensure_package("cloudsubscribex.handlers")
-ensure_package("cloudsubscribex.handlers.sync")
+ensure_package("cloudsubscribex.subscribe.engine")
 ensure_package("cloudsubscribex.utils")
 if "MediaFileParser" not in vars(sys.modules["cloudsubscribex.utils"]):
     sys.modules["cloudsubscribex.utils"].MediaFileParser = MagicMock()
@@ -72,37 +72,37 @@ if "cloudsubscribex.core.media" not in sys.modules:
     )
 if "cloudsubscribex.utils.cache" not in sys.modules:
     register_module("cloudsubscribex.utils.cache", create_platform_ttl_cache=MagicMock())
-if "cloudsubscribex.handlers.sync.utils" not in sys.modules:
+if "cloudsubscribex.subscribe.engine.utils" not in sys.modules:
     load_module(
-        "cloudsubscribex.handlers.sync.utils",
-        "plugins.v2/cloudsubscribex/handlers/sync/utils.py",
+        "cloudsubscribex.subscribe.engine.utils",
+        "plugins.v3/cloudsubscribex/subscribe/engine/utils.py",
     )
 
 tg_match_module = load_module(
     "cloudsubscribex.core.tg_match",
-    "plugins.v2/cloudsubscribex/core/tg_match.py",
+    "plugins.v3/cloudsubscribex/core/tg_match.py",
 )
 parse_message_episode_scope = tg_match_module.parse_message_episode_scope
 
 tg_module = load_module(
-    "cloudsubscribex.core.tg_monitor",
-    "plugins.v2/cloudsubscribex/core/tg_monitor.py",
+    "cloudsubscribex.tg.monitor",
+    "plugins.v3/cloudsubscribex/tg/monitor.py",
 )
 TgChannelMonitor = tg_module.TgChannelMonitor
 
 if "cloudsubscribex.core.services.skip_stats" not in sys.modules:
     load_module(
         "cloudsubscribex.core.services.skip_stats",
-        "plugins.v2/cloudsubscribex/core/services/skip_stats.py",
+        "plugins.v3/cloudsubscribex/core/services/skip_stats.py",
 )
 load_module(
     "cloudsubscribex.search.types",
-    "plugins.v2/cloudsubscribex/search/types.py",
+    "plugins.v3/cloudsubscribex/search/types.py",
 )
 
 sync_module = load_module(
     "cloudsubscribex.core.services.sync",
-    "plugins.v2/cloudsubscribex/core/services/sync.py",
+    "plugins.v3/cloudsubscribex/core/services/sync.py",
 )
 SyncExecutionService = sync_module.SyncExecutionService
 

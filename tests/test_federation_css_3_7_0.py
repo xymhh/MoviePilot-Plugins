@@ -11,7 +11,7 @@ dist），不启动构建、不碰线上实例。
 (d) 跑官方检查脚本 .github/scripts/check_federation_css.py，断言退出 0。
 
 检查脚本本身是全仓库扫描（v2 与 v3 的 dist 都会被发现），所以 (a)
-同时覆盖 plugins.v2 与 plugins.v3 的 dist。
+同时覆盖 plugins.v3 与 plugins.v3 的 dist。
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def _iter_source_files():
 class TestFederationSharedStylesAbsent(unittest.TestCase):
     def test_no_shared_vuetify_styles_in_dist(self):
         """(a) v2/v3 dist 下都不存在共享基础样式产物。"""
-        for generation in ("plugins.v2", "plugins.v3"):
+        for generation in ("plugins.v3", "plugins.v3"):
             dist = os.path.join(
                 REPO_ROOT, generation, "cloudsubscribex", "dist"
             )
@@ -77,7 +77,7 @@ class TestFederationSharedStylesAbsent(unittest.TestCase):
 
     def test_remote_entry_still_built(self):
         """门禁的前提：remoteEntry.js 存在，检查脚本才能发现联邦插件。"""
-        for generation in ("plugins.v2", "plugins.v3"):
+        for generation in ("plugins.v3", "plugins.v3"):
             remote_entry = os.path.join(
                 REPO_ROOT,
                 generation,

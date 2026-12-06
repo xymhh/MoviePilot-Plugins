@@ -27,7 +27,7 @@ from plugin_env import (  # noqa: E402
     register_package,
 )
 
-# install_app_mocks 先跑（它依赖 plugin_env 把包路径绑到 plugins.v2）；
+# install_app_mocks 先跑（它依赖 plugin_env 把包路径绑到 plugins.v3）；
 # 之后把 _bind_real_path 置空，再把 v3 包路径显式注册上去，否则
 # _ensure_parents 会把 subscribe.engine 等包的 __path__ 绑回 v2。
 install_app_mocks(
@@ -91,11 +91,11 @@ try:
     load_module(
         "cloudsubscribex.utils.legacy_strm",
         "plugins.v3/cloudsubscribex/utils/legacy_strm.py")
-    # 阶段 C 集成：P115StrmExport 已从 drive/p115/strm_export.py 物理搬入
+    # 阶段 C 集成：P115StrmExport 已从 strm/export_tree.py 物理搬入
     # strm/export_tree.py（旧文件已删），导出器由 export_tree 自带，不再
     # 单独加载旧模块；这里断言新位置有该类（create_exporter 用它）。
     # 阶段 D：strm_duplicates 已随订阅引擎搬入 subscribe/engine
-    #（旧 handlers/sync/strm_duplicates.py 已删）。
+    #（旧 subscribe/engine/strm_duplicates.py 已删）。
     load_module(
         "cloudsubscribex.subscribe.engine.strm_duplicates",
         "plugins.v3/cloudsubscribex/subscribe/engine/strm_duplicates.py")
@@ -545,7 +545,7 @@ class RebuildIncrementalTests(unittest.TestCase):
         self.assertTrue(hasattr(exporter, "export_directory_tree"))
         self.assertIs(exporter.manager.client, fake_client)
         # 阶段 C 集成：P115StrmExport 已搬入 strm/export_tree.py，旧
-        # drive/p115/strm_export.py 已删；导出器就是搬入后的类。
+        # strm/export_tree.py 已删；导出器就是搬入后的类。
         self.assertIsInstance(exporter, _EXPORT_TREE.P115StrmExport)
 
 
