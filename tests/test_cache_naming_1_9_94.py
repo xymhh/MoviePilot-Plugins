@@ -1,354 +1,78 @@
-"""跨盘缓存文件命名（1.9.94）：下载时用真实文件名命名、后缀改回媒体扩展名。
+"""本地落盘文件名清洗（v3）：``transfer/service._sanitize_local_name``。
 
-固定契约（1.12.1 起目标名落盘，1.9.94 的源文件名命名改为无目标名时的退路）：
-1. 有目标名时新名就是清洗后的目标名（如
-   ``十万狂花入梦来 - S01E06 - 第6集.mkv``）；目标名不可用（空、无扩展名）
-   时退回旧命名 ``cloud-transfer-<hash>-<清洗后的源文件名>``（如
-   ``cloud-transfer-f0c9…-律界战争 S01E05.mp4``），源文件名也没有可用
-   扩展名时退回旧名 ``cloud-transfer-<hash>.bin``；缓存身份记在进程内
-   登记表里，不靠文件名、不写 .json 文件；
-2. 源文件名没有可用扩展名时退回旧名 ``cloud-transfer-<hash>.bin``；
-3. 旧名缓存命中时在 cache_key 锁内改名迁移（含 .aria2 与登记表条目），改名后
-   ``_validate_complete_cache`` 仍通过；只读查找（cache_info）不改名；
-4. ``delete_cache`` 只按 cache_key 删，新名与旧名都要删干净；
-5. residue 正则同时匹配新名与旧名（含 `` (n)`` 变体），旧版
-   ``.meta.json`` / ``.parts.json`` 见到直接删，目录里其他文件一律不碰。
+v2 的跨盘中继缓存（``cloud-transfer-<hash>-<源文件名>``、目标名迁移、
+residue 正则）已随中继缓存一起删除；v3 只保留“下载到本地时用目标名
+落盘”所需的名字清洗。本文件保留清洗契约：非法字符、空白折叠、长度截断、
+扩展名保留。
 """
 
-import hashlib
 import os
 import sys
-import time
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest import mock
+import unittest
 
-from plugin_env import load_module, register_mock, register_module
+from plugin_env import load_module, register_module
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
-plugins_v2_path = os.path.join(project_root, "plugins.v3")
-if plugins_v2_path not in sys.path:
-    sys.path.insert(0, plugins_v2_path)
+plugin_dir = os.path.join(project_root, "plugins.v3", "cloudsubscribex")
+if plugin_dir not in sys.path:
+    sys.path.insert(0, os.path.dirname(plugin_dir))
 
+for name, path in (
+    ("cloudsubscribex", plugin_dir),
+    ("cloudsubscribex.transfer", os.path.join(plugin_dir, "transfer")),
+    ("cloudsubscribex.downloader", os.path.join(plugin_dir, "downloader")),
+):
+    package = register_module(name, package=True)
+    package.__path__ = [path]
 
-def _plugin_dir(*parts):
-    return os.path.join(plugins_v2_path, "cloudsubscribex", *parts)
+# transfer/service 只依赖标准库与 downloader 的两个纯符号；桩掉避免拉依赖。
+downloader = register_module("cloudsubscribex.downloader.base")
+downloader.normalize_file_info = lambda value: value or {}
+download = register_module("cloudsubscribex.downloader.download")
+class _SpeedSampler:
+    def update(self, _done):
+        return 0.0
+download._SpeedSampler = _SpeedSampler
 
-
-def _register_real_package(name, path):
-    module = register_module(name, package=True)
-    module.__path__ = [path]
-    return module
-
-
-register_module("app", package=True)
-register_module("app.core", package=True)
-register_mock("app.core.cache", TTLCache=mock.MagicMock())
-register_module("app.utils", package=True)
-register_mock("app.utils.string", StringUtils=mock.MagicMock())
-register_mock("app.log", logger=mock.MagicMock())
-
-_register_real_package("cloudsubscribex", _plugin_dir())
-_register_real_package("cloudsubscribex.core", _plugin_dir("core"))
-_register_real_package("cloudsubscribex.drive", _plugin_dir("drive"))
-_register_real_package("cloudsubscribex.utils", _plugin_dir("utils"))
-register_mock(
-    "cloudsubscribex.utils.cache",
-    create_platform_ttl_cache=mock.MagicMock(return_value=mock.MagicMock()),
+service = load_module(
+    "cloudsubscribex.transfer.service",
+    "plugins.v3/cloudsubscribex/transfer/service.py",
 )
-
-transfer_module = load_module(
-    "cloudsubscribex.transfer.service", "plugins.v3/cloudsubscribex/transfer/service.py"
-)
-CrossTransferTaskManager = transfer_module.CrossTransferTaskManager
-CloudFile = transfer_module.CloudFile
-
-residue_module = load_module(
-    "cloudsubscribex.core.residue", "plugins.v3/cloudsubscribex/core/residue.py"
-)
-scan_residue = residue_module.scan_residue
-
-CONTENT = b"cache-bytes" * 100
+sanitize = service._sanitize_local_name
 
 
-def _make_source(name, content=CONTENT):
-    return CloudFile(
-        id="file-1", name=name, is_directory=False, size=len(content),
-        sha1=hashlib.sha1(content).hexdigest(),
-        md5=hashlib.md5(content).hexdigest(),
-    )
-
-
-def _make_manager(download_path):
-    manager = CrossTransferTaskManager(
-        lambda key: mock.MagicMock(), download_path=download_path
-    )
-    manager._notify_change = lambda: None
-    return manager
-
-
-def _write_complete_cache(manager, path, cache_key, source):
-    path.write_bytes(CONTENT)
-    manager._mark_complete_cache(path, cache_key, source)
-    return path
-
-
-# ---------------------------------------------------------------- 清洗规则
-
-
-def test_sanitize_keeps_real_name_and_extension():
-    sanitize = CrossTransferTaskManager._sanitize_cache_name
-    assert sanitize("律界战争 S01E05.mp4") == "律界战争 S01E05.mp4"
-    assert sanitize("show.S01E01.2160p.WEB-DL.mkv") == "show.S01E01.2160p.WEB-DL.mkv"
-    assert sanitize("movie.MP4") == "movie.MP4"
-
-
-def test_sanitize_replaces_illegal_chars_and_collapses_whitespace():
-    sanitize = CrossTransferTaskManager._sanitize_cache_name
-    assert sanitize('a/b\\c:d*e?f"g<h>i|j.mp4') == "a_b_c_d_e_f_g_h_i_j.mp4"
-    assert sanitize("show   S01E01.mkv") == "show S01E01.mkv"
-    assert sanitize("  show S01E01.mkv  ") == "show S01E01.mkv"
-
-
-def test_sanitize_truncates_long_name_keeps_extension():
-    sanitize = CrossTransferTaskManager._sanitize_cache_name
-    cleaned = sanitize("x" * 150 + ".mp4")
-    assert len(cleaned) == 120
-    assert cleaned.endswith(".mp4")
-
-
-def test_sanitize_truncates_long_cjk_name_within_byte_budget():
-    sanitize = CrossTransferTaskManager._sanitize_cache_name
-    cleaned = sanitize("律" * 100 + ".mp4")
-    assert cleaned.endswith(".mp4")
-    assert len(cleaned) <= 120
-    full = f"cloud-transfer-{'0' * 32}-{cleaned}"
-    assert len(full.encode("utf-8")) <= 200
-
-
-def test_sanitize_no_extension_falls_back():
-    sanitize = CrossTransferTaskManager._sanitize_cache_name
-    assert sanitize("README") == ""
-    assert sanitize("file.") == ""
-    assert sanitize("") == ""
-    assert sanitize("   ") == ""
-    assert sanitize(".mp4") == ""
-
-
-# ---------------------------------------------------------------- 命名出处
-
-
-def test_cache_path_uses_source_name_and_legacy_without_source():
-    with TemporaryDirectory() as tmp:
-        manager = _make_manager(tmp)
-        source = _make_source("律界战争 S01E05.mp4")
-        key = manager._cache_key("quark", source)
-        assert manager._cache_path(key, source).name == (
-            f"cloud-transfer-{key}-律界战争 S01E05.mp4"
+class SanitizeLocalNameTests(unittest.TestCase):
+    def test_keeps_real_name_and_extension(self):
+        self.assertEqual(
+            sanitize("律界战争 S01E05.mp4"), "律界战争 S01E05.mp4"
         )
-        assert manager._cache_path(key).name == f"cloud-transfer-{key}.bin"
-        no_ext = _make_source("README")
-        assert manager._cache_path(key, no_ext).name == f"cloud-transfer-{key}.bin"
+
+    def test_replaces_illegal_chars_and_collapses_whitespace(self):
+        self.assertEqual(
+            sanitize('a/b\\c:d*e?f"g<h>i|j   k.mkv'),
+            "a_b_c_d_e_f_g_h_i_j k.mkv",
+        )
+
+    def test_truncates_long_name_keeps_extension(self):
+        name = "长" * 300 + ".mkv"
+        result = sanitize(name)
+        self.assertLessEqual(len(result), 200)
+        self.assertTrue(result.endswith(".mkv"))
+
+    def test_long_name_without_extension_is_kept(self):
+        """v3 只在有扩展名时截断；无扩展名的长名原样保留（现状契约）。"""
+        name = "剧" * 500
+        self.assertEqual(sanitize(name), name)
+
+    def test_no_extension_falls_back_to_plain_name(self):
+        self.assertEqual(sanitize("没有扩展名"), "没有扩展名")
+
+    def test_empty_and_blank_return_empty(self):
+        self.assertEqual(sanitize(""), "")
+        self.assertEqual(sanitize("   "), "")
+        self.assertEqual(sanitize(None), "")
 
 
-def test_temporary_path_uses_target_name_not_source_name():
-    # 1.12.1 起设计反转：下载直接用目标名落盘（交给 MP 整理时文件名本身
-    # 就能被识别），源文件名命名只作目标名不可用时的退路。
-    with TemporaryDirectory() as tmp:
-        manager = _make_manager(tmp)
-        source = _make_source("源文件 S01E01.mkv")
-        task = {
-            "source_provider": "quark", "source_file": source,
-            "title": "目标剧 S01E01.mkv",
-        }
-        path = manager._temporary_path(task)
-        assert path == str(Path(tmp) / "目标剧 S01E01.mkv")
-        assert "源文件 S01E01.mkv" not in path
-
-
-# ---------------------------------------------------------------- 旧名迁移
-
-
-def test_legacy_cache_renamed_on_resolve_and_still_valid():
-    with TemporaryDirectory() as tmp:
-        manager = _make_manager(tmp)
-        source = _make_source("律界战争 S01E05.mp4")
-        key = manager._cache_key("quark", source)
-        legacy = manager._legacy_cache_path(key)
-        _write_complete_cache(manager, legacy, key, source)
-
-        resolved = manager._resolve_cache_path(key, source)
-
-        new_path = manager._cache_path(key, source)
-        assert resolved == new_path
-        assert new_path.is_file()
-        assert not legacy.exists()
-        # 登记表条目随主文件改名：新路径认归属、校验仍通过，旧路径不再认。
-        assert manager._read_cache_owner_key(new_path) == key
-        assert manager._read_cache_owner_key(legacy) == ""
-        assert manager._validate_complete_cache(new_path, key, source)
-        # 全程不写任何 .json 文件。
-        assert not [p for p in Path(tmp).iterdir() if p.name.endswith(".json")]
-
-
-def test_resolve_prefers_new_name_when_both_exist():
-    with TemporaryDirectory() as tmp:
-        manager = _make_manager(tmp)
-        source = _make_source("律界战争 S01E05.mp4")
-        key = manager._cache_key("quark", source)
-        legacy = manager._legacy_cache_path(key)
-        _write_complete_cache(manager, legacy, key, source)
-        new_path = manager._cache_path(key, source)
-        new_path.write_bytes(CONTENT)
-
-        assert manager._resolve_cache_path(key, source) == new_path
-        assert new_path.is_file()
-        assert legacy.exists()
-
-
-def test_lookup_cache_path_does_not_rename():
-    with TemporaryDirectory() as tmp:
-        manager = _make_manager(tmp)
-        source = _make_source("律界战争 S01E05.mp4")
-        key = manager._cache_key("quark", source)
-        legacy = manager._legacy_cache_path(key)
-        _write_complete_cache(manager, legacy, key, source)
-
-        assert manager._lookup_cache_path(key, source) == legacy
-        assert legacy.is_file()
-        assert not manager._cache_path(key, source).exists()
-
-
-def test_cache_info_reports_legacy_complete_cache_without_renaming():
-    with TemporaryDirectory() as tmp:
-        manager = _make_manager(tmp)
-        source = _make_source("律界战争 S01E05.mp4")
-        key = manager._cache_key("quark", source)
-        legacy = manager._legacy_cache_path(key)
-        _write_complete_cache(manager, legacy, key, source)
-
-        info = manager.cache_info("quark", source)
-
-        assert info["cache_key"] == key
-        assert info["cache_status"] == "complete"
-        assert legacy.is_file()
-        assert not manager._cache_path(key, source).exists()
-
-
-# ---------------------------------------------------------------- 按 key 删除
-
-
-def test_delete_cache_removes_both_namings():
-    with TemporaryDirectory() as tmp:
-        manager = _make_manager(tmp)
-        source_a = _make_source("律界战争 S01E05.mp4")
-        key_a = manager._cache_key("quark", source_a)
-        legacy_a = manager._legacy_cache_path(key_a)
-        _write_complete_cache(manager, legacy_a, key_a, source_a)
-        new_a = manager._cache_path(key_a, source_a)
-        _write_complete_cache(manager, new_a, key_a, source_a)
-        source_b = _make_source("另一部剧 S01E01.mkv")
-        key_b = manager._cache_key("quark", source_b)
-        legacy_b = manager._legacy_cache_path(key_b)
-        legacy_b.write_bytes(CONTENT)
-
-        assert manager.delete_cache(key_a) == 2
-        assert not legacy_a.exists()
-        assert not new_a.exists()
-        # 登记表条目也清掉：删完后两个路径都不再认归属。
-        assert manager._read_cache_owner_key(legacy_a) == ""
-        assert manager._read_cache_owner_key(new_a) == ""
-        assert legacy_b.is_file()
-        assert manager.delete_cache(key_a) == 0
-        assert manager.delete_cache("not-a-key") == 0
-        assert manager.delete_cache("z" * 32) == 0
-
-
-def test_delete_cache_skips_in_use_cache():
-    with TemporaryDirectory() as tmp:
-        manager = _make_manager(tmp)
-        source = _make_source("律界战争 S01E05.mp4")
-        key = manager._cache_key("quark", source)
-        legacy = manager._legacy_cache_path(key)
-        legacy.write_bytes(CONTENT)
-
-        manager._acquire_cache_ref(key)
-        try:
-            assert manager.delete_cache(key) == 0
-            assert legacy.is_file()
-        finally:
-            manager._release_cache_ref(key)
-        assert manager.delete_cache(key) == 1
-        assert not legacy.exists()
-
-
-# ---------------------------------------------------------------- residue
-
-
-def _touch(root, name, age_days, size=10):
-    path = Path(root) / name
-    path.write_bytes(b"x" * size)
-    stamp = time.time() - age_days * 86400
-    os.utime(path, (stamp, stamp))
-    return path
-
-
-def test_residue_matches_new_naming_and_variants():
-    key_a = "cloud-transfer-" + "a" * 32
-    key_b = "cloud-transfer-" + "b" * 32
-    key_c = "cloud-transfer-" + "c" * 32
-    with TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        old_main = _touch(root, f"{key_a}-律界战争 S01E05.mp4", 3, 100)
-        old_meta = _touch(root, f"{key_a}-律界战争 S01E05.mp4.meta.json", 3, 5)
-        old_parts = _touch(root, f"{key_a}-律界战争 S01E05.mp4.parts.json.tmp", 3, 5)
-        old_dup = _touch(root, f"{key_a}-show (1).mp4", 3, 50)
-        old_legacy = _touch(root, f"{key_c}.bin", 3, 20)
-        fresh = _touch(root, f"{key_b}-新剧 S01E01.mkv", 0.1, 20)
-        keep = _touch(root, "movie.mkv", 5, 20)
-        no_ext = _touch(root, f"{key_b}-foo", 5, 20)
-
-        result = scan_residue(root, now=time.time())
-
-        assert result["deleted_files"] == 5
-        assert result["skipped_recent"] == 1
-        assert not old_main.exists()
-        assert not old_meta.exists()
-        assert not old_parts.exists()
-        assert not old_dup.exists()
-        assert not old_legacy.exists()
-        assert fresh.exists()
-        assert keep.exists()
-        assert no_ext.exists()
-        assert result["errors"] == []
-
-
-def test_residue_groups_new_main_and_companions_by_key():
-    # 1.12.19：旧 meta 不再参与分组、也不保护主文件那组。
-    # 主文件过期照样按组删；meta 作为旧 litter 直接删，不看新旧。
-    key_a = "cloud-transfer-" + "a" * 32
-    with TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        old_main = _touch(root, f"{key_a}-律界战争 S01E05.mp4", 3, 100)
-        fresh_meta = _touch(root, f"{key_a}-律界战争 S01E05.mp4.meta.json", 0.1, 5)
-
-        result = scan_residue(root, now=time.time())
-
-        assert result["deleted_files"] == 2
-        assert not old_main.exists()
-        assert not fresh_meta.exists()
-
-
-def test_residue_new_naming_never_matches_unrelated():
-    key_a = "cloud-transfer-" + "a" * 32
-    with TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        decoy = _touch(root, f"{key_a}.bin.bak", 5)
-        short = _touch(root, "cloud-transfer-abc-show.mp4", 5)
-
-        result = scan_residue(root, now=time.time())
-
-        assert result["deleted_files"] == 0
-        assert decoy.exists()
-        assert short.exists()
+if __name__ == "__main__":
+    unittest.main()

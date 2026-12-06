@@ -1,10 +1,5 @@
-test_api_meter_1_12_17.py	# 6 failed, 4 passed in 2.32s
 test_aria2_seam.py	# 1 error in 1.77s
-test_cache_naming_1_9_94.py	# 1 error in 2.05s
 test_cache_sweep_1_32_0.py	# 1 failed, 16 passed in 1.88s
-test_cache_target_name_1_12_1.py	# 1 error in 1.59s
-test_cache_target_name_1_12_2.py	# 1 error in 2.02s
-test_cache_target_name_1_12_4.py	# 1 error in 1.51s
 test_canonical_keep_1_31_4.py	# 1 error in 1.76s
 test_channels_split_1_13_2.py	# 2 failed, 2 passed in 1.60s
 test_config_whitelist_1_12_20.py	# 4 failed, 1 passed in 3.44s
@@ -70,15 +65,10 @@ test_tmdb_candidate_type_fallback.py	# 1 error in 2.20s
 test_tmdb_tag_1_12_4.py	# 7 failed in 3.08s
 test_transfer_organize_behavior.py	# 1 error in 4.16s
 test_tv_flow_merge_1_29_4.py	# 1 error in 4.39s
-test_u115cs_register_wiring_1_12_0.py	# 4 failed in 5.56s
-test_u115cs_storage_1_12_0.py	# 1 error in 2.58s
-test_u115cs_strict_query_1_12_3.py	# 1 error in 2.28s
-test_u115cs_upload_progress_1_12_10.py	# 1 error in 2.57s
 test_ui_restructure_1_10_3.py	# 4 failed, 7 passed in 3.16s
 test_unaired_undated_and_skip_reason_1_27_1.py	# 1 error in 4.46s
 test_upgrade_replace_step_1_29_1.py	# 1 error in 5.58s
 test_upload_heartbeat_streaming_poster_1_18_3.py	# 1 error in 3.91s
-test_upload_progress_1_12_18.py	# 1 error in 2.79s
 test_upload_proxy_owner_1_9_84.py	# 4 passed, 5 errors in 2.21s
 test_yun139_caiyun_share.py	# 8 failed, 9 passed in 0.89s
 test_yun139_share_node_keys.py	# 8 failed in 0.67s
