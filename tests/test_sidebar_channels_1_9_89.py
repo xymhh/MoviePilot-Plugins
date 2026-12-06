@@ -40,7 +40,7 @@ def _load_registration_module():
         "app.utils.timer", "pytz",
         "apscheduler", "apscheduler.triggers",
         "apscheduler.triggers.combining", "apscheduler.triggers.cron",
-        "apscheduler.triggers.date", "fastapi",
+        "apscheduler.triggers.date", "apscheduler.triggers.interval", "fastapi",
     ):
         ensure_package(name)
     delegation = ensure_package("cloudsubscribex.core.delegation")

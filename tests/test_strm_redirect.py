@@ -74,13 +74,13 @@ core_module.OwnerDelegator = delegation_module.OwnerDelegator
 core_module.CloudDrivePolicy = cloud_module.CloudDrivePolicy
 core_module.CloudDriveProvider = cloud_module.CloudDriveProvider
 
-api_package = ensure_package("cloudsubscribex.core.api")
-api_package.__path__ = [
-    os.path.join(plugins_v2_path, "cloudsubscribex", "core", "api")
+emby_package = ensure_package("cloudsubscribex.emby")
+emby_package.__path__ = [
+    os.path.join(plugins_v2_path, "cloudsubscribex", "emby")
 ]
 
 redirect_module = load_module(
-    "cloudsubscribex.core.api.redirect",
+    "cloudsubscribex.emby.redirect",
     "plugins.v3/cloudsubscribex/emby/redirect.py",
 )
 RedirectApi = redirect_module.RedirectApi

@@ -6,9 +6,7 @@ test_cache_target_name_1_12_1.py	# 1 error in 1.59s
 test_cache_target_name_1_12_2.py	# 1 error in 2.02s
 test_cache_target_name_1_12_4.py	# 1 error in 1.51s
 test_canonical_keep_1_31_4.py	# 1 error in 1.76s
-test_channels_1_9_88.py	# 1 error in 4.03s
 test_channels_split_1_13_2.py	# 2 failed, 2 passed in 1.60s
-test_checkin_days.py	# 1 warning, 1 error in 1.80s
 test_component_wiring.py	# 1 error in 2.64s
 test_config_whitelist_1_12_20.py	# 4 failed, 1 passed in 3.44s
 test_cross_download_only_1_12_0.py	# 1 error in 1.77s
@@ -24,7 +22,6 @@ test_data_key_governance_1_12_17.py	# 1 failed, 2 passed in 2.72s
 test_download_organizing_phase_1_12_6.py	# 8 failed, 5 passed in 1.12s
 test_download_upload_phase_1_10_11.py	# 3 failed, 11 passed in 1.18s
 test_downloader_module_1_9_87.py	# 5 failed in 5.32s
-test_downloader_plugin_1_9_86.py	# 11 failed, 2 passed in 6.97s
 test_drive_share_paths.py	# 2 failed, 4 passed in 2.34s
 test_emby_proxy.py	# 1 error in 2.95s
 test_episode_dedup.py	# 1 failed, 47 passed, 7 subtests passed in 3.43s
@@ -32,27 +29,22 @@ test_episode_telemetry_1_12_17.py	# 1 error in 3.18s
 test_error_reason_1_10_8.py	# 3 failed, 11 passed in 2.19s
 test_explicit_composition_1_19_0.py	# 1 error in 3.15s
 test_failure_reason_1_10_7.py	# 1 error in 2.08s
-test_finalize_failure_unified_1_17_0.py	# 1 error in 3.60s
 test_finalize_mp_rename_sync_1_15_0.py	# 1 failed, 2 passed in 3.42s
-test_finalize_mp_terminal_wait_1_17_0.py	# 1 error in 3.54s
 test_finalize_mp_wait_1_12_6.py	# 1 error in 3.12s
 test_get_api_1_23_0.py	# 8 errors in 4.59s
 test_history_retry_recovery.py	# 4 failed, 4 passed in 3.15s
 test_http_downloader.py	# 1 error in 2.16s
-test_import_resolution.py	# 
 test_ingest_pipeline_1_15_0.py	# 5 failed, 8 passed in 3.56s
 test_magnet_cloud_policy_1_12_17.py	# 1 failed, 7 passed in 1.67s
 test_manual_share_dedupe.py	# 1 error in 2.59s
 test_manual_share_info_contract.py	# 8 failed in 1.64s
 test_mediainfo_task_trigger.py	# 1 error in 3.14s
 test_movie_offline_sync.py	# 1 error in 4.86s
-test_mp_search_1_9_91.py	# 22 failed, 3 passed, 1 skipped in 16.84s
 test_no_json_sidecars_1_12_19.py	# 1 error in 3.27s
 test_notification_config_1_12_17.py	# 1 error in 4.65s
 test_notify_template.py	# 1 failed, 9 passed in 2.47s
 test_organize_no_nav_1_10_4.py	# 2 failed, 5 passed in 2.11s
 test_organize_service.py	# 1 error in 2.78s
-test_organize_strm_api_phase_c.py	# 27 passed in 35.84s
 test_p0_defaults.py	# 1 failed, 5 passed in 6.82s
 test_pansou_mobile_cloud_type.py	# 2 failed, 13 passed in 2.75s
 test_platform_compatibility.py	# 2 failed, 8 passed in 16.83s
@@ -73,10 +65,8 @@ test_slim_history_page_retry_e2e_1_13_3.py	# 1 failed, 2 passed in 9.21s
 test_stale_finalize_1_26_0.py	# 1 error in 5.09s
 test_strm_deletion_suppression_1_31_6.py	# 1 error in 4.84s
 test_strm_duplicates_1_31_0.py	# 1 error in 4.46s
-test_strm_full_scan.py	# 1 error in 2.39s
 test_strm_history_backfill_1_28_1.py	# 1 failed, 11 passed in 3.98s
 test_strm_pickcode_refresh_1_17_0.py	# 1 error in 2.13s
-test_strm_redirect.py	# 1 error in 2.57s
 test_subscription_hook.py	# 1 failed, 8 passed in 2.26s
 test_sync_handler_forwarder_coverage_1_26_1.py	# 1 error in 5.63s
 test_sync_pause.py	# 1 failed, 6 passed in 5.60s

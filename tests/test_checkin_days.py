@@ -4,7 +4,7 @@ import sys
 import unittest
 from unittest.mock import MagicMock, patch
 
-from plugin_env import OwnerDelegator, register_mock
+from plugin_env import OwnerDelegator, register_mock, register_module
 
 # 构造 mock 的基础依赖
 register_mock("app")
@@ -41,10 +41,12 @@ HDHavenClient = mod_h.HDHavenClient
 HDHavenError = mod_h.HDHavenError
 
 # 加载 checkin service
+checkin_pkg = register_module("cloudsubscribex.checkin", package=True)
+checkin_pkg.__path__ = [os.path.join(plugins_v2_path, "cloudsubscribex/checkin")]
 checkin_service_path = os.path.join(plugins_v2_path, "cloudsubscribex/checkin/service.py")
 spec_c = importlib.util.spec_from_file_location("cloudsubscribex.checkin.service", checkin_service_path)
 mod_c = importlib.util.module_from_spec(spec_c)
-mod_c.__package__ = "cloudsubscribex.core.services"
+mod_c.__package__ = "cloudsubscribex.checkin"
 sys.modules["cloudsubscribex.checkin.service"] = mod_c
 mod_c.settings = MagicMock()
 mod_c.settings.TZ = "Asia/Shanghai"
@@ -222,7 +224,9 @@ class TestP115ClientCheckin(unittest.TestCase):
         for p in ["cloudsubscribex.drive", "cloudsubscribex.drive.p115"]:
             if p not in sys.modules:
                 m = types.ModuleType(p)
-                m.__path__ = []
+                m.__path__ = [
+                    os.path.join(plugins_v2_path, "cloudsubscribex", *p.split(".")[1:])
+                ]
                 sys.modules[p] = m
         sys.modules.setdefault("cloudsubscribex.drive.p115.files", MagicMock())
         sys.modules.setdefault("cloudsubscribex.drive.p115.share", MagicMock())
