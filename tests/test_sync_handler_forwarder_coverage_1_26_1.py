@@ -131,30 +131,15 @@ CALL_RE = re.compile(r"(?:sync_handler|_sync_handler)\.([A-Za-z_][A-Za-z0-9_]*)\
 # v1.19.0 漏掉的 7 个转发（v1.26.1 补上）。
 MISSING_IN_V1_19_0 = (
     "get_due_offline_task_groups",
-    "generate_share_strm",
-    "clean_share_strm",
     "refresh_media_servers",
-    "migrate_legacy_strm",
-    "rebuild_strm_files",
-    "rebuild_strm_increment_by_tree",
 )
 
 # （新转发方法，具名服务字段，位置参数，关键字参数）
 # 类名与字段的对应关系由 test_explicit_composition_1_19_0 的
 # COMPONENT_FIELDS 断言覆盖；这里只验证转发确实递到具名服务字段。
 NEW_FORWARDERS = (
-    ("clean_share_strm", "strm_ops",
-        ("url",), {"save_path": "p"}),
-    ("generate_share_strm", "strm_ops",
-        ("url",), {"save_path": "p", "overwrite": True}),
     ("get_due_offline_task_groups", "postprocess",
         (), {"force": True, "pending_keys": {"k"}}),
-    ("migrate_legacy_strm", "strm_ops",
-        (), {"root": "r", "dry_run": True}),
-    ("rebuild_strm_files", "strm_ops",
-        (), {"overwrite": True, "time_budget_seconds": 30.0, "state_store": None}),
-    ("rebuild_strm_increment_by_tree", "strm_ops",
-        (), {"timeout_seconds": 60.0}),
     ("refresh_media_servers", "media_refresh",
         (), {}),
 )

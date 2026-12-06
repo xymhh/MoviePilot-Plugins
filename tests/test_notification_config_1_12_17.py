@@ -115,6 +115,12 @@ register_mock(
     MediaServerNotifier=_FakeNotifier,
     MediaServerResolver=object,
 )
+# v3：media_refresh 直接 from .media_server import，必须桩到真实模块名。
+register_mock(
+    "cloudsubscribex.subscribe.engine.media_server",
+    MediaServerNotifier=_FakeNotifier,
+    MediaServerResolver=object,
+)
 register_mock(
     "cloudsubscribex.core.bypass_guard",
     bypass_guard=_FakeBypassGuard(),
@@ -161,7 +167,7 @@ class NotificationConfigTests(unittest.TestCase):
         转发之一），它只有一行、原样委托给 media_refresh，不算第二份
         实现——这里断言它只能是纯转发。
         """
-        sync_dir = Path(PLUGIN_DIR) / "handlers" / "sync"
+        sync_dir = Path(PLUGIN_DIR) / "subscribe" / "engine"
         definitions = []
         for path in sorted(sync_dir.glob("*.py")):
             for match in re.finditer(

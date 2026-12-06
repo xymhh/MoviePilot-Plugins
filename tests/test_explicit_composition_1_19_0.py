@@ -129,8 +129,8 @@ EXPECTED_FIELDS = {
     "upgrade_baseline", "upgrade_rule_scoring", "episode_dedup",
     "landed_verify", "resource_transfer", "subtitles", "upgrade",
     "pt_upgrade", "metadata", "naming", "notifications", "subscribe_flow",
-    "platform_history", "media_refresh", "mp_organize", "strm_ops",
-    "transfer_ops", "history_backfill", "funnel", "strm_duplicates",
+    "platform_history", "media_refresh", "mp_organize",
+    "transfer_ops", "history_backfill", "strm_duplicates",
     "recyclebin_restore",
 }
 
@@ -165,7 +165,7 @@ class ExplicitCompositionTests(unittest.TestCase):
         # “是真实类”由 test_component_wiring 与全量套件覆盖。
         fields = dict(_service_module.COMPONENT_FIELDS)
         self.assertEqual(set(fields), EXPECTED_FIELDS)
-        self.assertEqual(len(_service_module.COMPONENT_FIELDS), 29)
+        self.assertEqual(len(_service_module.COMPONENT_FIELDS), 27)
         for field_name, component_type in _service_module.COMPONENT_FIELDS:
             self.assertIsNotNone(component_type, field_name)
 
@@ -187,7 +187,7 @@ class ExplicitCompositionTests(unittest.TestCase):
     def test_effective_mediainfo_split_by_callsite(self):
         """重名方法按调用点分流：mp_organize 用本类版本，其余用 naming 版本。"""
         sync_root = os.path.join(
-            REPO_ROOT, "plugins.v3/cloudsubscribex/handlers/sync",
+            REPO_ROOT, "plugins.v3/cloudsubscribex/subscribe/engine",
         )
         mp_source = open(os.path.join(sync_root, "mp_organize.py"), encoding="utf-8").read()
         self.assertIn("self._effective_mediainfo(", mp_source)

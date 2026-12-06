@@ -126,7 +126,7 @@ _service_module = load_module(
 SyncHandler = _service_module.SyncHandler
 OwnerDelegator = sys.modules["cloudsubscribex.core"].OwnerDelegator
 
-SPLIT_MODULES = ("transfer_ops", "media_refresh", "strm_ops")
+SPLIT_MODULES = ("transfer_ops", "media_refresh")
 
 
 def _split_classes():

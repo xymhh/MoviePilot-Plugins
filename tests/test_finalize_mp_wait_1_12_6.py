@@ -252,9 +252,8 @@ class DummyMpWaitService(PostprocessService):
                 "_restore_pending_media_context", lambda: (None, {}),
             ),
         )
-        owner.strm_ops = SimpleNamespace(
-            _generate_strm=_delegate("_generate_strm", None),
-        )
+        # v3：_generate_strm 已收进 SyncHandler 本类，postprocess 直接取 owner。
+        owner._generate_strm = _delegate("_generate_strm", None)
         self._organize_after_transfer = True
         self._upgrade_mode = "replace"
         self._FINALIZE_MAX_FAILURES = 3
