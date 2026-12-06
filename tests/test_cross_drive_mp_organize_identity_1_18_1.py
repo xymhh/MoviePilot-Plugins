@@ -1,4 +1,50 @@
 """v1.18.1：跨盘 MP 整理身份不能在 confirm 阶段丢掉。
+# v3 迁移：统一补齐宿主 app.* 占位包（install_app_mocks 幂等）。
+
+# v3 迁移：补齐第二批宿主 app.* 占位包。
+install_app_mocks("app.db.models.mediaserver")
+install_app_mocks("app.db.models.subscribe")
+install_app_mocks("app.db.models.downloadhistory")
+install_app_mocks("app.core.security")
+install_app_mocks("app.core.plugin")
+install_app_mocks("app.utils.timer")
+install_app_mocks("app.schemas")
+install_app_mocks("app.agent")
+install_app_mocks("app.agent.tools")
+install_app_mocks("app.agent.tools.base")
+install_app_mocks("app.agent.tools.tags")
+
+install_app_mocks("app")
+install_app_mocks("app.core")
+install_app_mocks("app.core.config")
+install_app_mocks("app.core.cache")
+install_app_mocks("app.core.context")
+install_app_mocks("app.core.metainfo")
+install_app_mocks("app.utils")
+install_app_mocks("app.utils.string")
+install_app_mocks("app.utils.http")
+install_app_mocks("app.chain")
+install_app_mocks("app.chain.mediaserver")
+install_app_mocks("app.chain.media")
+install_app_mocks("app.chain.subscribe")
+install_app_mocks("app.chain.download")
+install_app_mocks("app.chain.message")
+install_app_mocks("app.helper")
+install_app_mocks("app.helper.mediaserver")
+install_app_mocks("app.helper.browser")
+install_app_mocks("app.db")
+install_app_mocks("app.db.models")
+install_app_mocks("app.db.subscribe_oper")
+install_app_mocks("app.db.downloadhistory_oper")
+install_app_mocks("app.schemas.file")
+install_app_mocks("app.application")
+install_app_mocks("app.application.mediaserver")
+install_app_mocks("app.adapters")
+install_app_mocks("app.modules")
+install_app_mocks("app.modules.filemanager")
+install_app_mocks("app.modules.filemanager.transhandler")
+
+
 
 v1.17.0 Phase 4 第 6 项修误报时只盖住了同盘批量：同盘批量触发在
 mp_organize.py 把身份写在外层 processed item 的 item["mp_organize"]；
@@ -40,6 +86,7 @@ except ImportError:  # 直接用 unittest 跑单文件时 tests/ 不在 path 上
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from test_finalize_mp_wait_1_12_6 import SyncHandler
 
+from plugin_env import install_app_mocks
 from plugin_env import (  # noqa: E402
     load_module, materialize_handler_fields, migrate_handler_stubs,
 )

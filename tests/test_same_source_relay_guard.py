@@ -41,6 +41,54 @@ if plugins_v2_path not in sys.path:
     sys.path.insert(0, plugins_v2_path)
 
 # ---- app.* 占位（transfer 依赖 app.log；service 依赖 app.core.config 等全链）----
+
+# v3 迁移：统一补齐宿主 app.* 占位包（install_app_mocks 幂等）。
+
+# v3 迁移：补齐第二批宿主 app.* 占位包。
+install_app_mocks("app.db.models.mediaserver")
+install_app_mocks("app.db.models.subscribe")
+install_app_mocks("app.db.models.downloadhistory")
+install_app_mocks("app.core.security")
+install_app_mocks("app.core.plugin")
+install_app_mocks("app.utils.timer")
+install_app_mocks("app.schemas")
+install_app_mocks("app.agent")
+install_app_mocks("app.agent.tools")
+install_app_mocks("app.agent.tools.base")
+install_app_mocks("app.agent.tools.tags")
+
+install_app_mocks("app")
+install_app_mocks("app.core")
+install_app_mocks("app.core.config")
+install_app_mocks("app.core.cache")
+install_app_mocks("app.core.context")
+install_app_mocks("app.core.metainfo")
+install_app_mocks("app.utils")
+install_app_mocks("app.utils.string")
+install_app_mocks("app.utils.http")
+install_app_mocks("app.chain")
+install_app_mocks("app.chain.mediaserver")
+install_app_mocks("app.chain.media")
+install_app_mocks("app.chain.subscribe")
+install_app_mocks("app.chain.download")
+install_app_mocks("app.chain.message")
+install_app_mocks("app.helper")
+install_app_mocks("app.helper.mediaserver")
+install_app_mocks("app.helper.browser")
+install_app_mocks("app.db")
+install_app_mocks("app.db.models")
+install_app_mocks("app.db.subscribe_oper")
+install_app_mocks("app.db.downloadhistory_oper")
+install_app_mocks("app.schemas.file")
+install_app_mocks("app.application")
+install_app_mocks("app.application.mediaserver")
+install_app_mocks("app.adapters")
+install_app_mocks("app.modules")
+install_app_mocks("app.modules.filemanager")
+install_app_mocks("app.modules.filemanager.transhandler")
+
+install_app_mocks("app.helper.browser")
+install_app_mocks("app.utils.http")
 install_app_mocks(
     "app.chain", "app.chain.mediaserver", "app.core", "app.core.config",
     "app.core.context", "app.core.metainfo", "app.core.module", "app.core.modules",

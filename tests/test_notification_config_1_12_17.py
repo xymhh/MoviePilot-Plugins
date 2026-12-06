@@ -32,6 +32,52 @@ CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(CURRENT_DIR)
 PLUGIN_DIR = os.path.join(PROJECT_ROOT, "plugins.v3", "cloudsubscribex")
 
+# v3 迁移：统一补齐宿主 app.* 占位包（install_app_mocks 幂等）。
+install_app_mocks("app")
+install_app_mocks("app.core")
+install_app_mocks("app.core.config")
+install_app_mocks("app.core.cache")
+install_app_mocks("app.core.context")
+install_app_mocks("app.core.metainfo")
+install_app_mocks("app.utils")
+install_app_mocks("app.utils.string")
+install_app_mocks("app.utils.http")
+install_app_mocks("app.chain")
+install_app_mocks("app.chain.mediaserver")
+install_app_mocks("app.chain.media")
+install_app_mocks("app.chain.subscribe")
+install_app_mocks("app.chain.download")
+install_app_mocks("app.chain.message")
+install_app_mocks("app.helper")
+install_app_mocks("app.helper.mediaserver")
+install_app_mocks("app.helper.browser")
+install_app_mocks("app.db")
+install_app_mocks("app.db.models")
+install_app_mocks("app.db.subscribe_oper")
+install_app_mocks("app.db.downloadhistory_oper")
+install_app_mocks("app.schemas.file")
+install_app_mocks("app.application")
+install_app_mocks("app.application.mediaserver")
+install_app_mocks("app.adapters")
+install_app_mocks("app.modules")
+install_app_mocks("app.modules.filemanager")
+install_app_mocks("app.modules.filemanager.transhandler")
+
+
+install_app_mocks("app.core")
+
+install_app_mocks("app.utils.http")
+
+install_app_mocks("app.utils")
+
+install_app_mocks("app.helper.mediaserver")
+
+install_app_mocks("app.helper")
+
+install_app_mocks("app.chain.mediaserver")
+
+install_app_mocks("app.chain")
+
 install_app_mocks(
     "cloudsubscribex",
     "cloudsubscribex.core",

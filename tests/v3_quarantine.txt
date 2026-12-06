@@ -79,14 +79,11 @@ test_strm_pickcode_refresh_1_17_0.py	# 1 error in 2.13s
 test_strm_redirect.py	# 1 error in 2.57s
 test_subscription_hook.py	# 1 failed, 8 passed in 2.26s
 test_sync_handler_forwarder_coverage_1_26_1.py	# 1 error in 5.63s
-test_sync_handler_init_split_1_20_0.py	# 1 error in 4.60s
 test_sync_pause.py	# 1 failed, 6 passed in 5.60s
-test_sync_transfer_ledger_wiring.py	# 1 error in 4.85s
 test_sync_transfer_progress_aggregate.py	# 2 failed in 2.13s
 test_tmdb_candidate_type_fallback.py	# 1 error in 2.20s
 test_tmdb_tag_1_12_4.py	# 7 failed in 3.08s
 test_transfer_organize_behavior.py	# 1 error in 4.16s
-test_transfer_started_notification_1_25_0.py	# 1 error in 6.36s
 test_tv_flow_merge_1_29_4.py	# 1 error in 4.39s
 test_u115cs_register_wiring_1_12_0.py	# 4 failed in 5.56s
 test_u115cs_storage_1_12_0.py	# 1 error in 2.58s
