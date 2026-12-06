@@ -54,8 +54,6 @@ test_organize_no_nav_1_10_4.py	# 2 failed, 5 passed in 2.11s
 test_organize_service.py	# 1 error in 2.78s
 test_organize_strm_api_phase_c.py	# 27 passed in 35.84s
 test_p0_defaults.py	# 1 failed, 5 passed in 6.82s
-test_p115_upload_oss2_1_12_9.py	# 10 failed in 3.75s
-test_p115_upload_oss2_fallback_1_12_13.py	# 4 failed in 2.30s
 test_pansou_mobile_cloud_type.py	# 2 failed, 13 passed in 2.75s
 test_platform_compatibility.py	# 2 failed, 8 passed in 16.83s
 test_rapid_miss_abort.py	# 1 error in 2.89s
