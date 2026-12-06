@@ -98,13 +98,9 @@ test_u115cs_upload_progress_1_12_10.py	# 1 error in 2.57s
 test_ui_restructure_1_10_3.py	# 4 failed, 7 passed in 3.16s
 test_unaired_undated_and_skip_reason_1_27_1.py	# 1 error in 4.46s
 test_upgrade_replace_step_1_29_1.py	# 1 error in 5.58s
-test_upload_429_backoff_1_18_0.py	# 3 failed in 3.53s
-test_upload_circuit_breaker_1_18_0.py	# 9 failed in 3.15s
-test_upload_concurrency_1_18_0.py	# 7 failed in 3.73s
 test_upload_heartbeat_streaming_poster_1_18_3.py	# 1 error in 3.91s
 test_upload_progress_1_12_18.py	# 1 error in 2.79s
 test_upload_proxy_1_9_78.py	# 6 failed, 2 passed, 3 errors in 2.38s
 test_upload_proxy_owner_1_9_84.py	# 4 passed, 5 errors in 2.21s
-test_upload_retry_policy_1_18_0.py	# 6 failed, 7 passed in 2.92s
 test_yun139_caiyun_share.py	# 8 failed, 9 passed in 0.89s
 test_yun139_share_node_keys.py	# 8 failed in 0.67s

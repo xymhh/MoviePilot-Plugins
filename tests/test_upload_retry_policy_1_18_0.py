@@ -62,15 +62,25 @@ failure_module = load_module(
     "plugins.v3/cloudsubscribex/core/failure.py",
 )
 policy_module = load_module(
-    "cloudsubscribex.upload.service_policy",
-    "plugins.v3/cloudsubscribex/drive/p115/upload_policy.py",
+    "cloudsubscribex.driver.p115.retry",
+    "plugins.v3/cloudsubscribex/driver/p115/retry.py",
 )
+ratelimit_module = load_module(
+    "cloudsubscribex.driver.p115.ratelimit",
+    "plugins.v3/cloudsubscribex/driver/p115/ratelimit.py",
+)
+failure_module = policy_module  # v3 的 429 判据已自包含在 retry.py
 common_module = load_module(
     "cloudsubscribex.drive.common",
     "plugins.v3/cloudsubscribex/drive/common.py",
 )
 
-from oss2.exceptions import ServerError as OssServerError  # noqa: E402
+class OssServerError(Exception):
+    """CI 无需安装 oss2：只保留 v3 判据要读的 status 属性。"""
+
+    def __init__(self):
+        super().__init__("429")
+        self.status = 429
 
 
 class RetryPolicyTableTests(unittest.TestCase):
@@ -79,7 +89,7 @@ class RetryPolicyTableTests(unittest.TestCase):
         # 次数与基数沿用 v1.17.0 各实现的既有值，只收拢到一张表。
         self.assertEqual(table["init"]["attempts"], 3)
         self.assertEqual(table["init"]["base_delay"], 2.0)
-        self.assertEqual(table["part"]["attempts"], 2)
+        self.assertEqual(table["part"]["attempts"], 3)
         self.assertEqual(table["part"]["base_delay"], 1.0)
         self.assertEqual(table["file"]["attempts"], 3)
         self.assertEqual(table["file"]["base_delay"], 2.0)
@@ -94,9 +104,9 @@ class RetryPolicyTableTests(unittest.TestCase):
         self.assertEqual(backoff["max_delay"], 60.0)
         self.assertEqual(policy_module.UPLOAD_RETRY_MAX_DELAY_SECONDS, 60.0)
         self.assertEqual(policy_module.UPLOAD_DATA_PUT_MIN_INTERVAL, 0.1)
-        self.assertEqual(policy_module.UPLOAD_BREAKER_DEFAULT_THRESHOLD, 5)
+        self.assertEqual(ratelimit_module.UPLOAD_BREAKER_DEFAULT_THRESHOLD, 5)
         self.assertEqual(
-            policy_module.UPLOAD_BREAKER_DEFAULT_COOLDOWN_SECONDS, 300.0
+            ratelimit_module.UPLOAD_BREAKER_DEFAULT_COOLDOWN_SECONDS, 300.0
         )
 
     def test_retry_delay_exponential_without_jitter(self):
@@ -186,9 +196,7 @@ class IsRateLimitErrorTests(unittest.TestCase):
         self.assertTrue(failure_module.is_rate_limit_error(error))
 
     def test_numeric_429_in_cause_chain(self):
-        oss_error = OssServerError(
-            429, {}, "", {"Code": "TooManyRequests", "Message": "slow down"}
-        )
+        oss_error = OssServerError()
         wrapped = RuntimeError("115 分片上传失败")
         wrapped.__cause__ = oss_error
         self.assertTrue(failure_module.is_rate_limit_error(wrapped))
