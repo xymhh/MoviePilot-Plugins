@@ -19,8 +19,12 @@ from plugin_env import (
 )
 
 install_app_mocks(
-    "app.core", "app.core.context", "app.core.metainfo", "app.db",
-    "app.db.subscribe_oper", "app.utils", "app.utils.string", "app.modules",
+    "app.core", "app.core.context", "app.core.metainfo", "app.core.cache", "app.core.config",
+    "app.helper", "app.application", "app.adapters", "app.schemas.file", "app.db",
+    "app.db.models",
+    "app.chain", "app.chain.subscribe", "app.chain.media", "app.chain.mediaserver",
+    "app.helper.mediaserver",
+    "app.db.subscribe_oper", "app.utils", "app.utils.string", "app.utils.http", "app.modules",
     "app.modules.filemanager", "app.modules.filemanager.transhandler",
     "cloudsubscribex", "cloudsubscribex.core",
     "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",

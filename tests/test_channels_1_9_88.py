@@ -49,7 +49,7 @@ ensure_package("cloudsubscribex.search").__path__ = [
 ensure_package("cloudsubscribex.core.api").__path__ = [
     os.path.join(PLUGINS_V2, "cloudsubscribex", "core", "api")
 ]
-ensure_package("cloudsubscribex.handlers.search").__path__ = [
+ensure_package("cloudsubscribex.search").__path__ = [
     os.path.join(PLUGINS_V2, "cloudsubscribex", "search")
 ]
 
@@ -69,8 +69,8 @@ def _current_tg_module():
     """
     return sys.modules["cloudsubscribex.tg.monitor"]
 channels_module = load_module(
-    "cloudsubscribex.core.channels",
-    "plugins.v3/cloudsubscribex/core/channels.py",
+    "cloudsubscribex.tg.channels",
+    "plugins.v3/cloudsubscribex/tg/channels.py",
 )
 ChannelStore = channels_module.ChannelStore
 
@@ -357,7 +357,7 @@ class ChannelStoreTest(unittest.TestCase):
 
 # ------------------------------------------------------------------ SearchHandler
 def _load_search_service():
-    """打桩后加载真实 handlers/search/service.py。"""
+    """打桩后加载真实 search/service.py。"""
     core = ensure_package("cloudsubscribex.core")
     core.SEARCH_CIRCUIT_BREAKER = MagicMock()
     core.SearchCapability = MagicMock()
@@ -367,7 +367,7 @@ def _load_search_service():
     core.resolve_component = MagicMock()
     register_module("cloudsubscribex.core.media", tmdb_id_of=MagicMock())
     register_module(
-        "cloudsubscribex.handlers.search.platform_rules",
+        "cloudsubscribex.search.platform_rules",
         PlatformRuleService=MagicMock(),
     )
     register_mock("cloudsubscribex.search.dian115", Dian115SearchService=MagicMock())
@@ -394,8 +394,8 @@ def _load_search_service():
         "cloudsubscribex.utils.cache", create_platform_ttl_cache=MagicMock()
     )
     return load_module(
-        "cloudsubscribex.handlers.search.service",
-        "plugins.v3/cloudsubscribex/handlers/search/service.py",
+        "cloudsubscribex.search.service",
+        "plugins.v3/cloudsubscribex/search/service.py",
     )
 
 

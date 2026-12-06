@@ -70,14 +70,12 @@ test_same_source_relay_guard.py	# 1 error in 6.05s
 test_scheduler_and_emby_path_1_27_0.py	# 9 failed, 3 passed, 11 errors in 12.83s
 test_scheduler_registry_1_9_98.py	# 4 failed, 20 passed in 11.78s
 test_search_phase_d.py	# 1 failed, 15 passed in 4.76s
-test_service_split_1_24_0.py	# 19 errors in 10.10s
 test_sidebar_channels_1_9_89.py	# 5 failed, 4 passed in 2.62s
 test_silent_failure_reasons_1_10_9.py	# 1 error in 4.36s
 test_slim_history_page_retry_e2e_1_13_3.py	# 1 failed, 2 passed in 9.21s
 test_stale_finalize_1_26_0.py	# 1 error in 5.09s
 test_strm_deletion_suppression_1_31_6.py	# 1 error in 4.84s
 test_strm_duplicates_1_31_0.py	# 1 error in 4.46s
-test_strm_export_cleanup.py	# 1 error in 2.01s
 test_strm_full_scan.py	# 1 error in 2.39s
 test_strm_history_backfill_1_28_1.py	# 1 failed, 11 passed in 3.98s
 test_strm_pickcode_refresh_1_17_0.py	# 1 error in 2.13s
@@ -88,7 +86,6 @@ test_sync_handler_init_split_1_20_0.py	# 1 error in 4.60s
 test_sync_pause.py	# 1 failed, 6 passed in 5.60s
 test_sync_transfer_ledger_wiring.py	# 1 error in 4.85s
 test_sync_transfer_progress_aggregate.py	# 2 failed in 2.13s
-test_tg_checkin_phase_e.py	# 1 failed, 43 passed in 8.65s
 test_tmdb_candidate_type_fallback.py	# 1 error in 2.20s
 test_tmdb_tag_1_12_4.py	# 7 failed in 3.08s
 test_transfer_organize_behavior.py	# 1 error in 4.16s

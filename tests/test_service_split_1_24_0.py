@@ -64,7 +64,7 @@ _REAL_MODULES = (
     ("cloudsubscribex.core.api.search", "plugins.v3/cloudsubscribex/core/api/search.py"),
     ("cloudsubscribex.core.api.sync", "plugins.v3/cloudsubscribex/core/api/sync.py"),
     ("cloudsubscribex.core.api.runtime", "plugins.v3/cloudsubscribex/core/api/runtime.py"),
-    ("cloudsubscribex.handlers.search.service", "plugins.v3/cloudsubscribex/handlers/search/service.py"),
+    ("cloudsubscribex.search.service", "plugins.v3/cloudsubscribex/search/service.py"),
     ("cloudsubscribex.subscribe.engine.service", "plugins.v3/cloudsubscribex/subscribe/engine/service.py"),
     ("cloudsubscribex.core.hook.subscription", "plugins.v3/cloudsubscribex/core/hook/subscription.py"),
     ("cloudsubscribex.core.hook.message", "plugins.v3/cloudsubscribex/core/hook/message.py"),
@@ -166,8 +166,8 @@ def _load_real_modules():
     install_app_mocks(
         "app.core", "app.core.config", "app.core.context", "app.core.metainfo",
         "app.core.security", "app.core.cache", "app.core.plugin",
-        "app.db", "app.db.subscribe_oper", "app.db.models",
-        "app.db.models.subscribe", "app.db.models.mediaserver",
+        "app.db", "app.db.subscribe_oper", "app.db.models", "app.db.downloadhistory_oper",
+        "app.db.models.subscribe", "app.db.models.mediaserver", "app.db.models.downloadhistory",
         "app.chain", "app.chain.download", "app.chain.media",
         "app.chain.subscribe", "app.chain.mediaserver", "app.chain.message",
         "app.helper", "app.helper.mediaserver", "app.helper.browser", "app.application",
@@ -193,7 +193,7 @@ def _load_real_modules():
         "cloudsubscribex.core.subscribe.provider",
         "cloudsubscribex.core.subscribe.registry",
         "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-        "cloudsubscribex.handlers", "cloudsubscribex.handlers.search",
+        "cloudsubscribex.handlers", "cloudsubscribex.search",
         "cloudsubscribex.subscribe.engine", "cloudsubscribex.handlers.notification",
         "cloudsubscribex.handlers.subscription",
         "cloudsubscribex.search", "cloudsubscribex.search.scanner",
@@ -397,7 +397,7 @@ class TestServiceSplit1240(unittest.TestCase):
         _LOADED["media_resolve"] = sys.modules["cloudsubscribex.core.services.media_resolve"]
         _LOADED["services_pkg"] = sys.modules["cloudsubscribex.core.services"]
         _LOADED["sync_handler"] = sys.modules["cloudsubscribex.subscribe.engine.service"]
-        _LOADED["search_handler"] = sys.modules["cloudsubscribex.handlers.search.service"]
+        _LOADED["search_handler"] = sys.modules["cloudsubscribex.search.service"]
         _LOADED["hook_subscription"] = sys.modules["cloudsubscribex.core.hook.subscription"]
         _LOADED["hook_message"] = sys.modules["cloudsubscribex.core.hook.message"]
         cls._logger = sys.modules["app.log"].logger

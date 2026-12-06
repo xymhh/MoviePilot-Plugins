@@ -8,12 +8,13 @@ import types
 import unittest
 from unittest.mock import MagicMock, patch
 
-from plugin_env import ensure_package
+from plugin_env import ensure_package, install_app_mocks
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
 plugins_v2_path = os.path.join(project_root, "plugins.v3")
 
+install_app_mocks("app.core", "app.core.config", "app.core.cache", "app.core.metainfo", "app.utils", "app.utils.http")
 ensure_package("app")
 ensure_package("app.log").logger = MagicMock()
 
@@ -26,14 +27,18 @@ ensure_package("cloudsubscribex.drive.p115").__path__ = [
     os.path.join(plugins_v2_path, "cloudsubscribex", "drive", "p115")
 ]
 
-module_name = "cloudsubscribex.drive.p115.strm_export"
+# 防止直接加载 export_tree 时触发 strm/__init__ → service → export_tree 的环。
+strm_package = ensure_package("cloudsubscribex.strm")
+strm_package.__path__ = [os.path.join(plugins_v2_path, "cloudsubscribex", "strm")]
+
+module_name = "cloudsubscribex.strm.export_tree"
 if module_name not in sys.modules:
     spec = importlib.util.spec_from_file_location(
         module_name,
         os.path.join(plugins_v2_path, "cloudsubscribex", "strm", "export_tree.py"),
     )
     export_module = importlib.util.module_from_spec(spec)
-    export_module.__package__ = "cloudsubscribex.drive.p115"
+    export_module.__package__ = "cloudsubscribex.strm"
     sys.modules[module_name] = export_module
     spec.loader.exec_module(export_module)
 else:
@@ -55,6 +60,17 @@ class _FakeClient:
         return {"state": True}
 
 
+class _FakeProvider:
+    """#46 起清理改走新驱动 provider，不再直接调 client.fs_delete。"""
+
+    def __init__(self):
+        self.deleted = []
+
+    def delete_files(self, file_ids):
+        self.deleted.append(list(file_ids))
+        return {"errors": []}
+
+
 def _call(func, *args, **kwargs):
     return func(*args, **kwargs)
 
@@ -68,6 +84,7 @@ class CleanupStaleExportsTest(unittest.TestCase):
         self.now = time.time()
 
     def test_deletes_only_stale_tree_files(self):
+        provider = _FakeProvider()
         client = _FakeClient([
             _entry("moviepilot20261026080553_目录树.txt", 111, self.now - 3 * 3600),
             _entry("moviepilot20261026060532_目录树.txt", 222, self.now - 5 * 3600),
@@ -75,36 +92,42 @@ class CleanupStaleExportsTest(unittest.TestCase):
             _entry("某个视频.mkv", 444, self.now - 9 * 3600),
             _entry("Alist", 555, self.now - 9 * 3600),
         ])
-        export_module.P115StrmExport._cleanup_stale_exports(client, _call)
+        export_module.P115StrmExport._cleanup_stale_exports(client, _call, provider)
 
-        self.assertEqual(client.deleted, [[111, 222]])
+        self.assertEqual(provider.deleted, [[111, 222]])
         self.assertEqual(client.listed[0]["cid"], 0)
 
     def test_keeps_recent_export_to_avoid_race(self):
+        provider = _FakeProvider()
         client = _FakeClient([
             _entry("moviepilot20261026120500_目录树.txt", 333, self.now - 120),
         ])
-        export_module.P115StrmExport._cleanup_stale_exports(client, _call)
-        self.assertEqual(client.deleted, [])
+        export_module.P115StrmExport._cleanup_stale_exports(client, _call, provider)
+        self.assertEqual(provider.deleted, [])
 
     def test_missing_mtime_is_treated_as_stale(self):
+        provider = _FakeProvider()
         client = _FakeClient([
             {"n": "moviepilot_目录树.txt", "fid": 777},
         ])
-        export_module.P115StrmExport._cleanup_stale_exports(client, _call)
-        self.assertEqual(client.deleted, [[777]])
+        export_module.P115StrmExport._cleanup_stale_exports(client, _call, provider)
+        self.assertEqual(provider.deleted, [[777]])
 
     def test_cleanup_failure_is_swallowed(self):
+        provider = _FakeProvider()
+        provider = _FakeProvider()
         client = _FakeClient([])
         client.fs_files = MagicMock(side_effect=RuntimeError("boom"))
         # 不抛异常即通过
-        export_module.P115StrmExport._cleanup_stale_exports(client, _call)
-        self.assertEqual(client.deleted, [])
+        export_module.P115StrmExport._cleanup_stale_exports(client, _call, provider)
+        self.assertEqual(provider.deleted, [])
 
 
 class ExportCallsCleanupTest(unittest.TestCase):
     def test_cleanup_runs_before_export_start(self):
         order = []
+        provider = _FakeProvider()
+        provider = _FakeProvider()
         client = _FakeClient([])
         client.fs_files = MagicMock(
             side_effect=lambda payload: order.append("list") or {"data": []},

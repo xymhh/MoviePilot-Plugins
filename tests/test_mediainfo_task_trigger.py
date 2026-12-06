@@ -72,7 +72,7 @@ sys.modules["cloudsubscribex"].__path__ = [
     os.path.join(plugins_v2_path, "cloudsubscribex")
 ]
 ensure_package("cloudsubscribex.handlers")
-ensure_package("cloudsubscribex.handlers.notification")
+ensure_package("cloudsubscribex.subscribe.engine")
 ensure_package("cloudsubscribex.utils")
 ensure_package("cloudsubscribex.core")
 load_module(
@@ -80,8 +80,8 @@ load_module(
     "plugins.v3/cloudsubscribex/utils/path_map.py",
 )
 media_server_module = load_module(
-    "cloudsubscribex.handlers.notification.media_server",
-    "plugins.v3/cloudsubscribex/handlers/notification/media_server.py",
+    "cloudsubscribex.subscribe.engine.media_server",
+    "plugins.v3/cloudsubscribex/subscribe/engine/media_server.py",
 )
 MediaServerNotifier = media_server_module.MediaServerNotifier
 logger_mock = media_server_module.logger
@@ -125,7 +125,7 @@ class _MediainfoTriggerTests(unittest.TestCase):
         _FakeRequestUtils.raised[("get", f"{HOST}/emby/Items")] = ConnectionError(
             "Connection refused"
         )
-        self.handler._trigger_emby_mediainfo("Emby", self.path, attempt=1)
+        self.handler._schedule_emby_mediainfo("Emby", self.path, attempt=1)
         self.assertEqual(self.scheduled, [2])
         messages = [str(call.args[0]) for call in logger_mock.warning.call_args_list]
         self.assertTrue(any("Connection refused" in message for message in messages))
@@ -137,7 +137,7 @@ class _MediainfoTriggerTests(unittest.TestCase):
         self._queue_tasks([
             {"Id": "task-1", "Name": "Extract MediaInfo", "State": "Idle"},
         ])
-        self.handler._trigger_emby_mediainfo("Emby", self.path, attempt=1)
+        self.handler._schedule_emby_mediainfo("Emby", self.path, attempt=1)
         posts = [call for call in _FakeRequestUtils.calls if call[0] == "post"]
         self.assertEqual(
             [call[1] for call in posts],
@@ -151,9 +151,9 @@ class _MediainfoTriggerTests(unittest.TestCase):
         self._queue_tasks([
             {"Id": "task-1", "Name": "Extract MediaInfo", "State": "Idle"},
         ])
-        self.handler._trigger_emby_mediainfo("Emby", self.path, attempt=1)
+        self.handler._schedule_emby_mediainfo("Emby", self.path, attempt=1)
         before = len(_FakeRequestUtils.calls)
-        self.handler._trigger_emby_mediainfo("Emby", self.path, attempt=1)
+        self.handler._schedule_emby_mediainfo("Emby", self.path, attempt=1)
         self.assertEqual(len(_FakeRequestUtils.calls), before + 1)  # 只多一次 Items 查询
 
     def test_4_missing_task_warns_and_skips(self):
@@ -177,7 +177,7 @@ class _MediainfoTriggerTests(unittest.TestCase):
         _FakeRequestUtils.responses[("get", f"{HOST}/emby/Items")] = _response(
             {"Items": []}
         )
-        self.handler._trigger_emby_mediainfo("Emby", self.path, attempt=1)
+        self.handler._schedule_emby_mediainfo("Emby", self.path, attempt=1)
         self.assertEqual(self.scheduled, [2])
 
 

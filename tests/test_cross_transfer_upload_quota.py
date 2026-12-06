@@ -167,7 +167,7 @@ class TestTransferWiring(unittest.TestCase):
 
     def setUp(self):
         path = os.path.join(
-            project_root, "plugins.v3", "cloudsubscribex", "core", "transfer.py"
+            project_root, "plugins.v3", "cloudsubscribex", "transfer", "service.py"
         )
         with open(path, encoding="utf-8") as handle:
             self.source = handle.read()

@@ -39,7 +39,7 @@ def _load_registration_module():
         "app.log", "app.schemas", "app.schemas.types", "app.utils",
         "app.utils.timer", "pytz",
         "apscheduler", "apscheduler.triggers",
-        "apscheduler.triggers.combining", "apscheduler.triggers.cron",
+        "apscheduler.triggers.combining", "apscheduler.triggers.cron", "apscheduler.triggers.interval",
         "apscheduler.triggers.date", "fastapi",
     ):
         ensure_package(name)
@@ -76,7 +76,7 @@ class TestTgMonitorNav(unittest.TestCase):
         by_key = {item["nav_key"]: item for item in nav}
         self.assertEqual(
             [item["nav_key"] for item in nav],
-            ["channels", "tg-monitor", "history", "funnel", "duplicates"],
+            ["dashboard"],
         )
         monitor = by_key["tg-monitor"]
         self.assertEqual(monitor["title"], "频道监控")

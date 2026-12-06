@@ -42,8 +42,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 
 from plugin_env import install_app_mocks, load_module  # noqa: E402
 
-EMBY_UPDATE_NAME = "cloudsubscribex.handlers.notification.emby_path_update"
-MEDIA_SERVER_NAME = "cloudsubscribex.handlers.notification.media_server"
+EMBY_UPDATE_NAME = "cloudsubscribex.subscribe.engine.emby_path_update"
+MEDIA_SERVER_NAME = "cloudsubscribex.subscribe.engine.media_server"
 MEDIA_REFRESH_NAME = "cloudsubscribex.subscribe.engine.media_refresh"
 SCHEDULER_NAME = "cloudsubscribex.core.scheduler"
 
@@ -71,7 +71,7 @@ class _ModuleSandbox:
 def _emby_update_module(sandbox):
     return sandbox.load(
         EMBY_UPDATE_NAME,
-        "plugins.v3/cloudsubscribex/handlers/notification/emby_path_update.py",
+        "plugins.v3/cloudsubscribex/subscribe/engine/emby_path_update.py",
     )
 
 
@@ -503,7 +503,7 @@ class EmbyNotifierPathTests(unittest.TestCase):
         )
         cls.module = cls.sandbox.load(
             MEDIA_SERVER_NAME,
-            "plugins.v3/cloudsubscribex/handlers/notification/media_server.py",
+            "plugins.v3/cloudsubscribex/subscribe/engine/media_server.py",
         )
 
     @classmethod
@@ -600,7 +600,7 @@ class MediaRefreshPathTests(unittest.TestCase):
         )
         cls.media_server = cls.sandbox.load(
             MEDIA_SERVER_NAME,
-            "plugins.v3/cloudsubscribex/handlers/notification/media_server.py",
+            "plugins.v3/cloudsubscribex/subscribe/engine/media_server.py",
         )
         cls.module = cls.sandbox.load(
             MEDIA_REFRESH_NAME,
