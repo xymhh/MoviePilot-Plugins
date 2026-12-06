@@ -120,6 +120,8 @@ class TestV3Database(TestCase):
         self.models = importlib.import_module(f"{self.prefix}.db_manager.models")
         self.legacy = importlib.import_module(f"{self.prefix}.db_manager.legacy")
         v2_root = self.root.parents[1] / "plugins.v2" / "p115strmhelperx"
+        if not v2_root.is_dir():
+            self.skipTest("MP2 线已删除（2026-12-06），v2 schema 对照用例随之下线")
         module(self.prefix + ".v2", __path__=[str(v2_root)])
         self.v2_base = declarative_base()
         module(

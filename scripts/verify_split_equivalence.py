@@ -14,7 +14,7 @@
     python3 scripts/verify_split_equivalence.py --before c1287f5 --after HEAD
 
     # 只比某几个文件（默认比三个巨石文件）
-    python3 scripts/verify_split_equivalence.py --files plugins.v2/cloudsubscribex/handlers/sync/service.py
+    python3 scripts/verify_split_equivalence.py --files plugins.v3/cloudsubscribex/subscribe/engine/service.py
 
 退出码：0 全部一致；1 有差异或缺失；2 用法/环境错误。
 """
@@ -32,9 +32,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 DEFAULT_FILES = [
-    "plugins.v2/cloudsubscribex/handlers/sync/service.py",
-    "plugins.v2/cloudsubscribex/handlers/sync/history.py",
-    "plugins.v2/cloudsubscribex/handlers/sync/postprocess.py",
+    "plugins.v3/cloudsubscribex/subscribe/engine/service.py",
+    "plugins.v3/cloudsubscribex/subscribe/engine/postprocess.py",
+    "plugins.v3/cloudsubscribex/transfer/service.py",
 ]
 
 
@@ -130,12 +130,12 @@ def _scan_all_plugin_files(ref: str) -> list[str]:
     if ref == "WORKTREE":
         return sorted(
             str(p.relative_to(ROOT))
-            for p in (ROOT / "plugins.v2" / "cloudsubscribex").rglob("*.py")
+            for p in (ROOT / "plugins.v3" / "cloudsubscribex").rglob("*.py")
             if "__pycache__" not in str(p)
         )
     result = subprocess.run(
         ["git", "-C", str(ROOT), "ls-tree", "-r", "--name-only", ref,
-         "plugins.v2/cloudsubscribex"],
+         "plugins.v3/cloudsubscribex"],
         capture_output=True, text=True,
     )
     return [line for line in result.stdout.splitlines() if line.endswith(".py")]

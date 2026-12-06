@@ -4,7 +4,7 @@ PathUtils 测试模块
 包含 sanitize_path_parts 等路径工具方法的单元测试
 
 运行方式:
-    cd plugins.v2/p115strmhelperx
+    cd plugins.v3/p115strmhelperx
     PYTHONPATH=../../../MoviePilot:.. python -m unittest discover -s tests -v
 """
 

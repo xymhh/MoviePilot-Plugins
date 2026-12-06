@@ -17,7 +17,7 @@ import sys
 import textwrap
 import types
 
-SRC_PATH = os.environ.get("CS_PAGE_PY", "plugins.v2/cloudsubscribex/core/api/page.py")
+SRC_PATH = os.environ.get("CS_PAGE_PY", "plugins.v3/cloudsubscribex/core/api/page.py")
 
 
 class FakeSubscribe:

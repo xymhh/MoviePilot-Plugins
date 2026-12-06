@@ -34,9 +34,6 @@ PACKAGE_BY_GENERATION = {
     "plugins.v3": "package.v3.json",
 }
 
-#: 已停发的插件代际：目录可能还在（测试夹具/归档用），但不进市场、不参与 Release。
-RETIRED_GENERATIONS = {"plugins.v2"}
-
 
 def _federation_plugin_dirs(root: Path) -> list[Path]:
     """返回具有 Federation 配置或已构建 remoteEntry 的插件目录。"""
@@ -134,9 +131,6 @@ def check_repository(root: Path) -> list[str]:
 
     for plugin_dir in _federation_plugin_dirs(root):
         relative_plugin = plugin_dir.relative_to(root)
-
-        if relative_plugin.parts[0] in RETIRED_GENERATIONS:
-            continue
 
         release_error = _release_error(root, plugin_dir)
 

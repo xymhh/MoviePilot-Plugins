@@ -86,4 +86,4 @@ cloudsubscribex_v<version>.zip
 
 ## v3 说明
 
-本目录是从 `plugins.v2/cloudsubscribex/`（X 1.36.1）复制的 V3 专用实现，V2 目录原样保留、不再加新功能。v3 与 v2 的区别只有版本声明与清单（`version.py` + `pyproject.toml` + `package.v3.json`）；V3 宿主合同适配（`app.sdk.*` 迁移、媒体身份 `media_source`/`media_id`、宿主数据库改走 Oper/Chain/SDK）尚未在 V3 宿主上实测验证，在实测通过之前不要发版。另见根 README 的“未通过的版本门禁”说明。
+本目录是从 X 1.36.1 复制后重构的 V3 专用实现；MP2 线（含 `plugins.v2/`）已于 2026-12-06 停发并归档，仅保留在 git 历史与 `legacy/2026-12-02/`。v3 与 v2 的区别只有版本声明与清单（`version.py` + `pyproject.toml` + `package.v3.json`）；V3 宿主合同适配（`app.sdk.*` 迁移、媒体身份 `media_source`/`media_id`、宿主数据库改走 Oper/Chain/SDK）尚未在 V3 宿主上实测验证，在实测通过之前不要发版。另见根 README 的“未通过的版本门禁”说明。

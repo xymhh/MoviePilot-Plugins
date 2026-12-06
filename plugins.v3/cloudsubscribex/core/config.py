@@ -434,7 +434,7 @@ class UIConfig:
             # 开关可随时打开。存量用户已保存的顺序不受影响。
             # 注意：这里写字面量，不从 search.types import 常量——
             # 测试脚手架 plugin_env 会把 cloudsubscribex 占位包绑到
-            # plugins.v2，跨包 import 会误载 v2 的 search/types（无此
+            # 旧代源码目录，跨包 import 会误载另一代的 search/types（无此
             # 常量）导致 ImportError；常量唯一事实来源仍在
             # search/types.py 的 DEFAULT_ENABLED_RESOURCE_TYPES，两处
             # 由 tests/test_csx_prototype_restore_3_9_1.py 锁一致。

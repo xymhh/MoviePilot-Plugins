@@ -61,7 +61,7 @@ MoviePilot-Plugins/
 
 - 发布一个版本时，版本号必须同时更新三处：插件 `version.py` 里的 `VERSION`（`__init__.py` 的 `plugin_version = VERSION`）、`package.v3.json` 里该插件的 `version`、以及 `package.v3.json` 里对应版本的 `history`（最新一条置顶，按语义版本降序）。
 - 发布标签为 `<插件ID>_v<版本>`，例如 `CloudSubscribeX_v3.0.0`；压缩包为 `<小写目录>_v<版本>.zip`，例如 `cloudsubscribex_v3.0.0.zip`。改动 `package.v3.json` 即触发自动发布。
-- MoviePilot v2 线（CloudSubscribeX 1.36.1）已停发：v2 市场清单已删除，旧版本保留在 git 历史与 `legacy/2026-12-02/` 归档中，不再维护、不再接受修复。
+- MoviePilot v2 线（CloudSubscribeX 1.36.1）已停发并下线：`package.v2.json` 与 `plugins.v2/` 源码目录均已删除，旧版本保留在 git 历史与 `legacy/2026-12-02/` 归档中，不再维护、不再接受修复。
 - **版本规则（按 DDSRem-Dev/MoviePilot-Plugins 的做法）**：V3 插件用 3.x.x，初始版本 3.0.0，不按“旧代主版本 +1”算；版本唯一来源是插件 `version.py` 里的 `VERSION`，`__init__.py` 写 `plugin_version = VERSION`，不硬编码；发布脚本 `get_plugin_meta.py` 也是先读 `version.py`，读不到才回退到 `plugin_version`，并在检测发布时比对源码版本与清单版本，不一致就报错。V3 的 `history` 只记 V3 自己的发布线，不抄 V2 的旧记录（V2 记录随 1.36.1 归档保留）。`system_version` 是宿主最低版本，不是插件版本。跟这套规则冲突的旧门禁脚本 `check_plugin_versions.py` 和 `verify_plugin_versions.py` 都已删除，仓库里不再有独立的版本门禁脚本。
 - 开发过程文档（方案、验收、复盘）见 [`docs/`](docs/)，索引见 [`docs/README.md`](docs/README.md)。这些是开发记录，不是用户指南。
 

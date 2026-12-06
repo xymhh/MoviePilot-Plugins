@@ -44,7 +44,6 @@ from __future__ import annotations
 
 import logging
 import re
-import threading
 import time
 import uuid
 from pathlib import Path
@@ -54,7 +53,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional
 from ..downloader.base import normalize_file_info
 from ..downloader.download import _SpeedSampler
 from .backpressure import BackpressureGate
-from .hooks import DebouncedOrganizeTrigger, OrganizeTrigger
+from .hooks import DebouncedOrganizeTrigger
 
 logger = logging.getLogger(__name__)
 
@@ -907,8 +906,6 @@ class TransferService:
         info = dict(info)
         info["name"] = local_path.name
         download_speed = _SpeedSampler()
-        total = size
-
         def download_progress(done: int, total_bytes: int) -> None:
             if stop_event.is_set():
                 raise InterruptedError

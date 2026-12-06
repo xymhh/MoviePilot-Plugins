@@ -130,7 +130,7 @@ def iter_share_files_with_path(
         speed_mode, speed_configs[1]
     )
     # 目前 pro.api.115.com 接口风控很严重
-    snap_app_http_info = ApiEndpointInfo(
+    _snap_app_http_info = ApiEndpointInfo(
         endpoint=ApiEndpointCooldown(
             api_callable=lambda p: client.share_snap_app(
                 p,

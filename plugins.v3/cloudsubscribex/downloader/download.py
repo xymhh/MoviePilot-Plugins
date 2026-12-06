@@ -19,7 +19,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from threading import Event, Lock
-from typing import Callable
+from typing import Callable, Optional
 
 import requests
 from requests.adapters import HTTPAdapter

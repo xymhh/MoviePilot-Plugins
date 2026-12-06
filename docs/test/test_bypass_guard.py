@@ -16,7 +16,7 @@ import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PLUGIN = ROOT / "plugins.v2" / "cloudsubscribex"
+PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
 SYNC_PY = PLUGIN / "handlers" / "sync" / "service.py"
 MEDIA_REFRESH_PY = PLUGIN / "handlers" / "sync" / "media_refresh.py"
 STRM_OPS_PY = PLUGIN / "handlers" / "sync" / "strm_ops.py"

@@ -32,11 +32,11 @@ from apscheduler.triggers.cron import CronTrigger
 from .version import VERSION
 from .notify.templates import (
     DEFAULT_TEMPLATES,
-    LEGACY_DEFAULT_TEMPLATES,
-    TEMPLATE_VARIABLES,
+    LEGACY_DEFAULT_TEMPLATES as LEGACY_DEFAULT_TEMPLATES,
+    TEMPLATE_VARIABLES as TEMPLATE_VARIABLES,
     apply_runtime_updates,
-    render_template,
-    resolve_template,
+    render_template as render_template,
+    resolve_template as resolve_template,
     upgrade_legacy_templates,
 )
 from .core import (
@@ -254,7 +254,7 @@ class CloudSubscribeX(_PluginBase):
     _cloud_drive_key: str = "115"
     # 3.9.1：默认开启原型搜索顺序里的 6 个（字面量，与 search/types.py 的
     # DEFAULT_ENABLED_RESOURCE_TYPES 同值；这里不用 import——测试脚手架
-    # plugin_env 会把 cloudsubscribex 占位包绑到 plugins.v2，跨包 import
+    # plugin_env 会把 cloudsubscribex 占位包绑到源码目录，跨包 import
     # v3 新常量会在壳加载时 ImportError，见 test_driver_p115_phase_a）。
     _resource_type_order: List[str] = ["115", "123", "quark", "alipan", "baidu", "magnet"]
     # 订阅搜索可落地的资源类型（内部键），由 CloudDriveManager 按驱动能力回写
@@ -2445,7 +2445,7 @@ class CloudSubscribeX(_PluginBase):
         # 因此只按原型 12 项过滤，不再按驱动 id 过滤（旧逻辑会把百度/UC/
         # 迅雷连同用户已保存的顺序一起丢掉）。12 项字面量与 search/types.py
         # 的 RESOURCE_TYPE_ORDER 同值；这里不用 import 常量——测试脚手架
-        # plugin_env 会把 cloudsubscribex 占位包绑到 plugins.v2，跨包
+        # plugin_env 会把 cloudsubscribex 占位包绑到源码目录，跨包
         # import v3 新常量会在壳加载时 ImportError。
         # 驱动能力收窄另有 _cloud_drive_resource_types（drive_manager 回写），
         # 订阅搜索的 PanSou 等渠道仍按它判断结果能不能落盘。

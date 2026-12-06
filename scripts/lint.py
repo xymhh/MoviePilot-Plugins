@@ -147,17 +147,19 @@ RUFF_VERSION = "0.17.3"
 #   - except 块体只有一条 pass → 「完全静默」
 #   - except 块体只有 logger.debug(...) 且没带 exc_info → 「只留一句话、没有栈」
 # 新增静默点前先问「失败该不该被看见」；确实要新增，必须同时改这里的数字并说明原因。
-# 2026-10-28（1.7.94）已清零：全包 87 处 except:pass + 77 处无栈 debug 全部改成
-# logger.debug(..., exc_info=True)。所以现在的预算是 0 —— 新增即失败。
+# 2026-10-28（1.7.94）v2 线已清零：87 处 except:pass + 77 处无栈 debug 全部改成
+# logger.debug(..., exc_info=True)。2026-12-06 删除 v2 后检查范围首次切到 v3，
+# v3 从 v2 复制后独立演进，存量 60 处 except:pass + 23 处无栈 debug 尚未清理；
+# 这里按现状登记，**只降不升**，后续清理一处就把数字减一。
 # 确有正当理由必须完全静默（如探测性 import），在该 except 行尾写 `# noqa: silent`。
-SILENT_PASS_BUDGET = 0
-SILENT_DEBUG_BUDGET = 0
-PLUGIN_SOURCES = Path("plugins.v2")
+SILENT_PASS_BUDGET = 60
+SILENT_DEBUG_BUDGET = 23
+PLUGIN_SOURCES = Path("plugins.v3/cloudsubscribex")
 
 
-# 检查范围：本仓库自己维护的 Python（V2 插件线）。
+# 检查范围：本仓库自己维护的 Python（V3 插件线）。
 # 有大量自带的 stub 噪声，不在本脚本射程内。
-RUFF_TARGETS = ("plugins.v2", "tests", "scripts", ".github/scripts")
+RUFF_TARGETS = ("plugins.v3", "tests", "scripts", ".github/scripts")
 
 
 def _check_ruff(ruff_root: Path) -> None:

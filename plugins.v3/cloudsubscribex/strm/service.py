@@ -32,7 +32,7 @@ from ..utils.strm_export import sweep_orphan_strms
 from .duplicates import cleanup_sibling_strms, note_strm_deleted
 from .export_tree import rebuild_incremental_tree, verify_strm_tree
 from .generator import (
-    StrmGenerator,
+    StrmGenerator as StrmGenerator,
     StrmTemplateError,
     plan_share_strm_files,
     reference_values_from_dict,

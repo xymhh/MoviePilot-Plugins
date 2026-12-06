@@ -209,7 +209,7 @@ class DeleteGroup(TestCase):
             return ok
 
         c.delete_file = racing
-        r = cleaner(c).delete_video_group("u115", f"{M}/Movie.mkv", ROOT)
+        cleaner(c).delete_video_group("u115", f"{M}/Movie.mkv", ROOT)
         self.assertIn(f"{M}/late.mkv", c.files)
         self.assertIn(M, c.dirs)
 

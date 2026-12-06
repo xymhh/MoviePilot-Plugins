@@ -4,7 +4,7 @@ import asyncio
 import json
 import time
 from threading import Thread
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from app.core.config import global_vars
 from app.log import logger
