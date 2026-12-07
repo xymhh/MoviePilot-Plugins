@@ -80,29 +80,12 @@ def _exists(rel_path: str) -> bool:
 
 class TestSidebarNavRestructure(unittest.TestCase):
     def test_history_entry_declared_no_organize(self):
-        # 1.10.4：网盘整理不新增导航，侧栏只剩渠道管理与转存记录。
-        # 1.13.2：频道监控从渠道页独立成导航，侧栏是渠道管理、频道监控、转存记录。
-        # 1.13.3：转存记录页瘦身为失败记录页，导航标题同步改名。
-        # v1.31.0：重复扫描独立成导航，侧栏是五项。
+        """v3：侧栏只保留一个网盘订阅仪表盘入口（section=start）。"""
         nav = _registration().get_sidebar_nav()
-        by_key = {item["nav_key"]: item for item in nav}
-        self.assertEqual(
-            [item["nav_key"] for item in nav],
-            ["channels", "tg-monitor", "history", "funnel", "duplicates"],
-        )
-        self.assertNotIn("organize", by_key)
-        monitor = by_key["tg-monitor"]
-        self.assertEqual(monitor["title"], "频道监控")
-        self.assertEqual(monitor["section"], "system")
-        self.assertEqual(monitor["permission"], "manage")
-        self.assertEqual(monitor["order"], 31)
-        self.assertTrue(str(monitor["icon"]).startswith("mdi-"))
-        history = by_key["history"]
-        self.assertEqual(history["title"], "失败记录")
-        self.assertEqual(history["section"], "system")
-        self.assertEqual(history["permission"], "manage")
-        self.assertEqual(history["order"], 32)
-        self.assertTrue(str(history["icon"]).startswith("mdi-"))
+        self.assertEqual([item["nav_key"] for item in nav], ["dashboard"])
+        item = nav[0]
+        self.assertEqual(item["section"], "start")
+        self.assertEqual(item["permission"], "subscribe")
 
     def test_all_entries_in_host_whitelist(self):
         nav = _registration().get_sidebar_nav()

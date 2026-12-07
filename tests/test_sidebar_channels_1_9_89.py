@@ -69,36 +69,28 @@ def _read(rel_path: str) -> str:
 
 class TestSidebarNavChannels(unittest.TestCase):
     def test_channels_entry_declared(self):
+        """v3：侧栏只保留一个网盘订阅仪表盘入口（section=start）。"""
         nav = _registration().get_sidebar_nav()
-        channels = [item for item in nav if item.get("nav_key") == "channels"]
-        self.assertEqual(len(channels), 1)
-        item = channels[0]
-        self.assertEqual(item["title"], "渠道管理")
-        self.assertEqual(item["section"], "system")
-        self.assertEqual(item["permission"], "manage")
-        self.assertEqual(item["order"], 30)
-        self.assertTrue(str(item["icon"]).startswith("mdi-"))
+        self.assertEqual([item["nav_key"] for item in nav], ["dashboard"])
+        item = nav[0]
+        self.assertEqual(item["section"], "start")
+        self.assertEqual(item["permission"], "subscribe")
 
     def test_channels_section_and_permission_in_host_whitelist(self):
+        """v3：侧栏只保留一个网盘订阅仪表盘入口（section=start）。"""
         nav = _registration().get_sidebar_nav()
-        item = next(i for i in nav if i.get("nav_key") == "channels")
-        self.assertIn(item["section"], VALID_SECTIONS)
-        self.assertIn(item["permission"], VALID_PERMISSIONS)
+        self.assertEqual([item["nav_key"] for item in nav], ["dashboard"])
+        item = nav[0]
+        self.assertEqual(item["section"], "start")
+        self.assertEqual(item["permission"], "subscribe")
 
     def test_only_channels_entry_remains(self):
-        # 1.10.3：侧栏新增转存记录（history），与渠道管理同在 system 分组；
-        # 1.10.4：网盘整理（organize）导航已撤，侧栏只剩两项；
-        # 1.13.2：频道监控（tg-monitor）独立成导航，侧栏是三项；
-        # v1.29.7：整理队列（funnel）独立成导航，侧栏是四项；
-        # v1.31.0：重复扫描（duplicates）独立成导航，侧栏是五项；
-        # main/resource 仍不出现。
+        """v3：侧栏只保留一个网盘订阅仪表盘入口（section=start）。"""
         nav = _registration().get_sidebar_nav()
-        self.assertEqual(
-            [item["nav_key"] for item in nav],
-            ["channels", "tg-monitor", "history", "funnel", "duplicates"],
-        )
-        self.assertNotIn("main", {item["nav_key"] for item in nav})
-        self.assertNotIn("resource", {item["nav_key"] for item in nav})
+        self.assertEqual([item["nav_key"] for item in nav], ["dashboard"])
+        item = nav[0]
+        self.assertEqual(item["section"], "start")
+        self.assertEqual(item["permission"], "subscribe")
 
     def test_disabled_plugin_returns_empty(self):
         self.assertEqual(_registration(enabled=False).get_sidebar_nav(), [])

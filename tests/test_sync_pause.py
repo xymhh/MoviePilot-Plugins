@@ -41,7 +41,10 @@ if "app" not in sys.modules or not isinstance(sys.modules.get("app"), types.Modu
     sys.modules["app"] = app_module
 register_mock("app.core.config", settings=SimpleNamespace(DB_TIMEOUT=30))
 register_mock("app.log", logger=MagicMock())
-register_mock("app.core.cache", TTLCache=object)
+register_mock("app.core.cache", TTLCache=MagicMock)
+register_mock("app.core.metainfo", MetaInfo=object)
+register_mock("app.utils", StringUtils=object)
+register_mock("app.utils.string", StringUtils=object)
 
 _register_real_package("cloudsubscribex", _plugin_dir())
 _register_real_package("cloudsubscribex.core", _plugin_dir("core"))

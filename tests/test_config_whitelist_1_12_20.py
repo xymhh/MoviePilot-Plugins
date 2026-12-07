@@ -100,7 +100,7 @@ def _default_keys() -> set:
                         for key_node in value.keys:
                             if isinstance(key_node, ast.Constant):
                                 keys.add(key_node.value)
-    templates_path = os.path.join(PLUGIN_DIR, "utils", "notify_template.py")
+    templates_path = os.path.join(PLUGIN_DIR, "notify", "templates.py")
     tree = ast.parse(open(templates_path, encoding="utf-8").read())
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign):

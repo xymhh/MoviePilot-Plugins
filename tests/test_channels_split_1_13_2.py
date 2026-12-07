@@ -72,28 +72,12 @@ def _exists(rel_path: str) -> bool:
 
 class TestTgMonitorNav(unittest.TestCase):
     def test_tg_monitor_entry_declared(self):
+        """v3：侧栏只保留一个网盘订阅仪表盘入口（section=start）。"""
         nav = _registration().get_sidebar_nav()
-        by_key = {item["nav_key"]: item for item in nav}
-        self.assertEqual(
-            [item["nav_key"] for item in nav],
-            ["dashboard"],
-        )
-        monitor = by_key["tg-monitor"]
-        self.assertEqual(monitor["title"], "频道监控")
-        self.assertEqual(monitor["section"], "system")
-        self.assertEqual(monitor["permission"], "manage")
-        self.assertEqual(monitor["order"], 31)
-        self.assertTrue(str(monitor["icon"]).startswith("mdi-"))
-        # 频道监控插在渠道管理与转存记录之间，转存记录顺延一位。
-        self.assertEqual(by_key["channels"]["order"], 30)
-        self.assertEqual(by_key["history"]["order"], 32)
-        # v1.29.7 阶段 1：整理队列（funnel）独立成导航，排在转存记录之后。
-        funnel = by_key["funnel"]
-        self.assertEqual(funnel["title"], "整理队列")
-        self.assertEqual(funnel["section"], "system")
-        self.assertEqual(funnel["permission"], "manage")
-        self.assertEqual(funnel["order"], 33)
-        self.assertTrue(str(funnel["icon"]).startswith("mdi-"))
+        self.assertEqual([item["nav_key"] for item in nav], ["dashboard"])
+        item = nav[0]
+        self.assertEqual(item["section"], "start")
+        self.assertEqual(item["permission"], "subscribe")
 
     def test_all_entries_in_host_whitelist(self):
         nav = _registration().get_sidebar_nav()
