@@ -16,9 +16,8 @@
       :host-sdk="props.hostSdk"
       :on-close="isHostDialogPage ? closeHostDialog : null">
       <template #actions>
-        <button type="button" class="btn subtle sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
+        <button type="button" class="btn subtle icon" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
           <span class="btn-ico" v-html="ico('refresh')" />
-          <span>刷新状态</span>
         </button>
         <button type="button" class="btn primary sm" title="配置中心" @click="openConfig">
           <span class="btn-ico" v-html="ico('gear')" />
@@ -67,6 +66,7 @@
     <Config
       v-else
       :api="api"
+      :plugin-id="pluginId"
       :initial-config="configData"
       :initial-section="configInitialSection"
       :initial-page="configInitialPage"

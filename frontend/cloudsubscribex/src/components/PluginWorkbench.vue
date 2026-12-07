@@ -4,7 +4,9 @@
     → 内容区 → 底部 Dock（#footer，仅仪表盘页提供，in-flow 页脚）。
     顶栏只有“已启用”徽章（原型 H-1；“任务运行中”蓝徽章已删）。
     副标题与按钮按原型规格——副标题“点击任意状态或功能模块
-    即可直达对应配置分组”；刷新状态 subtle sm、配置中心 primary sm。 -->
+    即可直达对应配置分组”；刷新状态 subtle icon（纯图标按钮，无文字，
+    3.9.14：跟 115STRM 顶栏同款排法，标题左、操作右一行）、
+    配置中心 primary sm。 -->
   <!-- 3.9.13：配置中心不再是 v-dialog 弹窗——CsxWindow 与 Config
     同级页切换（v-if/v-else），Config 以 :page-mode="true" 整页渲染；
     工作台卸载期间 tabConfig/mainTab 等 setup 态留在父组件，返回即恢复。 -->
@@ -17,9 +19,8 @@
     :on-close="isHostDialogPage ? closeHostDialog : null"
     :class="['cloud-app-page']">
     <template #actions>
-      <button type="button" class="btn subtle sm" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
+      <button type="button" class="btn subtle icon" :disabled="dashboardRefreshing" title="刷新状态" @click="refreshDashboard">
         <span class="btn-ico" v-html="ico('refresh')" />
-        <span>刷新状态</span>
       </button>
       <button type="button" class="btn primary sm" title="配置中心" @click="openConfig">
         <span class="btn-ico" v-html="ico('gear')" />
@@ -366,6 +367,7 @@
   <Config
     v-else
     :api="api"
+    :plugin-id="pluginId"
     :initial-config="configData"
     :initial-section="configInitialSection"
     :initial-page="configInitialPage"

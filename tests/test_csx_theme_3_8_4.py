@@ -266,11 +266,11 @@ class TestVersion384Consistent(unittest.TestCase):
         # 值与发版说明键改为 3.8.6；断言词改为 3.8.6 说明里实际有的词。
         # 3.9.7：值翻到 3.9.7；发版说明键仍取 v3.8.6（词“搜索顺序”在内）。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.13"', version_py)
+        self.assertIn('VERSION = "3.9.14"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.13")
+        self.assertEqual(entry["version"], "3.9.14")
         notes = entry["history"]["v3.8.6"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         self.assertIn("搜索顺序", notes)

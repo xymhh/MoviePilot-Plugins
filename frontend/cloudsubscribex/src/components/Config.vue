@@ -92,7 +92,7 @@
                 <SearchChannelsPage
                   v-if="currentSection?.value === 'subscribe-sync' && configSubView === 'channels'"
                   :api="api"
-                  :plugin-id="pluginId"
+                  :plugin-id="resolvedPluginId"
                   :config="config"
                   :options="options"
                   :section="currentSection"
@@ -124,7 +124,7 @@
                 <DownloadTransferPage
                   v-else-if="currentSection?.value === 'subscribe-sync' && configSubView === 'transfer'"
                   :api="api"
-                  :plugin-id="pluginId"
+                  :plugin-id="resolvedPluginId"
                   :config="config"
                   :options="options"
                   :section="tabDownloadSection"
@@ -152,18 +152,18 @@
                 <template v-else-if="currentSection?.value === 'strm-gen' && configSubView === 'clean'">
                   <ShareCleanupSection
                     :api="api"
-                    :plugin-id="pluginId"
+                    :plugin-id="resolvedPluginId"
                     :config="config"
                     @scan-cleanup="shareCleanerRef?.runScan()"
                     @execute-cleanup="shareCleanerRef?.runExecute()">
-                    <ShareStrmCleaner ref="shareCleanerRef" :api="api" :plugin-id="pluginId" />
+                    <ShareStrmCleaner ref="shareCleanerRef" :api="api" :plugin-id="resolvedPluginId" />
                   </ShareCleanupSection>
                 </template>
                 <!-- 3.9.7 P1-11：系统配置·缓存清理子页（banner + 4 卡片）。 -->
                 <CacheCleanupSection
                   v-else-if="currentSection?.value === 'system' && configSubView === 'cache'"
                   :api="api"
-                  :plugin-id="pluginId"
+                  :plugin-id="resolvedPluginId"
                   @notify="notify" />
                 <ConfigSection
                   v-else-if="currentSection?.value === 'subscribe-sync' && (configSubView === 'manage' || configSubView === 'rank')"
@@ -293,7 +293,7 @@
     </div>
     <!-- 3.8.1：智能体检弹窗（DoctorDialog，复用 DriveTab 的 DoctorPanel，
       打开即自动体检；此前未在设置页挂载）。 -->
-    <DoctorDialog v-model="doctorVisible" :api="api" :plugin-id="pluginId || 'CloudSubscribeX'" />
+    <DoctorDialog v-model="doctorVisible" :api="api" :plugin-id="resolvedPluginId" />
     <!-- 3.9.13：脏守卫确认（115STRM pendingExitEvent 同款最小版）——
       退出时有未保存修改先拦下；保存并退出（save() 成功才退出，失败
       留页）或放弃修改退出；取消则留在页内。 -->
@@ -308,7 +308,7 @@
         放弃修改并退出
       </button>
     </ConfirmDialog>
-    <QrCodeDialog v-show="qrVisible" v-model="qrVisible" :api="api" :provider="qrProvider" :plugin-id="pluginId || sourcePluginId || 'CloudSubscribeX'" @success="handleQrSuccess" />
+    <QrCodeDialog v-show="qrVisible" v-model="qrVisible" :api="api" :provider="qrProvider" :plugin-id="resolvedPluginId" @success="handleQrSuccess" />
     <DirectoryDialog
       v-show="directoryVisible"
       v-model="directoryVisible"
@@ -436,6 +436,12 @@ const configRootRef = ref(null);
 useCsxHostTheme(configRootRef, props.hostSdk);
 const api = props.api
 
+// 3.9.14：插件 id 集中解析——页模式两处挂载（工作台/独立仪表盘）不传
+// plugin-id，prop 默认 ""；此前模板把裸 pluginId 直传给子组件，
+// ShareStrmCleaner 据此拼出 plugin//share_cleanup/...，宿主回 404
+// 弹全局红 toast（真机 3 次复现）。模板只传解析值，不再传裸 prop。
+const resolvedPluginId = computed(() => props.pluginId || props.sourcePluginId || "CloudSubscribeX")
+
 const pluginDetail = ref(null);
 
 /** 将 raw.githubusercontent.com 插件地址转换为可访问的 GitHub 项目主页（对齐 MoviePilot 平台 PluginCard.vue 逻辑） */
@@ -480,29 +486,15 @@ async function fetchMarketPlugin(pluginId) {
 }
 
 async function fetchInstalledPluginDetail() {
-  const currentPluginId = props.pluginId || props.sourcePluginId || "CloudSubscribeX";
-  let detail = null;
-  try {
-    const historyRes = await props.api.get(`plugin/history/${currentPluginId}`, {
-      params: {force: false},
-    });
-    const historyPlugin = historyRes?.data || historyRes;
-    if (historyPlugin && typeof historyPlugin === "object") {
-      detail = historyPlugin;
-    }
-  } catch (error) {
-    // 忽略未安装或获取异常
-  }
-
-  if (!hasRemoteRepoUrl(detail)) {
-    const marketPlugin = await fetchMarketPlugin(currentPluginId);
-    if (marketPlugin) {
-      detail = {...(detail || {}), ...marketPlugin};
-    }
-  }
-
-  if (detail) {
-    pluginDetail.value = detail;
+  const currentPluginId = resolvedPluginId.value;
+  // 3.9.14：不再调宿主 GET plugin/history/{id}——该端点按宿主文档对未识别
+  // 的插件回 404（unknown plugins return 404），而宿主 Api 拦截器会把任何
+  // 失败请求都弹成全局红 toast（本地 try/catch 拦不住），进配置中心即触发，
+  // 就是 3.9.9 起未定位的那枚“Not Found”。本函数要的详情（版本/作者/仓库
+  // 地址）市场列表同一份就有，直接走市场列表，不再经过 history。
+  const marketPlugin = await fetchMarketPlugin(currentPluginId);
+  if (marketPlugin) {
+    pluginDetail.value = marketPlugin;
   }
 }
 
