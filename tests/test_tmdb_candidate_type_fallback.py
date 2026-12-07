@@ -136,6 +136,27 @@ register_module(
     validate_proxy_address=MagicMock(),
 )
 
+
+# v3：search/service.py 会导入多个 provider 服务；测试只关心类型兜底，统一补桩。
+for _mod_name, _attrs in {
+    "cloudsubscribex.search.dian115": ("Dian115SearchService",),
+    "cloudsubscribex.search.hdhaven": ("HDHavenSearchService",),
+    "cloudsubscribex.search.hdhive": ("HDHiveSearchService",),
+    "cloudsubscribex.search.pansou": ("PanSouSearchService",),
+    "cloudsubscribex.search.registry": ("create_search_registry",),
+    "cloudsubscribex.search.scanner": ("SearchSourceRegistry",),
+    "cloudsubscribex.search.http_client": ("RequestGateCooldown",),
+    "cloudsubscribex.search.mikan.service": ("filter_fansubs",),
+}.items():
+    _module = sys.modules.get(_mod_name)
+    if _module is None:
+        import types as _types
+        _module = _types.ModuleType(_mod_name)
+        sys.modules[_mod_name] = _module
+    for _attr in _attrs:
+        if not hasattr(_module, _attr):
+            setattr(_module, _attr, MagicMock())
+
 search_api_module = load_module(
     "cloudsubscribex.core.api.search",
     "plugins.v3/cloudsubscribex/core/api/search.py",

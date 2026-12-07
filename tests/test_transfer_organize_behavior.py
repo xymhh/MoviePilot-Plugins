@@ -369,6 +369,7 @@ class TestSyncHandlerEpisodeBatchTransfer(unittest.TestCase):
             "result_file_name": "玫瑰战争 S01E24.mp4",
         }]
         self.handler._cross_transfer_manager = manager
+        self.handler._transfer_service = manager
         self.handler._mp_organize_enabled = lambda: True
         self.handler.trigger_mp_organize = MagicMock(return_value=(
             False,
@@ -881,6 +882,7 @@ class TestSyncHandlerCrossDownloadOrganize(unittest.TestCase):
     def _run_transfer(self, completed):
         self.manager = _FakeCrossManager(completed)
         self.handler._cross_transfer_manager = self.manager
+        self.handler._transfer_service = self.manager
         file_item = {
             "id": "fid1", "name": "S01E01.mkv", "size": 12345,
             "sha1": "ABC", "md5": "DEF",
