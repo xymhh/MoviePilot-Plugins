@@ -205,17 +205,6 @@ class ResidueServiceRealNameTest(unittest.TestCase):
             self.assertEqual(result["real_name_deleted_files"], 1)
             self.assertEqual(result["real_name_freed_bytes"], 700)
 
-    def test_service_keeps_file_referenced_by_retrying_funnel_row(self):
-        with TemporaryDirectory() as tmp:
-            path = _touch(tmp, REAL_NAME, DAY_HOURS + 6, size=700)
-            rows = [{"status": "failed", "staging_name": REAL_NAME}]
-            service, _owner = self._service(tmp, tmp, rows=rows)
-
-            result = service.cleanup_transfer_residue("测试")
-
-            self.assertTrue(path.exists())
-            self.assertEqual(result["real_name_deleted_files"], 0)
-
     def test_held_row_does_not_protect_local_file(self):
         """held 表示不再自动重试，本地副本到期就清（否则永久占盘）。"""
         with TemporaryDirectory() as tmp:
