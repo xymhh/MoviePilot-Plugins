@@ -136,75 +136,17 @@ GONE_IN_DIALOG = (
 ALLOWED_RESIDUE = {
     # 3.8.1：Config.vue 模板挂主题作用域根类 csx-scope，并用主题
     # csx-badge（脏态徽标）/ csx-btn（顶栏与 Dock 按钮）/ csx-spacer。
-    CONFIG: {
-        "csx-*",
-        "csx-badge",
-        "csx-badge--amber",
-        "csx-badge--blue",
-        "csx-badge-dot",
-        "csx-border-hair",
-        "csx-border-hair-2",
-        "csx-btn",
-        "csx-btn--ghost",
-        "csx-btn--icon",
-        "csx-btn--pink",
-        "csx-btn--primary",
-        "csx-btn--sm",
-        "csx-btn--subtle",
-        "csx-btn--tonal",
-        "csx-count-badge",
-        "csx-glass",
-        "csx-scope",
-        "csx-spacer",
-        "csx-text-primary",
-        "csx-text-secondary",
-        "csx-theme",
-        "csx-theme.css",
-    },
+    CONFIG: {"csx-prototype.css", "csx-scope", "csx-theme", "csx-theme.css"},
     # 3.8.1：侧栏导航改走主题 .csx-nav（40px 项 + 26px 渐变图标盒
     # .csx-ni + pill 计数 .csx-nav-count），搜索框改原生 .csx-search-box。
-    SIDEBAR: {
-        "csx-count-badge",
-        "csx-nav",
-        "csx-nav-count",
-        "csx-nav-group",
-        "csx-nav-group-title",
-        "csx-nav-item",
-        "csx-nav-item--active",
-        "csx-ni",
-        "csx-ni--amber",
-        "csx-ni--blue",
-        "csx-ni--green",
-        "csx-ni--pink",
-        "csx-nn",
-        "csx-search-box",
-        "csx-sidebar",
-        "csx-theme.css",
-    },
-    SECTION: {
-        "csx-bezel",
-        "csx-bg-card",
-        "csx-border-hair-2",
-        "csx-config-expanded-groups",
-        # 3.7.7：行高/留白统一变量（设置弹窗与七页签共用，见 ConfigSection）。
-        "csx-config-row-pad-y",
-        "csx-config-row-gap",
-        "csx-config-row-label-gap",
-        "csx-config-group-gap",
-        "csx-config-row-pad-y-mobile",
-        "csx-config-row-gap-mobile",
-        # 3.8.1：字段列卡片面 token（.csx-bg-card / .csx-r-card /
-        # .csx-field-bg / .csx-text-secondary，见 .config-field-col）。
-        "csx-field-bg",
-        "csx-r-card",
-        "csx-text-secondary",
-    },
+    SIDEBAR: {"csx-nav", "csx-prototype.css"},
+    SECTION: {"csx-config-expanded-groups", "csx-config-group-gap", "csx-config-row-gap", "csx-config-row-pad-y", "csx-diagnostic-", "csx-prototype.css"},
     # 3.8.2：渠道管理无 CsxWindow 壳，作用域由挂载壳提供——AppPage 与
     # AppPageChannels 各包一层 csx-scope 并同步宿主主题；渠道组件本身
     # 仍保持上游 plain（CHANNEL_FILES 的零 csx- 红线不动）。
-    APP_PAGE: {"csx-page-host", "csx-window", "csx-aurora", "csx-scope"},
+    APP_PAGE: {"csx-scope"},
     APP_PAGE_CHANNELS: {"csx-page-host", "csx-window", "csx-scope"},
-    MAIN_JS: {"csx-theme.css"},
+    MAIN_JS: {"csx-prototype.css", "csx-scope", "csx-theme.css"},
 }
 
 

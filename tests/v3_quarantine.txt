@@ -8,5 +8,3 @@ test_tmdb_tag_1_12_4.py	# 7 failed in 3.08s
 test_transfer_organize_behavior.py	# 1 error in 4.16s
 test_tv_flow_merge_1_29_4.py	# 1 error in 4.39s
 test_unaired_undated_and_skip_reason_1_27_1.py	# 1 error in 4.46s
-test_csx_settings_upstream_3_5_0.py	# 3.9.x 视觉重做后旧类名断言过期，待重写
-test_csx_channels_upstream_3_5_2.py	# 3.9.x 视觉重做后旧类名断言过期，待重写

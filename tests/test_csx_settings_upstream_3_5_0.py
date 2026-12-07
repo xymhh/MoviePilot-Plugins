@@ -157,35 +157,9 @@ class TestNoSelfStyledClasses(unittest.TestCase):
         # test_csx_channels_upstream_3_5_2.ALLOWED_RESIDUE），白名单
         # 之外的自研类名仍不得出现；模板类名集合按实测值钉死。
         expected = {
-            CONFIG_VUE: {
-                "csx-badge",
-                "csx-badge--amber",
-                "csx-badge--blue",
-                "csx-badge-dot",
-                "csx-btn",
-                "csx-btn--ghost",
-                "csx-btn--icon",
-                "csx-btn--pink",
-                "csx-btn--primary",
-                "csx-btn--sm",
-                "csx-btn--subtle",
-                "csx-btn--tonal",
-                "csx-scope",
-                "csx-spacer",
-            },
-            SIDEBAR_VUE: {
-                "csx-nav",
-                "csx-nav-count",
-                "csx-nav-group",
-                "csx-nav-group-title",
-                "csx-nav-item",
-                "csx-nav-item--active",
-                "csx-ni",
-                "csx-nn",
-                "csx-search-box",
-                "csx-sidebar",
-            },
-            SECTION_VUE: {"csx-bezel"},
+            CONFIG_VUE: {"csx-prototype", "csx-scope"},
+            SIDEBAR_VUE: {"csx-nav"},
+            SECTION_VUE: {"csx-prototype"},
         }
         for path, allowed in expected.items():
             template = _template(path)
