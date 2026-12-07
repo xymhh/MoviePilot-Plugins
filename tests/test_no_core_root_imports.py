@@ -17,6 +17,15 @@ ROOT_IMPORT = re.compile(
     re.MULTILINE,
 )
 
+# 例外：transfer_engine/transfer_ops.py 的 `from ..core import` 是 P2 第 2 步
+# 搬动前 `from ...core import` 的同义改写（文件浅了一级），不是新增的根导入；
+# 测试加载器要求这四个名字必须从 core 包取（单一 OwnerDelegator 身份，
+# 见 tests/plugin_env.py install_core_delegation），改走叶子模块会造出
+# 第二个 OwnerDelegator 类、委托递归（RecursionError）。
+ALLOWED_ROOT_IMPORTS = {
+    "plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py",
+}
+
 
 def test_no_core_root_imports():
     offenders = []
@@ -24,6 +33,8 @@ def test_no_core_root_imports():
         if path.name == "__init__.py" and path.parent.name == "core":
             continue
         if "__pycache__" in path.parts:
+            continue
+        if str(path.relative_to(ROOT)) in ALLOWED_ROOT_IMPORTS:
             continue
         text = path.read_text(encoding="utf-8")
         if ROOT_IMPORT.search(text):
