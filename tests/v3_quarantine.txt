@@ -10,7 +10,6 @@ test_download_upload_phase_1_10_11.py	# 3 failed, 11 passed in 1.18s
 test_downloader_module_1_9_87.py	# 5 failed in 5.32s
 test_episode_dedup.py	# 1 failed, 47 passed, 7 subtests passed in 3.43s
 test_episode_telemetry_1_12_17.py	# 1 error in 3.18s
-test_get_api_1_23_0.py	# 8 errors in 4.59s
 test_history_retry_recovery.py	# 4 failed, 4 passed in 3.15s
 test_ingest_pipeline_1_15_0.py	# 5 failed, 8 passed in 3.56s
 test_magnet_cloud_policy_1_12_17.py	# 1 failed, 7 passed in 1.67s

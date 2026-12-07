@@ -146,7 +146,6 @@ ALLOWLIST = {
     # v1.23.0 前端总览统计卡片已删，不再拉取；接口保留供失败记录页后续
     # 统计与后端测试调用（test_slim_history_page_retry_e2e_1_13_3 直接调
     # api_vue_history_summary）。
-    ("/history/summary", "GET"): "v1.23.0 总览统计卡片已删，前端零调用；接口保留",
     # 媒体库洗版入口已随前端收敛删除（ManualResourceDialog 注释）；接口保留
     # 供后续恢复或手动调用。
     ("/history/upgrade", "POST"): "洗版入口已删，前端零调用；接口保留",
@@ -168,12 +167,6 @@ ALLOWLIST = {
     # 3.7.5：失败记录删除，前端不再调 6 条 /history/* 与 /page_data
     # （/sync/pause 仍在工作台调用，不进 ALLOWLIST）；v2 接口保留。
     ("/page_data", "GET"): "3.7.5 失败记录删除，前端零调用；v2 接口保留供 CLI history/progress 命令",
-    ("/history/clear", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
-    ("/history/delete", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
-    ("/history/delete_batch", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
-    ("/history/retry", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
-    ("/history/retry_batch", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
-    ("/history/mark_success", "POST"): "3.7.5 失败记录删除，前端零调用；v2 接口保留",
     ("/tg/status", "GET"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",
     ("/tg/items", "GET"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",
     ("/tg/scan", "POST"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",
@@ -185,25 +178,21 @@ ALLOWLIST = {
     ("/tg/login/start", "POST"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",
     ("/tg/login/code", "POST"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",
     ("/tg/logout", "POST"): "3.1.5 频道监控页已删，前端零调用；v2 接口保留",
-    ("/funnel/rows", "GET"): "3.1.5 整理队列页已删，前端零调用；v2 接口保留",
-    ("/funnel/status", "GET"): "3.1.5 整理队列页已删，前端零调用；v2 接口保留",
-    ("/funnel/run", "POST"): "3.1.5 整理队列页已删，前端零调用；v2 接口保留",
-    ("/funnel/stop", "POST"): "3.1.5 整理队列页已删，前端零调用；v2 接口保留",
-    ("/funnel/requeue", "POST"): "3.1.5 整理队列页已删，前端零调用；v2 接口保留",
-    ("/funnel/delete", "POST"): "3.1.5 整理队列页已删，前端零调用；v2 接口保留",
-    ("/funnel/delete-old-version", "POST"): "3.1.5 整理队列页已删，前端零调用；v2 接口保留",
-    ("/funnel/rounds", "GET"): "3.1.5 整理队列页已删，前端零调用；v2 接口保留",
-    ("/funnel/scan", "POST"): "3.1.5 整理队列页已删，前端零调用；v2 接口保留",
-    ("/funnel/claim", "POST"): "3.1.5 整理队列页已删，前端零调用；v2 接口保留",
-    ("/funnel/delete-orphan", "POST"): "3.1.5 整理队列页已删，前端零调用；v2 接口保留",
-    ("/duplicates/scan", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
-    ("/duplicates/enrich", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
-    ("/duplicates/delete", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
-    ("/duplicates/delete-batch", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
-    ("/duplicates/save-state", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
-    ("/duplicates/load-state", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
-    ("/recyclebin/list", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
-    ("/recyclebin/revert", "POST"): "3.1.5 重复扫描页已删，前端零调用；v2 接口保留",
+
+    # v3 收敛后保留的手动/诊断接口：前端无按钮，供 CLI 与手动调用。
+    ("/organize/cleanup", "POST"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/organize/history", "POST"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/organize/scan", "POST"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/organize/status", "POST"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/organize/stop", "POST"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/share_cleanup/cancel", "POST"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/share_cleanup/execute", "POST"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/share_cleanup/last_summary", "GET"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/share_cleanup/missing_media", "GET"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/share_cleanup/pending", "GET"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/share_cleanup/scan", "POST"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/strm/increment", "POST"): "v3 前端未接入，保留供手动/诊断调用",
+    ("/telemetry/status", "GET"): "v3 前端未接入，保留供手动/诊断调用",
 }
 
 # V3-only 路由：V3 前端调用、注册在 V3 注册表
@@ -241,8 +230,8 @@ V3_ONLY_CALLED = {
 # 恢复”卡片调用，不进 ALLOWLIST）。
 # v1.35.4 加 2 条运维路由（/organize/staging POST + /organize/staging/status GET，
 # 两者都在 ALLOWLIST 里写明「前端暂未接入」）。
-EXPECTED_REGISTERED_ENTRIES = 99
-EXPECTED_REGISTERED_PAIRS = 100
+EXPECTED_REGISTERED_ENTRIES = 89
+EXPECTED_REGISTERED_PAIRS = 90
 
 # 第 5 项：7 个服务层方法的新签名（去掉 apikey 后的剩余参数名）。
 SERVICE_METHOD_PARAMS = {
@@ -279,9 +268,11 @@ _REAL_MODULES = (
     ("cloudsubscribex.core.api.page", "plugins.v3/cloudsubscribex/core/api/page.py"),
     ("cloudsubscribex.core.api.account", "plugins.v3/cloudsubscribex/core/api/account.py"),
     ("cloudsubscribex.core.api.doctor", "plugins.v3/cloudsubscribex/core/api/doctor.py"),
+    ("cloudsubscribex.core.api.diagnostic", "plugins.v3/cloudsubscribex/core/api/diagnostic.py"),
+    ("cloudsubscribex.core.api.share_cleanup", "plugins.v3/cloudsubscribex/core/api/share_cleanup.py"),
     ("cloudsubscribex.core.api.duplicate", "plugins.v3/cloudsubscribex/core/api/duplicate.py"),
     ("cloudsubscribex.core.api.qrcode", "plugins.v3/cloudsubscribex/core/api/qrcode.py"),
-    ("cloudsubscribex.core.api.redirect", "plugins.v3/cloudsubscribex/emby/redirect.py"),
+    ("cloudsubscribex.emby.redirect", "plugins.v3/cloudsubscribex/emby/redirect.py"),
     ("cloudsubscribex.core.api.channels", "plugins.v3/cloudsubscribex/core/api/channels.py"),
     ("cloudsubscribex.core.api.checkin", "plugins.v3/cloudsubscribex/core/api/checkin.py"),
     ("cloudsubscribex.core.api.config", "plugins.v3/cloudsubscribex/core/api/config.py"),
@@ -289,9 +280,6 @@ _REAL_MODULES = (
     ("cloudsubscribex.core.api.sync", "plugins.v3/cloudsubscribex/core/api/sync.py"),
     ("cloudsubscribex.core.api.search", "plugins.v3/cloudsubscribex/core/api/search.py"),
     ("cloudsubscribex.core.api.tg", "plugins.v3/cloudsubscribex/core/api/tg.py"),
-    ("cloudsubscribex.core.api.funnel", "plugins.v3/cloudsubscribex/core/api/funnel.py"),
-    ("cloudsubscribex.core.api.strm_duplicates", "plugins.v3/cloudsubscribex/core/api/strm_duplicates.py"),
-    ("cloudsubscribex.core.api.recyclebin_restore", "plugins.v3/cloudsubscribex/core/api/recyclebin_restore.py"),
     ("cloudsubscribex.core.api.runtime", "plugins.v3/cloudsubscribex/core/api/runtime.py"),
     ("cloudsubscribex.core.api.registration", "plugins.v3/cloudsubscribex/core/api/registration.py"),
 )
@@ -301,6 +289,8 @@ _REAL_MODULES = (
 _COMPONENT_MODULE_CLASSES = (
     ("cloudsubscribex.core.api.page", "PageApi"),
     ("cloudsubscribex.core.api.doctor", "DoctorApi"),
+    ("cloudsubscribex.core.api.diagnostic", "DiagnosticApi"),
+    ("cloudsubscribex.core.api.share_cleanup", "ShareCleanupApi"),
     ("cloudsubscribex.core.api.account", "AccountApi"),
     ("cloudsubscribex.core.api.channels", "ChannelsApi"),
     ("cloudsubscribex.core.api.search", "SearchApi"),
@@ -310,12 +300,9 @@ _COMPONENT_MODULE_CLASSES = (
     ("cloudsubscribex.core.api.runtime", "RuntimeApi"),
     ("cloudsubscribex.core.api.media_library", "MediaLibraryApi"),
     ("cloudsubscribex.core.api.qrcode", "QRCodeService"),
-    ("cloudsubscribex.core.api.redirect", "RedirectApi"),
+    ("cloudsubscribex.emby.redirect", "RedirectApi"),
     ("cloudsubscribex.core.api.duplicate", "DuplicateApi"),
     ("cloudsubscribex.core.api.tg", "TgMonitorApi"),
-    ("cloudsubscribex.core.api.funnel", "FunnelApi"),
-    ("cloudsubscribex.core.api.strm_duplicates", "StrmDuplicatesApi"),
-    ("cloudsubscribex.core.api.recyclebin_restore", "RecyclebinRestoreApi"),
     ("cloudsubscribex.core.services.runtime", "SyncRuntimeService"),
     ("cloudsubscribex.core.services.offline", "OfflineTaskService"),
     ("cloudsubscribex.core.services.platform", "PlatformIntegrationService"),
@@ -394,7 +381,7 @@ def _load_real_api_modules():
         "app.db.models.subscribe", "app.db.models.mediaserver",
         "app.chain", "app.chain.download", "app.chain.media",
         "app.chain.subscribe", "app.chain.mediaserver",
-        "app.helper", "app.helper.mediaserver", "app.application",
+        "app.helper", "app.helper.mediaserver", "app.helper.browser", "app.application",
         "app.application.mediaserver", "app.adapters",
         "app.modules", "app.modules.filemanager",
         "app.modules.filemanager.transhandler",
