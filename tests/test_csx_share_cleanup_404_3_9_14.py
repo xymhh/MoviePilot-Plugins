@@ -226,7 +226,10 @@ class MountedRoutesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             script = os.path.join(tmp, "mount_repro.py")
             with open(script, "w", encoding="utf-8") as handle:
-                handle.write(_MOUNT_REPRO)
+                handle.write(_MOUNT_REPRO.replace(
+                    'REPO = os.path.expanduser("~/workspace/moviepilot-plugins")',
+                    f"REPO = {REPO_ROOT!r}",
+                ))
             result = subprocess.run(
                 [sys.executable, script],
                 capture_output=True,
