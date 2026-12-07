@@ -18,6 +18,7 @@
 
 import datetime
 import logging
+from contextlib import ExitStack, contextmanager
 import os
 import sys
 import unittest
@@ -92,8 +93,28 @@ def _patch_postprocess_logger(service, name):
     """
     # 从类上取（不用实例属性：个别用例会把该方法 stub 成普通函数，
     # 实例属性就不再是绑定方法；类属性一定是定义它的那个旧版函数）。
-    globs = type(service)._organize_and_finalize_single_item.__globals__
-    return patch.dict(globs, {"logger": _real_logger(name)})
+    @contextmanager
+    def _patch():
+        with ExitStack() as stack:
+            seen = set()
+            for method_name in (
+                "_organize_and_finalize_single_item",
+                "_write_terminal_state",
+                "_reconcile_pending_state",
+                "_finalize_failure",
+                "_commit_mp_organize_success",
+            ):
+                method = getattr(type(service), method_name, None)
+                globs = getattr(method, "__globals__", None)
+                if globs is None or id(globs) in seen:
+                    continue
+                seen.add(id(globs))
+                stack.enter_context(
+                    patch.dict(globs, {"logger": _real_logger(name)})
+                )
+            yield
+
+    return _patch()
 
 
 class _FakeOfflineService:
