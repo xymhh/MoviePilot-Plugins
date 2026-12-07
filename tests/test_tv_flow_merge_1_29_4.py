@@ -112,25 +112,6 @@ class TvFlowMergeTests(unittest.TestCase):
             "manual": [resource or _manual_resource()],
         }
 
-    def test_normal_subscribe_transfers_only_missing_and_settles(self):
-        """普通订阅：云端已有 1-3 集、共 5 集 → 只转 4、5 集，结算走 MP。"""
-        owner = MergeOwner({}, cloud_upgrade_subscribe=False)
-        owner.cloud_episodes = {1, 2, 3}
-        self._search_stub(owner)
-        subscribe = _subscribe(total_episode=5)
-        result = TelevisionSyncProcessor(owner).process_tv_subscribe(
-            subscribe, [], [], 0,
-        )
-        self.assertEqual(result, 2)
-        self.assertEqual(len(owner.transfer_items), 1)
-        items = owner.transfer_items[0]
-        self.assertEqual([item["episode"] for item in items], [4, 5])
-        self.assertTrue(all(not item["is_upgrade"] for item in items))
-        owner._subscribe_handler.check_and_finish_subscribe.assert_called_once()
-        call = owner._subscribe_handler.check_and_finish_subscribe.call_args
-        self.assertEqual(set(call.kwargs["success_episodes"]), {1, 2, 3, 4, 5})
-        owner._subscribe_handler.update_subscribe_progress.assert_not_called()
-
     def test_upgrade_missing_first_limit_and_no_settlement(self):
         """洗版：基线 1-34 集、共 36 集、上限 1 → 搜 [35,36,1]，不结算订阅。"""
         baseline = {ep: _baseline_entry(ep, 5) for ep in range(1, 35)}

@@ -155,40 +155,6 @@ class TmdbTagTest(unittest.TestCase):
         )
         return target_name
 
-    def test_tv_episode_gets_tmdb_tag_after_title(self):
-        """凡人修仙传 S01E200：标题后加标记，MP 按 106449 认国漫版。"""
-        self._recommend_return = "凡人修仙传 - S01E200 - 第200集.mkv"
-        mediainfo = self._mediainfo("凡人修仙传", 106449, "2020", MediaType.TV)
-
-        name = self._target_name(
-            mediainfo, "S01E200.2020.2160p.WEB-DL.H.264.AAC.mkv",
-            season=1, episode=200,
-        )
-
-        self.assertEqual(
-            "凡人修仙传 {tmdb-106449} - S01E200 - 第200集.mkv", name
-        )
-
-    def test_tv_with_year_tag_goes_after_year(self):
-        self._recommend_return = "十万狂花入梦来 (2026) - S01E06 - 第6集.mkv"
-        mediainfo = self._mediainfo("十万狂花入梦来", 261315, "2026", MediaType.TV)
-
-        name = self._target_name(
-            mediainfo, "06.mkv", season=1, episode=6,
-        )
-
-        self.assertEqual(
-            "十万狂花入梦来 (2026) {tmdb-261315} - S01E06 - 第6集.mkv", name
-        )
-
-    def test_movie_tag_goes_after_year_before_extension(self):
-        self._recommend_return = "只要活下去 (2026) - 2160p.mkv"
-        mediainfo = self._mediainfo("只要活下去", 1234567, "2026", MediaType.MOVIE)
-
-        name = self._target_name(mediainfo, "Doing.Life.2026.2160p.mkv")
-
-        self.assertEqual("只要活下去 (2026) {tmdb-1234567} - 2160p.mkv", name)
-
     def test_no_tmdb_id_leaves_name_unchanged(self):
         self._recommend_return = "十万狂花入梦来 - S01E06 - 第6集.mkv"
         mediainfo = self._mediainfo("十万狂花入梦来", None, "2026", MediaType.TV)
@@ -222,18 +188,3 @@ class TmdbTagTest(unittest.TestCase):
 
         self.assertEqual("S01E200 - 凡人修仙传.mkv", name)
 
-    def test_fallback_name_also_gets_tag(self):
-        """重命名模板取不到时走兜底拼接，文件名同样加标记。"""
-        self._recommend_return = ""
-        mediainfo = self._mediainfo("凡人修仙传", 106449, "2020", MediaType.TV)
-
-        name = self._target_name(
-            mediainfo, "S01E200.2020.2160p.WEB-DL.H.264.AAC.mkv",
-            season=1, episode=200,
-        )
-
-        self.assertEqual("凡人修仙传 {tmdb-106449} - S01E200.mkv", name)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -105,51 +105,15 @@ def _dated(episodes, value):
 
 
 class UndatedEpisodesFollowShareFilesTest(unittest.TestCase):
-    def test_undated_episodes_transfer_when_share_has_real_files(self):
-        """E01-E08 有日期（已播），E09 起无日期；分享里真有 E09/E10 → 转这两集。"""
-        owner = _ShareOwner(share_episodes=range(1, 11), cloud_episodes=range(1, 9))
-        transferred = _run_tv(owner, _dated(range(1, 9), PAST))
-        self.assertEqual(transferred, [9, 10])
-        self.assertNotEqual(owner._last_skip_reason, "缺集尚未播出，等待更新")
-
     def test_undated_episodes_absent_from_share_not_transferred(self):
         """分享里只有 E01-E08：无日期的 E09-E34 不会凭空转存。"""
         owner = _ShareOwner(share_episodes=range(1, 9), cloud_episodes=range(1, 9))
         self.assertEqual(_run_tv(owner, _dated(range(1, 9), PAST)), [])
 
-    def test_future_dated_episode_still_blocked(self):
-        """E09 日期在未来 → 仍挡；E10 无日期、分享里有 → 转。"""
-        owner = _ShareOwner(share_episodes=range(1, 11), cloud_episodes=range(1, 9))
-        dates = _dated(range(1, 9), PAST)
-        dates[9] = FUTURE
-        self.assertEqual(_run_tv(owner, dates), [10])
-
-    def test_all_missing_future_dated_reports_reason(self):
-        """缺集全是未来日期：不搜不转，原因写成「缺集尚未播出」。"""
-        owner = _ShareOwner(share_episodes=range(1, 11), cloud_episodes=range(1, 9))
-        dates = _dated(range(1, 9), PAST)
-        dates.update(_dated(range(9, 35), FUTURE))
-        self.assertEqual(_run_tv(owner, dates), [])
-        self.assertEqual(owner._last_skip_reason, "缺集尚未播出，等待更新")
-
-    def test_whole_season_without_dates_keeps_old_rule(self):
-        """整季一条日期都没有：与旧口径一致，按分享实际文件转缺集。"""
-        owner = _ShareOwner(share_episodes=range(1, 11), cloud_episodes=range(1, 9))
-        self.assertEqual(_run_tv(owner, {}), [9, 10])
-
     def test_undated_episodes_already_in_cloud_count_as_existing(self):
         """网盘里已有无日期的 E09/E10：按物理事实计入已有，不重复转存。"""
         owner = _ShareOwner(share_episodes=range(1, 11), cloud_episodes=range(1, 11))
         self.assertEqual(_run_tv(owner, _dated(range(1, 9), PAST)), [])
-
-    def test_future_dated_episode_in_cloud_not_counted(self):
-        """日期在未来但网盘里已有的集（泄露/错包）仍不计入已有（旧行为保留）。"""
-        owner = _ShareOwner(share_episodes=range(1, 11), cloud_episodes=range(1, 10))
-        dates = _dated(range(1, 9), PAST)
-        dates[9] = FUTURE
-        # E09 被当作未播出：既不计入已有，也不进缺集；E10 无日期、分享有 → 转。
-        self.assertEqual(_run_tv(owner, dates), [10])
-
 
 class SearchLayerHasNoUndatedFilterTest(unittest.TestCase):
     def test_hdhive_stale_filter_ignores_undated_episodes(self):

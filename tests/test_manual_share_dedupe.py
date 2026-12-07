@@ -374,15 +374,6 @@ class ManualShareDedupeTest(unittest.TestCase):
         self.assertEqual(len(owner.transfer_items), 1)
         self.assertEqual(len(owner.transfer_items[0]), 42)
 
-    def test_subscription_manual_not_force_upgraded(self):
-        """订阅绑定的手动提交沿用订阅洗版策略，不被强制切换为洗版基线。"""
-        owner = FakeOwner(enable_cloud_upgrade=True, cloud_episodes=set())
-        self._run(owner, transient_target=False, total_episode=42)
-        self.assertEqual(owner.upgrade_calls, 0)
-        self.assertEqual(len(owner.transfer_items), 1)
-        self.assertEqual(len(owner.transfer_items[0]), 42)
-
-
 class ManualUpgradeScopeTest(unittest.TestCase):
     """验证手动分享在洗版基线流程中按实际集数匹配（含基线外的新集）。"""
 

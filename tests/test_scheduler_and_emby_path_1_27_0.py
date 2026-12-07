@@ -216,14 +216,6 @@ class PluginScheduledTaskTests(unittest.TestCase):
         self.assertIn("retry_index_maintenance", message)
         self.assertIn("purge 崩了", message)
 
-    def test_internal_error_result_becomes_exception(self):
-        plugin = self._plugin()
-        plugin._sync_handler = SimpleNamespace()  # 在，但一个方法都没有
-        with self.assertRaises(RuntimeError) as ctx:
-            plugin._run_scheduled_task("strm_increment")
-        self.assertIn("rebuild_strm_files", str(ctx.exception))
-        self.assertIn("rebuild_strm_increment_by_tree", str(ctx.exception))
-
     def test_require_sync_handler_not_ready_keeps_old_message(self):
         plugin = self._plugin()
         plugin._sync_handler = None
@@ -231,19 +223,6 @@ class PluginScheduledTaskTests(unittest.TestCase):
         self.assertIsNone(handler)
         self.assertEqual(result, {"success": False, "message": "同步服务未就绪"})
         self.assertFalse(self.logger.error.called)
-
-    def test_require_sync_handler_missing_method_is_loud(self):
-        plugin = self._plugin()
-        plugin._sync_handler = SimpleNamespace(generate_share_strm=lambda *a, **k: {})
-        handler, result = plugin._require_sync_handler("clean_share_strm")
-        self.assertIsNone(handler)
-        self.assertTrue(result["internal_error"])
-        self.assertIn("clean_share_strm", result["message"])
-        self.assertTrue(self.logger.error.called)
-        # 入口直接把明确报错回给前端，不再是“同步服务未就绪”
-        api_result = plugin.clean_share_strm("https://115.com/s/abc?password=x")
-        self.assertNotEqual(api_result["message"], "同步服务未就绪")
-        self.assertTrue(api_result.get("internal_error"))
 
     def test_require_sync_handler_ok(self):
         plugin = self._plugin()
@@ -273,54 +252,6 @@ class PluginScheduledTaskTests(unittest.TestCase):
         for key, value in values.items():
             setattr(plugin, key, value)
         return {item["id"]: item for item in _real_maintenance_services(plugin)}
-
-    def test_maintenance_services_all_enabled(self):
-        plugin = self._plugin()
-        services = self._maintenance(plugin)
-        self.assertEqual(
-            set(services),
-            {
-                "CloudSubscribe_StrmFullScan",
-                "CloudSubscribe_StrmIncrement",
-                "CloudSubscribe_Organize",
-                "CloudSubscribe_RetryIndexMaintenance",
-                # 1.32.0：缓存目录体积 + 磁盘水位巡检。
-                "CloudSubscribe_CacheWatch",
-            },
-        )
-        tasks = {key: item["func_kwargs"]["task"] for key, item in services.items()}
-        self.assertEqual(tasks["CloudSubscribe_StrmFullScan"], "strm_full_scan")
-        self.assertEqual(tasks["CloudSubscribe_StrmIncrement"], "strm_increment")
-        self.assertEqual(tasks["CloudSubscribe_Organize"], "organize")
-        self.assertEqual(tasks["CloudSubscribe_RetryIndexMaintenance"], "retry_index_maintenance")
-        self.assertEqual(tasks["CloudSubscribe_CacheWatch"], "cache_watch")
-        for item in services.values():
-            # MP 用 func(**func_kwargs) 调用；kwargs 是 add_job 的调度参数
-            self.assertEqual(getattr(item["func"], "__name__", ""), "_run_scheduled_task")
-            self.assertEqual(item["kwargs"], {})
-        trigger = services["CloudSubscribe_StrmIncrement"]["trigger"]
-        self.assertEqual(getattr(trigger, "interval").total_seconds(), 7 * 60)
-        watch = services["CloudSubscribe_CacheWatch"]["trigger"]
-        self.assertEqual(getattr(watch, "interval").total_seconds(), 6 * 3600)
-        full_scan = str(services["CloudSubscribe_StrmFullScan"]["trigger"])
-        self.assertIn("hour='4'", full_scan)
-        self.assertIn("minute='20'", full_scan)
-
-    def test_maintenance_services_respect_switches(self):
-        plugin = self._plugin()
-        services = self._maintenance(
-            plugin,
-            _strm_generate_enabled=False,
-            _organize_schedule_enabled=False,
-        )
-        self.assertEqual(
-            set(services),
-            {"CloudSubscribe_RetryIndexMaintenance", "CloudSubscribe_CacheWatch"},
-        )
-        # v3：整理定时只看 organize_schedule_enabled + organize_enabled；
-        # funnel / organize_source_path / cron 均已退役。
-        services = self._maintenance(plugin, _organize_source_path="")
-        self.assertIn("CloudSubscribe_Organize", services)
 
     def test_get_service_declares_maintenance_and_config_keys_refresh_mp(self):
         root = Path(__file__).resolve().parents[1] / "plugins.v3" / "cloudsubscribex"

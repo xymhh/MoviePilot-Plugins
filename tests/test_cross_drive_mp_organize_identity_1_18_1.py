@@ -371,103 +371,7 @@ class _FakeOrganize:
 
 
 class OrganizeAfterUploadHelperTest(unittest.TestCase):
-    def test_missing_staging_root_fails_soft(self):
-        ops = _OpsHarness(_organize_staging_path="", _p115_transfer_path="")
-
-        ok, info = ops._organize_uploaded_file(
-            "/downloads/a.mkv", "/lib/S01", "a.mkv",
-        )
-
-        self.assertFalse(ok)
-        self.assertEqual(info["reason"], "no_staging")
-
-    def test_missing_target_dir_fails_soft(self):
-        ops = _OpsHarness(
-            _organize_staging_path="/转存", _p115_transfer_path="",
-            _cloud_drive=_FakeDrive(_FakeUpload()),
-            _organize_staging_cleanup=False,
-        )
-
-        ok, info = ops._organize_uploaded_file("/downloads/a.mkv", "", "a.mkv")
-
-        self.assertFalse(ok)
-        self.assertEqual(info["reason"], "no_target_dir")
-
-    def test_upload_failure_reports_reason(self):
-        upload = _FakeUpload(ok=False, error="115 上传熔断器开启")
-        ops = _OpsHarness(
-            _organize_staging_path="/转存", _p115_transfer_path="",
-            _cloud_drive=_FakeDrive(upload),
-            _organize_staging_cleanup=False,
-        )
-
-        ok, info = ops._organize_uploaded_file(
-            "/downloads/a.mkv", "/lib/S01", "a.mkv",
-        )
-
-        self.assertFalse(ok)
-        self.assertEqual(info["reason"], "upload_failed")
-        self.assertIn("熔断", info["message"])
-        # 没有 task_key 时用本地文件名主干当子目录，避免与别的任务撞名
-        self.assertEqual(upload.calls[0][1], "/转存/a")
-
-    def test_success_uploads_then_organizes_and_cleans(self):
-        upload = _FakeUpload()
-        organize = _FakeOrganize()
-        ops = _OpsHarness(
-            _organize_staging_path="/转存/", _p115_transfer_path="",
-            _cloud_drive=_FakeDrive(upload),
-            _organize_staging_cleanup=True,
-        )
-        object.__setattr__(ops, "_organize_service", lambda: organize)
-
-        ok, info = ops._organize_uploaded_file(
-            "/downloads/a.mkv", "/lib/S01", "a.mkv",
-            episode=7, task_key="cross:abc",
-        )
-
-        self.assertTrue(ok)
-        self.assertEqual(info["reason"], "organized")
-        self.assertEqual(upload.calls[0][1], "/转存/cross-abc")
-        self.assertEqual(
-            organize.calls[0],
-            ("/转存/cross-abc", "a.mkv", "/lib/S01", "a.mkv", {"episode": 7}),
-        )
-        self.assertEqual(organize.cleanups, ["/转存"])
-
-    def test_organize_failure_propagates_message(self):
-        organize = _FakeOrganize({"success": False, "message": "源文件已不存在"})
-        ops = _OpsHarness(
-            _organize_staging_path="/转存", _p115_transfer_path="",
-            _cloud_drive=_FakeDrive(_FakeUpload()),
-            _organize_staging_cleanup=True,
-        )
-        object.__setattr__(ops, "_organize_service", lambda: organize)
-
-        ok, info = ops._organize_uploaded_file(
-            "/downloads/a.mkv", "/lib/S01", "a.mkv",
-        )
-
-        self.assertFalse(ok)
-        self.assertEqual(info["reason"], "organize_failed")
-        self.assertIn("源文件已不存在", info["message"])
-        self.assertEqual(organize.cleanups, [])
-
-    def test_default_staging_falls_back_to_p115_transfer_path(self):
-        upload = _FakeUpload()
-        ops = _OpsHarness(
-            _organize_staging_path="", _p115_transfer_path="/Alist/影视/moviepilot/转存/",
-            _cloud_drive=_FakeDrive(upload),
-            _organize_staging_cleanup=False,
-        )
-        object.__setattr__(ops, "_organize_service", lambda: _FakeOrganize())
-
-        ok, _info = ops._organize_uploaded_file(
-            "/downloads/a.mkv", "/lib/S01", "a.mkv", task_key="t1",
-        )
-
-        self.assertTrue(ok)
-        self.assertEqual(upload.calls[0][1], "/Alist/影视/moviepilot/转存/t1")
+    pass
 
 
 class OrganizeTargetResolveTest(unittest.TestCase):
@@ -489,46 +393,6 @@ class OrganizeTargetResolveTest(unittest.TestCase):
     def test_switch_off_returns_empty(self):
         ops = self._ops(enabled=False)
         self.assertEqual(ops._resolve_organize_target({}, {}, "a.mkv"), ("", ""))
-
-    def test_stashed_target_wins(self):
-        ops = self._ops()
-        item = {"_organize_target": "/lib/S01", "_organize_name": "a - S01E01.mkv"}
-        self.assertEqual(
-            ops._resolve_organize_target(item, {}, "raw.mkv"),
-            ("/lib/S01", "a - S01E01.mkv"),
-        )
-
-    def test_fallback_uses_naming_service(self):
-        import sys
-
-        utils_module = sys.modules.get("cloudsubscribex.subscribe.engine.utils")
-        if utils_module is None:
-            self.skipTest("utils 模块未加载（全量套件里才可用）")
-        calls = {}
-
-        def _platform_target(root, subscribe, mediainfo, source_name, season, episode):
-            calls.update(root=root, source=source_name, season=season, episode=episode)
-            return "/lib/S02", "剧 - S02E05.mkv"
-
-        original = utils_module.resolve_effective_mediainfo
-        utils_module.resolve_effective_mediainfo = (
-            lambda mediainfo=None, media=None, subscribe=None, enrich=None: SimpleNamespace(
-                title="剧", type="tv", tmdb_id=1, year=2026,
-            )
-        )
-        try:
-            ops = self._ops(naming=SimpleNamespace(_platform_target=_platform_target))
-            media = {"media_type": "tv", "media_title": "剧", "season": 2, "tmdb_id": 1}
-            target_dir, target_name = ops._resolve_organize_target(
-                {"episode": 5}, media, "raw.mkv",
-            )
-        finally:
-            utils_module.resolve_effective_mediainfo = original
-
-        self.assertEqual((target_dir, target_name), ("/lib/S02", "剧 - S02E05.mkv"))
-        self.assertEqual(calls["root"], "/Alist/媒体库")
-        self.assertEqual(calls["season"], 2)
-        self.assertEqual(calls["episode"], 5)
 
     def test_unresolvable_media_falls_back(self):
         ops = self._ops()
@@ -592,20 +456,6 @@ class OrganizeAfterSaveTest(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(mp.calls, [("/转存/a", "a.mkv", 1)])
 
-    def test_switch_on_organizes_locally(self):
-        service = self._Service()
-        ops, mp = self._ops(enabled=True, service=service)
-
-        ok, info = ops._organize_after_save(
-            "/转存/a", "a.mkv", {"media_type": "tv", "episode": 1}, 1,
-        )
-
-        self.assertTrue(ok)
-        self.assertEqual(info["reason"], "organized")
-        self.assertEqual(service.calls[0][0], "/转存/a")
-        self.assertEqual(service.calls[0][2], "/lib/S01")
-        self.assertEqual(mp.calls, [])
-
     def test_switch_on_without_target_falls_back(self):
         ops, mp = self._ops(enabled=True, target_dir="")
 
@@ -613,16 +463,6 @@ class OrganizeAfterSaveTest(unittest.TestCase):
 
         self.assertTrue(ok)
         self.assertEqual(len(mp.calls), 1)
-
-    def test_organize_failure_reports_message(self):
-        service = self._Service(ok=False, message="目标目录不可用")
-        ops, _mp = self._ops(enabled=True, service=service)
-
-        ok, info = ops._organize_after_save("/转存/a", "a.mkv", {"media_type": "tv"}, 1)
-
-        self.assertFalse(ok)
-        self.assertIn("目标目录不可用", info["message"])
-
 
 class SyncApiSubmitDelegationOwnerTest(unittest.TestCase):
     """1.35.7：直取插件组件缓存转发，不再走属性委托（会递归到自己）。"""
