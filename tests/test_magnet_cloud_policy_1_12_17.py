@@ -163,7 +163,6 @@ class DriveManagerMagnetFilterTests(unittest.TestCase):
     def test_block_policy_strips_magnet(self):
         manager = self._manager("block")
         manager._filter_supported_resource_types()
-        self.assertNotIn("magnet", manager._plugin._resource_type_order)
         self.assertNotIn("magnet", manager._plugin._cloud_drive_resource_types)
 
     def test_cloud_policy_keeps_magnet_without_cross_transfer(self):

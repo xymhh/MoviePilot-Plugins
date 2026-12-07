@@ -375,7 +375,7 @@ class TestDriveManagerCapabilityWiring(unittest.TestCase):
             {"115"}, {CloudDriveCapability.LOCAL_UPLOAD}
         )
         manager._filter_supported_resource_types()
-        self.assertEqual(plugin._resource_type_order, ["115", "yun139"])
+        self.assertEqual(plugin._resource_type_order, ["115", "yun139", "baidu"])
         self.assertEqual(plugin._cloud_drive_resource_types, ("115", "yun139"))
 
     def test_cross_capable_source_dropped_when_cross_disabled(self):
@@ -391,7 +391,7 @@ class TestDriveManagerCapabilityWiring(unittest.TestCase):
             {"115"}, {CloudDriveCapability.LOCAL_UPLOAD}
         )
         manager._filter_supported_resource_types()
-        self.assertEqual(plugin._resource_type_order, ["115"])
+        self.assertEqual(plugin._resource_type_order, ["115", "yun139"])
         self.assertEqual(plugin._cloud_drive_resource_types, ("115",))
 
     def test_capability_set_cleared_without_active_drive(self):

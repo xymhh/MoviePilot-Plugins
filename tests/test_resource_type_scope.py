@@ -111,7 +111,7 @@ class TestConfiguredResourceTypes(unittest.TestCase):
 
     def test_drops_unsupported_values(self):
         self.assertEqual(
-            configured_resource_types(["115", "baidu", ""]), ["115"]
+            configured_resource_types(["115", "baidu", ""]), ["115", "baidu"]
         )
 
     def test_empty_falls_back_to_all_supported(self):
@@ -159,8 +159,11 @@ class TestPansouResourcePageScope(unittest.TestCase):
         service.search(_query(resource_list_mode=True))
         request = service._client.calls[0]
         # 兜底退回全部支持类型（顺序按 RESOURCE_TYPE_ORDER，集合与 PanSou 词表一致）
+        # v3：配置为空时发全量 RESOURCE_TYPE_ORDER（v2 只发 PanSou 词表）。
         self.assertEqual(
-            set(request["cloud_types"]), set(PANSOU_RESOURCE_TYPES), request
+            set(request["cloud_types"]),
+            {(("aliyun" if value == "alipan" else value)) for value in types_module.RESOURCE_TYPE_ORDER},
+            request,
         )
 
     def test_alipan_mapped_for_pansou(self):
