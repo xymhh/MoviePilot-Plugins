@@ -96,7 +96,10 @@ def _attach_fake_owner(service, mapping):
     for field_name, method_names in mapping.items():
         namespace = SimpleNamespace()
         for method_name in method_names:
-            setattr(namespace, method_name, getattr(service, method_name))
+            stub = getattr(service, method_name)
+            setattr(namespace, method_name, stub)
+            # v3：调用点已改为 owner.<方法>，字段命名空间与本类同时挂桩。
+            setattr(owner, method_name, stub)
         setattr(owner, field_name, namespace)
     object.__setattr__(service, "_owner", owner)
     return owner

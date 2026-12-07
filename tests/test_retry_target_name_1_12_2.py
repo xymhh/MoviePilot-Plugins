@@ -85,6 +85,8 @@ class HistoryRetryTargetNameTest(unittest.TestCase):
         self.owner.strm_ops._generate_or_queue_strm.return_value = (
             None, "pending-key-1",
         )
+        # v3：调用点改从 owner 本类取，组件桩要挂到同一入口。
+        self.owner._generate_or_queue_strm = self.owner.strm_ops._generate_or_queue_strm
         self.owner._is_ed2k_url.return_value = False
         self.owner._share_transfer.check_share_status.return_value.is_valid = True
         self.owner._share_transfer.list_share_files.return_value = []

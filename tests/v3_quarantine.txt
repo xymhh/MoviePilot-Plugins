@@ -8,14 +8,11 @@ test_download_upload_phase_1_10_11.py	# 3 failed, 11 passed in 1.18s
 test_downloader_module_1_9_87.py	# 5 failed in 5.32s
 test_episode_dedup.py	# 1 failed, 47 passed, 7 subtests passed in 3.43s
 test_episode_telemetry_1_12_17.py	# 1 error in 3.18s
-test_history_retry_recovery.py	# 4 failed, 4 passed in 3.15s
-test_ingest_pipeline_1_15_0.py	# 5 failed, 8 passed in 3.56s
 test_magnet_cloud_policy_1_12_17.py	# 1 failed, 7 passed in 1.67s
 test_manual_share_dedupe.py	# 1 error in 2.59s
 test_pansou_mobile_cloud_type.py	# 2 failed, 13 passed in 2.75s
 test_rapid_miss_fallback_1_9_76.py	# 5 failed, 1 passed, 2 errors in 2.40s
 test_resource_type_scope.py	# 2 failed, 8 passed in 2.34s
-test_retry_target_name_1_12_2.py	# 2 failed in 4.25s
 test_runtime_tasks_1_9_93.py	# 2 failed, 8 passed in 4.79s
 test_scheduler_and_emby_path_1_27_0.py	# 9 failed, 3 passed, 11 errors in 12.83s
 test_scheduler_registry_1_9_98.py	# 4 failed, 20 passed in 11.78s

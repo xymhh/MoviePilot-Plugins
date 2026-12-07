@@ -169,8 +169,19 @@ def _attach_fake_owner(service, mapping):
     for field_name, method_names in mapping.items():
         namespace = SimpleNamespace()
         for method_name in method_names:
-            setattr(namespace, method_name, getattr(service, method_name))
+            stub = getattr(service, method_name)
+            setattr(namespace, method_name, stub)
+            # v3：调用点已改为 owner.<方法>，字段命名空间与本类同时挂桩。
+            setattr(owner, method_name, stub)
         setattr(owner, field_name, namespace)
+    # v3 的调用点大量改成 owner.<方法>：把服务自身同名桩都补到 owner 上。
+    for name in dir(service):
+        if name.startswith("__") or hasattr(owner, name):
+            continue
+        try:
+            setattr(owner, name, getattr(service, name))
+        except Exception:
+            pass
     object.__setattr__(service, "_owner", owner)
     return owner
 
