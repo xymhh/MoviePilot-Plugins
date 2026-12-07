@@ -104,7 +104,7 @@ register_mock(
 install_core_delegation()
 ensure_package("cloudsubscribex.core")
 
-transfer_ops = sys.modules.get("cloudsubscribex.subscribe.engine.transfer_ops")
+transfer_ops = sys.modules.get("cloudsubscribex.transfer_engine.transfer_ops")
 
 
 def _format_size(value):
@@ -126,8 +126,8 @@ sys.modules["cloudsubscribex.drive.common"].format_size = _format_size
 
 if transfer_ops is None:
     transfer_ops = load_module(
-        "cloudsubscribex.subscribe.engine.transfer_ops",
-        "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
+        "cloudsubscribex.transfer_engine.transfer_ops",
+        "plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py",
     )
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 
