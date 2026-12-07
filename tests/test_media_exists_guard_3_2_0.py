@@ -398,8 +398,9 @@ class MediaExistsGuardConfigTests(unittest.TestCase):
         self.assertIsInstance(defaults["media_exists_guard_enabled"], ast.Constant)
         self.assertIs(defaults["media_exists_guard_enabled"].value, True)
         init_text = _read(os.path.join(plugin_dir, "__init__.py")) + _read(os.path.join(plugin_dir, "bootstrap", "config_apply.py"))
+        # P4：配置经 PluginSettings 解析一次，改读 Settings；行为不变（默认 True、显式配置优先），只换实现形态。
         self.assertIn(
-            'config.get("media_exists_guard_enabled", True)', init_text
+            "settings.media_exists_guard_enabled", init_text
         )
         service_text = _read(
             os.path.join(plugin_dir, "subscribe", "engine", "service.py")

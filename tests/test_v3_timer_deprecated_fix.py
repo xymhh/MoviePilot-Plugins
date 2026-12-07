@@ -33,12 +33,14 @@ class TestTimerTimezone(unittest.TestCase):
     def test_checkin_default_staggered(self):
         src = (PKG / "__init__.py").read_text(encoding="utf-8") + (PKG / "bootstrap" / "config_apply.py").read_text(encoding="utf-8")
         self.assertIn('_checkin_cron: str = "10 8 * * *"', src)
-        self.assertIn('config.get("checkin_cron") or "10 8 * * *"', src)
+        # P4：配置经 PluginSettings 解析一次，__init__ 改读 Settings；
+        # 行为不变（显式配置优先、缺省 10 8 * * *），只换实现形态。
+        self.assertIn('settings.checkin_cron or "10 8 * * *"', src)
         self.assertIn('_auto_subscribe_cron: str = "0 8 * * *"', src)
 
     def test_explicit_checkin_config_not_overridden(self):
         src = (PKG / "__init__.py").read_text(encoding="utf-8") + (PKG / "bootstrap" / "config_apply.py").read_text(encoding="utf-8")
-        self.assertIn('config.get("checkin_cron") or "10 8 * * *"', src)
+        self.assertIn('settings.checkin_cron or "10 8 * * *"', src)
 
 
 class TestDeprecatedConfigWarning(unittest.TestCase):
