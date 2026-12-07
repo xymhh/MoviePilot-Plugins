@@ -403,6 +403,10 @@ class MediaExistsGuardConfigTests(unittest.TestCase):
         )
         service_text = _read(
             os.path.join(plugin_dir, "subscribe", "engine", "service.py")
+        ) + _read(
+            os.path.join(plugin_dir, "bootstrap", "config_apply.py")
+        ) + _read(
+            os.path.join(plugin_dir, "subscribe", "engine", "init_mixin.py")
         )
         self.assertIn(
             'get_val("media_exists_guard_enabled", True)', service_text

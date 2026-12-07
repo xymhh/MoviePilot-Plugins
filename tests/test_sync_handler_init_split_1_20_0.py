@@ -34,6 +34,8 @@ install_app_mocks("app.agent")
 install_app_mocks("app.agent.tools")
 install_app_mocks("app.agent.tools.base")
 install_app_mocks("app.agent.tools.tags")
+install_app_mocks("app.modules.themoviedb")
+install_app_mocks("app.modules.themoviedb.scraper")
 
 install_app_mocks("app")
 install_app_mocks("app.core")

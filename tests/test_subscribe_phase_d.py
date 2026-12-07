@@ -43,7 +43,7 @@ install_app_mocks(
     "app.db.subscribe_oper", "app.db.transferhistory_oper",
     "app.db.downloadhistory_oper", "app.modules", "app.modules.filemanager",
     "app.modules.filemanager.transhandler", "app.modules.themoviedb",
-    "app.modules.themoviedb.category", "app.modules.bangumi",
+    "app.modules.themoviedb.category", "app.modules.themoviedb.scraper", "app.modules.bangumi",
     "app.utils", "app.utils.string", "app.utils.zhconv", "app.utils.http",
     "app.helper", "app.helper.directory", "app.helper.mediaserver",
     "app.application", "app.application.directory",

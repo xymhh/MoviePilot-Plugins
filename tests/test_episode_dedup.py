@@ -792,6 +792,10 @@ class TemplateNamedVersionTests(unittest.TestCase):
             encoding="utf-8",
         ) as handle:
             service_source = handle.read()
+        service_source += open(
+            os.path.join(project_root, "plugins.v3/cloudsubscribex/bootstrap/config_apply.py"),
+            encoding="utf-8",
+        ).read()
         self.assertIn("_prefer_template_named_version", service_source)
         with open(
             os.path.join(project_root, "plugins.v3/cloudsubscribex/__init__.py"),
