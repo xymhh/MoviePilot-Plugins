@@ -206,7 +206,7 @@ class TestV3Database(TestCase):
         with self.owner.get_database().engine.connect() as connection:
             self.assertEqual(
                 connection.scalar(text("SELECT version_num FROM alembic_version")),
-                "p115v3_post_01",
+                "p115v3_drama_01",
             )
             self.assertEqual(
                 connection.scalar(text("SELECT source FROM p115_legacy_import")),

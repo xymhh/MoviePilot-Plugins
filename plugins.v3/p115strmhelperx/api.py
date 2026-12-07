@@ -1289,6 +1289,49 @@ class Api:
             return ApiResponse(code=1, msg=str(e))
 
     @staticmethod
+    def drama_inspector_status_api() -> ApiResponse:
+        """
+        剧集查询状态（只查不删）
+        """
+        from .drama_inspector.api import status_api
+        from .drama_inspector.service import drama_service
+
+        return status_api(drama_service)
+
+    @staticmethod
+    def drama_inspector_scan_api(payload: Optional[Dict[str, Any]] = None) -> ApiResponse:
+        """
+        开始剧集查询扫描（后台线程，立即返回；只读扫描）
+        """
+        from .drama_inspector.api import scan_api
+        from .drama_inspector.service import drama_service
+
+        return scan_api(drama_service, payload or {})
+
+    @staticmethod
+    def drama_inspector_result_api(
+        region: str = Query(default="全部", description="分类筛选"),
+        status_filter: str = Query(default="all", description="状态筛选"),
+    ) -> ApiResponse:
+        """
+        剧集查询结果
+        """
+        from .drama_inspector.api import result_api
+        from .drama_inspector.service import drama_service
+
+        return result_api(drama_service, region=region, status_filter=status_filter)
+
+    @staticmethod
+    def drama_inspector_refresh_drama_api(payload: Optional[Dict[str, Any]] = None) -> ApiResponse:
+        """
+        单部剧重新识别
+        """
+        from .drama_inspector.api import refresh_drama_api
+        from .drama_inspector.service import drama_service
+
+        return refresh_drama_api(drama_service, payload or {})
+
+    @staticmethod
     def share_strm_missing_media_list_api(
         page: int = Query(default=1, ge=1, description="页码"),
         limit: int = Query(default=20, ge=1, le=500, description="每页条数"),

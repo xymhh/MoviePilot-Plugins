@@ -582,6 +582,9 @@
             </div>
           </AppleBentoCard>
 
+          <!-- 剧集查询 -->
+          <DramaInspectorSection :api="api" />
+
           <!-- Help Footer Note -->
           <div class="p115-callout p115-callout--info p115-col-12">
             <v-icon size="18" color="primary" icon="mdi-lightbulb-on-outline" />
@@ -927,6 +930,7 @@ import FullSyncConfirmDialog from './dialogs/FullSyncConfirmDialog.vue';
 import DirSelectorDialog from './dialogs/DirSelectorDialog.vue';
 import ShareSyncSheet from './dialogs/ShareSyncSheet.vue';
 import OfflineDownloadSheet from './dialogs/OfflineDownloadSheet.vue';
+import DramaInspectorSection from './DramaInspectorSection.vue';
 
 const props = defineProps({
   api: {

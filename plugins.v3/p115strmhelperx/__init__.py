@@ -844,6 +844,39 @@ class P115StrmHelperX(_PluginBase):
                     },
                 ]
             )
+        # 剧集查询（只查不删）：新接口走 /drama_inspector/... 前缀
+        apis.extend(
+            [
+                {
+                    "path": "/drama_inspector/status",
+                    "endpoint": self.api.drama_inspector_status_api,
+                    "methods": ["GET"],
+                    "auth": "bear",
+                    "summary": "剧集查询状态",
+                },
+                {
+                    "path": "/drama_inspector/scan",
+                    "endpoint": self.api.drama_inspector_scan_api,
+                    "methods": ["POST"],
+                    "auth": "bear",
+                    "summary": "开始剧集查询扫描",
+                },
+                {
+                    "path": "/drama_inspector/result",
+                    "endpoint": self.api.drama_inspector_result_api,
+                    "methods": ["GET"],
+                    "auth": "bear",
+                    "summary": "剧集查询结果",
+                },
+                {
+                    "path": "/drama_inspector/refresh_drama",
+                    "endpoint": self.api.drama_inspector_refresh_drama_api,
+                    "methods": ["POST"],
+                    "auth": "bear",
+                    "summary": "单部剧重新识别",
+                },
+            ]
+        )
         return apis
 
     def get_service(self) -> List[Dict[str, str | Dict[Any, Any] | Any]] | None:
@@ -1006,6 +1039,7 @@ class P115StrmHelperX(_PluginBase):
             {"key": "sync_del", "name": "同步删除历史"},
             {"key": "manual_transfer", "name": "网盘整理"},
             {"key": "full_sync_actions", "name": "全量同步"},
+            {"key": "drama_inspector", "name": "剧集查询"},
         ]
 
     def get_dashboard(
@@ -1053,6 +1087,16 @@ class P115StrmHelperX(_PluginBase):
                 {"cols": 12, "sm": 12, "md": 6, "lg": 6},
                 {
                     "title": "全量同步",
+                    "subtitle": self.plugin_name,
+                    "border": True,
+                },
+                None,
+            )
+        if k == "drama_inspector":
+            return (
+                {"cols": 12},
+                {
+                    "title": "剧集查询",
                     "subtitle": self.plugin_name,
                     "border": True,
                 },

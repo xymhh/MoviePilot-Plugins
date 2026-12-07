@@ -716,6 +716,14 @@ class ConfigManager(BaseModel):
         description="网盘整理交由CloudDrive2储存整理",
     )
     pan_transfer_paths: Optional[str] = Field(default=None, description="网盘整理目录")
+
+    drama_inspector_enabled: bool = Field(default=True, description="剧集查询开关")
+    drama_inspector_auto_scan_after_transfer: bool = Field(
+        default=False, description="整理完成后自动扫描开关"
+    )
+    drama_inspector_result_ttl_hours: int = Field(
+        default=24, ge=1, le=168, description="剧集查询结果有效期（小时）"
+    )
     pan_transfer_unrecognized_path: Optional[str] = Field(
         default=None, description="网盘整理未识别目录"
     )
