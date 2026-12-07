@@ -197,6 +197,7 @@ class SettlementGateRemovedTests(unittest.TestCase):
 
     def test_tv_settles_unconditionally(self):
         source = _read_v3(os.path.join("subscribe", "engine", "television.py"))
+        source += _read_v3(os.path.join("subscribe", "engine", "television_flow.py"))
         self.assertGreaterEqual(source.count("check_and_finish_subscribe"), 2)
         self.assertNotIn("funnel_pending_upgrade_episodes", source)
         self.assertNotIn("recent_done_episodes", source)

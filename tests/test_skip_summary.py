@@ -508,6 +508,8 @@ def _read_plugin_source(relative_path: str) -> str:
 
 TELEVISION_SOURCE = _read_plugin_source(
     "plugins.v3/cloudsubscribex/subscribe/engine/television.py"
+) + _read_plugin_source(
+    "plugins.v3/cloudsubscribex/subscribe/engine/television_flow.py"
 )
 MOVIE_SOURCE = _read_plugin_source(
     "plugins.v3/cloudsubscribex/subscribe/engine/movie.py"

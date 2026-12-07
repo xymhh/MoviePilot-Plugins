@@ -199,7 +199,7 @@ class TestRealMethodBody(unittest.TestCase):
 
 class TestBAiredInLibrary(unittest.TestCase):
     def setUp(self):
-        self.source = read("subscribe/engine/television.py")
+        self.source = read("subscribe/engine/television.py") + read("subscribe/engine/television_flow.py")
         self.tree = ast.parse(self.source)
 
     def test_library_episodes_override_unaired(self):
