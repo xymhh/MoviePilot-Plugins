@@ -14,8 +14,8 @@ from ..cloud import CloudDriveCapability
 from ..delegation import OwnerDelegator
 from ..config import UIConfig
 from ...drive.scanner import DriverRegistry
-from ...search.scanner import SearchSourceRegistry
-from ...search.types import (
+from ...search_core.scanner import SearchSourceRegistry
+from ...search_core.types import (
     resource_type_aliases,
     resource_type_catalog,
 )
@@ -224,7 +224,7 @@ class PageApi(OwnerDelegator):
             return result
 
         if normalized_scope == "pansou":
-            from ...search.pansou.definition import PanSouSourceDefinition
+            from ...search_core.pansou.definition import PanSouSourceDefinition
             plugin_cfg = self._get_plugin_config()
             pansou_options = PanSouSourceDefinition.get_dynamic_options(
                 plugin_cfg,
@@ -393,7 +393,7 @@ class PageApi(OwnerDelegator):
                     "error": f"配置并保存 {def_cls.name} 账户后读取账户信息",
                 },
             )
-        from ...search.pansou.definition import PanSouSourceDefinition
+        from ...search_core.pansou.definition import PanSouSourceDefinition
         plugin_cfg = self._get_plugin_config()
         pansou_options = PanSouSourceDefinition.get_dynamic_options(
             plugin_cfg,

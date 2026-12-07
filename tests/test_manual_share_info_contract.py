@@ -75,9 +75,9 @@ register_mock(
 )
 register_mock("cloudsubscribex.core.media")
 register_mock("cloudsubscribex.transfer.service", HttpFileDownloadService=MagicMock())
-register_mock("cloudsubscribex.search.matching", positive_ints=MagicMock())
+register_mock("cloudsubscribex.search_core.matching", positive_ints=MagicMock())
 register_module(
-    "cloudsubscribex.search.types",
+    "cloudsubscribex.search_core.types",
     normalize_resource_type=lambda value, *a, **k: str(value or "").strip().lower(),
     resource_type_from_text=lambda value, *a, **k: "",
     resource_type_from_url=lambda value, *a, **k: "",

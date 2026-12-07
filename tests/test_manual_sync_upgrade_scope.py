@@ -34,9 +34,9 @@ register_module(
     recognize_media=MagicMock(),
     tmdb_id_of=MagicMock(),
 )
-register_module("cloudsubscribex.search.matching", positive_ints=MagicMock())
+register_module("cloudsubscribex.search_core.matching", positive_ints=MagicMock())
 register_module(
-    "cloudsubscribex.search.types",
+    "cloudsubscribex.search_core.types",
     normalize_resource_type=MagicMock(),
     resource_type_from_text=MagicMock(),
     resource_type_from_url=MagicMock(),

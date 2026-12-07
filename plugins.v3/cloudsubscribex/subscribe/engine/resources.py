@@ -24,7 +24,7 @@ from ...core.state import (
     STATUS_FAILED,
     STATUS_SUCCESS,
 )
-from ...search.types import (
+from ...search_core.types import (
     CANDIDATE_RESOURCE_TYPES,
     normalize_resource_type,
     resource_type_from_url,

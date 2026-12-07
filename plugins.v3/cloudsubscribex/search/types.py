@@ -1,9 +1,9 @@
-"""兼容转接：实现已在 P2 第 0 步搬到 domain/types.py，本模块只留重导出。
+"""兼容转接：实现已在 P2 第 1 步搬到 search_core/，本模块只留重导出。
 
-老 import 路径照常用；新代码请直接从 domain.types import。
+老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ..domain.types import (
+from ..search_core.types import (
     CANDIDATE_RESOURCE_TYPES,
     DEFAULT_ENABLED_RESOURCE_TYPES,
     PANSOU_API_TYPES,

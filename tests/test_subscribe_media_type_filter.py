@@ -40,7 +40,7 @@ load_module("cloudsubscribex.core.subscribe.models", "plugins.v3/cloudsubscribex
 load_module("cloudsubscribex.core.subscribe.provider", "plugins.v3/cloudsubscribex/core/subscribe/provider.py")
 load_module("cloudsubscribex.core.subscribe.registry", "plugins.v3/cloudsubscribex/core/subscribe/registry.py")
 load_module("cloudsubscribex.core.media", "plugins.v3/cloudsubscribex/core/media.py")
-load_module("cloudsubscribex.search.matching", "plugins.v3/cloudsubscribex/search/matching.py")
+load_module("cloudsubscribex.search_core.matching", "plugins.v3/cloudsubscribex/search_core/matching.py")
 
 AutoSubscribeService = load_module(
     "cloudsubscribex.core.subscribe.service",

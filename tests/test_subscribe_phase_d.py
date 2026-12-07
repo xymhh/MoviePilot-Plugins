@@ -100,14 +100,14 @@ class _StubSearchHandler:
 # 集成收尾：search.service 在此被换成桩（engine/service.py 的首选导入
 # 命中它）；先快照，tearDownModule 时恢复，避免污染同进程里后跑的
 # 测试（搜索路的别名断言就曾被它顶掉）。
-_SAVED_SEARCH_SERVICE = sys.modules.get("cloudsubscribex.search.service")
+_SAVED_SEARCH_SERVICE = sys.modules.get("cloudsubscribex.search_core.service")
 
 
 def tearDownModule():
     if _SAVED_SEARCH_SERVICE is None:
-        sys.modules.pop("cloudsubscribex.search.service", None)
+        sys.modules.pop("cloudsubscribex.search_core.service", None)
     else:
-        sys.modules["cloudsubscribex.search.service"] = _SAVED_SEARCH_SERVICE
+        sys.modules["cloudsubscribex.search_core.service"] = _SAVED_SEARCH_SERVICE
 
 
 _ORIG_BIND_REAL_PATH = plugin_env._bind_real_path
@@ -154,10 +154,10 @@ try:
         "cloudsubscribex.utils.share_identity",
         "cloudsubscribex.utils.share_scan",
         "cloudsubscribex.utils.path_map",
-        "cloudsubscribex.search.magnet",
-        "cloudsubscribex.search.matching",
-        "cloudsubscribex.search.subs_filter",
-        "cloudsubscribex.search.types",
+        "cloudsubscribex.search_core.magnet",
+        "cloudsubscribex.search_core.matching",
+        "cloudsubscribex.search_core.subs_filter",
+        "cloudsubscribex.search_core.types",
         "cloudsubscribex.drive.scanner",
         "cloudsubscribex.handlers.notification",
         "cloudsubscribex.handlers.subscription",
@@ -187,7 +187,7 @@ try:
 
     # search.service 替身：engine/service.py 的首选导入
     # ``from ...search.service import SearchHandler`` 命中它。
-    _search_service_stub = ensure_package("cloudsubscribex.search.service")
+    _search_service_stub = ensure_package("cloudsubscribex.search_core.service")
     _search_service_stub.SearchHandler = _StubSearchHandler
     _search_service_stub.SearchService = _StubSearchHandler
 

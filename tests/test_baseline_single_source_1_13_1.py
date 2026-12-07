@@ -106,7 +106,7 @@ install_app_mocks(
     "cloudsubscribex.utils.file_parser", "cloudsubscribex.handlers",
     "cloudsubscribex.subscribe.engine", "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
-    "cloudsubscribex.search", "cloudsubscribex.search.types",
+    "cloudsubscribex.search", "cloudsubscribex.search_core.types",
 )
 
 _ensure = ensure_package
@@ -134,8 +134,8 @@ _ensure("cloudsubscribex.utils.cache").create_platform_ttl_cache = MagicMock()
 _ensure("cloudsubscribex.drive.common").format_size = lambda n: f"{n}B"
 _ensure("cloudsubscribex.drive.common").positive_int = lambda v: int(v or 0)
 _ensure("cloudsubscribex.subscribe.engine.utils").normalize_season = lambda s: int(s or 1)
-_ensure("cloudsubscribex.search.types").normalize_resource_type = lambda v: str(v or "")
-_ensure("cloudsubscribex.search.types").resource_type_from_url = lambda url: "cloud"
+_ensure("cloudsubscribex.search_core.types").normalize_resource_type = lambda v: str(v or "")
+_ensure("cloudsubscribex.search_core.types").resource_type_from_url = lambda url: "cloud"
 
 
 class _StubMediaFileParser:

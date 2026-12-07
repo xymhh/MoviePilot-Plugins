@@ -40,7 +40,7 @@ install_app_mocks(
     "cloudsubscribex.core.hook",
     "cloudsubscribex.core.media",
     "cloudsubscribex.search",
-    "cloudsubscribex.search.types",
+    "cloudsubscribex.search_core.types",
 )
 set_media_type(movie="电影", tv="电视剧")
 core_pkg = sys.modules["cloudsubscribex.core"]

@@ -118,7 +118,7 @@ class UndatedEpisodesFollowShareFilesTest(unittest.TestCase):
 class SearchLayerHasNoUndatedFilterTest(unittest.TestCase):
     def test_hdhive_stale_filter_ignores_undated_episodes(self):
         """搜索层唯一用到分集日期的是影巢的「资源早于最早播出日」过滤，只看有日期的集。"""
-        parser_path = os.path.join(PLUGIN_ROOT, "search", "hdhive", "web", "parser.py")
+        parser_path = os.path.join(PLUGIN_ROOT, "search_core", "hdhive", "web", "parser.py")
         tree = ast.parse(open(parser_path, encoding="utf-8").read())
         func = next(
             node for node in ast.walk(tree)

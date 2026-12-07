@@ -41,7 +41,7 @@ from plugin_env import (  # noqa: E402
 )
 
 PLUGIN_DIR = os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex")
-SEARCH_DIR = os.path.join(PLUGIN_DIR, "search")
+SEARCH_DIR = os.path.join(PLUGIN_DIR, "search_core")
 SERVICE_PATH = os.path.join(SEARCH_DIR, "service.py")
 PLATFORM_RULES_PATH = os.path.join(SEARCH_DIR, "platform_rules.py")
 
@@ -173,19 +173,19 @@ def _load_modules():
         "cloudsubscribex.core.media",
         "cloudsubscribex.core.services.subscription",
         "cloudsubscribex.search",
-        "cloudsubscribex.search.provider",
-        "cloudsubscribex.search.scanner",
-        "cloudsubscribex.search.registry",
-        "cloudsubscribex.search.types",
-        "cloudsubscribex.search.matching",
-        "cloudsubscribex.search.service",
-        "cloudsubscribex.search.platform_rules",
-        "cloudsubscribex.search.dian115",
-        "cloudsubscribex.search.hdhaven",
-        "cloudsubscribex.search.hdhive",
-        "cloudsubscribex.search.pansou",
-        "cloudsubscribex.search.mikan.service",
-        "cloudsubscribex.search.http_client",
+        "cloudsubscribex.search_core.provider",
+        "cloudsubscribex.search_core.scanner",
+        "cloudsubscribex.search_core.registry",
+        "cloudsubscribex.search_core.types",
+        "cloudsubscribex.search_core.matching",
+        "cloudsubscribex.search_core.service",
+        "cloudsubscribex.search_core.platform_rules",
+        "cloudsubscribex.search_core.dian115",
+        "cloudsubscribex.search_core.hdhaven",
+        "cloudsubscribex.search_core.hdhive",
+        "cloudsubscribex.search_core.pansou",
+        "cloudsubscribex.search_core.mikan.service",
+        "cloudsubscribex.search_core.http_client",
         "cloudsubscribex.utils.cache",
     ):
         _save_module(name)
@@ -224,14 +224,14 @@ def _load_modules():
         create_platform_ttl_cache=_fake_ttl_cache_factory,
     )
     register_module(
-        "cloudsubscribex.search.http_client", RequestGateCooldown=_CooldownError
+        "cloudsubscribex.search_core.http_client", RequestGateCooldown=_CooldownError
     )
-    register_mock("cloudsubscribex.search.dian115", Dian115SearchService=MagicMock())
-    register_mock("cloudsubscribex.search.hdhaven", HDHavenSearchService=MagicMock())
-    register_mock("cloudsubscribex.search.hdhive", HDHiveSearchService=MagicMock())
-    register_mock("cloudsubscribex.search.pansou", PanSouSearchService=MagicMock())
+    register_mock("cloudsubscribex.search_core.dian115", Dian115SearchService=MagicMock())
+    register_mock("cloudsubscribex.search_core.hdhaven", HDHavenSearchService=MagicMock())
+    register_mock("cloudsubscribex.search_core.hdhive", HDHiveSearchService=MagicMock())
+    register_mock("cloudsubscribex.search_core.pansou", PanSouSearchService=MagicMock())
     register_mock(
-        "cloudsubscribex.search.mikan.service",
+        "cloudsubscribex.search_core.mikan.service",
         filter_fansubs=lambda results, **kwargs: list(results),
     )
 
@@ -244,36 +244,36 @@ def _load_modules():
     mods["core_search"] = core_search
     mods["definitions"] = definitions
     mods["types"] = load_module(
-        "cloudsubscribex.search.types",
-        "plugins.v3/cloudsubscribex/search/types.py",
+        "cloudsubscribex.search_core.types",
+        "plugins.v3/cloudsubscribex/search_core/types.py",
     )
     mods["matching"] = load_module(
-        "cloudsubscribex.search.matching",
-        "plugins.v3/cloudsubscribex/search/matching.py",
+        "cloudsubscribex.search_core.matching",
+        "plugins.v3/cloudsubscribex/search_core/matching.py",
     )
     mods["provider"] = load_module(
-        "cloudsubscribex.search.provider",
-        "plugins.v3/cloudsubscribex/search/provider.py",
+        "cloudsubscribex.search_core.provider",
+        "plugins.v3/cloudsubscribex/search_core/provider.py",
     )
     mods["scanner"] = load_module(
-        "cloudsubscribex.search.scanner",
-        "plugins.v3/cloudsubscribex/search/scanner.py",
+        "cloudsubscribex.search_core.scanner",
+        "plugins.v3/cloudsubscribex/search_core/scanner.py",
     )
     mods["registry"] = load_module(
-        "cloudsubscribex.search.registry",
-        "plugins.v3/cloudsubscribex/search/registry.py",
+        "cloudsubscribex.search_core.registry",
+        "plugins.v3/cloudsubscribex/search_core/registry.py",
     )
     mods["platform_rules"] = load_module(
-        "cloudsubscribex.search.platform_rules",
-        "plugins.v3/cloudsubscribex/search/platform_rules.py",
+        "cloudsubscribex.search_core.platform_rules",
+        "plugins.v3/cloudsubscribex/search_core/platform_rules.py",
     )
     mods["subscription"] = load_module(
         "cloudsubscribex.core.services.subscription",
         "plugins.v3/cloudsubscribex/core/services/subscription.py",
     )
     service = load_module(
-        "cloudsubscribex.search.service",
-        "plugins.v3/cloudsubscribex/search/service.py",
+        "cloudsubscribex.search_core.service",
+        "plugins.v3/cloudsubscribex/search_core/service.py",
     )
     mods["service"] = service
     # SearchService 构造不扫真实源目录、不组装真实客户端。
@@ -328,7 +328,7 @@ class AliasAndRemovalTest(unittest.TestCase):
     def test_search_handler_is_alias_of_search_service(self):
         self.assertIs(SearchHandler, SearchService)
         # 注意：不要用 sys.modules 查——同进程里订阅路单测在模块级把
-        # cloudsubscribex.search.service 换成桩（其 engine/service.py
+        # cloudsubscribex.search_core.service 换成桩（其 engine/service.py
         # 的首选导入命中桩），unittest 先 import 全部测试模块再跑用例，
         # 到这里 sys.modules 已是桩。_MODS["service"] 就是本文件加载的
         # 真实模块对象，断言它等价。
@@ -370,11 +370,11 @@ class AliasAndRemovalTest(unittest.TestCase):
     def test_callers_rewired_to_search_service(self):
         with open(os.path.join(PLUGIN_DIR, "core", "api", "search.py"), encoding="utf-8") as handle:
             api_source = handle.read()
-        self.assertIn("from ...search.service import SearchHandler", api_source)
+        self.assertIn("from ...search_core.service import SearchHandler", api_source)
         self.assertNotIn("handlers.search", api_source)
         with open(os.path.join(PLUGIN_DIR, "handlers", "__init__.py"), encoding="utf-8") as handle:
             handlers_source = handle.read()
-        self.assertIn("from ..search.service import SearchHandler", handlers_source)
+        self.assertIn("from ..search_core.service import SearchHandler", handlers_source)
         self.assertNotIn("from .search import", handlers_source)
 
 

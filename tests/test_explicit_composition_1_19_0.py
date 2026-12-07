@@ -99,7 +99,7 @@ install_app_mocks(
     "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.utils",
-    "cloudsubscribex.utils.cache", "cloudsubscribex.search.types",
+    "cloudsubscribex.utils.cache", "cloudsubscribex.search_core.types",
     *[
         f"cloudsubscribex.subscribe.engine.{sibling}"
         for sibling in (

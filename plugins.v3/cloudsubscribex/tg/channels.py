@@ -55,7 +55,7 @@ def _as_int(value: Any, default: int, minimum: int, maximum: int) -> int:
 
 def _search_definition(channel_type: str) -> Optional[Any]:
     """按 id 取搜索源定义；未注册时返回 None。"""
-    from ..search.scanner import SearchSourceRegistry
+    from ..search_core.scanner import SearchSourceRegistry
 
     for definition in SearchSourceRegistry.get_definitions():
         if definition.id == channel_type:
@@ -182,7 +182,7 @@ class ChannelStore:
             values = list(self._definitions.values())
             values.sort(key=lambda d: getattr(d, "order", 100))
             return values
-        from ..search.scanner import SearchSourceRegistry
+        from ..search_core.scanner import SearchSourceRegistry
 
         return SearchSourceRegistry.get_definitions()
 

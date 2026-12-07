@@ -1,58 +1,26 @@
-"""片库搜索服务：复用资源服务完成检索与按需解析。"""
+"""兼容转接：实现已在 P2 第 1 步搬到 search_core/，本模块只留重导出。
 
-from typing import Any, Iterable
+老 import 路径照常用；新代码请直接从 search_core import。
+"""
 
-from .client import PiankuClient
-from .resource import PiankuResourceService
-from ..magnet import clear_cache
-from ...core.search import SearchQuery
-from app.log import logger
+from ...search_core.pianku.service import (
+    Any,
+    Iterable,
+    PiankuClient,
+    PiankuResourceService,
+    clear_cache,
+    SearchQuery,
+    logger,
+    PiankuSearchService,
+)
 
-
-class PiankuSearchService:
-    """面向搜索注册表的能力门面，资源拉取与直链解析委托给资源服务。"""
-
-    def __init__(
-            self,
-            client: PiankuClient,
-            resources: PiankuResourceService,
-            resource_types: Iterable[str],
-            result_limit: int = 20,
-    ) -> None:
-        self._client = client
-        self._resources = resources
-        self._resource_types = tuple(resource_types)
-        self._result_limit = max(1, int(result_limit or 20))
-
-    def close(self) -> None:
-        """释放底层浏览器会话与 HTTP 客户端，供搜索注册表生命周期回收。"""
-        client = self._client
-        if client is not None and hasattr(client, "close"):
-            try:
-                client.close()
-            except Exception:
-                logger.debug("close 分支忽略异常", exc_info=True)
-
-    def search(self, query: SearchQuery):
-        return self._resources.normalize(self._resources.search(query))
-
-    def resolve(self, **kwargs: Any):
-        provider_data = kwargs.get("provider_data")
-        detail_url = ""
-        if isinstance(provider_data, dict):
-            detail_url = str(provider_data.get("detail_url") or "")
-        return self._resources.resolve_resource(
-            reference=str(
-                kwargs.get("resource_id")
-                or kwargs.get("token")
-                or kwargs.get("resource_ref")
-                or ""
-            ),
-            resource_type=str(kwargs.get("resource_type") or ""),
-            password=str(kwargs.get("password") or ""),
-            title=str(kwargs.get("title") or kwargs.get("resource_title") or ""),
-            detail_url=str(kwargs.get("detail_url") or detail_url),
-        )
-
-    def clear_cache(self) -> int:
-        return clear_cache(self._resources)
+__all__ = [
+    "Any",
+    "Iterable",
+    "PiankuClient",
+    "PiankuResourceService",
+    "clear_cache",
+    "SearchQuery",
+    "logger",
+    "PiankuSearchService",
+]

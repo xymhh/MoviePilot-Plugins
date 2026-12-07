@@ -111,7 +111,7 @@ set_media_type()
 # 真实 search/types.py：纯标准库，无宿主依赖。
 types_module = _load(
     f"{_PKG}.search.types",
-    "plugins.v3/cloudsubscribex/search/types.py",
+    "plugins.v3/cloudsubscribex/search_core/types.py",
 )
 
 # 真实 core/config.py：notify/templates 要 jinja2，测试 venv 里没有，

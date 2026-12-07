@@ -1,14 +1,20 @@
-"""HDHaven 搜索与转存集成包。"""
+"""兼容转接：实现已在 P2 第 1 步搬到 search_core/，本模块只留重导出。
 
-from .client import HDHavenClient, HDHavenError
-from .resource import HDHavenResourceService
-from .security import HDHavenTurnstile
-from .service import HDHavenSearchService
+老 import 路径照常用；新代码请直接从 search_core import。
+"""
+
+from ...search_core.hdhaven import (
+    HDHavenClient,
+    HDHavenError,
+    HDHavenResourceService,
+    HDHavenTurnstile,
+    HDHavenSearchService,
+)
 
 __all__ = [
     "HDHavenClient",
     "HDHavenError",
     "HDHavenResourceService",
-    "HDHavenSearchService",
     "HDHavenTurnstile",
+    "HDHavenSearchService",
 ]

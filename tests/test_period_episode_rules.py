@@ -23,8 +23,8 @@ load_module(
     "plugins.v3/cloudsubscribex/utils/file_parser.py",
 )
 load_module(
-    "cloudsubscribex.search.matching",
-    "plugins.v3/cloudsubscribex/search/matching.py",
+    "cloudsubscribex.search_core.matching",
+    "plugins.v3/cloudsubscribex/search_core/matching.py",
 )
 FileMatcher = load_module(
     "cloudsubscribex.utils.file_matcher",

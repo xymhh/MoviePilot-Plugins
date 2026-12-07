@@ -30,11 +30,11 @@ install_app_mocks(
 
 _SAVED_MODULES = {}
 for _name in (
-    "cloudsubscribex.search.captcha_model",
-    "cloudsubscribex.search.pinglian.captcha",
-    "cloudsubscribex.search.hdhive.web.captcha",
-    "cloudsubscribex.search.hdhive.web.action",
-    "cloudsubscribex.search.hdhive.web.parser",
+    "cloudsubscribex.search_core.captcha_model",
+    "cloudsubscribex.search_core.pinglian.captcha",
+    "cloudsubscribex.search_core.hdhive.web.captcha",
+    "cloudsubscribex.search_core.hdhive.web.action",
+    "cloudsubscribex.search_core.hdhive.web.parser",
 ):
     _SAVED_MODULES[_name] = sys.modules.get(_name)
 
@@ -48,19 +48,19 @@ def tearDownModule():
 
 
 load_module(
-    "cloudsubscribex.search.captcha_model",
-    "plugins.v3/cloudsubscribex/search/captcha_model.py",
+    "cloudsubscribex.search_core.captcha_model",
+    "plugins.v3/cloudsubscribex/search_core/captcha_model.py",
 )
-ensure_package("cloudsubscribex.search.pinglian")
+ensure_package("cloudsubscribex.search_core.pinglian")
 pinglian_module = load_module(
-    "cloudsubscribex.search.pinglian.captcha",
-    "plugins.v3/cloudsubscribex/search/pinglian/captcha.py",
+    "cloudsubscribex.search_core.pinglian.captcha",
+    "plugins.v3/cloudsubscribex/search_core/pinglian/captcha.py",
 )
 PinglianCaptchaRecognizer = pinglian_module.PinglianCaptchaRecognizer
 PinglianCaptchaError = pinglian_module.PinglianCaptchaError
 
-ensure_package("cloudsubscribex.search.hdhive")
-ensure_package("cloudsubscribex.search.hdhive.web")
+ensure_package("cloudsubscribex.search_core.hdhive")
+ensure_package("cloudsubscribex.search_core.hdhive.web")
 
 
 def _mock_submodule(name, **attrs):
@@ -73,19 +73,19 @@ def _mock_submodule(name, **attrs):
 
 # captcha.py 只在类型层面引用 action/parser；识别器测试不需要真实实现。
 _mock_submodule(
-    "cloudsubscribex.search.hdhive.web.action",
+    "cloudsubscribex.search_core.hdhive.web.action",
     ServerActionProtocol=object,
     ServerActionResponse=object,
 )
 _mock_submodule(
-    "cloudsubscribex.search.hdhive.web.parser",
+    "cloudsubscribex.search_core.hdhive.web.parser",
     decode_embedded_text=lambda *args, **kwargs: "",
     response_body=lambda *args, **kwargs: b"",
     response_text=lambda *args, **kwargs: "",
 )
 hdhive_module = load_module(
-    "cloudsubscribex.search.hdhive.web.captcha",
-    "plugins.v3/cloudsubscribex/search/hdhive/web/captcha.py",
+    "cloudsubscribex.search_core.hdhive.web.captcha",
+    "plugins.v3/cloudsubscribex/search_core/hdhive/web/captcha.py",
 )
 HDHiveCaptchaRecognizer = hdhive_module.HDHiveCaptchaRecognizer
 HDHiveCaptchaError = hdhive_module.HDHiveCaptchaError

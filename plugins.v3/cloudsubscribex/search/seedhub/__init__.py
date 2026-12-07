@@ -1,12 +1,18 @@
-"""SeedHub 网盘与 Magnet 搜索客户端。"""
+"""兼容转接：实现已在 P2 第 1 步搬到 search_core/，本模块只留重导出。
 
-from .client import SeedHubClient, SeedHubError
-from .security import SeedHubSecurity
-from .service import SeedHubSearchService
+老 import 路径照常用；新代码请直接从 search_core import。
+"""
+
+from ...search_core.seedhub import (
+    SeedHubClient,
+    SeedHubError,
+    SeedHubSecurity,
+    SeedHubSearchService,
+)
 
 __all__ = [
     "SeedHubClient",
     "SeedHubError",
-    "SeedHubSearchService",
     "SeedHubSecurity",
+    "SeedHubSearchService",
 ]

@@ -605,7 +605,7 @@ class UIConfig:
 
         # 2. 扫描搜索渠道声明的字段默认值
         try:
-            from ..search.scanner import SearchSourceRegistry
+            from ..search_core.scanner import SearchSourceRegistry
             for source_cls in SearchSourceRegistry.get_definitions():
                 for group in source_cls.get_config_groups():
                     for field in group.fields:

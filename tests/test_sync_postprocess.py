@@ -31,7 +31,7 @@ register_package(
     CloudDriveCapability=MagicMock(),
 )
 register_mock("cloudsubscribex.search", subs_filter=MagicMock())
-register_mock("cloudsubscribex.search.subs_filter")
+register_mock("cloudsubscribex.search_core.subs_filter")
 
 # 加载 file_parser
 utils_file_parser = load_module(
@@ -545,7 +545,7 @@ ensure_package("cloudsubscribex.core.media")
 ensure_package("cloudsubscribex.drive")
 ensure_package("cloudsubscribex.drive.common")
 ensure_package("cloudsubscribex.search")
-ensure_package("cloudsubscribex.search.types")
+ensure_package("cloudsubscribex.search_core.types")
 set_media_type(movie="电影", tv="电视剧")
 sys.modules["cloudsubscribex.core"].CloudFile = MagicMock()
 

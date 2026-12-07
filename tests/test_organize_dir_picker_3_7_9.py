@@ -48,8 +48,8 @@ DEEP_PATH = "/Alist/影视/moviepilot/转存/电视剧"
 _STUB_MODULES = (
     "cloudsubscribex.core.config",
     "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.search.scanner",
-    "cloudsubscribex.search.types",
+    "cloudsubscribex.search_core.scanner",
+    "cloudsubscribex.search_core.types",
     "cloudsubscribex.downloader.download",
 )
 _SNAPSHOT = {}
@@ -164,10 +164,10 @@ def setUpModule():
         "cloudsubscribex.drive.scanner", DriverRegistry=object,
     )
     register_module(
-        "cloudsubscribex.search.scanner", SearchSourceRegistry=object,
+        "cloudsubscribex.search_core.scanner", SearchSourceRegistry=object,
     )
     register_module(
-        "cloudsubscribex.search.types",
+        "cloudsubscribex.search_core.types",
         resource_type_aliases=lambda: {},
         resource_type_catalog=lambda: [],
     )

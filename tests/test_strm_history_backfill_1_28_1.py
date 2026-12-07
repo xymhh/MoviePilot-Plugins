@@ -53,7 +53,7 @@ install_app_mocks(
     "cloudsubscribex.utils.file_parser", "cloudsubscribex.handlers",
     "cloudsubscribex.subscribe.engine", "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
-    "cloudsubscribex.search", "cloudsubscribex.search.types",
+    "cloudsubscribex.search", "cloudsubscribex.search_core.types",
     "cloudsubscribex.utils.cache",
 )
 set_media_type(movie="电影", tv="电视剧")

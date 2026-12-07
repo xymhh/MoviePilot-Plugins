@@ -64,7 +64,7 @@ _REAL_MODULES = (
     ("cloudsubscribex.core.api.search", "plugins.v3/cloudsubscribex/core/api/search.py"),
     ("cloudsubscribex.core.api.sync", "plugins.v3/cloudsubscribex/core/api/sync.py"),
     ("cloudsubscribex.core.api.runtime", "plugins.v3/cloudsubscribex/core/api/runtime.py"),
-    ("cloudsubscribex.search.service", "plugins.v3/cloudsubscribex/search/service.py"),
+    ("cloudsubscribex.search_core.service", "plugins.v3/cloudsubscribex/search_core/service.py"),
     ("cloudsubscribex.subscribe.engine.service", "plugins.v3/cloudsubscribex/subscribe/engine/service.py"),
     ("cloudsubscribex.core.hook.subscription", "plugins.v3/cloudsubscribex/core/hook/subscription.py"),
     ("cloudsubscribex.core.hook.message", "plugins.v3/cloudsubscribex/core/hook/message.py"),
@@ -196,9 +196,9 @@ def _load_real_modules():
         "cloudsubscribex.handlers", "cloudsubscribex.search",
         "cloudsubscribex.subscribe.engine", "cloudsubscribex.handlers.notification",
         "cloudsubscribex.handlers.subscription",
-        "cloudsubscribex.search", "cloudsubscribex.search.scanner",
-        "cloudsubscribex.search.types", "cloudsubscribex.search.hdhive",
-        "cloudsubscribex.search.magnet", "cloudsubscribex.search.matching",
+        "cloudsubscribex.search", "cloudsubscribex.search_core.scanner",
+        "cloudsubscribex.search_core.types", "cloudsubscribex.search_core.hdhive",
+        "cloudsubscribex.search_core.magnet", "cloudsubscribex.search_core.matching",
         "cloudsubscribex.utils", "cloudsubscribex.utils.http_client",
         "cloudsubscribex.notify.templates",
         "cloudsubscribex.utils.deep_delete_dedupe",
@@ -397,7 +397,7 @@ class TestServiceSplit1240(unittest.TestCase):
         _LOADED["media_resolve"] = sys.modules["cloudsubscribex.core.services.media_resolve"]
         _LOADED["services_pkg"] = sys.modules["cloudsubscribex.core.services"]
         _LOADED["sync_handler"] = sys.modules["cloudsubscribex.subscribe.engine.service"]
-        _LOADED["search_handler"] = sys.modules["cloudsubscribex.search.service"]
+        _LOADED["search_handler"] = sys.modules["cloudsubscribex.search_core.service"]
         _LOADED["hook_subscription"] = sys.modules["cloudsubscribex.core.hook.subscription"]
         _LOADED["hook_message"] = sys.modules["cloudsubscribex.core.hook.message"]
         cls._logger = sys.modules["app.log"].logger
@@ -451,11 +451,15 @@ class TestServiceSplit1240(unittest.TestCase):
     def test_upgrade_scope_handler_adapters_keep_shortcut(self):
         sync_handler_cls = _LOADED["sync_handler"].SyncHandler
         search_handler_cls = _LOADED["search_handler"].SearchHandler
+        # P2 第 1 步：洗版判断由调用方以谓词传进来，搜索处理器不再自己 import
+        # 服务层；这里把真实判断函数包成谓词钉在替身上，行为与原来一致。
+        is_upgrade = _LOADED["subscription"].is_cloud_upgrade_subscribe
         manual = _subscribe(sub_id=7, best_version=False, manual_upgrade=True)
         for cls in (sync_handler_cls, search_handler_cls):
             fake_self = SimpleNamespace(
                 _enable_cloud_upgrade=True,
                 _upgrade_subscribe_id_set={"7"},
+                _cloud_upgrade_predicate=lambda sub: is_upgrade(True, {"7"}, sub),
             )
             bound = cls._is_cloud_upgrade_subscribe.__get__(fake_self, cls)
             self.assertTrue(bound(manual), cls.__name__)

@@ -96,7 +96,7 @@ install_app_mocks(
     "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.utils",
-    "cloudsubscribex.utils.cache", "cloudsubscribex.search.types",
+    "cloudsubscribex.utils.cache", "cloudsubscribex.search_core.types",
     *[
         f"cloudsubscribex.subscribe.engine.{sibling}"
         for sibling in (
@@ -124,16 +124,16 @@ mock_utils.MediaFileParser = MediaFileParser
 mock_utils.parse_magnet_metadata = MagicMock()
 
 load_module(
-    "cloudsubscribex.search.matching",
-    "plugins.v3/cloudsubscribex/search/matching.py",
+    "cloudsubscribex.search_core.matching",
+    "plugins.v3/cloudsubscribex/search_core/matching.py",
 )
 load_module(
     "cloudsubscribex.utils.magnet",
     "plugins.v3/cloudsubscribex/utils/magnet.py",
 )
 load_module(
-    "cloudsubscribex.search.magnet",
-    "plugins.v3/cloudsubscribex/search/magnet.py",
+    "cloudsubscribex.search_core.magnet",
+    "plugins.v3/cloudsubscribex/search_core/magnet.py",
 )
 _service_module = load_module(
     "cloudsubscribex.subscribe.engine.service",

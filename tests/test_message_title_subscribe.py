@@ -17,7 +17,7 @@ register_mock("cloudsubscribex")
 register_mock("cloudsubscribex.core", OwnerDelegator=OwnerDelegator)
 register_mock("cloudsubscribex.core.delegation", OwnerDelegator=OwnerDelegator)
 register_mock("cloudsubscribex.search")
-search_types = register_mock("cloudsubscribex.search.types")
+search_types = register_mock("cloudsubscribex.search_core.types")
 search_types.resource_type_from_url = lambda url: "115" if "115.com" in url else ""
 
 pending_module = load_module(

@@ -1037,7 +1037,7 @@ def _load_shell_module():
         "cloudsubscribex.core.task_center", "cloudsubscribex.core.subscribe",
         "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
         "cloudsubscribex.handlers", "cloudsubscribex.search",
-        "cloudsubscribex.search.scanner", "cloudsubscribex.subscribe",
+        "cloudsubscribex.search_core.scanner", "cloudsubscribex.subscribe",
         "cloudsubscribex.utils.file_parser", "cloudsubscribex.utils.http_client",
         "cloudsubscribex.core.services.upload_quota",
     )

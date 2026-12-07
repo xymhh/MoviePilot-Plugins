@@ -1,29 +1,24 @@
-"""聚影搜索服务。"""
+"""兼容转接：实现已在 P2 第 1 步搬到 search_core/，本模块只留重导出。
 
-from typing import Any, Dict
+老 import 路径照常用；新代码请直接从 search_core import。
+"""
 
-from ..base import DelegatingSearchService
-from ...core.media import media_id_of, tmdb_id_of
-from ...core.search import SearchQuery
+from ...search_core.juying.service import (
+    Any,
+    Dict,
+    DelegatingSearchService,
+    media_id_of,
+    tmdb_id_of,
+    SearchQuery,
+    JuyingSearchService,
+)
 
-
-class JuyingSearchService(DelegatingSearchService):
-    source_key = "juying"
-
-    def _extra_resource_kwargs(self, query: SearchQuery) -> Dict[str, Any]:
-        mediainfo = query.mediainfo
-        subscribe = query.subscribe
-        return {
-            "tmdb_id": (
-                    getattr(mediainfo, "tmdb_id", None)
-                    or tmdb_id_of(subscribe)
-            ),
-            "douban_id": (
-                    getattr(mediainfo, "douban_id", None)
-                    or media_id_of(subscribe, "douban")
-            ),
-            "imdb_id": (
-                    getattr(mediainfo, "imdb_id", None)
-                    or media_id_of(subscribe, "imdb")
-            ),
-        }
+__all__ = [
+    "Any",
+    "Dict",
+    "DelegatingSearchService",
+    "media_id_of",
+    "tmdb_id_of",
+    "SearchQuery",
+    "JuyingSearchService",
+]

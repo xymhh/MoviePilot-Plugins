@@ -96,8 +96,8 @@ if "cloudsubscribex.core.services.skip_stats" not in sys.modules:
         "plugins.v3/cloudsubscribex/core/services/skip_stats.py",
 )
 load_module(
-    "cloudsubscribex.search.types",
-    "plugins.v3/cloudsubscribex/search/types.py",
+    "cloudsubscribex.search_core.types",
+    "plugins.v3/cloudsubscribex/search_core/types.py",
 )
 
 sync_module = load_module(

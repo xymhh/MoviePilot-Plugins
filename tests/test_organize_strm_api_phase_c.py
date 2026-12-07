@@ -276,11 +276,11 @@ def _load_v3_plugin_module():
         "cloudsubscribex.core.task_center", "cloudsubscribex.core.subscribe",
         "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
         "cloudsubscribex.handlers", "cloudsubscribex.search",
-        "cloudsubscribex.search.scanner", "cloudsubscribex.subscribe",
+        "cloudsubscribex.search_core.scanner", "cloudsubscribex.subscribe",
         "cloudsubscribex.utils.file_parser", "cloudsubscribex.utils.http_client",
         "cloudsubscribex.core.services.upload_quota",
         # v3 壳新增的顶层 import（v2 加载器里没有）：
-        "cloudsubscribex.search.types",
+        "cloudsubscribex.search_core.types",
         "cloudsubscribex.core.downloader_view",
         "cloudsubscribex.core.scheduler",
         "cloudsubscribex.core.config_normalize",

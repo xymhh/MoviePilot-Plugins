@@ -16,7 +16,7 @@ register_mock("cloudsubscribex")
 register_mock("cloudsubscribex.core", OwnerDelegator=OwnerDelegator)
 register_mock("cloudsubscribex.core.delegation", OwnerDelegator=OwnerDelegator)
 register_mock("cloudsubscribex.search")
-search_types = register_mock("cloudsubscribex.search.types")
+search_types = register_mock("cloudsubscribex.search_core.types")
 
 
 # mock resource_type_from_url

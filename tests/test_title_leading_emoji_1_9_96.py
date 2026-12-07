@@ -43,7 +43,7 @@ install_app_mocks(
     "cloudsubscribex.core.media",
     "cloudsubscribex.core.services",
     "cloudsubscribex.search",
-    "cloudsubscribex.search.types",
+    "cloudsubscribex.search_core.types",
     "cloudsubscribex.utils",
     "cloudsubscribex.utils.cache",
 )

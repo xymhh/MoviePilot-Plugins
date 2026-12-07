@@ -81,9 +81,9 @@ register_module(
     tmdb_id_of=_fake_tmdb_id_of,
     media_identity=_fake_media_identity,
 )
-register_module("cloudsubscribex.search.matching", positive_ints=MagicMock())
+register_module("cloudsubscribex.search_core.matching", positive_ints=MagicMock())
 register_module(
-    "cloudsubscribex.search.types",
+    "cloudsubscribex.search_core.types",
     normalize_resource_type=MagicMock(side_effect=lambda value, *a, **k: value),
     resource_type_from_text=MagicMock(side_effect=lambda value, *a, **k: "quark"),
     resource_type_from_url=MagicMock(side_effect=lambda value, *a, **k: "quark"),

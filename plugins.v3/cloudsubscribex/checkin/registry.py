@@ -12,7 +12,7 @@ from app.log import logger
 
 from ..core.definitions import CheckinDefinition
 from ..drive.scanner import get_driver_definitions
-from ..search.scanner import get_search_source_definitions
+from ..search_core.scanner import get_search_source_definitions
 
 # 渠道定义与前端表单结构只依赖类级自描述，扫描一次后长期复用。
 _DEFINITION_CACHE: Optional[Dict[str, CheckinDefinition]] = None

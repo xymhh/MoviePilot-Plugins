@@ -81,17 +81,17 @@ register_mock(
 )
 
 # ---- 搜索渠道依赖占位（本用例只关心缓存清理，不关心候选构造） ----
-register_mock("cloudsubscribex.search.magnet", media_titles=MagicMock(), normalize_magnets=MagicMock())
-register_mock("cloudsubscribex.search.matching", unique_texts=MagicMock())
+register_mock("cloudsubscribex.search_core.magnet", media_titles=MagicMock(), normalize_magnets=MagicMock())
+register_mock("cloudsubscribex.search_core.matching", unique_texts=MagicMock())
 register_mock(
-    "cloudsubscribex.search.subs_filter",
+    "cloudsubscribex.search_core.subs_filter",
     build_anime_candidate=MagicMock(),
     extract_fansub_from_title=MagicMock(),
     filter_fansubs=MagicMock(),
     release_matches=MagicMock(),
 )
 register_mock(
-    "cloudsubscribex.search.animegarden.client",
+    "cloudsubscribex.search_core.animegarden.client",
     AnimeGardenClient=MagicMock(),
     AnimeGardenClientError=type("AnimeGardenClientError", (Exception,), {}),
 )
@@ -104,12 +104,12 @@ _search_core = load_module(
 SearchCapability = _search_core.SearchCapability
 SearchPolicy = _search_core.SearchPolicy
 AnimeGardenSearchService = load_module(
-    "cloudsubscribex.search.animegarden.service",
-    "plugins.v3/cloudsubscribex/search/animegarden/service.py",
+    "cloudsubscribex.search_core.animegarden.service",
+    "plugins.v3/cloudsubscribex/search_core/animegarden/service.py",
 ).AnimeGardenSearchService
 _search_provider_module = load_module(
-    "cloudsubscribex.search.provider",
-    "plugins.v3/cloudsubscribex/search/provider.py",
+    "cloudsubscribex.search_core.provider",
+    "plugins.v3/cloudsubscribex/search_core/provider.py",
 )
 build_search_provider = _search_provider_module.build_search_provider
 MAGNET_CAPABILITIES = _search_provider_module.MAGNET_CAPABILITIES

@@ -99,6 +99,7 @@ from .core.services import (
     SyncRuntimeService,
     SkipStatsCollector,
 )
+from .core.services.subscription import is_cloud_upgrade_subscribe
 from .core.storage import CloudSubscribeDataStore
 from .core.downloader_view import (
     DOWNLOADER_NAME,
@@ -111,8 +112,8 @@ from .core.downloader_view import (
 )
 from .core.subscribe import AutoSubscribeService
 from .handlers import SearchHandler, SyncHandler, SubscribeHandler, WebhookHandler
-from .search.scanner import SearchSourceRegistry
-from .search.types import ensure_magnet_for_cloud_policy as ensure_magnet_for_cloud_policy
+from .search_core.scanner import SearchSourceRegistry
+from .search_core.types import ensure_magnet_for_cloud_policy
 from . import subscribe  # noqa: F401 - 导入即注册自动订阅渠道
 from .utils import (
     FileMatcher as FileMatcher,
@@ -1786,7 +1787,10 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
                     handler.close(release_cache=True)
                 except Exception as error:  # noqa: BLE001
                     logger.debug(f"关闭旧搜索处理器失败：{error}", exc_info=True)
-                self._search_handler = SearchHandler(plugin=self)
+                self._search_handler = SearchHandler(
+                    plugin=self,
+                    cloud_upgrade_predicate=self._cloud_upgrade_predicate,
+                )
         elif handler is not None:
             refresh = getattr(handler, "refresh_enabled_sources", None)
             if callable(refresh):
@@ -2119,9 +2123,23 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
     def _init_subscribe_handler(self):
         self._subscribe_handler = SubscribeHandler(plugin=self)
 
+    def _cloud_upgrade_predicate(self, subscribe) -> bool:
+        """洗版判断谓词：传给 SearchHandler（P2 第 1 步注入点）。
+
+        判断逻辑在服务层 is_cloud_upgrade_subscribe；调用时读插件当前
+        的洗版开关与订阅 ID 列表，改配置后新建的处理器自动跟上。
+        """
+        return is_cloud_upgrade_subscribe(
+            getattr(self, "_enable_cloud_upgrade", False),
+            getattr(self, "_upgrade_subscribe_ids", []),
+            subscribe,
+        )
+
     def _init_handlers(self):
         self._init_subscribe_handler()
-        self._search_handler = SearchHandler(plugin=self)
+        self._search_handler = SearchHandler(
+            plugin=self, cloud_upgrade_predicate=self._cloud_upgrade_predicate
+        )
         self._sync_handler = SyncHandler(plugin=self)
 
         self._webhook_handler = WebhookHandler(

@@ -29,14 +29,14 @@ _SAVED_MODULES = {}
 for _name in (
     "cloudsubscribex.core.search",
     "cloudsubscribex.core.definitions",
-    "cloudsubscribex.search.provider",
-    "cloudsubscribex.search.scanner",
-    "cloudsubscribex.search.registry",
-    "cloudsubscribex.search.piratebay.definition",
-    "cloudsubscribex.search.juying.definition",
-    "cloudsubscribex.search.pansou.definition",
-    "cloudsubscribex.search.online_docs.definition",
-    "cloudsubscribex.search.dian115.definition",
+    "cloudsubscribex.search_core.provider",
+    "cloudsubscribex.search_core.scanner",
+    "cloudsubscribex.search_core.registry",
+    "cloudsubscribex.search_core.piratebay.definition",
+    "cloudsubscribex.search_core.juying.definition",
+    "cloudsubscribex.search_core.pansou.definition",
+    "cloudsubscribex.search_core.online_docs.definition",
+    "cloudsubscribex.search_core.dian115.definition",
 ):
     _SAVED_MODULES[_name] = sys.modules.get(_name)
 
@@ -60,8 +60,8 @@ load_module(
     "plugins.v3/cloudsubscribex/core/definitions.py",
 )
 provider_module = load_module(
-    "cloudsubscribex.search.provider",
-    "plugins.v3/cloudsubscribex/search/provider.py",
+    "cloudsubscribex.search_core.provider",
+    "plugins.v3/cloudsubscribex/search_core/provider.py",
 )
 build_search_provider = provider_module.build_search_provider
 MAGNET_CAPABILITIES = provider_module.MAGNET_CAPABILITIES
@@ -340,18 +340,18 @@ class DefinitionWiringTests(unittest.TestCase):
         for _name in (
             "cloudsubscribex.core.search",
             "cloudsubscribex.core.definitions",
-            "cloudsubscribex.search.provider",
-            "cloudsubscribex.search.piratebay.client",
-            "cloudsubscribex.search.piratebay.service",
-            "cloudsubscribex.search.juying.client",
-            "cloudsubscribex.search.juying.resource",
-            "cloudsubscribex.search.juying.service",
-            "cloudsubscribex.search.pansou.client",
-            "cloudsubscribex.search.pansou.service",
-            "cloudsubscribex.search.online_docs.client",
-            "cloudsubscribex.search.online_docs.service",
-            "cloudsubscribex.search.dian115.client",
-            "cloudsubscribex.search.dian115.service",
+            "cloudsubscribex.search_core.provider",
+            "cloudsubscribex.search_core.piratebay.client",
+            "cloudsubscribex.search_core.piratebay.service",
+            "cloudsubscribex.search_core.juying.client",
+            "cloudsubscribex.search_core.juying.resource",
+            "cloudsubscribex.search_core.juying.service",
+            "cloudsubscribex.search_core.pansou.client",
+            "cloudsubscribex.search_core.pansou.service",
+            "cloudsubscribex.search_core.online_docs.client",
+            "cloudsubscribex.search_core.online_docs.service",
+            "cloudsubscribex.search_core.dian115.client",
+            "cloudsubscribex.search_core.dian115.service",
         ):
             cls._saved_sys_modules[_name] = sys.modules.get(_name)
         load_module(
@@ -363,75 +363,75 @@ class DefinitionWiringTests(unittest.TestCase):
             "plugins.v3/cloudsubscribex/core/definitions.py",
         )
         load_module(
-            "cloudsubscribex.search.provider",
-            "plugins.v3/cloudsubscribex/search/provider.py",
+            "cloudsubscribex.search_core.provider",
+            "plugins.v3/cloudsubscribex/search_core/provider.py",
         )
         # 真实 definition + 假 client/service 子模块（只验证接线，不加载真实客户端）。
-        ensure_package("cloudsubscribex.search.piratebay")
+        ensure_package("cloudsubscribex.search_core.piratebay")
         _mock_submodule(
-            "cloudsubscribex.search.piratebay.client",
+            "cloudsubscribex.search_core.piratebay.client",
             PirateBayClient=type("PirateBayClient", (), {}),
             PirateBayError=type("PirateBayError", (RuntimeError,), {}),
         )
         _mock_submodule(
-            "cloudsubscribex.search.piratebay.service",
+            "cloudsubscribex.search_core.piratebay.service",
             PirateBaySearchService=RecordingService,
         )
         cls.piratebay = load_module(
-            "cloudsubscribex.search.piratebay.definition",
-            "plugins.v3/cloudsubscribex/search/piratebay/definition.py",
+            "cloudsubscribex.search_core.piratebay.definition",
+            "plugins.v3/cloudsubscribex/search_core/piratebay/definition.py",
         ).PirateBaySourceDefinition
 
-        ensure_package("cloudsubscribex.search.juying")
+        ensure_package("cloudsubscribex.search_core.juying")
         _mock_submodule(
-            "cloudsubscribex.search.juying.client",
+            "cloudsubscribex.search_core.juying.client",
             JuyingClient=type("JuyingClient", (), {}),
             JuyingError=type("JuyingError", (RuntimeError,), {}),
         )
         _mock_submodule(
-            "cloudsubscribex.search.juying.resource",
+            "cloudsubscribex.search_core.juying.resource",
             JuyingResourceService=RecordingService,
         )
         _mock_submodule(
-            "cloudsubscribex.search.juying.service",
+            "cloudsubscribex.search_core.juying.service",
             JuyingSearchService=RecordingService,
         )
         cls.juying = load_module(
-            "cloudsubscribex.search.juying.definition",
-            "plugins.v3/cloudsubscribex/search/juying/definition.py",
+            "cloudsubscribex.search_core.juying.definition",
+            "plugins.v3/cloudsubscribex/search_core/juying/definition.py",
         ).JuyingSourceDefinition
 
-        ensure_package("cloudsubscribex.search.pansou")
+        ensure_package("cloudsubscribex.search_core.pansou")
         _mock_submodule(
-            "cloudsubscribex.search.pansou.client",
+            "cloudsubscribex.search_core.pansou.client",
             PanSouClient=type("PanSouClient", (), {}),
         )
         _mock_submodule(
-            "cloudsubscribex.search.pansou.service",
+            "cloudsubscribex.search_core.pansou.service",
             PanSouSearchService=RecordingService,
         )
         cls.pansou = load_module(
-            "cloudsubscribex.search.pansou.definition",
-            "plugins.v3/cloudsubscribex/search/pansou/definition.py",
+            "cloudsubscribex.search_core.pansou.definition",
+            "plugins.v3/cloudsubscribex/search_core/pansou/definition.py",
         ).PanSouSourceDefinition
 
-        ensure_package("cloudsubscribex.search.online_docs")
+        ensure_package("cloudsubscribex.search_core.online_docs")
         _mock_submodule(
-            "cloudsubscribex.search.online_docs.client",
+            "cloudsubscribex.search_core.online_docs.client",
             OnlineDocumentClient=type("OnlineDocumentClient", (), {}),
         )
         _mock_submodule(
-            "cloudsubscribex.search.online_docs.service",
+            "cloudsubscribex.search_core.online_docs.service",
             OnlineDocumentSearchService=RecordingService,
         )
         cls.online_docs = load_module(
-            "cloudsubscribex.search.online_docs.definition",
-            "plugins.v3/cloudsubscribex/search/online_docs/definition.py",
+            "cloudsubscribex.search_core.online_docs.definition",
+            "plugins.v3/cloudsubscribex/search_core/online_docs/definition.py",
         ).OnlineDocsSourceDefinition
 
-        ensure_package("cloudsubscribex.search.dian115")
+        ensure_package("cloudsubscribex.search_core.dian115")
         _mock_submodule(
-            "cloudsubscribex.search.dian115.client",
+            "cloudsubscribex.search_core.dian115.client",
             Dian115Error=type("Dian115Error", (RuntimeError,), {}),
         )
 
@@ -457,12 +457,12 @@ class DefinitionWiringTests(unittest.TestCase):
                 return FakeClient()
 
         _mock_submodule(
-            "cloudsubscribex.search.dian115.service",
+            "cloudsubscribex.search_core.dian115.service",
             Dian115SearchService=FakeDian115Service,
         )
         cls.dian115 = load_module(
-            "cloudsubscribex.search.dian115.definition",
-            "plugins.v3/cloudsubscribex/search/dian115/definition.py",
+            "cloudsubscribex.search_core.dian115.definition",
+            "plugins.v3/cloudsubscribex/search_core/dian115/definition.py",
         ).Dian115SourceDefinition
 
     @classmethod
@@ -602,9 +602,9 @@ class RegistryWiringTests(unittest.TestCase):
         for _name in (
             "cloudsubscribex.core.search",
             "cloudsubscribex.core.definitions",
-            "cloudsubscribex.search.provider",
-            "cloudsubscribex.search.scanner",
-            "cloudsubscribex.search.registry",
+            "cloudsubscribex.search_core.provider",
+            "cloudsubscribex.search_core.scanner",
+            "cloudsubscribex.search_core.registry",
         ):
             cls._saved_sys_modules[_name] = sys.modules.get(_name)
         load_module(
@@ -616,16 +616,16 @@ class RegistryWiringTests(unittest.TestCase):
             "plugins.v3/cloudsubscribex/core/definitions.py",
         )
         load_module(
-            "cloudsubscribex.search.provider",
-            "plugins.v3/cloudsubscribex/search/provider.py",
+            "cloudsubscribex.search_core.provider",
+            "plugins.v3/cloudsubscribex/search_core/provider.py",
         )
         cls.scanner_module = load_module(
-            "cloudsubscribex.search.scanner",
-            "plugins.v3/cloudsubscribex/search/scanner.py",
+            "cloudsubscribex.search_core.scanner",
+            "plugins.v3/cloudsubscribex/search_core/scanner.py",
         )
         cls.registry_module = load_module(
-            "cloudsubscribex.search.registry",
-            "plugins.v3/cloudsubscribex/search/registry.py",
+            "cloudsubscribex.search_core.registry",
+            "plugins.v3/cloudsubscribex/search_core/registry.py",
         )
         cls._saved_definitions = dict(
             cls.scanner_module.SearchSourceRegistry._definitions

@@ -48,8 +48,8 @@ def _plugin_dir(*parts):
 register_module("cloudsubscribex", package=True)
 register_module("cloudsubscribex.search", package=True)
 types_module = load_module(
-    "cloudsubscribex.search.types",
-    "plugins.v3/cloudsubscribex/search/types.py",
+    "cloudsubscribex.search_core.types",
+    "plugins.v3/cloudsubscribex/search_core/types.py",
 )
 
 # ---- app.* 占位依赖 ----
@@ -103,7 +103,7 @@ register_module(
 )
 register_mock("cloudsubscribex.core.media")
 register_mock("cloudsubscribex.transfer.service", HttpFileDownloadService=MagicMock())
-register_mock("cloudsubscribex.search.matching", positive_ints=MagicMock())
+register_mock("cloudsubscribex.search_core.matching", positive_ints=MagicMock())
 register_mock(
     "cloudsubscribex.utils.cache",
     create_platform_ttl_cache=MagicMock(return_value=MagicMock()),

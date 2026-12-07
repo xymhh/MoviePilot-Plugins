@@ -109,18 +109,18 @@ register_module(
 )
 register_module("cloudsubscribex.core.config", UIConfig=MagicMock())
 register_module("cloudsubscribex.handlers.search", SearchHandler=MagicMock())
-register_module("cloudsubscribex.search.hdhive", HDHIVE_DETAIL_RESOURCE_TYPES=set())
-register_module("cloudsubscribex.search.magnet", parse_size_str=MagicMock())
+register_module("cloudsubscribex.search_core.hdhive", HDHIVE_DETAIL_RESOURCE_TYPES=set())
+register_module("cloudsubscribex.search_core.magnet", parse_size_str=MagicMock())
 register_module(
-    "cloudsubscribex.search.matching",
+    "cloudsubscribex.search_core.matching",
     extract_resource_tags=MagicMock(),
     positive_ints=lambda values: sorted({int(v) for v in (values or []) if str(v).isdigit() and int(v) > 0}),
     unique_texts=lambda values: list(dict.fromkeys(values or [])),
     is_anime_media=MagicMock(return_value=False),
 )
-register_module("cloudsubscribex.search.scanner", SearchSourceRegistry=MagicMock())
+register_module("cloudsubscribex.search_core.scanner", SearchSourceRegistry=MagicMock())
 register_module(
-    "cloudsubscribex.search.types",
+    "cloudsubscribex.search_core.types",
     PREVIEW_PROVIDER_KEYS=set(),
     PREVIEW_RESOURCE_TYPES=set(),
     RESOURCE_TYPE_ORDER=[],
@@ -148,14 +148,14 @@ register_module(
 
 # v3：search/service.py 会导入多个 provider 服务；测试只关心类型兜底，统一补桩。
 for _mod_name, _attrs in {
-    "cloudsubscribex.search.dian115": ("Dian115SearchService",),
-    "cloudsubscribex.search.hdhaven": ("HDHavenSearchService",),
-    "cloudsubscribex.search.hdhive": ("HDHiveSearchService",),
-    "cloudsubscribex.search.pansou": ("PanSouSearchService",),
-    "cloudsubscribex.search.registry": ("create_search_registry",),
-    "cloudsubscribex.search.scanner": ("SearchSourceRegistry",),
-    "cloudsubscribex.search.http_client": ("RequestGateCooldown",),
-    "cloudsubscribex.search.mikan.service": ("filter_fansubs",),
+    "cloudsubscribex.search_core.dian115": ("Dian115SearchService",),
+    "cloudsubscribex.search_core.hdhaven": ("HDHavenSearchService",),
+    "cloudsubscribex.search_core.hdhive": ("HDHiveSearchService",),
+    "cloudsubscribex.search_core.pansou": ("PanSouSearchService",),
+    "cloudsubscribex.search_core.registry": ("create_search_registry",),
+    "cloudsubscribex.search_core.scanner": ("SearchSourceRegistry",),
+    "cloudsubscribex.search_core.http_client": ("RequestGateCooldown",),
+    "cloudsubscribex.search_core.mikan.service": ("filter_fansubs",),
 }.items():
     _module = sys.modules.get(_mod_name)
     if _module is None:

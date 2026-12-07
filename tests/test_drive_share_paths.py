@@ -95,7 +95,7 @@ register_package("cloudsubscribex.search")
 # 注意：online_docs/service.py 在导入时就要从 ..types 取
 # SUPPORTED_RESOURCE_TYPES / normalize_resource_type（v1.21.0 起 definition
 # 改为导入真实 service，不再只走 mock 的 provider）。
-register_module("cloudsubscribex.search.types", RESOURCE_TYPE_DISPLAY={
+register_module("cloudsubscribex.search_core.types", RESOURCE_TYPE_DISPLAY={
     "115": {"name": "115网盘"},
     "123": {"name": "123云盘"},
     "quark": {"name": "夸克网盘"},
@@ -121,8 +121,8 @@ register_mock("cloudsubscribex.drive.yun139.client")
 register_package("cloudsubscribex.drive.guangya", paths=[_plugin_dir("drive", "guangya")])
 register_mock("cloudsubscribex.drive.guangya.client")
 
-register_package("cloudsubscribex.search.online_docs", paths=[_plugin_dir("search", "online_docs")])
-register_mock("cloudsubscribex.search.online_docs.client")
+register_package("cloudsubscribex.search_core.online_docs", paths=[_plugin_dir("search", "online_docs")])
+register_mock("cloudsubscribex.search_core.online_docs.client")
 
 TianyiShareService = load_module(
     "cloudsubscribex.drive.tianyi.share",
@@ -144,8 +144,8 @@ AliPanShareService = load_module(
 ).AliPanShareService
 
 OnlineDocsSourceDefinition = load_module(
-    "cloudsubscribex.search.online_docs.definition",
-    "plugins.v3/cloudsubscribex/search/online_docs/definition.py",
+    "cloudsubscribex.search_core.online_docs.definition",
+    "plugins.v3/cloudsubscribex/search_core/online_docs/definition.py",
 ).OnlineDocsSourceDefinition
 
 

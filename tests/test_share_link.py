@@ -20,8 +20,8 @@ share_link = load_module(
     "plugins.v3/cloudsubscribex/core/share_link.py",
 )
 search_types = load_module(
-    "cloudsubscribex.search.types",
-    "plugins.v3/cloudsubscribex/search/types.py",
+    "cloudsubscribex.search_core.types",
+    "plugins.v3/cloudsubscribex/search_core/types.py",
 )
 
 

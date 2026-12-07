@@ -38,8 +38,8 @@ class _MediaType:
 register_module("cloudsubscribex", package=True)
 register_module("cloudsubscribex.search", package=True)
 types_module = load_module(
-    "cloudsubscribex.search.types",
-    "plugins.v3/cloudsubscribex/search/types.py",
+    "cloudsubscribex.search_core.types",
+    "plugins.v3/cloudsubscribex/search_core/types.py",
 )
 
 register_module("app", package=True)
@@ -50,12 +50,12 @@ register_module("app.schemas", package=True, MediaInfo=MagicMock())
 register_module("app.schemas.types", MediaType=_MediaType)
 
 register_mock("cloudsubscribex.core", OwnerDelegator=OwnerDelegator, SearchQuery=MagicMock())
-register_mock("cloudsubscribex.search.magnet", clear_cache=MagicMock(), normalize_magnets=MagicMock())
-register_mock("cloudsubscribex.search.matching", normalize_season=MagicMock())
+register_mock("cloudsubscribex.search_core.magnet", clear_cache=MagicMock(), normalize_magnets=MagicMock())
+register_mock("cloudsubscribex.search_core.matching", normalize_season=MagicMock())
 
 PanSouSearchService = load_module(
-    "cloudsubscribex.search.pansou.service",
-    "plugins.v3/cloudsubscribex/search/pansou/service.py",
+    "cloudsubscribex.search_core.pansou.service",
+    "plugins.v3/cloudsubscribex/search_core/pansou/service.py",
 ).PanSouSearchService
 
 configured_resource_types = types_module.configured_resource_types

@@ -48,16 +48,16 @@ def _test_metainfo(title=None, *args, **kwargs):
 _SAVED_MODULES = {}
 for _name in (
     "cloudsubscribex.core.search",
-    "cloudsubscribex.search.matching",
-    "cloudsubscribex.search.magnet",
+    "cloudsubscribex.search_core.matching",
+    "cloudsubscribex.search_core.magnet",
     "cloudsubscribex.utils.magnet",
-    "cloudsubscribex.search.base",
-    "cloudsubscribex.search.piratebay.client",
-    "cloudsubscribex.search.piratebay.service",
-    "cloudsubscribex.search.uindex.client",
-    "cloudsubscribex.search.uindex.service",
-    "cloudsubscribex.search.juying.service",
-    "cloudsubscribex.search.woniu.service",
+    "cloudsubscribex.search_core.base",
+    "cloudsubscribex.search_core.piratebay.client",
+    "cloudsubscribex.search_core.piratebay.service",
+    "cloudsubscribex.search_core.uindex.client",
+    "cloudsubscribex.search_core.uindex.service",
+    "cloudsubscribex.search_core.juying.service",
+    "cloudsubscribex.search_core.woniu.service",
     "cloudsubscribex.core.media",
     "app.core.metainfo",
     "torf",
@@ -97,17 +97,17 @@ class _FakePirateBayClientModule(types.ModuleType):
     pass
 
 
-_pb_client = types.ModuleType("cloudsubscribex.search.piratebay.client")
+_pb_client = types.ModuleType("cloudsubscribex.search_core.piratebay.client")
 _pb_client.PirateBayClient = type("PirateBayClient", (), {})
 _pb_client.PirateBayError = PirateBayError
-sys.modules["cloudsubscribex.search.piratebay.client"] = _pb_client
-_ui_client = types.ModuleType("cloudsubscribex.search.uindex.client")
+sys.modules["cloudsubscribex.search_core.piratebay.client"] = _pb_client
+_ui_client = types.ModuleType("cloudsubscribex.search_core.uindex.client")
 _ui_client.UIndexClient = type("UIndexClient", (), {})
 _ui_client.UIndexError = UIndexError
-sys.modules["cloudsubscribex.search.uindex.client"] = _ui_client
+sys.modules["cloudsubscribex.search_core.uindex.client"] = _ui_client
 
 register_mock(
-    "cloudsubscribex.core.media",
+    "cloudsubscribex.domain.media",
     media_id_of=lambda *args: "",
     tmdb_id_of=lambda *args: "",
 )
@@ -118,8 +118,8 @@ core_search = load_module(
 )
 SearchQuery = core_search.SearchQuery
 load_module(
-    "cloudsubscribex.search.matching",
-    "plugins.v3/cloudsubscribex/search/matching.py",
+    "cloudsubscribex.search_core.matching",
+    "plugins.v3/cloudsubscribex/search_core/matching.py",
 )
 utils_magnet = load_module(
     "cloudsubscribex.utils.magnet",
@@ -129,30 +129,39 @@ utils_magnet = load_module(
 # 也不会影响本文件已绑定的名字。
 utils_magnet.MetaInfo = _test_metainfo
 load_module(
-    "cloudsubscribex.search.magnet",
-    "plugins.v3/cloudsubscribex/search/magnet.py",
+    "cloudsubscribex.search_core.magnet",
+    "plugins.v3/cloudsubscribex/search_core/magnet.py",
 )
 base_module = load_module(
-    "cloudsubscribex.search.base",
-    "plugins.v3/cloudsubscribex/search/base.py",
+    "cloudsubscribex.search_core.base",
+    "plugins.v3/cloudsubscribex/search_core/base.py",
 )
 PirateBaySearchService = load_module(
-    "cloudsubscribex.search.piratebay.service",
-    "plugins.v3/cloudsubscribex/search/piratebay/service.py",
+    "cloudsubscribex.search_core.piratebay.service",
+    "plugins.v3/cloudsubscribex/search_core/piratebay/service.py",
 ).PirateBaySearchService
 uindex_service_module = load_module(
-    "cloudsubscribex.search.uindex.service",
-    "plugins.v3/cloudsubscribex/search/uindex/service.py",
+    "cloudsubscribex.search_core.uindex.service",
+    "plugins.v3/cloudsubscribex/search_core/uindex/service.py",
 )
 UIndexSearchService = uindex_service_module.UIndexSearchService
 JuyingSearchService = load_module(
-    "cloudsubscribex.search.juying.service",
-    "plugins.v3/cloudsubscribex/search/juying/service.py",
+    "cloudsubscribex.search_core.juying.service",
+    "plugins.v3/cloudsubscribex/search_core/juying/service.py",
 ).JuyingSearchService
 WoniuSearchService = load_module(
-    "cloudsubscribex.search.woniu.service",
-    "plugins.v3/cloudsubscribex/search/woniu/service.py",
+    "cloudsubscribex.search_core.woniu.service",
+    "plugins.v3/cloudsubscribex/search_core/woniu/service.py",
 ).WoniuSearchService
+
+# 恢复真实 domain.media：上面的 mock 只为聚影导入时钉住 ""，
+# 不能留在 sys.modules 里污染后收集的测试（tmdb_id_of 收敛、
+# STRM 回填等用例要真实函数）。聚影模块已在加载时绑定了 mock，
+# 恢复不影响本文件。
+load_module(
+    "cloudsubscribex.domain.media",
+    "plugins.v3/cloudsubscribex/domain/media.py",
+)
 
 
 def _magnet_entry(info_hash, title):

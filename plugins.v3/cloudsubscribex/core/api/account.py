@@ -349,7 +349,7 @@ class AccountApi(OwnerDelegator):
 
     def api_vue_hdhive_oauth_start(self, payload: Dict[str, Any]) -> dict:
         """生成带服务端 state 记录的 HDHive OpenAPI 授权链接。"""
-        from ...search.hdhive import HDHiveOpenAPIClient
+        from ...search_core.hdhive import HDHiveOpenAPIClient
 
         try:
             payload = dict(payload or {})
@@ -394,7 +394,7 @@ class AccountApi(OwnerDelegator):
 
     def api_vue_hdhive_oauth_exchange(self, payload: Dict[str, Any]) -> dict:
         """校验 OAuth state，使用授权码换 Token 并返回当前用户摘要。"""
-        from ...search.hdhive import HDHiveOpenAPIClient, HDHiveOpenAPIError
+        from ...search_core.hdhive import HDHiveOpenAPIClient, HDHiveOpenAPIError
 
         client = None
         try:

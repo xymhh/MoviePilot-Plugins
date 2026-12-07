@@ -1,11 +1,12 @@
-"""HDHive 官方开放 API 与 WebAPI 客户端。"""
+"""兼容转接：实现已在 P2 第 1 步搬到 search_core/，本模块只留重导出。
 
-from .open import (
+老 import 路径照常用；新代码请直接从 search_core import。
+"""
+
+from ...search_core.hdhive import (
     HDHiveOpenAPIClient,
     HDHiveOpenAPIError,
-)
-from .service import HDHiveSearchService
-from .web import (
+    HDHiveSearchService,
     HDHIVE_DETAIL_RESOURCE_TYPES,
     HDHIVE_RESOURCE_TYPES,
     HDHiveClient,
@@ -15,13 +16,13 @@ from .web import (
 )
 
 __all__ = [
-    "HDHiveClient",
-    "HDHiveResourceService",
-    "HDHiveWebError",
     "HDHiveOpenAPIClient",
     "HDHiveOpenAPIError",
     "HDHiveSearchService",
     "HDHIVE_DETAIL_RESOURCE_TYPES",
     "HDHIVE_RESOURCE_TYPES",
+    "HDHiveClient",
+    "HDHiveResourceService",
+    "HDHiveWebError",
     "valid_share_url",
 ]

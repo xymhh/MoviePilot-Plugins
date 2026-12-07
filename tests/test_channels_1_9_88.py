@@ -140,7 +140,7 @@ class _FakeRegistry:
         ]
 
 
-register_mock("cloudsubscribex.search.scanner", SearchSourceRegistry=_FakeRegistry)
+register_mock("cloudsubscribex.search_core.scanner", SearchSourceRegistry=_FakeRegistry)
 
 api_channels_module = load_module(
     "cloudsubscribex.core.api.channels",
@@ -367,35 +367,35 @@ def _load_search_service():
     core.resolve_component = MagicMock()
     register_module("cloudsubscribex.core.media", tmdb_id_of=MagicMock())
     register_module(
-        "cloudsubscribex.search.platform_rules",
+        "cloudsubscribex.search_core.platform_rules",
         PlatformRuleService=MagicMock(),
     )
-    register_mock("cloudsubscribex.search.dian115", Dian115SearchService=MagicMock())
-    register_mock("cloudsubscribex.search.hdhaven", HDHavenSearchService=MagicMock())
-    register_mock("cloudsubscribex.search.hdhive", HDHiveSearchService=MagicMock())
+    register_mock("cloudsubscribex.search_core.dian115", Dian115SearchService=MagicMock())
+    register_mock("cloudsubscribex.search_core.hdhaven", HDHavenSearchService=MagicMock())
+    register_mock("cloudsubscribex.search_core.hdhive", HDHiveSearchService=MagicMock())
     register_module(
-        "cloudsubscribex.search.http_client", RequestGateCooldown=MagicMock()
+        "cloudsubscribex.search_core.http_client", RequestGateCooldown=MagicMock()
     )
     register_mock(
-        "cloudsubscribex.search.matching",
+        "cloudsubscribex.search_core.matching",
         is_anime_media=MagicMock(return_value=False),
         positive_ints=MagicMock(return_value=[]),
         unique_texts=MagicMock(side_effect=lambda value: list(value or [])),
     )
-    register_mock("cloudsubscribex.search.mikan.service", filter_fansubs=MagicMock())
-    register_mock("cloudsubscribex.search.pansou", PanSouSearchService=MagicMock())
+    register_mock("cloudsubscribex.search_core.mikan.service", filter_fansubs=MagicMock())
+    register_mock("cloudsubscribex.search_core.pansou", PanSouSearchService=MagicMock())
     register_mock(
-        "cloudsubscribex.search.registry", create_search_registry=MagicMock()
+        "cloudsubscribex.search_core.registry", create_search_registry=MagicMock()
     )
     register_mock(
-        "cloudsubscribex.search.types", normalize_resource_type=MagicMock()
+        "cloudsubscribex.search_core.types", normalize_resource_type=MagicMock()
     )
     register_mock(
         "cloudsubscribex.utils.cache", create_platform_ttl_cache=MagicMock()
     )
     return load_module(
-        "cloudsubscribex.search.service",
-        "plugins.v3/cloudsubscribex/search/service.py",
+        "cloudsubscribex.search_core.service",
+        "plugins.v3/cloudsubscribex/search_core/service.py",
     )
 
 

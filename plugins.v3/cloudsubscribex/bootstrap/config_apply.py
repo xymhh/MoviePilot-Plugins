@@ -38,8 +38,8 @@ class ConfigApplyMixin:
     def _apply_search_config(self, settings: PluginSettings) -> None:
         # 延迟导入：这些模块会拉起 MoviePilot 宿主依赖，入口加载期不能碰。
         from ..core.services.upload_quota import UploadQuota, clamp_limit_gb
-        from ..search.scanner import SearchSourceRegistry
-        from ..search.types import ensure_magnet_for_cloud_policy
+        from ..search_core.scanner import SearchSourceRegistry
+        from ..search_core.types import ensure_magnet_for_cloud_policy
         from ..utils.http_client import build_proxy_url, validate_proxy_address
         from ..utils.magnet import configure_magnet_metadata_url
 

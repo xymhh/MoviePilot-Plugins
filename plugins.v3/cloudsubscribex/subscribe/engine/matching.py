@@ -8,7 +8,7 @@ from app.log import logger
 from app.schemas import MediaInfo
 
 from ...core import OwnerDelegator
-from ...search.matching import resource_title_matches
+from ...search_core.matching import resource_title_matches
 from ...utils import FileMatcher
 
 

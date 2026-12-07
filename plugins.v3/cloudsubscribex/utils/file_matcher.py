@@ -8,7 +8,7 @@ from app.log import logger
 
 from .file_parser import MediaFileParser
 from .share_recognize import _tail_episode_from_name
-from ..search.matching import normalize_title, title_matches
+from ..search_core.matching import normalize_title, title_matches
 
 
 class FileMatcher:

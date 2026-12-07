@@ -27,12 +27,12 @@ register_mock("cloudsubscribex.core.definitions")
 register_mock("cloudsubscribex.core.search")
 register_mock("cloudsubscribex.core.services")
 register_mock("cloudsubscribex.search")
-register_mock("cloudsubscribex.search.hdhaven")
-register_mock("cloudsubscribex.search.hdhaven.security")
-register_mock("cloudsubscribex.search.cloudflare")
+register_mock("cloudsubscribex.search_core.hdhaven")
+register_mock("cloudsubscribex.search_core.hdhaven.security")
+register_mock("cloudsubscribex.search_core.cloudflare")
 # http_client 必须暴露真实 requests：本文件断言的是真实的 Session 头合并结果
 register_mock(
-    "cloudsubscribex.search.http_client",
+    "cloudsubscribex.search_core.http_client",
     requests=real_requests,
     RequestGate=MagicMock(),
     RequestGateCancelled=type("RequestGateCancelled", (Exception,), {}),
@@ -47,11 +47,11 @@ current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
 plugins_v2_path = os.path.join(project_root, "plugins.v3")
 
-hdhaven_client_path = os.path.join(plugins_v2_path, "cloudsubscribex/search/hdhaven/client.py")
-spec_h = importlib.util.spec_from_file_location("cloudsubscribex.search.hdhaven.client", hdhaven_client_path)
+hdhaven_client_path = os.path.join(plugins_v2_path, "cloudsubscribex/search_core/hdhaven/client.py")
+spec_h = importlib.util.spec_from_file_location("cloudsubscribex.search_core.hdhaven.client", hdhaven_client_path)
 mod_h = importlib.util.module_from_spec(spec_h)
-mod_h.__package__ = "cloudsubscribex.search.hdhaven"
-sys.modules["cloudsubscribex.search.hdhaven.client"] = mod_h
+mod_h.__package__ = "cloudsubscribex.search_core.hdhaven"
+sys.modules["cloudsubscribex.search_core.hdhaven.client"] = mod_h
 spec_h.loader.exec_module(mod_h)
 HDHavenClient = mod_h.HDHavenClient
 

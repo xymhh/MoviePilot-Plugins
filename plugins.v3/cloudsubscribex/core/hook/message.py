@@ -12,7 +12,7 @@ from app.log import logger
 from ..delegation import OwnerDelegator
 from ..media import tmdb_id_of
 from ..pending_titles import PendingTitleStore, get_pending_title_store, media_type_value
-from ...search.types import resource_type_from_url
+from ...search_core.types import resource_type_from_url
 
 
 class MessageRoutingHook(OwnerDelegator):

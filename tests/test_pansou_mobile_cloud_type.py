@@ -58,16 +58,16 @@ sys.modules["cloudsubscribex.core"].SearchQuery = MagicMock()
 _register_real_package("cloudsubscribex.search", _plugin_dir("search"))
 _register_real_package("cloudsubscribex.drive", _plugin_dir("drive"))
 register_mock(
-    "cloudsubscribex.search.magnet",
+    "cloudsubscribex.search_core.magnet",
     clear_cache=MagicMock(),
     normalize_magnets=lambda candidates, source=None: candidates,
 )
-register_mock("cloudsubscribex.search.matching", normalize_season=MagicMock(return_value=None))
+register_mock("cloudsubscribex.search_core.matching", normalize_season=MagicMock(return_value=None))
 
 # 真实类型定义表：归一化与展示名必须是线上那一份
 types_module = load_module(
-    "cloudsubscribex.search.types",
-    "plugins.v3/cloudsubscribex/search/types.py",
+    "cloudsubscribex.search_core.types",
+    "plugins.v3/cloudsubscribex/search_core/types.py",
 )
 
 # 网盘能力/跨盘任务/驱动扫描器都用真实模块（同进程内其它测试可能已把它们注册成
@@ -100,21 +100,21 @@ def _fake_gated_request(gate, func, url, **kwargs):
 import requests  # noqa: E402  —— 客户端要引用 requests.exceptions.Timeout
 
 register_mock(
-    "cloudsubscribex.search.http_client",
+    "cloudsubscribex.search_core.http_client",
     RequestGate=MagicMock(),
     gated_request=_fake_gated_request,
     normalize_proxies=lambda value: value,
     requests=requests,
 )
-_register_real_package("cloudsubscribex.search.pansou", _plugin_dir("search", "pansou"))
+_register_real_package("cloudsubscribex.search_core.pansou", _plugin_dir("search", "pansou"))
 
 client_module = load_module(
-    "cloudsubscribex.search.pansou.client",
-    "plugins.v3/cloudsubscribex/search/pansou/client.py",
+    "cloudsubscribex.search_core.pansou.client",
+    "plugins.v3/cloudsubscribex/search_core/pansou/client.py",
 )
 service_module = load_module(
-    "cloudsubscribex.search.pansou.service",
-    "plugins.v3/cloudsubscribex/search/pansou/service.py",
+    "cloudsubscribex.search_core.pansou.service",
+    "plugins.v3/cloudsubscribex/search_core/pansou/service.py",
 )
 drive_manager_module = load_module(
     "cloudsubscribex.core.drive_manager",

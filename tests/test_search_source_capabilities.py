@@ -18,12 +18,12 @@ core_definitions = load_module(
     "plugins.v3/cloudsubscribex/core/definitions.py",
 )
 scanner_module = load_module(
-    "cloudsubscribex.search.scanner",
-    "plugins.v3/cloudsubscribex/search/scanner.py",
+    "cloudsubscribex.search_core.scanner",
+    "plugins.v3/cloudsubscribex/search_core/scanner.py",
 )
 tg_definition = load_module(
-    "cloudsubscribex.search.tgchannels.definition",
-    "plugins.v3/cloudsubscribex/search/tgchannels/definition.py",
+    "cloudsubscribex.search_core.tgchannels.definition",
+    "plugins.v3/cloudsubscribex/search_core/tgchannels/definition.py",
 )
 
 SearchSourceDefinition = core_definitions.SearchSourceDefinition

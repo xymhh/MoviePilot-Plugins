@@ -1,5 +1,12 @@
-"""频道监控渠道（push 型）：与其它搜索渠道并列展示，但不参与搜索拉取。"""
+"""兼容转接：实现已在 P2 第 1 步搬到 search_core/，本模块只留重导出。
 
-from .definition import TgChannelsSourceDefinition
+老 import 路径照常用；新代码请直接从 search_core import。
+"""
 
-__all__ = ["TgChannelsSourceDefinition"]
+from ...search_core.tgchannels import (
+    TgChannelsSourceDefinition,
+)
+
+__all__ = [
+    "TgChannelsSourceDefinition",
+]

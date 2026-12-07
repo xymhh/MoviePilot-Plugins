@@ -121,8 +121,8 @@ SkipStatsCollector = skip_stats_module.SkipStatsCollector
 
 # 网盘中文名走真实实现（与候选摘要「光鸭网盘 1（可用 1）」同一套命名）。
 search_types_module = load_module(
-    "cloudsubscribex.search.types",
-    "plugins.v3/cloudsubscribex/search/types.py",
+    "cloudsubscribex.search_core.types",
+    "plugins.v3/cloudsubscribex/search_core/types.py",
 )
 
 load_module(

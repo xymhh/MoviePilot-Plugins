@@ -30,13 +30,13 @@ install_real_ttl_cache()
 
 _SAVED_MODULES = {}
 for _name in (
-    "cloudsubscribex.search.base_client",
-    "cloudsubscribex.search.piratebay.client",
-    "cloudsubscribex.search.uindex.client",
-    "cloudsubscribex.search.uindex.security",
-    "cloudsubscribex.search.cloudflare",
-    "cloudsubscribex.search.http_client",
-    "cloudsubscribex.search.magnet",
+    "cloudsubscribex.search_core.base_client",
+    "cloudsubscribex.search_core.piratebay.client",
+    "cloudsubscribex.search_core.uindex.client",
+    "cloudsubscribex.search_core.uindex.security",
+    "cloudsubscribex.search_core.cloudflare",
+    "cloudsubscribex.search_core.http_client",
+    "cloudsubscribex.search_core.magnet",
     "cloudsubscribex.utils.cache",
     "cloudsubscribex.utils.magnet",
     "torf",
@@ -57,8 +57,8 @@ sys.modules.pop("torf", None)
 import torf  # noqa: F401,E402
 
 http_client = load_module(
-    "cloudsubscribex.search.http_client",
-    "plugins.v3/cloudsubscribex/search/http_client.py",
+    "cloudsubscribex.search_core.http_client",
+    "plugins.v3/cloudsubscribex/search_core/http_client.py",
 )
 RequestGate = http_client.RequestGate
 # 更早的文件会把 utils.cache 注册成 mock（create_platform_ttl_cache 是
@@ -68,17 +68,17 @@ load_module(
     "plugins.v3/cloudsubscribex/utils/cache.py",
 )
 base_client_module = load_module(
-    "cloudsubscribex.search.base_client",
-    "plugins.v3/cloudsubscribex/search/base_client.py",
+    "cloudsubscribex.search_core.base_client",
+    "plugins.v3/cloudsubscribex/search_core/base_client.py",
 )
 BaseSearchClient = base_client_module.BaseSearchClient
 PirateBayClient = load_module(
-    "cloudsubscribex.search.piratebay.client",
-    "plugins.v3/cloudsubscribex/search/piratebay/client.py",
+    "cloudsubscribex.search_core.piratebay.client",
+    "plugins.v3/cloudsubscribex/search_core/piratebay/client.py",
 ).PirateBayClient
 UIndexClient = load_module(
-    "cloudsubscribex.search.uindex.client",
-    "plugins.v3/cloudsubscribex/search/uindex/client.py",
+    "cloudsubscribex.search_core.uindex.client",
+    "plugins.v3/cloudsubscribex/search_core/uindex/client.py",
 ).UIndexClient
 
 

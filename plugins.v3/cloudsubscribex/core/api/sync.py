@@ -16,8 +16,8 @@ from ..cloud import CloudDriveCapability
 from ..delegation import OwnerDelegator
 from ..search import SearchCapability
 from ..media import media_identity, recognize_media, tmdb_id_of
-from ...search.matching import positive_ints
-from ...search.types import (
+from ...search_core.matching import positive_ints
+from ...search_core.types import (
     normalize_resource_type,
     resource_type_from_text,
     resource_type_from_url,

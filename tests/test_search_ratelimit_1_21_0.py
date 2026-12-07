@@ -21,7 +21,7 @@ install_app_mocks(
 )
 
 _SAVED_MODULES = {}
-for _name in ("cloudsubscribex.search.ratelimit",):
+for _name in ("cloudsubscribex.search_core.ratelimit",):
     _SAVED_MODULES[_name] = sys.modules.get(_name)
 
 
@@ -34,8 +34,8 @@ def tearDownModule():
 
 
 ratelimit = load_module(
-    "cloudsubscribex.search.ratelimit",
-    "plugins.v3/cloudsubscribex/search/ratelimit.py",
+    "cloudsubscribex.search_core.ratelimit",
+    "plugins.v3/cloudsubscribex/search_core/ratelimit.py",
 )
 UnlockLimiter = ratelimit.UnlockLimiter
 

@@ -12,7 +12,7 @@ from app.schemas.types import MediaType
 
 from ...tg.channels import TG_CHANNEL_TYPE, ChannelStore
 from ..delegation import OwnerDelegator
-from ...search.scanner import SearchSourceRegistry
+from ...search_core.scanner import SearchSourceRegistry
 
 
 class ChannelsApi(OwnerDelegator):

@@ -195,7 +195,7 @@ def _ensure_loaded():
             ),
         )
         register_module(
-            "cloudsubscribex.search.scanner",
+            "cloudsubscribex.search_core.scanner",
             SearchSourceRegistry=type(
                 "SearchSourceRegistry",
                 (),
@@ -211,8 +211,8 @@ def _ensure_loaded():
             ("cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py"),
             ("cloudsubscribex.core.search", "plugins.v3/cloudsubscribex/core/search.py"),
             ("cloudsubscribex.core.media", "plugins.v3/cloudsubscribex/core/media.py"),
-            ("cloudsubscribex.search.matching", "plugins.v3/cloudsubscribex/search/matching.py"),
-            ("cloudsubscribex.search.types", "plugins.v3/cloudsubscribex/search/types.py"),
+            ("cloudsubscribex.search_core.matching", "plugins.v3/cloudsubscribex/search_core/matching.py"),
+            ("cloudsubscribex.search_core.types", "plugins.v3/cloudsubscribex/search_core/types.py"),
             ("cloudsubscribex.utils.cache", "plugins.v3/cloudsubscribex/utils/cache.py"),
             ("cloudsubscribex.core.config_normalize", "plugins.v3/cloudsubscribex/core/config_normalize.py"),
             ("cloudsubscribex.core.config", "plugins.v3/cloudsubscribex/core/config.py"),

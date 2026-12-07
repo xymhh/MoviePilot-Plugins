@@ -25,7 +25,7 @@ install_app_mocks(
     "cloudsubscribex.core",
     "cloudsubscribex.utils",
     "cloudsubscribex.search",
-    "cloudsubscribex.search.matching",
+    "cloudsubscribex.search_core.matching",
     "cloudsubscribex.handlers",
     "cloudsubscribex.subscribe.engine",
 )
@@ -36,10 +36,10 @@ core_pkg.OwnerDelegator = OwnerDelegator
 
 # 导入真实 search.matching 模块供 matching.py 使用
 _search_matching = load_module(
-    "cloudsubscribex.search.matching",
-    "plugins.v3/cloudsubscribex/search/matching.py",
+    "cloudsubscribex.search_core.matching",
+    "plugins.v3/cloudsubscribex/search_core/matching.py",
 )
-sys.modules["cloudsubscribex.search.matching"] = _search_matching
+sys.modules["cloudsubscribex.search_core.matching"] = _search_matching
 
 # 导入真实 file_matcher 供 matching.py 使用
 _file_matcher = load_module(

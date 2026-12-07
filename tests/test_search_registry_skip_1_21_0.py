@@ -25,9 +25,9 @@ _SAVED_MODULES = {}
 for _name in (
     "cloudsubscribex.core.search",
     "cloudsubscribex.core.definitions",
-    "cloudsubscribex.search.provider",
-    "cloudsubscribex.search.scanner",
-    "cloudsubscribex.search.registry",
+    "cloudsubscribex.search_core.provider",
+    "cloudsubscribex.search_core.scanner",
+    "cloudsubscribex.search_core.registry",
 ):
     _SAVED_MODULES[_name] = sys.modules.get(_name)
 
@@ -49,16 +49,16 @@ definitions = load_module(
     "plugins.v3/cloudsubscribex/core/definitions.py",
 )
 provider_module = load_module(
-    "cloudsubscribex.search.provider",
-    "plugins.v3/cloudsubscribex/search/provider.py",
+    "cloudsubscribex.search_core.provider",
+    "plugins.v3/cloudsubscribex/search_core/provider.py",
 )
 scanner_module = load_module(
-    "cloudsubscribex.search.scanner",
-    "plugins.v3/cloudsubscribex/search/scanner.py",
+    "cloudsubscribex.search_core.scanner",
+    "plugins.v3/cloudsubscribex/search_core/scanner.py",
 )
 registry_module = load_module(
-    "cloudsubscribex.search.registry",
-    "plugins.v3/cloudsubscribex/search/registry.py",
+    "cloudsubscribex.search_core.registry",
+    "plugins.v3/cloudsubscribex/search_core/registry.py",
 )
 # 注册表从 app.log 取 logger（测试里是 MagicMock）；换成真 logger 才能断言级别。
 registry_module.logger = logging.getLogger("app.plugins.cloudsubscribex")

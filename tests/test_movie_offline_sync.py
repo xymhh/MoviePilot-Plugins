@@ -89,7 +89,7 @@ install_app_mocks(
     "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
     "cloudsubscribex.handlers.subscription", "cloudsubscribex.utils",
-    "cloudsubscribex.utils.cache", "cloudsubscribex.search", "cloudsubscribex.search.types",
+    "cloudsubscribex.utils.cache", "cloudsubscribex.search", "cloudsubscribex.search_core.types",
     *[f"cloudsubscribex.subscribe.engine.{name}" for name in _SYNC_COMPONENTS],
 )
 MediaType = set_media_type(movie="movie", tv="tv")
@@ -120,12 +120,12 @@ sys.modules["cloudsubscribex.core.search"] = mock_core_search
 
 # 加载 matching.py
 matching_path = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/search/matching.py")
+    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/search_core/matching.py")
 )
-spec_match = importlib.util.spec_from_file_location("cloudsubscribex.search.matching", matching_path)
+spec_match = importlib.util.spec_from_file_location("cloudsubscribex.search_core.matching", matching_path)
 mod_match = importlib.util.module_from_spec(spec_match)
 mod_match.__package__ = "cloudsubscribex.search"
-sys.modules["cloudsubscribex.search.matching"] = mod_match
+sys.modules["cloudsubscribex.search_core.matching"] = mod_match
 spec_match.loader.exec_module(mod_match)
 resource_title_matches = mod_match.resource_title_matches
 extract_season = mod_match.extract_season
@@ -153,30 +153,30 @@ mock_utils.parse_magnet_metadata = mod_umag.parse_magnet_metadata
 
 # 加载 search/magnet.py
 magnet_path = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/search/magnet.py")
+    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/search_core/magnet.py")
 )
-spec_mag = importlib.util.spec_from_file_location("cloudsubscribex.search.magnet", magnet_path)
+spec_mag = importlib.util.spec_from_file_location("cloudsubscribex.search_core.magnet", magnet_path)
 mod_mag = importlib.util.module_from_spec(spec_mag)
 mod_mag.__package__ = "cloudsubscribex.search"
-sys.modules["cloudsubscribex.search.magnet"] = mod_mag
+sys.modules["cloudsubscribex.search_core.magnet"] = mod_mag
 spec_mag.loader.exec_module(mod_mag)
 media_titles = mod_mag.media_titles
 
 # 加载 piratebay/service.py
-mock_pb_client = types.ModuleType("cloudsubscribex.search.piratebay.client")
+mock_pb_client = types.ModuleType("cloudsubscribex.search_core.piratebay.client")
 mock_pb_client.PirateBayClient = MagicMock()
 mock_pb_client.PirateBayError = RuntimeError
-sys.modules["cloudsubscribex.search.piratebay"] = types.ModuleType("cloudsubscribex.search.piratebay")
-sys.modules["cloudsubscribex.search.piratebay"].__path__ = []
-sys.modules["cloudsubscribex.search.piratebay.client"] = mock_pb_client
+sys.modules["cloudsubscribex.search_core.piratebay"] = types.ModuleType("cloudsubscribex.search_core.piratebay")
+sys.modules["cloudsubscribex.search_core.piratebay"].__path__ = []
+sys.modules["cloudsubscribex.search_core.piratebay.client"] = mock_pb_client
 
 pb_path = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/search/piratebay/service.py")
+    os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/search_core/piratebay/service.py")
 )
-spec_pb = importlib.util.spec_from_file_location("cloudsubscribex.search.piratebay.service", pb_path)
+spec_pb = importlib.util.spec_from_file_location("cloudsubscribex.search_core.piratebay.service", pb_path)
 mod_pb = importlib.util.module_from_spec(spec_pb)
-mod_pb.__package__ = "cloudsubscribex.search.piratebay"
-sys.modules["cloudsubscribex.search.piratebay.service"] = mod_pb
+mod_pb.__package__ = "cloudsubscribex.search_core.piratebay"
+sys.modules["cloudsubscribex.search_core.piratebay.service"] = mod_pb
 spec_pb.loader.exec_module(mod_pb)
 PirateBaySearchService = mod_pb.PirateBaySearchService
 

@@ -16,7 +16,7 @@ _project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _urls = load_module(
     "seedhub_urls",
     os.path.join(
-        _project_root, "plugins.v3/cloudsubscribex/search/seedhub/urls.py"
+        _project_root, "plugins.v3/cloudsubscribex/search_core/seedhub/urls.py"
     ),
 )
 

@@ -17,6 +17,8 @@ from .postprocess_organize import PostprocessOrganizeMixin
 from .postprocess_terminal import PostprocessTerminalMixin
 from .utils import extract_ed2k_filename
 from ...core import CloudDriveCapability, OwnerDelegator
+from ...core.failure import apply_failure, failure_retryable_of
+from ...search_core.subs_filter import anime_file_candidates
 from ...utils import MediaFileParser
 from ...utils.strm_deletion_suppression import suppress_deleted_strm_path
 

@@ -159,9 +159,9 @@ class TestSearchStateLifecycle(unittest.TestCase):
         from app.log import logger as mock_logger
         load_module("cloudsubscribex.core.search", "plugins.v3/cloudsubscribex/core/search.py")
         load_module("cloudsubscribex.core.definitions", "plugins.v3/cloudsubscribex/core/definitions.py")
-        load_module("cloudsubscribex.search.types", "plugins.v3/cloudsubscribex/search/types.py")
-        scanner_mod = load_module("cloudsubscribex.search.scanner", "plugins.v3/cloudsubscribex/search/scanner.py")
-        registry_mod = load_module("cloudsubscribex.search.registry", "plugins.v3/cloudsubscribex/search/registry.py")
+        load_module("cloudsubscribex.search_core.types", "plugins.v3/cloudsubscribex/search_core/types.py")
+        scanner_mod = load_module("cloudsubscribex.search_core.scanner", "plugins.v3/cloudsubscribex/search_core/scanner.py")
+        registry_mod = load_module("cloudsubscribex.search_core.registry", "plugins.v3/cloudsubscribex/search_core/registry.py")
 
         class _DummySource1:
             id = "dummy1"

@@ -77,8 +77,8 @@ register_package("cloudsubscribex.tg", paths=[TG_BASE])
 register_package("cloudsubscribex.checkin", paths=[CHECKIN_BASE])
 
 load_module(
-    "cloudsubscribex.search.types",
-    "plugins.v3/cloudsubscribex/search/types.py",
+    "cloudsubscribex.search_core.types",
+    "plugins.v3/cloudsubscribex/search_core/types.py",
 )
 definitions_mod = load_module(
     "cloudsubscribex.core.definitions",
@@ -215,7 +215,7 @@ register_module(
     get_driver_definitions=lambda: list(_FAKE_DRIVER_DEFS),
 )
 register_module(
-    "cloudsubscribex.search.scanner",
+    "cloudsubscribex.search_core.scanner",
     get_search_source_definitions=lambda: list(_FAKE_SEARCH_DEFS),
 )
 
@@ -1030,12 +1030,12 @@ class TestNoClassmethodAndRegistration(unittest.TestCase):
         cases = [
             ("drive/p115/definition.py", 'key="p115"'),
             ("drive/quark/definition.py", 'id = "quark"'),
-            ("search/hdhive/definition.py", 'id = "hdhive"'),
-            ("search/hdhaven/definition.py", 'id = "hdhaven"'),
-            ("search/dian115/definition.py", 'id = "dian115"'),
-            ("search/juying/definition.py", 'id = "juying"'),
-            ("search/woniu/definition.py", 'id = "woniu"'),
-            ("search/pinglian/definition.py", 'id = "pinglian"'),
+            ("search_core/hdhive/definition.py", 'id = "hdhive"'),
+            ("search_core/hdhaven/definition.py", 'id = "hdhaven"'),
+            ("search_core/dian115/definition.py", 'id = "dian115"'),
+            ("search_core/juying/definition.py", 'id = "juying"'),
+            ("search_core/woniu/definition.py", 'id = "woniu"'),
+            ("search_core/pinglian/definition.py", 'id = "pinglian"'),
         ]
         for rel, marker in cases:
             text = Path(os.path.join(base, rel)).read_text(encoding="utf-8")

@@ -40,8 +40,8 @@ install_app_mocks(
     "sqlalchemy",
     "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.core.media",
     "cloudsubscribex.drive", "cloudsubscribex.drive.common",
-    "cloudsubscribex.search", "cloudsubscribex.search.scanner",
-    "cloudsubscribex.search.types", "cloudsubscribex.handlers",
+    "cloudsubscribex.search", "cloudsubscribex.search_core.scanner",
+    "cloudsubscribex.search_core.types", "cloudsubscribex.handlers",
     "cloudsubscribex.subscribe.engine",
 )
 set_media_type(movie="电影", tv="电视剧")
@@ -196,11 +196,11 @@ class _FakeRegistry:
 
 
 register_module(
-    "cloudsubscribex.search.scanner",
+    "cloudsubscribex.search_core.scanner",
     SearchSourceRegistry=_FakeRegistry,
 )
 register_module(
-    "cloudsubscribex.search.types",
+    "cloudsubscribex.search_core.types",
     resource_type_name=lambda value, fallback="": fallback,
 )
 sys.modules["app.db.models.transferhistory"].TransferHistory = (
@@ -262,7 +262,7 @@ def _install_session(session):
     sys.modules["app.db.models.transferhistory"].TransferHistory = (
         _FakeTransferHistory
     )
-    sys.modules["cloudsubscribex.search.scanner"].SearchSourceRegistry = (
+    sys.modules["cloudsubscribex.search_core.scanner"].SearchSourceRegistry = (
         _FakeRegistry
     )
     sys.modules["sqlalchemy"].or_ = lambda *args, **kwargs: ("or", args)

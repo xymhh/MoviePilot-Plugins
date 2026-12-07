@@ -403,7 +403,7 @@ install_app_mocks(
     "app.helper", "app.application", "app.adapters",
     "cloudsubscribex.core.media",
     "cloudsubscribex.handlers.notification", "cloudsubscribex.handlers.search",
-    "cloudsubscribex.handlers.subscription", "cloudsubscribex.search.types",
+    "cloudsubscribex.handlers.subscription", "cloudsubscribex.search_core.types",
     *[
         f"cloudsubscribex.subscribe.engine.{sibling}"
         for sibling in (

@@ -57,14 +57,14 @@ register_module("cloudsubscribex.utils", package=True)
 register_mock("cloudsubscribex.utils.cache", create_platform_ttl_cache=MagicMock())
 register_mock("cloudsubscribex.utils.file_parser", MediaFileParser=MagicMock())
 register_module("cloudsubscribex.search", package=True)
-register_module("cloudsubscribex.search.dian115", package=True)
-register_mock("cloudsubscribex.search.dian115.security", turnstile_token=MagicMock())
-register_mock("cloudsubscribex.search.dian115.resource", Dian115ResourceService=MagicMock())
-register_mock("cloudsubscribex.search.budget", PointBudgetLedger=MagicMock())
-register_mock("cloudsubscribex.search.matching", unique_texts=MagicMock())
-register_mock("cloudsubscribex.search.cloudflare", is_cloudflare_challenge=MagicMock())
+register_module("cloudsubscribex.search_core.dian115", package=True)
+register_mock("cloudsubscribex.search_core.dian115.security", turnstile_token=MagicMock())
+register_mock("cloudsubscribex.search_core.dian115.resource", Dian115ResourceService=MagicMock())
+register_mock("cloudsubscribex.search_core.budget", PointBudgetLedger=MagicMock())
+register_mock("cloudsubscribex.search_core.matching", unique_texts=MagicMock())
+register_mock("cloudsubscribex.search_core.cloudflare", is_cloudflare_challenge=MagicMock())
 register_module(
-    "cloudsubscribex.search.http_client",
+    "cloudsubscribex.search_core.http_client",
     AccountActionGate=_FakeGate,
     RequestGate=_FakeGate,
     gated_idempotent_request=MagicMock(),
@@ -82,20 +82,20 @@ load_module(
     "plugins.v3/cloudsubscribex/core/definitions.py",
 )
 client_module = load_module(
-    "cloudsubscribex.search.dian115.client",
-    "plugins.v3/cloudsubscribex/search/dian115/client.py",
+    "cloudsubscribex.search_core.dian115.client",
+    "plugins.v3/cloudsubscribex/search_core/dian115/client.py",
 )
 service_module = load_module(
-    "cloudsubscribex.search.dian115.service",
-    "plugins.v3/cloudsubscribex/search/dian115/service.py",
+    "cloudsubscribex.search_core.dian115.service",
+    "plugins.v3/cloudsubscribex/search_core/dian115/service.py",
 )
 load_module(
-    "cloudsubscribex.search.provider",
-    "plugins.v3/cloudsubscribex/search/provider.py",
+    "cloudsubscribex.search_core.provider",
+    "plugins.v3/cloudsubscribex/search_core/provider.py",
 )
 definition_module = load_module(
-    "cloudsubscribex.search.dian115.definition",
-    "plugins.v3/cloudsubscribex/search/dian115/definition.py",
+    "cloudsubscribex.search_core.dian115.definition",
+    "plugins.v3/cloudsubscribex/search_core/dian115/definition.py",
 )
 
 Dian115Client = client_module.Dian115Client

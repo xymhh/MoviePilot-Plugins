@@ -33,8 +33,8 @@ register_module("cloudsubscribex", package=True)
 register_module("cloudsubscribex.search", package=True)
 
 types_module = load_module(
-    "cloudsubscribex.search.types",
-    "plugins.v3/cloudsubscribex/search/types.py",
+    "cloudsubscribex.search_core.types",
+    "plugins.v3/cloudsubscribex/search_core/types.py",
 )
 ensure_magnet_for_cloud_policy = types_module.ensure_magnet_for_cloud_policy
 
@@ -104,7 +104,7 @@ class DriveManagerMagnetFilterTests(unittest.TestCase):
             "cloudsubscribex.transfer.service",
             "cloudsubscribex.drive",
             "cloudsubscribex.drive.scanner",
-            "cloudsubscribex.search.types",
+            "cloudsubscribex.search_core.types",
         ):
             self._saved_modules[name] = sys.modules.get(name)
         self.addCleanup(self._restore_modules)
@@ -126,7 +126,7 @@ class DriveManagerMagnetFilterTests(unittest.TestCase):
         register_module("cloudsubscribex.drive", package=True)
         register_mock("cloudsubscribex.drive.scanner", DriverRegistry=MagicMock())
         register_module(
-            "cloudsubscribex.search.types",
+            "cloudsubscribex.search_core.types",
             normalize_resource_type=types_module.normalize_resource_type,
         )
         manager_module = load_module(
