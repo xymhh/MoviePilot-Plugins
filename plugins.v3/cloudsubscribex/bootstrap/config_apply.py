@@ -531,6 +531,7 @@ class ConfigApplyMixin:
             self._ensure_downloader_entry()
 
     def _apply_sync_config(self, settings: PluginSettings) -> None:
+            from ..core.aria2 import configure_aria2, resolve_data_dir
             from ..utils.file_matcher import FileMatcher
             from ..utils.file_parser import MediaFileParser
             self._transfer_task_batch_size = int(settings.transfer_task_batch_size or 50)
@@ -822,6 +823,9 @@ class ConfigApplyMixin:
             self._platform_download_policy = str(settings.platform_download_policy or "block")
 
     def _apply_notification_config(self, settings: PluginSettings) -> None:
+            # 延迟导入：notify/webhook 会拉起 app.utils.http 宿主依赖，入口加载期不能碰。
+            from ..notify.webhook import WebhookHandler
+
             self._notify = bool(settings.notify)
             # 模板键只有 3 个，直接写死键名（不用 getattr 循环，便于架构测试锁死）。
             self._notify_templates = {
