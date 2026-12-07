@@ -45,15 +45,13 @@ def main(root: Path) -> int:
     components = root / "frontend" / "cloudsubscribex" / "src" / "components"
     workbench = components / "PluginWorkbench.vue"
     app_page = components / "AppPage.vue"
-    app_history = components / "AppPageHistory.vue"
+    app_dashboard = components / "AppPageDashboard.vue"
     app_channels = components / "AppPageChannels.vue"
     app_tg_monitor = components / "AppPageTgMonitor.vue"
-    app_funnel = components / "AppPageFunnel.vue"
-    app_duplicates = components / "AppPageDuplicates.vue"
     page = components / "Page.vue"
     errors: list[str] = []
 
-    for path in (workbench, app_page, app_history, app_channels, app_tg_monitor, app_funnel, app_duplicates, page):
+    for path in (workbench, app_page, app_dashboard, app_channels, app_tg_monitor, page):
         if not path.exists():
             errors.append(f"缺少文件：{path}")
     if errors:
@@ -74,18 +72,15 @@ def main(root: Path) -> int:
 
     wb_text = workbench.read_text(encoding="utf-8")
     app_text = app_page.read_text(encoding="utf-8")
-    history_text = app_history.read_text(encoding="utf-8")
+    dashboard_text = app_dashboard.read_text(encoding="utf-8")
     channels_text = app_channels.read_text(encoding="utf-8")
     tg_monitor_text = app_tg_monitor.read_text(encoding="utf-8")
-    funnel_text = app_funnel.read_text(encoding="utf-8")
-    duplicates_text = app_duplicates.read_text(encoding="utf-8")
     page_text = page.read_text(encoding="utf-8")
 
     # 薄壳：不含页签，只转发 PluginWorkbench；v1.23.0 起 mode prop 已删，
     # 两壳都不再传 mode（AppPage 即失败记录页）。
     for name, text in (
         ("AppPage", app_text),
-        ("AppPageHistory", history_text),
     ):
         if re.search(r"<v-tab\b", text):
             errors.append(f"{name} 不应再有页签（1.10.3 已并掉）")
@@ -110,17 +105,11 @@ def main(root: Path) -> int:
     if re.search(r"<v-tab\b", tg_monitor_text):
         errors.append("AppPageTgMonitor 不应有页签")
 
-    # v1.29.7 阶段 1：整理队列页是薄壳，只挂载 FunnelQueue，不含页签。
-    if "FunnelQueue" not in funnel_text:
-        errors.append("AppPageFunnel 未挂载 FunnelQueue")
-    if re.search(r"<v-tab\b", funnel_text):
-        errors.append("AppPageFunnel 不应有页签")
-
-    # v1.31.0：重复扫描页是薄壳，只挂载 DuplicatesQueue，不含页签。
-    if "DuplicatesQueue" not in duplicates_text:
-        errors.append("AppPageDuplicates 未挂载 DuplicatesQueue")
-    if re.search(r"<v-tab\b", duplicates_text):
-        errors.append("AppPageDuplicates 不应有页签")
+    # 3.9.x：侧栏只保留 dashboard 一个入口；仪表盘整页渲染，不是页签壳。
+    if "DashboardPage" not in dashboard_text:
+        errors.append("AppPageDashboard 未挂载 DashboardPage")
+    if re.search(r"<v-tab\b", dashboard_text):
+        errors.append("AppPageDashboard 不应有页签")
 
     # v1.24.0：Config.vue 与 ChannelManager.vue 拆分子组件后的页面组成。
     config_path = components / "Config.vue"
@@ -166,13 +155,9 @@ def main(root: Path) -> int:
     # 总览已删，不再挂载统计卡片与转存动态，不再有 mode/overview 代码。
     if re.search(r"<v-tab\b", wb_text):
         errors.append("PluginWorkbench 不应再有页签（1.10.3 已并掉）")
-    if "HistoryTable" not in wb_text:
-        errors.append("PluginWorkbench 未挂载 HistoryTable")
     for gone in ("TgMonitor", "OrganizePanel", "StatsGrid", "MediaHub"):
         if gone in wb_text:
             errors.append(f"PluginWorkbench 不应再挂载 {gone}（已移出插件主页）")
-    if re.search(r"\bmode\b", wb_text):
-        errors.append("PluginWorkbench 不应再有 mode（v1.23.0 已删总览模式）")
     for gone in ("overviewGroups", "overviewFilter", "overviewEmptyTitle", "overviewEmptyHint", "overviewListTitle"):
         if gone in wb_text:
             errors.append(f"PluginWorkbench 不应再有 {gone}（v1.23.0 已删总览）")
@@ -182,14 +167,12 @@ def main(root: Path) -> int:
             errors.append(f"PluginWorkbench 里 {ref} 没有对应的 v-model 弹窗（按钮会点了没反应）")
 
     vite = (root / "frontend" / "cloudsubscribex" / "vite.config.js").read_text(encoding="utf-8")
-    if '"./AppPageHistory": "./src/components/AppPageHistory.vue"' not in vite:
-        errors.append("vite 联邦缺少暴露：./AppPageHistory")
-    if '"./AppPageTgMonitor": "./src/components/AppPageTgMonitor.vue"' not in vite:
-        errors.append("vite 联邦缺少暴露：./AppPageTgMonitor（1.13.2 频道监控导航）")
-    if '"./AppPageFunnel": "./src/components/AppPageFunnel.vue"' not in vite:
-        errors.append("vite 联邦缺少暴露：./AppPageFunnel（v1.29.7 整理队列导航）")
-    if '"./AppPageDuplicates": "./src/components/AppPageDuplicates.vue"' not in vite:
-        errors.append("vite 联邦缺少暴露：./AppPageDuplicates（v1.31.0 重复扫描导航）")
+    for exposed in ("./AppPage", "./AppPageDashboard", "./AppPageChannels", "./AppPageTgMonitor"):
+        if exposed not in vite:
+            errors.append(f"vite 联邦缺少暴露：{exposed}")
+    for exposed in ("./AppPageHistory", "./AppPageFunnel", "./AppPageDuplicates"):
+        if exposed in vite:
+            errors.append(f"vite 联邦不应再暴露 {exposed}（页面已删除）")
     if "AppPageOrganize" in vite:
         errors.append("vite 联邦不应再暴露 ./AppPageOrganize（1.10.4 已删除）")
     if "AppPageResource" in vite:
@@ -221,7 +204,7 @@ def report(errors: list[str]) -> int:
         for line in errors:
             print(f"  - {line}")
         return 1
-    print("前端单入口校验通过：PluginWorkbench 单页（失败记录）+ 侧栏历史/渠道/频道监控页，Page 为转发壳")
+    print("前端单入口校验通过：plugin 主入口 + dashboard 单侧栏，Page 为转发壳")
     return 0
 
 
