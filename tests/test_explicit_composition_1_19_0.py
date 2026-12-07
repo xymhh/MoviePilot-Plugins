@@ -189,7 +189,10 @@ class ExplicitCompositionTests(unittest.TestCase):
         sync_root = os.path.join(
             REPO_ROOT, "plugins.v3/cloudsubscribex/subscribe/engine",
         )
-        mp_source = open(os.path.join(sync_root, "mp_organize.py"), encoding="utf-8").read()
+        mp_source = open(
+            os.path.join(REPO_ROOT, "plugins.v3/cloudsubscribex/library/mp_organize.py"),
+            encoding="utf-8",
+        ).read()
         self.assertIn("self._effective_mediainfo(", mp_source)
         self.assertNotIn("self._owner.naming._effective_mediainfo(", mp_source)
         details_source = open(
