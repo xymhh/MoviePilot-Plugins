@@ -75,7 +75,7 @@ def _extract_function(path, name):
 
 
 _generate_or_queue_strm_batch = _extract_function(
-    "plugins.v3/cloudsubscribex/subscribe/engine/service.py",
+    "plugins.v3/cloudsubscribex/subscribe/engine/offline_mixin.py",
     "_generate_or_queue_strm_batch",
 )
 _count_offline_monitor_pending = _extract_function(
