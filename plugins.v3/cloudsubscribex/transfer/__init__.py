@@ -3,16 +3,5 @@
 老 import 路径照常用；新代码请直接从 transfer_engine import。
 """
 
-from ..transfer_engine import (
-    TransferService,
-    OrganizeTrigger,
-    DebouncedOrganizeTrigger,
-    NoOpOrganizeTrigger,
-)
 
-__all__ = [
-    "TransferService",
-    "OrganizeTrigger",
-    "DebouncedOrganizeTrigger",
-    "NoOpOrganizeTrigger",
-]
+__all__ = []

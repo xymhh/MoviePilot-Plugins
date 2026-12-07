@@ -3,34 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.animegarden.client import (
-    Any,
-    Dict,
-    Iterable,
-    List,
-    Optional,
-    urlparse,
-    RequestGate,
-    gated_request,
-    normalize_proxies,
-    request_error_summary,
-    requests,
-    AnimeGardenClientError,
-    AnimeGardenClient,
-)
 
-__all__ = [
-    "Any",
-    "Dict",
-    "Iterable",
-    "List",
-    "Optional",
-    "urlparse",
-    "RequestGate",
-    "gated_request",
-    "normalize_proxies",
-    "request_error_summary",
-    "requests",
-    "AnimeGardenClientError",
-    "AnimeGardenClient",
-]
+__all__ = []

@@ -3,28 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ..search_core.captcha_model import (
-    annotations,
-    threading,
-    Path,
-    Any,
-    Callable,
-    Dict,
-    Optional,
-    Sequence,
-    Tuple,
-    NpzLinearCaptchaModel,
-)
 
-__all__ = [
-    "annotations",
-    "threading",
-    "Path",
-    "Any",
-    "Callable",
-    "Dict",
-    "Optional",
-    "Sequence",
-    "Tuple",
-    "NpzLinearCaptchaModel",
-]
+__all__ = []

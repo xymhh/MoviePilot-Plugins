@@ -3,38 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ..search_core.matching import (
-    extract_mikan_rss_params,
-    extract_resource_tags,
-    extract_season,
-    extract_year,
-    is_anime_media,
-    media_aliases,
-    media_identifier_queries,
-    normalize_season,
-    normalize_title,
-    positive_ints,
-    resource_title_matches,
-    search_keyword_candidates,
-    title_matches,
-    title_without_season,
-    unique_texts,
-)
 
-__all__ = [
-    "extract_mikan_rss_params",
-    "extract_resource_tags",
-    "extract_season",
-    "extract_year",
-    "is_anime_media",
-    "media_aliases",
-    "media_identifier_queries",
-    "normalize_season",
-    "normalize_title",
-    "positive_ints",
-    "resource_title_matches",
-    "search_keyword_candidates",
-    "title_matches",
-    "title_without_season",
-    "unique_texts",
-]
+__all__ = []

@@ -3,15 +3,5 @@
 老 import 路径照常用；新代码请直接从 library import。
 """
 
-from ...library.mp_organize import (
-    Any,
-    Dict,
-    MpOrganizeMixin,
-    Optional,
-    OwnerDelegator,
-    PLUGIN_TRIGGER_DOWNLOADER,
-    Path,
-    Tuple,
-    logger,
-    time,
-)
+
+__all__ = []

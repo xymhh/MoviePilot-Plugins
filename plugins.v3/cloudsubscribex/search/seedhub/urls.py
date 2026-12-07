@@ -3,15 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.seedhub.urls import (
-    urlparse,
-    DEFAULT_BASE_URL,
-    _LEGACY_HOSTS,
-    normalize_base_url,
-)
 
-__all__ = [
-    "urlparse",
-    "DEFAULT_BASE_URL",
-    "normalize_base_url",
-]
+__all__ = []

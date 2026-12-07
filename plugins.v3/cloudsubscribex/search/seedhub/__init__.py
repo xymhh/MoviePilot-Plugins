@@ -3,16 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.seedhub import (
-    SeedHubClient,
-    SeedHubError,
-    SeedHubSecurity,
-    SeedHubSearchService,
-)
 
-__all__ = [
-    "SeedHubClient",
-    "SeedHubError",
-    "SeedHubSecurity",
-    "SeedHubSearchService",
-]
+__all__ = []

@@ -3,42 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.pinglian.definition import (
-    annotations,
-    Any,
-    Dict,
-    List,
-    Optional,
-    PinglianClient,
-    PinglianError,
-    PinglianSearchService,
-    SearchPolicy,
-    PINGLIAN_CAPABILITIES,
-    build_search_provider,
-    CheckinDefinition,
-    FieldSpec,
-    GroupSpec,
-    SearchSourceDefinition,
-    build_checkin_definition,
-    PinglianSourceDefinition,
-)
 
-__all__ = [
-    "annotations",
-    "Any",
-    "Dict",
-    "List",
-    "Optional",
-    "PinglianClient",
-    "PinglianError",
-    "PinglianSearchService",
-    "SearchPolicy",
-    "PINGLIAN_CAPABILITIES",
-    "build_search_provider",
-    "CheckinDefinition",
-    "FieldSpec",
-    "GroupSpec",
-    "SearchSourceDefinition",
-    "build_checkin_definition",
-    "PinglianSourceDefinition",
-]
+__all__ = []

@@ -3,34 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ..search_core.scanner import (
-    annotations,
-    importlib,
-    inspect,
-    Path,
-    Any,
-    Dict,
-    List,
-    Optional,
-    Type,
-    logger,
-    SearchSourceDefinition,
-    SearchSourceRegistry,
-    get_search_source_definitions,
-)
 
-__all__ = [
-    "annotations",
-    "importlib",
-    "inspect",
-    "Path",
-    "Any",
-    "Dict",
-    "List",
-    "Optional",
-    "Type",
-    "logger",
-    "SearchSourceDefinition",
-    "SearchSourceRegistry",
-    "get_search_source_definitions",
-]
+__all__ = []

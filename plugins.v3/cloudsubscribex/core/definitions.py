@@ -10,7 +10,6 @@ from ..domain.definitions import (
     GroupSpec,
     SearchSourceDefinition,
     build_checkin_definition,
-    checkin_mode_options,
 )
 
 __all__ = [
@@ -20,5 +19,4 @@ __all__ = [
     "GroupSpec",
     "SearchSourceDefinition",
     "build_checkin_definition",
-    "checkin_mode_options",
 ]

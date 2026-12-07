@@ -3,44 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.juying.definition import (
-    annotations,
-    Any,
-    Dict,
-    List,
-    Optional,
-    JuyingClient,
-    JuyingError,
-    JuyingResourceService,
-    JuyingSearchService,
-    SearchPolicy,
-    DELEGATING_CAPABILITIES,
-    build_search_provider,
-    CheckinDefinition,
-    FieldSpec,
-    GroupSpec,
-    SearchSourceDefinition,
-    build_checkin_definition,
-    JuyingSourceDefinition,
-)
 
-__all__ = [
-    "annotations",
-    "Any",
-    "Dict",
-    "List",
-    "Optional",
-    "JuyingClient",
-    "JuyingError",
-    "JuyingResourceService",
-    "JuyingSearchService",
-    "SearchPolicy",
-    "DELEGATING_CAPABILITIES",
-    "build_search_provider",
-    "CheckinDefinition",
-    "FieldSpec",
-    "GroupSpec",
-    "SearchSourceDefinition",
-    "build_checkin_definition",
-    "JuyingSourceDefinition",
-]
+__all__ = []

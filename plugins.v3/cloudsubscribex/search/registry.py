@@ -3,18 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ..search_core.registry import (
-    Any,
-    logger,
-    SearchSourceRegistry,
-    SearchRegistry,
-    create_search_registry,
-)
 
-__all__ = [
-    "Any",
-    "logger",
-    "SearchSourceRegistry",
-    "SearchRegistry",
-    "create_search_registry",
-]
+__all__ = []

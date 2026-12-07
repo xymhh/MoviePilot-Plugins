@@ -3,36 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.dian115.resource import (
-    threading,
-    time,
-    Any,
-    Dict,
-    Optional,
-    logger,
-    Dian115Client,
-    Dian115Error,
-    resource_path,
-    share_path,
-    cached_resource_call,
-    create_platform_ttl_cache,
-    normalize_platform_cache_key,
-    Dian115ResourceService,
-)
 
-__all__ = [
-    "threading",
-    "time",
-    "Any",
-    "Dict",
-    "Optional",
-    "logger",
-    "Dian115Client",
-    "Dian115Error",
-    "resource_path",
-    "share_path",
-    "cached_resource_call",
-    "create_platform_ttl_cache",
-    "normalize_platform_cache_key",
-    "Dian115ResourceService",
-]
+__all__ = []

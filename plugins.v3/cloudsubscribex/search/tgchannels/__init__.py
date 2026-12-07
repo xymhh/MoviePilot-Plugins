@@ -3,10 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.tgchannels import (
-    TgChannelsSourceDefinition,
-)
 
-__all__ = [
-    "TgChannelsSourceDefinition",
-]
+__all__ = []

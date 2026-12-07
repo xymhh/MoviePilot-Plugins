@@ -3,40 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.pianku.definition import (
-    annotations,
-    Any,
-    Dict,
-    List,
-    Optional,
-    PiankuClient,
-    PiankuResourceService,
-    PiankuSearchService,
-    FieldSpec,
-    GroupSpec,
-    SearchSourceDefinition,
-    SearchPolicy,
-    PIANKU_CAPABILITIES,
-    build_search_provider,
-    PIANKU_RESOURCE_TYPES,
-    PiankuSourceDefinition,
-)
 
-__all__ = [
-    "annotations",
-    "Any",
-    "Dict",
-    "List",
-    "Optional",
-    "PiankuClient",
-    "PiankuResourceService",
-    "PiankuSearchService",
-    "FieldSpec",
-    "GroupSpec",
-    "SearchSourceDefinition",
-    "SearchPolicy",
-    "PIANKU_CAPABILITIES",
-    "build_search_provider",
-    "PIANKU_RESOURCE_TYPES",
-    "PiankuSourceDefinition",
-]
+__all__ = []

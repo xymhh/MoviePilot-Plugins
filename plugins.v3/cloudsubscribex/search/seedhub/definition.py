@@ -3,36 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.seedhub.definition import (
-    annotations,
-    Any,
-    Dict,
-    List,
-    Optional,
-    SeedHubClient,
-    SeedHubSearchService,
-    FieldSpec,
-    GroupSpec,
-    SearchSourceDefinition,
-    SearchPolicy,
-    RESOLVABLE_MAGNET_CAPABILITIES,
-    build_search_provider,
-    SeedHubSourceDefinition,
-)
 
-__all__ = [
-    "annotations",
-    "Any",
-    "Dict",
-    "List",
-    "Optional",
-    "SeedHubClient",
-    "SeedHubSearchService",
-    "FieldSpec",
-    "GroupSpec",
-    "SearchSourceDefinition",
-    "SearchPolicy",
-    "RESOLVABLE_MAGNET_CAPABILITIES",
-    "build_search_provider",
-    "SeedHubSourceDefinition",
-]
+__all__ = []

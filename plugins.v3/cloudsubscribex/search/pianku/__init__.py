@@ -3,22 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.pianku import (
-    PiankuClient,
-    PiankuError,
-    PIANKU_RESOURCE_TYPES,
-    PiankuResourceService,
-    PiankuGate,
-    PiankuGateError,
-    PiankuSearchService,
-)
 
-__all__ = [
-    "PiankuClient",
-    "PiankuError",
-    "PIANKU_RESOURCE_TYPES",
-    "PiankuResourceService",
-    "PiankuGate",
-    "PiankuGateError",
-    "PiankuSearchService",
-]
+__all__ = []

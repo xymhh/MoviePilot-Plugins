@@ -3,34 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ..search_core.platform_rules import (
-    hashlib,
-    json,
-    Any,
-    Dict,
-    List,
-    Optional,
-    logger,
-    MediaInfo,
-    TorrentInfo,
-    StringUtils,
-    OwnerDelegator,
-    positive_ints,
-    PlatformRuleService,
-)
 
-__all__ = [
-    "hashlib",
-    "json",
-    "Any",
-    "Dict",
-    "List",
-    "Optional",
-    "logger",
-    "MediaInfo",
-    "TorrentInfo",
-    "StringUtils",
-    "OwnerDelegator",
-    "positive_ints",
-    "PlatformRuleService",
-]
+__all__ = []

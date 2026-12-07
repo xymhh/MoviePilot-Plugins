@@ -3,34 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.piratebay.client import (
-    html,
-    Any,
-    Dict,
-    List,
-    Optional,
-    quote,
-    BaseSearchClient,
-    gated_request,
-    normalize_proxies,
-    requests,
-    build_magnet_url,
-    PirateBayError,
-    PirateBayClient,
-)
 
-__all__ = [
-    "html",
-    "Any",
-    "Dict",
-    "List",
-    "Optional",
-    "quote",
-    "BaseSearchClient",
-    "gated_request",
-    "normalize_proxies",
-    "requests",
-    "build_magnet_url",
-    "PirateBayError",
-    "PirateBayClient",
-]
+__all__ = []

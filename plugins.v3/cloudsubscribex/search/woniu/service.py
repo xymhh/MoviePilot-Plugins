@@ -3,12 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.woniu.service import (
-    DelegatingSearchService,
-    WoniuSearchService,
-)
 
-__all__ = [
-    "DelegatingSearchService",
-    "WoniuSearchService",
-]
+__all__ = []

@@ -3,20 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.uindex.security import (
-    Any,
-    Optional,
-    fetch_cloudflare_html,
-    is_cloudflare_challenge,
-    UIndexSecurityError,
-    UIndexSecurity,
-)
 
-__all__ = [
-    "Any",
-    "Optional",
-    "fetch_cloudflare_html",
-    "is_cloudflare_challenge",
-    "UIndexSecurityError",
-    "UIndexSecurity",
-]
+__all__ = []

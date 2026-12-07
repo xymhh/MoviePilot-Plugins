@@ -3,40 +3,5 @@
 老 import 路径照常用；新代码请直接从 search_core import。
 """
 
-from ...search_core.hdhaven.definition import (
-    annotations,
-    Any,
-    Dict,
-    List,
-    Optional,
-    HDHavenClient,
-    HDHavenError,
-    SearchPolicy,
-    POINTS_PREVIEW_CAPABILITIES,
-    build_search_provider,
-    CheckinDefinition,
-    FieldSpec,
-    GroupSpec,
-    SearchSourceDefinition,
-    build_checkin_definition,
-    HDHavenSourceDefinition,
-)
 
-__all__ = [
-    "annotations",
-    "Any",
-    "Dict",
-    "List",
-    "Optional",
-    "HDHavenClient",
-    "HDHavenError",
-    "SearchPolicy",
-    "POINTS_PREVIEW_CAPABILITIES",
-    "build_search_provider",
-    "CheckinDefinition",
-    "FieldSpec",
-    "GroupSpec",
-    "SearchSourceDefinition",
-    "build_checkin_definition",
-    "HDHavenSourceDefinition",
-]
+__all__ = []
