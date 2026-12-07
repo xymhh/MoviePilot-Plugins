@@ -176,27 +176,6 @@ def _collect_instance_methods():
     return methods
 
 
-def _config_get_defaults(source_path, func_name, key):
-    """从 ``config.get("key", default)`` 调用里取默认值（AST）。"""
-    tree = ast.parse(Path(source_path).read_text(encoding="utf-8"))
-    found = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.FunctionDef) or node.name != func_name:
-            continue
-        for sub in ast.walk(node):
-            if (
-                isinstance(sub, ast.Call)
-                and isinstance(sub.func, ast.Attribute)
-                and sub.func.attr == "get"
-                and sub.args
-                and isinstance(sub.args[0], ast.Constant)
-                and sub.args[0].value == key
-                and len(sub.args) >= 2
-                and isinstance(sub.args[1], ast.Constant)
-            ):
-                found.append(sub.args[1].value)
-    return found
-
 
 # ---------------------------------------------------------------------------
 # mock 环境 + 真实模块加载
@@ -799,16 +778,17 @@ class ConfigTests(unittest.TestCase):
             )
 
     def test_apply_sync_config_defaults_match_ui(self):
-        """壳 _apply_sync_config 的 config.get 默认值与 UI 默认值一致（旧坑）。"""
-        shell_path = V3_DIR / "bootstrap" / "config_apply.py"
+        """P4：_apply_sync_config 经 PluginSettings 读配置，其默认值
+        （from_config({})）与 UI 默认值一致（旧坑）。"""
+        from cloudsubscribex.bootstrap.settings import PluginSettings
+
+        settings = PluginSettings.from_config({})
         for key, expected in {**NEW_CONFIG_DEFAULTS, **STRM_DEFAULTS}.items():
-            found = _config_get_defaults(shell_path, "_apply_sync_config", key)
-            self.assertTrue(found, f"_apply_sync_config 未读 {key}")
-            for value in found:
-                self.assertEqual(
-                    value, expected,
-                    f"_apply_sync_config 里 {key} 默认值应为 {expected!r}，实得 {value!r}",
-                )
+            self.assertEqual(
+                getattr(settings, key), expected,
+                f"PluginSettings 里 {key} 默认值应为 {expected!r}，"
+                f"实得 {getattr(settings, key)!r}",
+            )
 
 
 # ---------------------------------------------------------------------------

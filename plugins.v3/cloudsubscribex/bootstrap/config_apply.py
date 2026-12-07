@@ -13,6 +13,7 @@ from app.log import logger
 
 from ..core.aria2 import configure_aria2, resolve_data_dir
 from ..core.config import CONCURRENCY_AND_COOLDOWN_PARAMS
+from .settings import PluginSettings
 
 logger = logger or logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ from ..core.media_scope import configure_media_path_ignores
 from ..notify.templates import DEFAULT_TEMPLATES
 
 class ConfigApplyMixin:
-    def _apply_search_config(self, config: Dict[str, Any]) -> None:
+    def _apply_search_config(self, settings: PluginSettings) -> None:
         # 延迟导入：这些模块会拉起 MoviePilot 宿主依赖，入口加载期不能碰。
         from ..core.services.upload_quota import UploadQuota, clamp_limit_gb
         from ..search.scanner import SearchSourceRegistry
@@ -47,7 +48,7 @@ class ConfigApplyMixin:
         self._search_source_order = self.get_enabled_search_sources()
         if not self._search_source_order:
             registered_sources = {d.id for d in SearchSourceRegistry.get_definitions()}
-            raw_order = config.get("search_source_order", []) or []
+            raw_order = settings.search_source_order or []
             if isinstance(raw_order, str):
                 raw_order = raw_order.split(",")
             self._search_source_order = list(dict.fromkeys(
@@ -62,9 +63,9 @@ class ConfigApplyMixin:
         if self._search_source_order:
             logger.info(f"搜索资源优先级：{' > '.join(self._search_source_order)}")
 
-        raw_search_proxy = str(config.get("search_proxy", "") or "").strip()
-        self._search_proxy_username = str(config.get("search_proxy_username", "") or "").strip()
-        self._search_proxy_password = str(config.get("search_proxy_password", "") or "")
+        raw_search_proxy = str(settings.search_proxy or "").strip()
+        self._search_proxy_username = str(settings.search_proxy_username or "").strip()
+        self._search_proxy_password = str(settings.search_proxy_password or "")
         try:
             self._search_proxy_address = validate_proxy_address(raw_search_proxy)
             self._search_proxy = build_proxy_url(
@@ -79,16 +80,16 @@ class ConfigApplyMixin:
 
         # 真实上传 115 的代理（只作用于 115 上传/API，源盘下载保持直连）
         raw_upload_proxy = str(
-            config.get("cross_transfer_upload_proxy", "") or ""
+            settings.cross_transfer_upload_proxy or ""
         ).strip()
         # 插件没填时回落到 MP 自己的「网络设置」（PROXY_HOST），一处配置全站可用
         if not raw_upload_proxy:
             raw_upload_proxy = str(getattr(settings, "PROXY_HOST", "") or "").strip()
         upload_proxy_user = str(
-            config.get("cross_transfer_upload_proxy_username", "") or ""
+            settings.cross_transfer_upload_proxy_username or ""
         ).strip()
         upload_proxy_pwd = str(
-            config.get("cross_transfer_upload_proxy_password", "") or ""
+            settings.cross_transfer_upload_proxy_password or ""
         )
         try:
             upload_proxy_addr = validate_proxy_address(raw_upload_proxy)
@@ -106,7 +107,7 @@ class ConfigApplyMixin:
             self._cross_transfer_upload_proxy_username = ""
             self._cross_transfer_upload_proxy_password = ""
         self._cross_transfer_daily_upload_limit_gb = clamp_limit_gb(
-            config.get("cross_transfer_daily_upload_limit_gb", CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_daily_upload_limit_gb"]["default"])
+            settings.cross_transfer_daily_upload_limit_gb
         )
         self._upload_quota = UploadQuota(
             self, self._cross_transfer_daily_upload_limit_gb
@@ -121,10 +122,7 @@ class ConfigApplyMixin:
         # import v3 新常量会在壳加载时 ImportError。
         # 驱动能力收窄另有 _cloud_drive_resource_types（drive_manager 回写），
         # 订阅搜索的 PanSou 等渠道仍按它判断结果能不能落盘。
-        configured_resource_order = config.get(
-            "resource_type_order",
-            ["115", "123", "quark", "alipan", "baidu", "magnet"],
-        )
+        configured_resource_order = settings.resource_type_order
         if not isinstance(configured_resource_order, list):
             configured_resource_order = [configured_resource_order]
         self._resource_type_order = list(dict.fromkeys(
@@ -136,8 +134,8 @@ class ConfigApplyMixin:
             }
         ))
         # 注意：_platform_download_policy 在 _apply_sync_config 里才落到
-        # self 上（后于本函数），这里必须从 config 字典里读，不能读 self。
-        download_policy = str(config.get("platform_download_policy", "block") or "block")
+        # self 上（后于本函数），这里必须从 settings 读，不能读 self。
+        download_policy = str(settings.platform_download_policy or "block")
         self._resource_type_order, magnet_added = ensure_magnet_for_cloud_policy(
             self._resource_type_order, download_policy,
         )
@@ -146,36 +144,33 @@ class ConfigApplyMixin:
                 "平台下载策略为 cloud，已自动把 Magnet 加入资源类型顺序"
                 "（Magnet 走 115 离线下载接管）"
             )
-        configured_metadata_url = str(config.get(
-            "magnet_metadata_url_template",
-            "https://itorrents.org/torrent/{info_hash}.torrent",
-        ) or "").strip()
+        configured_metadata_url = str(settings.magnet_metadata_url_template or "").strip()
         self._magnet_metadata_url_template = configure_magnet_metadata_url(configured_metadata_url)
         if self._magnet_metadata_url_template != configured_metadata_url:
             logger.warning("Magnet元数据地址模板无效，已恢复默认iTorrents地址")
 
-        self._search_cache_enabled = bool(config.get("search_cache_enabled", True))
-        self._search_cache_ttl_minutes = max(1, min(int(config.get("search_cache_ttl_minutes", 30) or 30), 1440))
-        self._search_concurrency = max(1, min(int(config.get("search_concurrency", 2) or 2), 5))
-        self._search_source_timeout = max(5, min(int(config.get("search_source_timeout", 60) or 60), 120))
-        self._search_circuit_breaker_enabled = bool(config.get("search_circuit_breaker_enabled", True))
-        self._search_circuit_breaker_threshold = max(1, min(int(config.get("search_circuit_breaker_threshold", 3) or 3),
+        self._search_cache_enabled = bool(settings.search_cache_enabled)
+        self._search_cache_ttl_minutes = max(1, min(int(settings.search_cache_ttl_minutes or 30), 1440))
+        self._search_concurrency = max(1, min(int(settings.search_concurrency or 2), 5))
+        self._search_source_timeout = max(5, min(int(settings.search_source_timeout or 60), 120))
+        self._search_circuit_breaker_enabled = bool(settings.search_circuit_breaker_enabled)
+        self._search_circuit_breaker_threshold = max(1, min(int(settings.search_circuit_breaker_threshold or 3),
                                                             10))
         self._search_circuit_breaker_cooldown = max(10,
-                                                    min(int(config.get("search_circuit_breaker_cooldown", 60) or 60),
+                                                    min(int(settings.search_circuit_breaker_cooldown or 60),
                                                         600))
 
-    def _apply_tg_monitor_config(self, config: Dict[str, Any]) -> None:
+    def _apply_tg_monitor_config(self, settings: PluginSettings) -> None:
         """应用 TG 频道监控配置并启动/停止扫描线程。"""
-        self._tg_monitor_enabled = bool(config.get("tg_monitor_enabled", False))
+        self._tg_monitor_enabled = bool(settings.tg_monitor_enabled)
         try:
-            self._tg_api_id = int(config.get("tg_api_id", 0) or 0)
+            self._tg_api_id = int(settings.tg_api_id or 0)
         except (TypeError, ValueError):
             self._tg_api_id = 0
-        self._tg_api_hash = str(config.get("tg_api_hash", "") or "").strip()
-        self._tg_session = str(config.get("tg_session", "") or "").strip()
-        self._tg_channels = self._split_multiline(config.get("tg_channels", ""))
-        raw_channel_rules = config.get("tg_channel_rules", [])
+        self._tg_api_hash = str(settings.tg_api_hash or "").strip()
+        self._tg_session = str(settings.tg_session or "").strip()
+        self._tg_channels = self._split_multiline(settings.tg_channels)
+        raw_channel_rules = settings.tg_channel_rules
         if isinstance(raw_channel_rules, str):
             self._tg_channel_rules = [raw_channel_rules] if raw_channel_rules.strip() else []
         elif isinstance(raw_channel_rules, (list, tuple)):
@@ -183,13 +178,13 @@ class ConfigApplyMixin:
         else:
             self._tg_channel_rules = []
         self._tg_monitor_keywords = self._split_multiline(
-            config.get("tg_monitor_keywords", "")
+            settings.tg_monitor_keywords
         )
         self._tg_monitor_exclude_keywords = self._split_multiline(
-            config.get("tg_monitor_exclude_keywords", "")
+            settings.tg_monitor_exclude_keywords
         )
         try:
-            scan_limit = int(config.get("tg_monitor_scan_limit", 20) or 20)
+            scan_limit = int(settings.tg_monitor_scan_limit or 20)
         except (TypeError, ValueError):
             scan_limit = 20
         self._tg_monitor_scan_limit = max(1, min(scan_limit, 200))
@@ -220,34 +215,28 @@ class ConfigApplyMixin:
                 tg_monitor_exclude_keywords="",
             )
         try:
-            interval = int(config.get("tg_monitor_interval_minutes", 10) or 10)
+            interval = int(settings.tg_monitor_interval_minutes or 10)
         except (TypeError, ValueError):
             interval = 10
         self._tg_monitor_interval_minutes = max(1, min(interval, 1440))
         try:
-            max_items = int(config.get("tg_monitor_max_items", 500) or 500)
+            max_items = int(settings.tg_monitor_max_items or 500)
         except (TypeError, ValueError):
             max_items = 500
         self._tg_monitor_max_items = max(50, min(max_items, 5000))
         # 白名单模式下与本频道关注订阅无关的消息是否仍入池。
         # 默认 False：只保留最近 50 条供回补匹配，其余不进池，避免占满配额。
         quality_preferences = {
-            "enabled": config.get("tg_quality_preference_enabled", True),
-            "resolution_order": config.get(
-                "tg_quality_resolution_order", "4K,1080P,720P"
-            ),
-            "hdr_order": config.get(
-                "tg_quality_hdr_order", "DOLBY VISION,HDR10+,HDR10,HDR,SDR"
-            ),
-            "codec_order": config.get(
-                "tg_quality_codec_order", "HEVC,AVC,AV1"
-            ),
-            "preferred_groups": config.get("tg_quality_preferred_groups", ""),
+            "enabled": settings.tg_quality_preference_enabled,
+            "resolution_order": settings.tg_quality_resolution_order,
+            "hdr_order": settings.tg_quality_hdr_order,
+            "codec_order": settings.tg_quality_codec_order,
+            "preferred_groups": settings.tg_quality_preferred_groups,
         }
         if self._tg_monitor_enabled and not (
                 self._tg_api_id and self._tg_api_hash and self._tg_session):
             self._tg_monitor_enabled = False
-            if config.get("tg_monitor_enabled"):
+            if settings.tg_monitor_enabled:
                 logger.info(
                     "TG 频道监控已关闭：缺少 api_id / api_hash / 会话，"
                     "请在插件设置里先登录"
@@ -295,6 +284,10 @@ class ConfigApplyMixin:
                     logger.warning("订阅接管配置迁移持久化失败，本次运行仍使用迁移后配置")
                 else:
                     logger.info("插件配置已清理并迁移到当前格式")
+            # P4：配置收敛——这里解析一次，下面的 _apply_* 与热更新都读它。
+            # 注意：模块顶层已有 MP 全局 settings，这里用 plugin_settings，避免撞名。
+            plugin_settings = PluginSettings.from_config(config)
+            self._settings = plugin_settings
             hot_keys = {
                 "show_sidebar_nav",
                 "agent_enabled",
@@ -338,28 +331,28 @@ class ConfigApplyMixin:
                     self._ensure_downloader_entry()
                     return
                 if changed_keys <= hot_keys:
-                    self._show_sidebar_nav = bool(config.get("show_sidebar_nav", True))
-                    self._agent_enabled = bool(config.get("agent_enabled", True))
+                    self._show_sidebar_nav = bool(plugin_settings.show_sidebar_nav)
+                    self._agent_enabled = bool(plugin_settings.agent_enabled)
                     self._direct_transfer_enabled = bool(
-                        config.get("direct_transfer_enabled", True)
+                        plugin_settings.direct_transfer_enabled
                     )
                     self._title_subscribe_enabled = bool(
-                        config.get("title_subscribe_enabled", True)
+                        plugin_settings.title_subscribe_enabled
                     )
-                    self._subscribe_all_missing_seasons = bool(config.get("subscribe_all_missing_seasons", True))
-                    self._subscribe_skip_season_zero = bool(config.get("subscribe_skip_season_zero", True))
+                    self._subscribe_all_missing_seasons = bool(plugin_settings.subscribe_all_missing_seasons)
+                    self._subscribe_skip_season_zero = bool(plugin_settings.subscribe_skip_season_zero)
                     try:
-                        self._subscribe_season_limit = max(0, int(config.get("subscribe_season_limit", 0)))
+                        self._subscribe_season_limit = max(0, int(plugin_settings.subscribe_season_limit))
                     except (TypeError, ValueError):
                         self._subscribe_season_limit = 0
                     if "video_extensions" in changed_keys or "subtitle_extensions" in changed_keys:
                         video_exts, sub_exts = MediaFileParser.configure_extensions(
-                            video_extensions=config.get("video_extensions"),
-                            subtitle_extensions=config.get("subtitle_extensions"),
+                            video_extensions=plugin_settings.video_extensions,
+                            subtitle_extensions=plugin_settings.subtitle_extensions,
                         )
                         self._video_extensions = sorted(video_exts)
                         self._subtitle_extensions = sorted(sub_exts)
-                    self._apply_notification_config(config)
+                    self._apply_notification_config(plugin_settings)
                     self._get_component(MessageRoutingHook).install()
                     self._applied_config = copy.deepcopy(config)
                     from app.core.plugin import PluginManager
@@ -426,11 +419,11 @@ class ConfigApplyMixin:
                 # 渠道库是搜索源与 TG 频道的唯一运行来源：先迁移旧配置，
                 # 再让 _apply_search_config / _apply_tg_monitor_config 读渠道库。
                 self._migrate_channels_from_config(config)
-                self._apply_base_config(config)
-                self._apply_notification_config(config)
-                self._cloud_drive_key = str(config.get("cloud_drive", "115") or "115").strip().lower()
-                self._apply_search_config(config)
-                self._apply_sync_config(config)
+                self._apply_base_config(plugin_settings)
+                self._apply_notification_config(plugin_settings)
+                self._cloud_drive_key = str(plugin_settings.cloud_drive or "115").strip().lower()
+                self._apply_search_config(plugin_settings)
+                self._apply_sync_config(plugin_settings)
 
             # 初始化客户端/handlers
             self._init_clients()
@@ -527,7 +520,7 @@ class ConfigApplyMixin:
                     func=self._run_auto_subscribe_once,
                     trigger="date",
                     run_date=(
-                        datetime.datetime.now(tz=pytz.timezone(settings.TZ))
+                        datetime.datetime.now(tz=pytz.timezone(plugin_settings.TZ))
                         + datetime.timedelta(seconds=3)
                     ),
                 )
@@ -537,43 +530,43 @@ class ConfigApplyMixin:
             # v1.15.0：配置应用完成重登下载器条目（同上）。
             self._ensure_downloader_entry()
 
-    def _apply_sync_config(self, config: Dict[str, Any]) -> None:
+    def _apply_sync_config(self, settings: PluginSettings) -> None:
             from ..utils.file_matcher import FileMatcher
             from ..utils.file_parser import MediaFileParser
-            self._transfer_task_batch_size = int(config.get("transfer_task_batch_size", CONCURRENCY_AND_COOLDOWN_PARAMS["transfer_task_batch_size"]["default"]) or 50)
-            self._cross_transfer_enabled = bool(config.get("cross_transfer_enabled", False))
+            self._transfer_task_batch_size = int(settings.transfer_task_batch_size or 50)
+            self._cross_transfer_enabled = bool(settings.cross_transfer_enabled)
             # 3.9.1：下载转存页“下载与直存”组两开关（复刻原型形态补回）。
             # 只存值、不分支、不改行为：路由由 Howard 2026-12-03 11:14 架构定死——
             # 非 115 源一律下载到本地 /downloads/ 走 MP 整理链，115 分享一律直存
             # 转存目录；开关关掉后的行为待 Howard 定，本轮键只存值、管线不读它们。
-            self._download_non115_to_local = bool(config.get("download_non115_to_local", True))
-            self._share_direct_to_staging = bool(config.get("share_direct_to_staging", True))
-            raw_cross_types = config.get("cross_transfer_media_types", ["movie", "tv"])
+            self._download_non115_to_local = bool(settings.download_non115_to_local)
+            self._share_direct_to_staging = bool(settings.share_direct_to_staging)
+            raw_cross_types = settings.cross_transfer_media_types
             if isinstance(raw_cross_types, str):
                 raw_cross_types = [value.strip().lower() for value in raw_cross_types.split(",")]
             self._cross_transfer_media_types = [
                                                    value for value in (raw_cross_types or []) if value in {"movie", "tv"}
                                                ] or ["movie", "tv"]
-            self._cross_transfer_download_path = str(config.get("cross_transfer_download_path", "") or "").strip()
+            self._cross_transfer_download_path = str(settings.cross_transfer_download_path or "").strip()
             self._cross_transfer_download_threads = max(1,
-                                                        min(int(config.get("cross_transfer_download_threads", 16) or 16), 256))
-            self._cross_transfer_max_concurrent = max(1, min(int(config.get("cross_transfer_max_concurrent", CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_max_concurrent"]["default"]) or 2), 10))
+                                                        min(int(settings.cross_transfer_download_threads or 16), 256))
+            self._cross_transfer_max_concurrent = max(1, min(int(settings.cross_transfer_max_concurrent or 2), 10))
             self._cross_transfer_aria2_enabled = bool(
-                config.get("cross_transfer_aria2_enabled", False)
+                settings.cross_transfer_aria2_enabled
             )
             self._cross_transfer_aria2_connections = max(
                 1,
-                min(int(config.get("cross_transfer_aria2_connections", 64) or 64), 96),
+                min(int(settings.cross_transfer_aria2_connections or 64), 96),
             )
             self._cross_transfer_aria2_max_concurrent = max(
                 1,
-                min(int(config.get("cross_transfer_aria2_max_concurrent", 2) or 2), 4),
+                min(int(settings.cross_transfer_aria2_max_concurrent or 2), 4),
             )
             self._cross_transfer_aria2_min_split_size = str(
-                config.get("cross_transfer_aria2_min_split_size", "1M") or "1M"
+                settings.cross_transfer_aria2_min_split_size or "1M"
             ).strip() or "1M"
             self._cross_transfer_aria2_disk_cache = str(
-                config.get("cross_transfer_aria2_disk_cache", "32M") or "32M"
+                settings.cross_transfer_aria2_disk_cache or "32M"
             ).strip() or "32M"
             try:
                 configure_aria2(
@@ -588,13 +581,10 @@ class ConfigApplyMixin:
                 )
             except Exception as error:  # noqa: BLE001 - 配置失败不得阻塞插件加载
                 logger.warning(f"配置 aria2 下载引擎失败：{error}")
-            self._cross_transfer_direct_stream = bool(config.get("cross_transfer_direct_stream", True))
+            self._cross_transfer_direct_stream = bool(settings.cross_transfer_direct_stream)
             try:
                 upload_concurrency = int(
-                    config.get(
-                        "cross_transfer_upload_concurrency",
-                        CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_concurrency"]["default"],
-                    )
+                    settings.cross_transfer_upload_concurrency
                 )
             except (TypeError, ValueError):
                 upload_concurrency = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_concurrency"]["default"]
@@ -604,10 +594,7 @@ class ConfigApplyMixin:
             # 115 上传分片大小（MB）：驱动 partsize_mb，非法值回落表默认值。
             try:
                 partsize_mb = int(
-                    config.get(
-                        "cross_transfer_upload_partsize_mb",
-                        CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"],
-                    )
+                    settings.cross_transfer_upload_partsize_mb
                 )
             except (TypeError, ValueError):
                 partsize_mb = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"]
@@ -615,20 +602,14 @@ class ConfigApplyMixin:
             # 115 上传熔断器配置（Phase 3b-10）：阈值/冷却，非法值回落表默认值。
             try:
                 breaker_threshold = int(
-                    config.get(
-                        "cross_transfer_upload_breaker_threshold",
-                        CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_breaker_threshold"]["default"],
-                    )
+                    settings.cross_transfer_upload_breaker_threshold
                 )
             except (TypeError, ValueError):
                 breaker_threshold = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_breaker_threshold"]["default"]
             self._cross_transfer_upload_breaker_threshold = max(1, min(breaker_threshold, 100))
             try:
                 breaker_cooldown = float(
-                    config.get(
-                        "cross_transfer_upload_breaker_cooldown_seconds",
-                        CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_breaker_cooldown_seconds"]["default"],
-                    )
+                    settings.cross_transfer_upload_breaker_cooldown_seconds
                 )
             except (TypeError, ValueError):
                 breaker_cooldown = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_breaker_cooldown_seconds"]["default"]
@@ -637,18 +618,18 @@ class ConfigApplyMixin:
 
             # 3.2.0：上传引擎三档 + 上传后校验 + 断点续传（网盘页“上传引擎”组）。
             # 白名单循环已把原始值落到实例属性，这里只做归一化（非法值回落默认值）。
-            upload_engine = str(config.get("upload_engine", "auto") or "auto").strip().lower()
+            upload_engine = str(settings.upload_engine or "auto").strip().lower()
             self._upload_engine = upload_engine if upload_engine in {"auto", "p115oss", "oss2"} else "auto"
-            self._upload_verify_enabled = bool(config.get("upload_verify_enabled", True))
+            self._upload_verify_enabled = bool(settings.upload_verify_enabled)
             try:
-                verify_retries = int(config.get("upload_verify_retries", 2))
+                verify_retries = int(settings.upload_verify_retries)
             except (TypeError, ValueError):
                 verify_retries = 2
             self._upload_verify_retries = max(1, min(verify_retries, 5))
-            self._upload_resume_enabled = bool(config.get("upload_resume_enabled", True))
+            self._upload_resume_enabled = bool(settings.upload_resume_enabled)
 
             rapid_miss_action = str(
-                config.get("cross_transfer_rapid_miss_action", "abort") or "abort"
+                settings.cross_transfer_rapid_miss_action or "abort"
             ).strip().lower()
             # 秒传未命中处理：fallback=回落普通上传（默认）；abort=中止且不真实上传。
             # 非法值一律回退 fallback，保证老行为逐字节不变。
@@ -657,94 +638,94 @@ class ConfigApplyMixin:
             self._cross_transfer_rapid_miss_action = (
                 rapid_miss_action if rapid_miss_action in {"fallback", "abort"} else "fallback"
             )
-            self._apply_tg_monitor_config(config)
+            self._apply_tg_monitor_config(settings)
             self._residue_cleanup = bool(
-                config.get("cross_transfer_residue_cleanup", True)
+                settings.cross_transfer_residue_cleanup
             )
             # 1.32.0：真名媒体残留保留期（小时），0 = 关闭；非法值回落 24。
             try:
                 real_name_hours = int(
-                    config.get("cross_transfer_real_name_retention_hours", 24)
+                    settings.cross_transfer_real_name_retention_hours
                 )
             except (TypeError, ValueError):
                 real_name_hours = 24
             self._cross_transfer_real_name_retention_hours = max(0, min(real_name_hours, 168))
 
-            self._subscription_concurrency = max(1, min(int(config.get("subscription_concurrency", CONCURRENCY_AND_COOLDOWN_PARAMS["subscription_concurrency"]["default"]) or 2), 5))
-            self._batch_size = int(config.get("batch_size", 20) or 20)
-            self._batch_interval = max(0, min(float(config.get("batch_interval", CONCURRENCY_AND_COOLDOWN_PARAMS["batch_interval"]["default"]) or 0), 60))
-            self._transfer_risk_cooldown = max(60, min(int(config.get("transfer_risk_cooldown", CONCURRENCY_AND_COOLDOWN_PARAMS["transfer_risk_cooldown"]["default"]) or 1800), 86400))
-            self._skip_other_season_dirs = config.get("skip_other_season_dirs", True)
+            self._subscription_concurrency = max(1, min(int(settings.subscription_concurrency or 2), 5))
+            self._batch_size = int(settings.batch_size or 20)
+            self._batch_interval = max(0, min(float(settings.batch_interval or 0), 60))
+            self._transfer_risk_cooldown = max(60, min(int(settings.transfer_risk_cooldown or 1800), 86400))
+            self._skip_other_season_dirs = settings.skip_other_season_dirs
             # 跨季路径守卫：分享目录季号与目标季冲突时拒绝进候选（file_matcher 类级开关）
-            self._cross_season_path_guard = bool(config.get("cross_season_path_guard", True))
+            self._cross_season_path_guard = bool(settings.cross_season_path_guard)
             FileMatcher.path_season_guard_enabled = self._cross_season_path_guard
             # 期集换算规则（综艺「第N期上/下」→ 集号），空配置保持原行为
             self._period_episode_rules_text = str(
-                config.get("period_episode_rules", "") or ""
+                settings.period_episode_rules or ""
             )
             FileMatcher.period_episode_rules = self._parse_period_episode_rules(
                 self._period_episode_rules_text
             )
             configured_video_exts, configured_sub_exts = MediaFileParser.configure_extensions(
-                video_extensions=config.get("video_extensions"),
-                subtitle_extensions=config.get("subtitle_extensions"),
+                video_extensions=settings.video_extensions,
+                subtitle_extensions=settings.subtitle_extensions,
             )
             self._video_extensions = sorted(configured_video_exts)
             self._subtitle_extensions = sorted(configured_sub_exts)
 
-            self._upgrade_subscribe_ids = config.get("upgrade_subscribe_ids", []) or []
-            self._self_heal_interval = int(config.get("self_heal_interval", 10))
-            self._enable_cloud_upgrade = bool(config.get("enable_cloud_upgrade", False))
-            self._enable_pt_upgrade = bool(config.get("enable_pt_upgrade", False))
-            self._upgrade_mode = str(config.get("upgrade_mode", "largest") or "largest").strip().lower()
+            self._upgrade_subscribe_ids = settings.upgrade_subscribe_ids or []
+            self._self_heal_interval = int(settings.self_heal_interval)
+            self._enable_cloud_upgrade = bool(settings.enable_cloud_upgrade)
+            self._enable_pt_upgrade = bool(settings.enable_pt_upgrade)
+            self._upgrade_mode = str(settings.upgrade_mode or "largest").strip().lower()
             if self._upgrade_mode not in {"coexist", "replace", "largest", "smallest"}:
                 self._upgrade_mode = "largest"
-            self._episode_dedup_enabled = bool(config.get("episode_dedup_enabled", True))
+            self._episode_dedup_enabled = bool(settings.episode_dedup_enabled)
             self._media_exists_guard_enabled = bool(
-                config.get("media_exists_guard_enabled", True)
+                settings.media_exists_guard_enabled
             )
-            self._verify_landed_enabled = bool(config.get("verify_landed_enabled", True))
+            self._verify_landed_enabled = bool(settings.verify_landed_enabled)
             self._prefer_template_named_version = bool(
-                config.get("prefer_template_named_version", True)
+                settings.prefer_template_named_version
             )
             if self._upgrade_mode == "coexist" and self._episode_dedup_enabled:
                 logger.warning(
                     "洗版模式为「新旧共存」：按季集判重不生效，"
                     "需要替换请改成「保留最大文件 / 保留最小文件 / 直接替换」"
                 )
-            self._quality_min_gain_percent = int(config.get("quality_min_gain_percent", 10) or 0)
+            self._quality_min_gain_percent = int(settings.quality_min_gain_percent or 0)
             self._upgrade_episode_limit = max(
-                0, int(config.get("upgrade_episode_limit", 0) or 0)
+                0, int(settings.upgrade_episode_limit or 0)
             )
-            self._quality_min_gain_mb = int(config.get("quality_min_gain_mb", 200) or 0)
-            self._local_resource_path = str(config.get("local_resource_path", "") or "").strip()
-            self._type_folder_enabled = bool(config.get("type_folder_enabled", False))
+            self._quality_min_gain_mb = int(settings.quality_min_gain_mb or 0)
+            self._local_resource_path = str(settings.local_resource_path or "").strip()
+            self._type_folder_enabled = bool(settings.type_folder_enabled)
             self._type_folder_movie = (
-                    str(config.get("type_folder_movie", "电影") or "").strip().strip("/") or "电影"
+                    str(settings.type_folder_movie or "").strip().strip("/") or "电影"
             )
             self._type_folder_tv = (
-                    str(config.get("type_folder_tv", "剧集") or "").strip().strip("/") or "剧集"
+                    str(settings.type_folder_tv or "").strip().strip("/") or "剧集"
             )
 
             # v1.30.0 阶段 4：organize_after_transfer 已退役（转存后整理恒开，
             # 旧值由 normalize 静默丢弃）；类默认值 True 保持行为不变。
-            self._organize_subtitles = bool(config.get("organize_subtitles", True))
-            self._subtitle_traditional_to_simplified = bool(config.get("subtitle_traditional_to_simplified", False))
-            self._anime_pack_preferred = bool(config.get("anime_pack_preferred", True))
-            self._offline_timeout = max(10, min(int(config.get("offline_timeout", 30) or 30), 1440))
-            self._strm_generate_enabled = bool(config.get("strm_generate_enabled", True))
-            self._strm_full_scan_enabled = bool(config.get("strm_full_scan_enabled", False))
-            self._strm_full_scan_overwrite = bool(config.get("strm_full_scan_overwrite", False))
-            self._strm_increment_enabled = bool(config.get("strm_increment_enabled", True))
+            self._organize_subtitles = bool(settings.organize_subtitles)
+            self._subtitle_traditional_to_simplified = bool(settings.subtitle_traditional_to_simplified)
+            self._anime_pack_preferred = bool(settings.anime_pack_preferred)
+            self._offline_timeout = max(10, min(int(settings.offline_timeout or 30), 1440))
+            self._strm_generate_enabled = bool(settings.strm_generate_enabled)
+            self._strm_full_scan_enabled = bool(settings.strm_full_scan_enabled)
+            self._strm_full_scan_overwrite = bool(settings.strm_full_scan_overwrite)
+            self._strm_increment_enabled = bool(settings.strm_increment_enabled)
             try:
                 self._strm_increment_minutes = max(
-                    1, min(int(config.get("strm_increment_minutes", 10) or 10), 1440)
+                    1, min(int(settings.strm_increment_minutes or 10), 1440)
                 )
             except (TypeError, ValueError):
                 self._strm_increment_minutes = 10
             try:
                 self._strm_increment_budget = max(
-                    30, min(int(config.get("strm_increment_budget", 180) or 180), 3600)
+                    30, min(int(settings.strm_increment_budget or 180), 3600)
                 )
             except (TypeError, ValueError):
                 self._strm_increment_budget = 180
@@ -752,148 +733,154 @@ class ConfigApplyMixin:
             # 0=不限；此前是类属性，现由配置落库）。
             try:
                 self._strm_full_scan_budget = max(
-                    0, int(config.get("strm_full_scan_budget", 900) or 0)
+                    0, int(settings.strm_full_scan_budget or 0)
                 )
             except (TypeError, ValueError):
                 self._strm_full_scan_budget = 900
             # v1.30.0 阶段 4：organize_source_path 已退役（整理台源目录改
             # 为手动现选，旧值由 normalize 静默丢弃）；类默认值 "" 保持行为不变。
             try:
-                organize_max_files = int(config.get("organize_max_files", 500) or 500)
+                organize_max_files = int(settings.organize_max_files or 500)
             except (TypeError, ValueError):
                 organize_max_files = 500
             try:
-                organize_max_depth = int(config.get("organize_max_depth", 8) or 8)
+                organize_max_depth = int(settings.organize_max_depth or 8)
             except (TypeError, ValueError):
                 organize_max_depth = 8
             self._organize_max_files = max(1, min(organize_max_files, 5000))
             self._organize_max_depth = max(1, min(organize_max_depth, 20))
-            self._organize_include_subtitles = bool(config.get("organize_include_subtitles", True))
-            self._organize_conflict_policy = str(config.get("organize_conflict_policy", "skip") or "skip")
+            self._organize_include_subtitles = bool(settings.organize_include_subtitles)
+            self._organize_conflict_policy = str(settings.organize_conflict_policy or "skip")
             # 3.9.1：未识别隔离子目录名（配置键 organize_quarantine_dir，
             # 默认 "_未识别"，与 organize/plan.py 的 QUARANTINE_DIR 一致）；
             # 只取纯目录名（去首尾斜杠），空值回落默认，避免拼出非法路径。
             self._organize_quarantine_dir = (
-                str(config.get("organize_quarantine_dir", "_未识别") or "_未识别")
+                str(settings.organize_quarantine_dir or "_未识别")
                 .strip().strip("/") or "_未识别"
             )
             # 3.9.6 P0-9：整理总开关加载（默认 True；core/config.py 默认值
             # 由另一组统一加，这里兜底 True，未保存过该键的老配置不受影响）。
-            self._organize_enabled = bool(config.get("organize_enabled", True))
-            self._organize_schedule_enabled = bool(config.get("organize_schedule_enabled", False))
-            self._organize_schedule_cron = str(config.get("organize_schedule_cron", "0 4 * * *") or "0 4 * * *")
+            self._organize_enabled = bool(settings.organize_enabled)
+            self._organize_schedule_enabled = bool(settings.organize_schedule_enabled)
+            self._organize_schedule_cron = str(settings.organize_schedule_cron or "0 4 * * *")
             # 3.8.0：整理定时改间隔；cron 键仍读入（存量值保留），但不再参与调度。
             self._organize_schedule_interval_hours = clamp_organize_schedule_interval_hours(
-                config.get("organize_schedule_interval_hours", 24)
+                settings.organize_schedule_interval_hours
             )
-            self._organize_schedule_auto_execute = bool(config.get("organize_schedule_auto_execute", True))
-            self._organize_schedule_notify = bool(config.get("organize_schedule_notify", True))
+            self._organize_schedule_auto_execute = bool(settings.organize_schedule_auto_execute)
+            self._organize_schedule_notify = bool(settings.organize_schedule_notify)
             # 阶段 C：单次整理上限做成配置项（默认 500 组/1000 目录/每批 100，
             # 增量扫描与整理完生成 STRM 默认开；读配置即生效，经 config_getter 现读）。
             try:
-                organize_max_groups = int(config.get("organize_max_groups", 500) or 500)
+                organize_max_groups = int(settings.organize_max_groups or 500)
             except (TypeError, ValueError):
                 organize_max_groups = 500
             self._organize_max_groups = max(1, organize_max_groups)
             try:
-                organize_max_dirs = int(config.get("organize_max_dirs", 1000) or 1000)
+                organize_max_dirs = int(settings.organize_max_dirs or 1000)
             except (TypeError, ValueError):
                 organize_max_dirs = 1000
             self._organize_max_dirs = max(1, organize_max_dirs)
             try:
-                organize_batch_size = int(config.get("organize_batch_size", 100) or 100)
+                organize_batch_size = int(settings.organize_batch_size or 100)
             except (TypeError, ValueError):
                 organize_batch_size = 100
             self._organize_batch_size = max(1, organize_batch_size)
-            self._organize_increment_enabled = bool(config.get("organize_increment_enabled", True))
-            self._organize_generate_strm = bool(config.get("organize_generate_strm", True))
-            self._nfo_scrape_enabled = bool(config.get("nfo_scrape_enabled", False))
-            self._image_scrape_enabled = bool(config.get("image_scrape_enabled", False))
-            self._strm_base_url = str(config.get("strm_base_url", "")).strip().rstrip("/")
-            self._strm_url_template = str(config.get(
-                "strm_url_template",
-                "{base_url}/api/v1/plugin/CloudSubscribeX/redirect"
-                "?pickcode={pickcode}&file_name={file_name}",
-            )).strip()
+            self._organize_increment_enabled = bool(settings.organize_increment_enabled)
+            self._organize_generate_strm = bool(settings.organize_generate_strm)
+            self._nfo_scrape_enabled = bool(settings.nfo_scrape_enabled)
+            self._image_scrape_enabled = bool(settings.image_scrape_enabled)
+            self._strm_base_url = str(settings.strm_base_url).strip().rstrip("/")
+            self._strm_url_template = str(settings.strm_url_template).strip()
 
-            self._timeout_enabled = bool(config.get("timeout_enabled", True))
-            for key, default in (
-                    ("timeout_default_connect", 30),
-                    ("timeout_default_pool", 15),
-                    ("timeout_default_read", 60),
-                    ("timeout_default_write", 60),
-                    ("timeout_slow_connect", 30),
-                    ("timeout_slow_pool", 15),
-                    ("timeout_slow_read", 300),
-                    ("timeout_slow_write", 300),
+            self._timeout_enabled = bool(settings.timeout_enabled)
+            for key in (
+                    "timeout_default_connect",
+                    "timeout_default_pool",
+                    "timeout_default_read",
+                    "timeout_default_write",
+                    "timeout_slow_connect",
+                    "timeout_slow_pool",
+                    "timeout_slow_read",
+                    "timeout_slow_write",
             ):
-                setattr(self, f"_{key}", max(0, float(config.get(key, default) or 0)))
+                setattr(self, f"_{key}", max(0, float(getattr(settings, key) or 0)))
 
-            self._block_start_time = str(config.get("block_start_time", self._block_start_time) or self._block_start_time)
-            self._block_end_time = str(config.get("block_end_time", self._block_end_time) or self._block_end_time)
-            self._block_system_subscribe = bool(config.get("block_system_subscribe", False))
-            self._takeover_new_subscribes = bool(config.get("takeover_new_subscribes", False))
-            self._platform_download_policy = str(config.get("platform_download_policy", "block") or "block")
+            # 缺省保旧值：同 cron，配置里没给时沿用当前值。
+            self._block_start_time = str(
+                settings.block_start_time
+                if "block_start_time" in settings.present
+                else self._block_start_time
+            ) or self._block_start_time
+            self._block_end_time = str(
+                settings.block_end_time
+                if "block_end_time" in settings.present
+                else self._block_end_time
+            ) or self._block_end_time
+            self._block_system_subscribe = bool(settings.block_system_subscribe)
+            self._takeover_new_subscribes = bool(settings.takeover_new_subscribes)
+            self._platform_download_policy = str(settings.platform_download_policy or "block")
 
-    def _apply_notification_config(self, config: Dict[str, Any]) -> None:
-            from ..handlers import WebhookHandler
-            self._notify = bool(config.get("notify", False))
+    def _apply_notification_config(self, settings: PluginSettings) -> None:
+            self._notify = bool(settings.notify)
+            # 模板键只有 3 个，直接写死键名（不用 getattr 循环，便于架构测试锁死）。
             self._notify_templates = {
-                key: str(config.get(key) or "").strip() or default
-                for key, default in DEFAULT_TEMPLATES.items()
+                "notify_template_upgrade": str(settings.notify_template_upgrade or "").strip()
+                or DEFAULT_TEMPLATES["notify_template_upgrade"],
+                "notify_template_checkin": str(settings.notify_template_checkin or "").strip()
+                or DEFAULT_TEMPLATES["notify_template_checkin"],
+                "notify_template_delete": str(settings.notify_template_delete or "").strip()
+                or DEFAULT_TEMPLATES["notify_template_delete"],
             }
             self._notification_type = self._resolve_notification_type(
-                config.get("notification_type")
+                settings.notification_type
             )
-            self._webhook_enabled = bool(config.get("webhook_enabled", False))
-            self._webhook_url = str(config.get("webhook_url", "") or "").strip()
-            self._webhook_method = str(config.get("webhook_method", "POST") or "POST").upper()
+            self._webhook_enabled = bool(settings.webhook_enabled)
+            self._webhook_url = str(settings.webhook_url or "").strip()
+            self._webhook_method = str(settings.webhook_method or "POST").upper()
             if self._webhook_method not in {"POST", "GET"}:
                 self._webhook_method = "POST"
             self._webhook_timeout = max(
-                1, min(int(config.get("webhook_timeout", 10) or 10), 120)
+                1, min(int(settings.webhook_timeout or 10), 120)
             )
             self._media_server_refresh_enabled = bool(
-                config.get("media_server_refresh_enabled", False)
+                settings.media_server_refresh_enabled
             )
-            self._media_servers = list(config.get("media_servers", []) or [])
+            self._media_servers = list(settings.media_servers or [])
             self._media_server_ignore_paths = str(
-                config.get("media_server_ignore_paths", "") or ""
+                settings.media_server_ignore_paths or ""
             ).strip()
             configure_media_path_ignores(self._media_server_ignore_paths)
             self._media_server_path_mappings = str(
-                config.get("media_server_path_mappings", "") or ""
+                settings.media_server_path_mappings or ""
             ).strip()
             self._media_server_refresh_delay = max(
-                0, int(config.get("media_server_refresh_delay", 0) or 0)
+                0, int(settings.media_server_refresh_delay or 0)
             )
             self._emby_proxy_enabled = bool(
-                config.get("emby_proxy_enabled", False)
+                settings.emby_proxy_enabled
             )
             self._emby_proxy_port = max(
-                1, int(config.get("emby_proxy_port", 3010) or 3010)
+                1, int(settings.emby_proxy_port or 3010)
             )
             self._emby_proxy_upstream = str(
-                config.get("emby_proxy_upstream", "") or ""
+                settings.emby_proxy_upstream or ""
             ).strip()
             self._emby_proxy_allowed_clients = str(
-                config.get("emby_proxy_allowed_clients", "") or ""
+                settings.emby_proxy_allowed_clients or ""
             ).strip()
             self._emby_mediainfo_enabled = bool(
-                config.get("emby_mediainfo_enabled", False)
+                settings.emby_mediainfo_enabled
             )
             self._platform_media_sync_enabled = bool(
-                config.get("platform_media_sync_enabled", False)
+                settings.platform_media_sync_enabled
             )
             self._platform_deep_delete_enabled = bool(
-                config.get("platform_deep_delete_enabled", False)
+                settings.platform_deep_delete_enabled
             )
             self._platform_deep_delete_title_keywords = (
                 self._normalize_deep_delete_title_keywords(
-                    config.get(
-                        "platform_deep_delete_title_keywords",
-                        ["深度删除", "神医"],
-                    )
+                    settings.platform_deep_delete_title_keywords
                 )
             )
             if self._subscribe_handler:
@@ -916,38 +903,42 @@ class ConfigApplyMixin:
                 timeout=self._webhook_timeout,
             )
 
-    def _apply_base_config(self, config: Dict[str, Any]) -> None:
-            self._enabled = config.get("enabled", False)
-            self._show_sidebar_nav = bool(config.get("show_sidebar_nav", True))
-            self._agent_enabled = bool(config.get("agent_enabled", True))
+    def _apply_base_config(self, settings: PluginSettings) -> None:
+            self._enabled = settings.enabled
+            self._show_sidebar_nav = bool(settings.show_sidebar_nav)
+            self._agent_enabled = bool(settings.agent_enabled)
             self._direct_transfer_enabled = bool(
-                config.get("direct_transfer_enabled", True)
+                settings.direct_transfer_enabled
             )
             self._title_subscribe_enabled = bool(
-                config.get("title_subscribe_enabled", True)
+                settings.title_subscribe_enabled
             )
-            self._subscribe_all_missing_seasons = bool(config.get("subscribe_all_missing_seasons", True))
-            self._subscribe_skip_season_zero = bool(config.get("subscribe_skip_season_zero", True))
+            self._subscribe_all_missing_seasons = bool(settings.subscribe_all_missing_seasons)
+            self._subscribe_skip_season_zero = bool(settings.subscribe_skip_season_zero)
             try:
-                self._subscribe_season_limit = max(0, int(config.get("subscribe_season_limit", 0)))
+                self._subscribe_season_limit = max(0, int(settings.subscribe_season_limit))
             except (TypeError, ValueError):
                 self._subscribe_season_limit = 0
 
-            self._cron = (config.get("cron", self._cron) or "").strip()
+            # 缺省保旧值：配置里没给 cron 时沿用当前值（settings.cron 是声明
+            # 默认值，不能直接用；present 记录用户实际在场的键）。
+            self._cron = (
+                settings.cron if "cron" in settings.present else self._cron or ""
+            ).strip()
             if self._cron and not self._cron_is_valid(self._cron):
                 logger.warning(f"Cron 表达式无效：{self._cron}，已回退默认 0 18-23 * * *")
                 self._cron = "0 18-23 * * *"
 
-            self._auto_subscribe_enabled = bool(config.get("auto_subscribe_enabled", False))
-            self._auto_subscribe_onlyonce = bool(config.get("auto_subscribe_onlyonce", False))
-            self._auto_subscribe_cron = str(config.get("auto_subscribe_cron", "0 8 * * *") or "0 8 * * *").strip()
+            self._auto_subscribe_enabled = bool(settings.auto_subscribe_enabled)
+            self._auto_subscribe_onlyonce = bool(settings.auto_subscribe_onlyonce)
+            self._auto_subscribe_cron = str(settings.auto_subscribe_cron or "0 8 * * *").strip()
 
-            self._subscribe_filter_mode = config.get("subscribe_filter_mode", "all") or "all"
-            self._exclude_subscribes = config.get("exclude_subscribes", []) or []
-            self._include_subscribes = config.get("include_subscribes", []) or []
+            self._subscribe_filter_mode = settings.subscribe_filter_mode or "all"
+            self._exclude_subscribes = settings.exclude_subscribes or []
+            self._include_subscribes = settings.include_subscribes or []
             if self._subscribe_filter_mode == "include":
                 logger.info(f"订阅过滤模式：指定模式，仅处理 {len(self._include_subscribes)} 个勾选订阅")
 
-            self._checkin_cron = str(config.get("checkin_cron") or "10 8 * * *").strip()
-            self._checkin_auto_retry = bool(config.get("checkin_auto_retry", True))
-            self._checkin_retry_count = max(1, min(10, int(config.get("checkin_retry_count", 2) or 2)))
+            self._checkin_cron = str(settings.checkin_cron or "10 8 * * *").strip()
+            self._checkin_auto_retry = bool(settings.checkin_auto_retry)
+            self._checkin_retry_count = max(1, min(10, int(settings.checkin_retry_count or 2)))

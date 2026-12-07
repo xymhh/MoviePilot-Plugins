@@ -203,31 +203,6 @@ SHELL_PATH = REPO_ROOT / "plugins.v3" / "cloudsubscribex" / "__init__.py"
 APPLY_PATH = REPO_ROOT / "plugins.v3" / "cloudsubscribex" / "bootstrap" / "config_apply.py"
 
 
-def _apply_config_get_default(func_name: str, key: str):
-    """从壳 __init__.py 的 _apply_*_config 里取 config.get(key, default)。
-
-    沿用 test_organize_strm_api_phase_c 的 AST 做法：不断言 mock，
-    断言真实源码里的默认值。
-    """
-    for path in (SHELL_PATH, APPLY_PATH):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.FunctionDef) or node.name != func_name:
-                continue
-            for sub in ast.walk(node):
-                if (
-                    isinstance(sub, ast.Call)
-                    and isinstance(sub.func, ast.Attribute)
-                    and sub.func.attr == "get"
-                    and sub.args
-                    and isinstance(sub.args[0], ast.Constant)
-                    and sub.args[0].value == key
-                    and len(sub.args) >= 2
-                ):
-                    return sub.args[1]
-    return None
-
-
 class TestPrototypeOrder(unittest.TestCase):
     """搜索顺序对齐复刻原型 12 行（真实后端数据）。"""
 
@@ -333,16 +308,12 @@ class TestPrototypeDefaults(unittest.TestCase):
                 self.assertTrue(is_plugin_config_key(key))
 
     def test_apply_search_config_default_is_enabled_six(self):
-        default = _apply_config_get_default(
-            "_apply_search_config", "resource_type_order"
-        )
-        self.assertIsNotNone(default)
-        # 默认值写字面量（不用 import 常量，见 __init__.py 注释：测试脚手架
-        # 会把占位包绑到 v2）；值必须与原型默认开 6 个一致。
-        self.assertIsInstance(default, ast.List)
-        self.assertEqual(
-            [item.value for item in default.elts], list(PROTOTYPE_ENABLED)
-        )
+        # P4：默认值不再写在 _apply_search_config 的 config.get 兜底里，
+        # 改由 PluginSettings.from_config 调 UIConfig.get_default_config()
+        # 取；值必须与原型默认开 6 个一致。
+        default = UIConfig.get_default_config()["resource_type_order"]
+        self.assertIsInstance(default, list)
+        self.assertEqual(list(default), list(PROTOTYPE_ENABLED))
         self.assertEqual(
             list(types_module.DEFAULT_ENABLED_RESOURCE_TYPES),
             list(PROTOTYPE_ENABLED),
@@ -369,16 +340,13 @@ class TestPrototypeDefaults(unittest.TestCase):
         self.assertEqual(found, set(PROTOTYPE_ORDER))
 
     def test_apply_sync_config_defaults(self):
-        quarantine = _apply_config_get_default(
-            "_apply_sync_config", "organize_quarantine_dir"
-        )
-        self.assertIsInstance(quarantine, ast.Constant)
-        self.assertEqual(quarantine.value, "_未识别")
+        # P4：默认值改由 PluginSettings.from_config 调
+        # UIConfig.get_default_config() 取（同上）。
+        defaults = UIConfig.get_default_config()
+        self.assertEqual(defaults["organize_quarantine_dir"], "_未识别")
         for key in ("download_non115_to_local", "share_direct_to_staging"):
             with self.subTest(key=key):
-                default = _apply_config_get_default("_apply_sync_config", key)
-                self.assertIsInstance(default, ast.Constant)
-                self.assertIs(default.value, True)
+                self.assertIs(defaults[key], True)
 
 
 class _FakeCrossProvider:

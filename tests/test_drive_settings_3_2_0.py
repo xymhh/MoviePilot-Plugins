@@ -237,8 +237,9 @@ class TestPluginShellWiring(unittest.TestCase):
 
     def test_apply_sync_config_reads_new_keys(self):
         source = _function_source(APPLY_PATH, "_apply_sync_config")
+        # P4：_apply_* 改读 PluginSettings 属性，不再用 config.get。
         for key in NEW_KEY_DEFAULTS:
-            self.assertIn(f'config.get("{key}"', source, key)
+            self.assertIn(f"settings.{key}", source, key)
         # 归一化：非法引擎回落 auto、校验次数钳制 1–5。
         self.assertIn('{"auto", "p115oss", "oss2"}', source)
         self.assertIn("max(1, min(verify_retries, 5))", source)

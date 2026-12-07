@@ -305,6 +305,12 @@ class TestConfigWhitelist(unittest.TestCase):
             os.path.join(PLUGIN_DIR, "bootstrap", "config_apply.py"),
             encoding="utf-8",
         ).read()
+        # P4：_apply 兜底的默认值已收进 bootstrap/settings.py 的字段默认值，
+        # 表引用现在那里，不在 _apply_* 里；意图不变（默认值必须从表里取）。
+        settings_text = open(
+            os.path.join(PLUGIN_DIR, "bootstrap", "settings.py"),
+            encoding="utf-8",
+        ).read()
         for key, literal in (
             ("cross_transfer_daily_upload_limit_gb", "900"),
             ("transfer_task_batch_size", "50"),
@@ -319,8 +325,8 @@ class TestConfigWhitelist(unittest.TestCase):
             )
             self.assertIn(
                 f'CONCURRENCY_AND_COOLDOWN_PARAMS["{key}"]["default"]',
-                init_text,
-                f"_apply 兜底未从参数表取：{key}",
+                settings_text,
+                f"Settings 默认值未从参数表取：{key}",
             )
 
 

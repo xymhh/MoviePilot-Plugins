@@ -838,9 +838,13 @@ class _PluginChannelTest(unittest.TestCase):
         plugin._apply_tg_monitor_config = MagicMock()
         plugin._refresh_channel_runtime()
         plugin._search_handler.refresh_enabled_sources.assert_called_once_with()
-        plugin._apply_tg_monitor_config.assert_called_once_with(
-            {"tg_monitor_enabled": False}
-        )
+        plugin._apply_tg_monitor_config.assert_called_once()
+        # P4：_refresh_channel_runtime 现传 PluginSettings，不再传 dict。
+        from cloudsubscribex.bootstrap.settings import PluginSettings
+
+        settings_arg = plugin._apply_tg_monitor_config.call_args.args[0]
+        self.assertIsInstance(settings_arg, PluginSettings)
+        self.assertFalse(settings_arg.tg_monitor_enabled)
         self.assertEqual(plugin._search_source_order, ["pansou"])
 
     def test_apply_tg_monitor_config_reads_store_not_config(self):
@@ -858,13 +862,15 @@ class _PluginChannelTest(unittest.TestCase):
         _tg.get_channel_monitor = lambda owner: _FakeMonitor()
         try:
             # 配置里的规则是旧的/错误的，运行态必须以渠道库为准。
-            plugin._apply_tg_monitor_config({
+            from cloudsubscribex.bootstrap.settings import PluginSettings
+
+            plugin._apply_tg_monitor_config(PluginSettings.from_config({
                 "tg_monitor_enabled": True,
                 "tg_api_id": 1,
                 "tg_api_hash": "h",
                 "tg_session": "s",
                 "tg_channel_rules": [{"channel": "@stale"}],
-            })
+            }))
         finally:
             _tg.get_channel_monitor = original
         rules = seen.get("channel_rules") or []

@@ -48,6 +48,7 @@ from .core.delegation import get_component, resolve_component
 from .core.drive_manager import CloudDriveManager
 from .bootstrap.config_apply import ConfigApplyMixin
 from .bootstrap.service_init import ServiceInitMixin
+from .bootstrap.settings import PluginSettings
 from .core.aria2 import (
     configure_aria2 as configure_aria2,
     resolve_data_dir as resolve_data_dir,
@@ -1795,7 +1796,9 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
                     logger.warning(f"刷新搜索渠道运行态失败：{error}")
         try:
             self._apply_tg_monitor_config(
-                dict(self._applied_config or self.get_config() or {})
+                PluginSettings.from_config(
+                    dict(self._applied_config or self.get_config() or {})
+                )
             )
         except Exception as error:  # noqa: BLE001 - 监控刷新失败不拖垮接口
             logger.warning(f"刷新 TG 监控运行态失败：{error}")
