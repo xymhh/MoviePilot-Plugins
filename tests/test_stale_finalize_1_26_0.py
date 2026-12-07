@@ -98,7 +98,11 @@ def _patch_postprocess_logger(service, name):
         with ExitStack() as stack:
             seen = set()
             for method_name in (
+                "monitor_offline_strm_tasks",
                 "_organize_and_finalize_single_item",
+                "_prepare_postprocess_context",
+                "_flush_batch_postprocess",
+                "_process_due_items",
                 "_write_terminal_state",
                 "_reconcile_pending_state",
                 "_finalize_failure",
