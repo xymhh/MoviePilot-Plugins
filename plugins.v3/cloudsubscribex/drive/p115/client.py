@@ -20,7 +20,7 @@ from ...driver.p115.retry import UPLOAD_DATA_PUT_MIN_INTERVAL
 from ..common import DriveRateLimiter, create_directory_path_cache
 from ...core import get_component, resolve_component
 from ...utils.cache import create_platform_ttl_cache
-from ...driver.p115.auth import P115QrAuthMixin
+from ...driver.p115.auth import P115AuthMixin, P115CheckinError  # noqa: F401 - 旧调用方仍从本模块导入
 
 try:
     from p115client import P115Client, check_response
@@ -38,8 +38,6 @@ IOS_USER_AGENT = (
     "115wangpan_ios/36.2.20"
 )
 
-class P115CheckinError(RuntimeError):
-    """115 签到接口错误。"""
 
 
 def _accepts_extra_kwargs(func: Callable) -> bool:
@@ -59,7 +57,7 @@ _COMPONENT_TYPES = (
 )
 
 
-class P115ClientManager(P115QrAuthMixin):
+class P115ClientManager(P115AuthMixin):
     """115网盘客户端管理器"""
 
     # 默认配置常量
@@ -272,183 +270,13 @@ class P115ClientManager(P115QrAuthMixin):
         return kwargs
 
     @staticmethod
-    def _as_bool(value: Any) -> bool:
-        """兼容 115 接口可能返回的布尔、数字和字符串标记。"""
-        if isinstance(value, str):
-            return value.strip().lower() in {"1", "true", "yes", "on"}
-        return bool(value)
 
     @staticmethod
-    def _http_status_code(error: Exception) -> Optional[int]:
-        """尽力提取 HTTP 状态码；诊断代码自身不得遮蔽原始异常。"""
-        response = getattr(error, "response", None)
-        candidates = (
-            getattr(error, "status_code", None),
-            getattr(response, "status_code", None),
-        )
-        for value in candidates:
-            try:
-                return int(value) if value not in (None, "") else None
-            except (TypeError, ValueError):
-                continue
-        return None
 
-    def _login_ssoent(self) -> str:
-        """返回当前客户端渠道标识，不读取或输出 Cookie 内容。"""
-        client = self.client
-        for name in ("ssoent", "login_ssoent", "app"):
-            try:
-                value = getattr(client, name, None)
-            except Exception:
-                continue
-            if value not in (None, "") and not callable(value):
-                return str(value)
-        return str(APP_TO_SSOENT.get("ios") or "ios") if PAVAILABLE else "unknown"
 
     @staticmethod
-    def _error_summary(error: Exception) -> str:
-        """生成有界错误摘要，兼容 p115client 的字典型异常参数。"""
-        try:
-            message = str(error).strip()
-        except Exception:
-            message = ""
-        name = type(error).__name__
-        summary = f"{name}: {message}" if message else name
-        return summary[:500]
 
-    def check_login(self) -> bool:
-        """检查登录状态，并缓存会员状态供离线下载判断。"""
-        if self._login_checked:
-            return True
-        with self._login_check_lock:
-            if self._login_checked:
-                return True
-            self.is_vip = False
-            self.vip_expire_date = ""
-            if not self.client:
-                return False
 
-            last_error = None
-            for attempt in range(1, 4):
-                try:
-                    user_info = self._rate_limited_call(self.client.user_my_info)
-                    if isinstance(user_info, dict) and user_info.get("state"):
-                        data = user_info.get("data") or {}
-                        vip_data = data.get("vip") or {}
-                        uname = data.get("uname", "未知")
-                        self.is_vip = (
-                                self._as_bool(vip_data.get("is_vip"))
-                                or self._as_bool(vip_data.get("is_forever"))
-                        )
-                        self.vip_expire_date = "永久" if self._as_bool(vip_data.get("is_forever")) \
-                            else str(vip_data.get("expire_str") or "")
-                        vip_text = "会员" if self.is_vip else "非会员"
-                        if self.is_vip and self.vip_expire_date:
-                            vip_text = f"{vip_text}（有效期：{self.vip_expire_date}）"
-                        self._login_checked = True
-                        logger.info(f"115 登录成功: {uname}，会员状态: {vip_text}")
-                        return True
-                    error_msg = str(
-                        (user_info or {}).get("error")
-                        or (user_info or {}).get("message")
-                        or "接口未返回原因"
-                    )
-                    if any(kw in error_msg for kw in ("未登录", "重新登录", "已过期", "invalid", "login")):
-                        logger.error(f"115 登录凭证无效：{error_msg}")
-                        return False
-                    last_error = error_msg
-                except Exception as e:
-                    last_error = e
-                    logger.debug(
-                        f"检查 115 登录网络波动（第 {attempt}/3 次）："
-                        f"{self._error_summary(e)}"
-                    )
-                    if attempt < 3:
-                        time.sleep(0.5 * attempt)
-                        continue
-            logger.error(
-                f"检查 115 登录状态失败（已重试 3 次）："
-                f"HTTP={self._http_status_code(last_error) if isinstance(last_error, Exception) else 'unknown'}，"
-                f"ssoent={self._login_ssoent()}，"
-                f"{self._error_summary(last_error) if isinstance(last_error, Exception) else last_error}"
-            )
-            return False
-
-    def get_account_info(self, cache_ttl: int = 3600) -> Dict[str, Any]:
-        """返回配置页展示所需的脱敏账号和容量信息。"""
-        if not self.client:
-            return {"connected": False, "error": "115客户端未连接"}
-
-        cached = self._account_info_cache.get("account") if cache_ttl > 0 else None
-        if isinstance(cached, dict):
-            return copy.deepcopy(cached)
-        with self._account_info_lock:
-            cached = self._account_info_cache.get("account") if cache_ttl > 0 else None
-            if isinstance(cached, dict):
-                return copy.deepcopy(cached)
-
-            try:
-                user_response = self._rate_limited_call(self.client.user_my_info)
-                check_response(user_response)
-                user_data = user_response.get("data") or {}
-                vip_data = user_data.get("vip") or {}
-                face_data = user_data.get("face") or {}
-
-                space_data = {}
-                try:
-                    space_response = self._rate_limited_call(
-                        self.client.fs_index_info, payload=0
-                    )
-                    check_response(space_response)
-                    space_data = (
-                            (space_response.get("data") or {}).get("space_info") or {}
-                    )
-                except Exception as error:
-                    logger.warning(
-                        f"获取115空间信息失败但登录仍有效："
-                        f"HTTP={self._http_status_code(error) or 'unknown'}，"
-                        f"ssoent={self._login_ssoent()}，{self._error_summary(error)}"
-                    )
-
-                is_forever = self._as_bool(vip_data.get("is_forever"))
-                account_info = {
-                    "connected": True,
-                    "user": {
-                        "name": str(user_data.get("uname") or "未知用户"),
-                        "avatar": str(face_data.get("face_s") or ""),
-                        "is_vip": self._as_bool(vip_data.get("is_vip")) or is_forever,
-                        "is_forever_vip": is_forever,
-                        "vip_expire_date": (
-                            "永久" if is_forever
-                            else str(vip_data.get("expire_str") or "")
-                        ),
-                    },
-                    "storage": {
-                        "total": str(
-                            (space_data.get("all_total") or {}).get("size_format") or ""
-                        ),
-                        "used": str(
-                            (space_data.get("all_use") or {}).get("size_format") or ""
-                        ),
-                        "remaining": str(
-                            (space_data.get("all_remain") or {}).get("size_format") or ""
-                        ),
-                    },
-                }
-            except Exception as error:
-                logger.debug(f"获取115账号信息失败：{self._error_summary(error)}")
-                account_info = {
-                    "connected": False,
-                    "error": "账号信息不可用，请检查 Cookie 后重试",
-                }
-
-            if cache_ttl > 0:
-                self._account_info_cache.set(
-                    "account",
-                    account_info,
-                    ttl=max(1, int(cache_ttl)),
-                )
-            return copy.deepcopy(account_info)
 
     def get_cache_stats(self) -> Dict[str, Any]:
         """返回各类115缓存的实时占用，不触发远端请求。"""
@@ -493,133 +321,4 @@ class P115ClientManager(P115QrAuthMixin):
         })
         return counts
 
-    def get_points_balance(self) -> Optional[int]:
-        """获取 115 账号当前累积的枫叶积分总额。"""
-        if not self.client:
-            return None
 
-        # 1. 优先通过 user_points_balance 读取精准余额
-        if hasattr(self.client, "user_points_balance"):
-            try:
-                resp = check_response(self.client.user_points_balance())
-                data = resp.get("data") if isinstance(resp, dict) else resp
-                if isinstance(data, dict):
-                    for key in ("balance", "total_points", "points", "surplus", "all_points", "point"):
-                        val = data.get(key)
-                        if val is not None:
-                            try:
-                                return int(val)
-                            except (TypeError, ValueError):
-                                logger.debug("get_points_balance 分支忽略异常", exc_info=True)
-                elif data is not None:
-                    try:
-                        return int(data)
-                    except (TypeError, ValueError):
-                        logger.debug("get_points_balance 分支忽略异常", exc_info=True)
-            except Exception as error:
-                logger.debug(f"读取 115 枫叶余额失败: {error}", exc_info=True)
-
-        # 2. 备选通过 user_points_sign 签到数据读取
-        if hasattr(self.client, "user_points_sign"):
-            try:
-                resp = check_response(self.client.user_points_sign())
-                data = resp.get("data") if isinstance(resp, dict) else resp
-                if isinstance(data, dict):
-                    for key in ("total_points", "balance", "points", "all_points", "user_points"):
-                        val = data.get(key)
-                        if val is not None:
-                            try:
-                                return int(val)
-                            except (TypeError, ValueError):
-                                logger.debug("get_points_balance 分支忽略异常", exc_info=True)
-            except Exception as error:
-                logger.debug(f"读取 115 枫叶余额失败: {error}", exc_info=True)
-
-        return None
-
-    def checkin(self, mode: str = "normal") -> Dict[str, Any]:
-        """每日签到并领取枫叶。"""
-        if not PAVAILABLE:
-            raise P115CheckinError("p115client 未安装，无法执行 115 签到")
-        if not self.client:
-            raise P115CheckinError("115 客户端未初始化")
-
-        # 1. 查询签到状态
-        status = check_response(self.client.user_points_sign())
-        data = status.get("data") or {}
-
-        already_checked_in = (int(data.get("is_sign_today") or 0) == 1)
-        days = data.get("continuous_day")
-
-        # 尝试从状态响应中提取当前总积分
-        current_points = None
-        for key in ("total_points", "balance", "points", "all_points", "user_points"):
-            val = data.get(key)
-            if val is not None:
-                try:
-                    current_points = int(val)
-                    break
-                except (TypeError, ValueError):
-                    logger.debug("checkin 分支忽略异常", exc_info=True)
-
-        if already_checked_in:
-            if current_points is None:
-                current_points = self.get_points_balance()
-            points_display = f"，当前枫叶: {current_points}" if current_points is not None else ""
-            days_display = f"，连续签到 {days} 天" if days else ""
-            return {
-                "success": True,
-                "already_checked_in": True,
-                "status": "今日已签到",
-                "message": f"今日已签到{days_display}{points_display}",
-                "signin_points": 0,
-                "points_change": 0,
-                "points_after": current_points,
-                "signin_days": days,
-                "status_code": 200,
-                "details": {
-                    "status": "今日已签到",
-                    "current_points": current_points,
-                    "continuous_days": days or 0,
-                },
-            }
-
-        # 2. 尚未签到，执行签到
-        result = check_response(self.client.user_points_sign_post())
-        result_data = result.get("data") or {}
-        points = int(result_data.get("points_num") or 0)
-        days = result_data.get("continuous_day") or days
-
-        after_points = None
-        for key in ("total_points", "balance", "points", "all_points", "user_points"):
-            val = result_data.get(key)
-            if val is not None:
-                try:
-                    after_points = int(val)
-                    break
-                except (TypeError, ValueError):
-                    logger.debug("checkin 分支忽略异常", exc_info=True)
-
-        if after_points is None:
-            after_points = self.get_points_balance()
-
-        if after_points is None and current_points is not None:
-            after_points = current_points + points
-
-        points_display = f"，当前枫叶: {after_points}" if after_points is not None else ""
-        return {
-            "success": True,
-            "status": "签到成功",
-            "message": f"签到成功，获得 {points} 枫叶{points_display}，连续签到 {days or 0} 天",
-            "signin_points": points,
-            "points_change": points,
-            "points_after": after_points,
-            "signin_days": days,
-            "status_code": 200,
-            "details": {
-                "status": "签到成功",
-                "reward_points": points,
-                "current_points": after_points,
-                "continuous_days": days or 0,
-            },
-        }
