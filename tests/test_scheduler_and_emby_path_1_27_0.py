@@ -317,16 +317,10 @@ class PluginScheduledTaskTests(unittest.TestCase):
             set(services),
             {"CloudSubscribe_RetryIndexMaintenance", "CloudSubscribe_CacheWatch"},
         )
-        # v1.30.0 阶段 4：04:00 任务注册条件改读漏斗总闸 + 阶段 1；
-        # organize_source_path 已退役，不再参与判定。
-        services = self._maintenance(plugin, _funnel_phase1_enabled=False)
-        self.assertNotIn("CloudSubscribe_Organize", services)
-        services = self._maintenance(plugin, _funnel_enabled=False)
-        self.assertNotIn("CloudSubscribe_Organize", services)
+        # v3：整理定时只看 organize_schedule_enabled + organize_enabled；
+        # funnel / organize_source_path / cron 均已退役。
         services = self._maintenance(plugin, _organize_source_path="")
         self.assertIn("CloudSubscribe_Organize", services)
-        services = self._maintenance(plugin, _organize_schedule_cron="not a cron")
-        self.assertNotIn("CloudSubscribe_Organize", services)
 
     def test_get_service_declares_maintenance_and_config_keys_refresh_mp(self):
         root = Path(__file__).resolve().parents[1] / "plugins.v3" / "cloudsubscribex"
@@ -340,8 +334,8 @@ class PluginScheduledTaskTests(unittest.TestCase):
         for key in (
             "strm_generate_enabled", "strm_full_scan_enabled",
             "strm_increment_enabled", "strm_increment_minutes",
-            "organize_schedule_enabled", "organize_schedule_cron",
-            "organize_source_path", "organize_schedule_auto_execute",
+            "organize_schedule_enabled", "organize_schedule_interval_hours",
+            "organize_schedule_auto_execute",
         ):
             self.assertIn(f'"{key}"', keys_block)
         # 迁走的任务不得再登记到插件自建调度器

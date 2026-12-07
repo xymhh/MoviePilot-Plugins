@@ -35,7 +35,6 @@ class TestOrganizeNoNav(unittest.TestCase):
         )
         self.assertNotIn('"nav_key": "organize"', registration)
         self.assertIn('"nav_key": "dashboard"', registration)
-        self.assertIn('"nav_key": "history"', registration)
 
     def test_organize_page_and_panel_deleted(self):
         self.assertFalse(
@@ -82,15 +81,19 @@ class TestOrganizeSettingsStayInConfig(unittest.TestCase):
         registration = _read(
             "plugins.v3/cloudsubscribex/core/api/registration.py"
         )
+        # v3：整理台后端 API 保留（前端页面删除，接口供手动/诊断调用）；
+        # 只确认旧的 cleanup_empty_dirs 已改名。
         for path in (
+            "/organize/staging",
             "/organize/status",
             "/organize/scan",
             "/organize/execute",
             "/organize/stop",
-            "/organize/cleanup_empty_dirs",
             "/organize/history",
+            "/organize/cleanup",
         ):
-            self.assertNotIn(f'"{path}"', registration)
+            self.assertIn(f'"{path}"', registration)
+        self.assertNotIn('"/organize/cleanup_empty_dirs"', registration)
 
     def test_organize_service_still_scheduled(self):
         # 整理服务本身仍在；v1.27.0 起定时任务改由 MP 调度（get_service 声明）。

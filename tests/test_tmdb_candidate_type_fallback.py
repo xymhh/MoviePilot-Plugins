@@ -16,6 +16,7 @@ from unittest.mock import MagicMock
 
 from plugin_env import (
     OwnerDelegator,
+    install_app_mocks,
     load_module,
     register_mock,
     register_module,
@@ -32,6 +33,13 @@ _CONFIG_BEFORE_STUBS = sys.modules.get("cloudsubscribex.core.config")
 
 # ---- app.* 占位依赖 ----
 register_module("app", package=True)
+install_app_mocks(
+    "app.core.config", "app.core.cache", "app.core.context", "app.core.metainfo",
+    "app.helper", "app.helper.mediaserver", "app.helper.browser", "app.application", "app.adapters",
+    "app.modules", "app.modules.filemanager",
+    "app.modules.filemanager.transhandler", "app.db", "app.db.models",
+    "app.db.subscribe_oper", "app.utils", "app.utils.http", "app.utils.string",
+)
 register_module("app.core", package=True)
 register_mock("app.core.config", global_vars=MagicMock(), settings=MagicMock())
 register_mock("app.core.context")
@@ -39,7 +47,7 @@ register_mock("app.core.metainfo")
 register_module("app.db", package=True, SessionFactory=MagicMock())
 register_mock("app.db.subscribe_oper")
 register_module("app.log", logger=MagicMock())
-register_module("app.schemas", package=True, MediaInfo=MagicMock())
+register_module("app.schemas", package=True, MediaInfo=MagicMock(), TorrentInfo=MagicMock())
 register_module("app.utils", package=True)
 register_mock("app.utils.string")
 
@@ -53,6 +61,17 @@ register_module(
     OwnerDelegator=OwnerDelegator,
     SearchCapability=MagicMock(),
     CloudDriveCapability=MagicMock(),
+    SEARCH_CIRCUIT_BREAKER=MagicMock(),
+    SearchCandidate=dict,
+    SearchCapabilityError=type("SearchCapabilityError", (RuntimeError,), {}),
+    SearchQuery=dict,
+    SearchProvider=object,
+    SearchRegistry=MagicMock(),
+    format_search_label=lambda value: str(value),
+    format_search_log_prefix=lambda value: str(value),
+    normalize_search_candidate=lambda value: value,
+    resolve_component=lambda *a, **k: MagicMock(),
+    get_component=lambda *a, **k: MagicMock(),
 )
 register_module("cloudsubscribex.core.cloud", CloudDriveCapability=MagicMock())
 # 1.9.85：core/api/*.py 改为直连子模块（消除 core.api <-> core 的导入环），
@@ -83,7 +102,13 @@ register_module("cloudsubscribex.core.config", UIConfig=MagicMock())
 register_module("cloudsubscribex.handlers.search", SearchHandler=MagicMock())
 register_module("cloudsubscribex.search.hdhive", HDHIVE_DETAIL_RESOURCE_TYPES=set())
 register_module("cloudsubscribex.search.magnet", parse_size_str=MagicMock())
-register_module("cloudsubscribex.search.matching", extract_resource_tags=MagicMock())
+register_module(
+    "cloudsubscribex.search.matching",
+    extract_resource_tags=MagicMock(),
+    positive_ints=lambda values: sorted({int(v) for v in (values or []) if str(v).isdigit() and int(v) > 0}),
+    unique_texts=lambda values: list(dict.fromkeys(values or [])),
+    is_anime_media=MagicMock(return_value=False),
+)
 register_module("cloudsubscribex.search.scanner", SearchSourceRegistry=MagicMock())
 register_module(
     "cloudsubscribex.search.types",
@@ -97,10 +122,12 @@ register_module(
     resource_type_from_url=MagicMock(),
     resource_type_name=MagicMock(),
 )
-register_module("cloudsubscribex.utils", parse_magnet_metadata=MagicMock())
+register_module("cloudsubscribex.utils", parse_magnet_metadata=MagicMock(), MediaFileParser=MagicMock())
 register_module(
     "cloudsubscribex.utils.http_client",
     build_proxy_url=MagicMock(),
+    normalize_proxy_address=MagicMock(return_value=""),
+    proxy_server=MagicMock(return_value=""),
     normalize_proxies=MagicMock(),
     request_error_summary=MagicMock(),
     requests=MagicMock(),
