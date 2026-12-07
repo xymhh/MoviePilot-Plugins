@@ -1,12 +1,14 @@
-import importlib.util
-import os
 import unittest
 
-# 加载 search/types.py
-types_file = os.path.abspath(os.path.join(os.path.dirname(__file__), "../plugins.v3/cloudsubscribex/search_core/types.py"))
-spec = importlib.util.spec_from_file_location("cloudsubscribex.search_core.types", types_file)
-types_mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(types_mod)
+from plugin_env import load_module
+
+# 加载 search_core/types.py：经 load_module 保持包层级，types.py 的相对导入
+#（from ..domain.types import ...）才能解析；直接按文件路径加载会报
+# ModuleNotFoundError: No module named 'cloudsubscribex'。
+types_mod = load_module(
+    "cloudsubscribex.search_core.types",
+    "plugins.v3/cloudsubscribex/search_core/types.py",
+)
 
 resource_type_from_url = types_mod.resource_type_from_url
 resource_type_from_text = types_mod.resource_type_from_text
