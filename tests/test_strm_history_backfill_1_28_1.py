@@ -299,7 +299,7 @@ class StrmHistoryBackfillTests(unittest.TestCase):
         oper = _RecordingOper()
         service = self._service(oper)
         result = service.backfill_strm_history(
-            item=_tv_item(mp_organize={"status": "success"}),
+            item=_tv_item(mp_organize={"status": "success", "triggered_at": 123}),
             strm_path=_TV_STRM,
             detail=_tv_detail(),
         )

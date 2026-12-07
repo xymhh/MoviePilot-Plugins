@@ -63,6 +63,8 @@ def _owner(sync_handler=None, cross_transfer_manager=None):
         _runtime_revision=0,
         _history_revision=0,
         _cross_transfer_manager=cross_transfer_manager,
+        # v3：运行态改读 _transfer_service。
+        _transfer_service=cross_transfer_manager,
         _task_local=None,
     )
 

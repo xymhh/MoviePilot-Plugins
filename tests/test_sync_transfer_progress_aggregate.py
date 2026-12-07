@@ -78,6 +78,8 @@ class FakeOwner:
         self._sync_tasks_lock = Lock()
         self._sync_handler = None
         self._cross_transfer_manager = FakeTransferManager(transfers)
+        # v3：运行态改读 _transfer_service，旧名保留给老断言。
+        self._transfer_service = self._cross_transfer_manager
 
 
 def _parent():

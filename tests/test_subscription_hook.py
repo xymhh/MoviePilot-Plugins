@@ -12,6 +12,12 @@ mock_logger = MagicMock()
 register_mock("app")
 register_mock("app.log", logger=mock_logger)
 register_mock("app.scheduler")
+
+class _FakeInteractionChain:
+    def _search_media_resources(self, *args, **kwargs):
+        return True
+
+register_mock("app.chain.interaction", MediaInteractionChain=_FakeInteractionChain)
 register_mock("app.chain.subscribe", SubscribeChain=mock_subscribe_chain)
 register_mock("app.db.subscribe_oper", SubscribeOper=mock_subscribe_oper)
 
