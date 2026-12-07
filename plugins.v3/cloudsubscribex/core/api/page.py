@@ -185,6 +185,15 @@ class PageApi(OwnerDelegator):
                     return cfg
         return getattr(self, "__dict__", {}) or {}
 
+    def _plugin_search_proxy(self) -> str:
+        """搜索代理兜底：运行态属性未落位时读插件 Settings（与 _apply 同源）。
+
+        P4：不再用 plugin_cfg.get("search_proxy") 读字典；_search_proxy
+        属性本身由 _apply_search_config 落位，Settings 是同一份值。
+        """
+        settings = getattr(getattr(self, "_owner", None), "_settings", None)
+        return str(getattr(settings, "search_proxy", "") or "")
+
     def api_vue_ui_options(self, scope: str = "base", refresh: bool = False) -> dict:
         normalized_scope = str(scope or "base").strip().lower()
         normalized_scope = {
@@ -219,7 +228,7 @@ class PageApi(OwnerDelegator):
             plugin_cfg = self._get_plugin_config()
             pansou_options = PanSouSourceDefinition.get_dynamic_options(
                 plugin_cfg,
-                {"proxy": getattr(self, "_search_proxy", None) or plugin_cfg.get("search_proxy")},
+                {"proxy": getattr(self, "_search_proxy", None) or self._plugin_search_proxy()},
             )
             result = {"success": True, "data": {"pansou": pansou_options}}
             _UI_OPTIONS_CACHE.set(cache_key, copy.deepcopy(result))
@@ -388,7 +397,7 @@ class PageApi(OwnerDelegator):
         plugin_cfg = self._get_plugin_config()
         pansou_options = PanSouSourceDefinition.get_dynamic_options(
             plugin_cfg,
-            {"proxy": getattr(self, "_search_proxy", None) or plugin_cfg.get("search_proxy")},
+            {"proxy": getattr(self, "_search_proxy", None) or self._plugin_search_proxy()},
         )
         available_sources = []
         search_handler = getattr(self, "_search_handler", None)

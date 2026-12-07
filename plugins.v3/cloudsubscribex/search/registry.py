@@ -31,12 +31,19 @@ def create_search_registry(
     elif not config:
         config = dict(getattr(owner, "__dict__", {}) or {})
 
-    resource_types = tuple(getattr(owner, "_resource_type_order_config", ()) or config.get("resource_type_order", ()))
+    # P4：配置优先读插件的 Settings（_apply 时解析一次）；config.get 只留
+    # 作未应用 / 字典 owner 的兜底（config 字典本身仍要传给各渠道定义）。
+    settings = getattr(plugin, "_settings", None)
+    resource_types = tuple(
+        getattr(owner, "_resource_type_order_config", ())
+        or (settings.resource_type_order if settings is not None else config.get("resource_type_order", ()))
+    )
     context = {
         "owner": owner,
         "storage_owner": plugin or getattr(owner, "_plugin", None) or owner,
         "resource_types": resource_types,
-        "proxy": getattr(owner, "_search_proxy", None) or config.get("search_proxy"),
+        "proxy": getattr(owner, "_search_proxy", None)
+        or (settings.search_proxy if settings is not None else config.get("search_proxy")),
         **extra_context,
     }
 

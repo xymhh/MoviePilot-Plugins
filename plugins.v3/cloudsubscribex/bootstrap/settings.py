@@ -2,7 +2,7 @@
 
 一个 Settings dataclass 收拢全部插件配置键（309 个），启动时在
 _apply_plugin_config 里解析一次（PluginSettings.from_config），向下传对象；
-application 层禁止用字符串键（config.get(...)）访问配置。
+application 层禁止用字符串键访问配置。
 
 默认值唯一事实来源仍是 core.config.get_default_config()：from_config
 运行时调它取默认值（动态的当前年/月、通知模板 ** 展开都在里面），
