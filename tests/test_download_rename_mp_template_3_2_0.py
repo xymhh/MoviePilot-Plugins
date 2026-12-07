@@ -28,7 +28,7 @@ MP 模板原文（只读核对，见 ``~/workspace/moviepilot-core``）：
 置为准，不在本文件里断言。
 
 只测 v3 位置（``plugins.v3/cloudsubscribex/subscribe/engine/naming.py``、
-``plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py``、
+``plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py``、
 ``plugins.v3/cloudsubscribex/organize/service.py``），不碰真机、不碰线上文件。
 """
 
@@ -108,8 +108,8 @@ naming = load_module(
 SyncNamingService = naming.SyncNamingService
 
 transfer_ops = load_module(
-    "cloudsubscribex.subscribe.engine.transfer_ops",
-    "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
+    "cloudsubscribex.transfer_engine.transfer_ops",
+    "plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py",
 )
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 

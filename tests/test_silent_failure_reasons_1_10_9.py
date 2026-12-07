@@ -143,7 +143,7 @@ SyncHandler = _service_module.SyncHandler
 TransferOpsMixin = _service_module.TransferOpsMixin
 # transfer_ops 里用的能力枚举（与 service 模块同一份 mock 对象，
 # 按 is 区分 SHARE_TRANSFER / FILE_QUERY）。
-_CAP = sys.modules["cloudsubscribex.subscribe.engine.transfer_ops"].CloudDriveCapability
+_CAP = sys.modules["cloudsubscribex.transfer_engine.transfer_ops"].CloudDriveCapability
 
 
 def _provider(*, key, name, supports=True, share_transfer=None, file_query=None):

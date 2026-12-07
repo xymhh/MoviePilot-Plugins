@@ -46,11 +46,11 @@ ensure_package("cloudsubscribex.core")
 # 的同一对象断言就断了。已加载时直接复用，未加载（单跑本文件）时才加载。
 import sys
 
-transfer_ops = sys.modules.get("cloudsubscribex.subscribe.engine.transfer_ops")
+transfer_ops = sys.modules.get("cloudsubscribex.transfer_engine.transfer_ops")
 if transfer_ops is None:
     transfer_ops = load_module(
-        "cloudsubscribex.subscribe.engine.transfer_ops",
-        "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
+        "cloudsubscribex.transfer_engine.transfer_ops",
+        "plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py",
     )
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 

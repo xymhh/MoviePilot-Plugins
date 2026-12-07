@@ -219,7 +219,7 @@ class ComponentWiringTests(unittest.TestCase):
         first = handler.transfer_ops
         second = handler.transfer_ops
         self.assertIs(first, second)
-        transfer_ops = sys.modules["cloudsubscribex.subscribe.engine.transfer_ops"]
+        transfer_ops = sys.modules["cloudsubscribex.transfer_engine.transfer_ops"]
         self.assertIs(
             handler.__dict__["_handler_components"][transfer_ops.TransferOpsMixin],
             first,
@@ -228,7 +228,7 @@ class ComponentWiringTests(unittest.TestCase):
 
     def test_staging_refcount_state_is_shared(self):
         """引用计数只有一份：``service`` 的再导出必须与 ``transfer_ops`` 同一对象。"""
-        transfer_ops = sys.modules["cloudsubscribex.subscribe.engine.transfer_ops"]
+        transfer_ops = sys.modules["cloudsubscribex.transfer_engine.transfer_ops"]
         self.assertIs(_service_module._STAGING_REFS, transfer_ops._STAGING_REFS)
         self.assertIs(_service_module._STAGING_REFS_LOCK, transfer_ops._STAGING_REFS_LOCK)
 
@@ -236,7 +236,7 @@ class ComponentWiringTests(unittest.TestCase):
         """测试打桩工具必须真盖住类方法（拆分后给宿主赋值已经盖不住）。"""
         handler = SyncHandler.__new__(SyncHandler)
         handler._plugin = SimpleNamespace()
-        transfer_ops = sys.modules["cloudsubscribex.subscribe.engine.transfer_ops"]
+        transfer_ops = sys.modules["cloudsubscribex.transfer_engine.transfer_ops"]
         sentinel = object()
         stub_component_method(
             handler, transfer_ops.TransferOpsMixin, "_transfer_file", sentinel,

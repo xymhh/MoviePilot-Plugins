@@ -124,7 +124,7 @@ _FIELD_MODULE = {
     "platform_history": ("cloudsubscribex.subscribe.engine.platform_history", "PlatformHistoryService"),
     "media_refresh": ("cloudsubscribex.subscribe.engine.media_refresh", "MediaRefreshMixin"),
     "mp_organize": ("cloudsubscribex.subscribe.engine.mp_organize", "MpOrganizeMixin"),
-    "transfer_ops": ("cloudsubscribex.subscribe.engine.transfer_ops", "TransferOpsMixin"),
+    "transfer_ops": ("cloudsubscribex.transfer_engine.transfer_ops", "TransferOpsMixin"),
     "history_backfill": ("cloudsubscribex.subscribe.engine.history_backfill", "HistoryBackfillService"),
     "strm_duplicates": ("cloudsubscribex.subscribe.engine.strm_duplicates", "StrmDuplicatesService"),
     "recyclebin_restore": ("cloudsubscribex.subscribe.engine.recyclebin_restore", "RecyclebinRestoreService"),

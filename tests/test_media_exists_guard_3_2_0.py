@@ -71,11 +71,11 @@ ensure_package(
 ).normalize_platform_cache_key = lambda key: key
 
 # 不要无条件 load_module transfer_ops——重复加载会 fork 出第二个模块对象。
-transfer_ops = sys.modules.get("cloudsubscribex.subscribe.engine.transfer_ops")
+transfer_ops = sys.modules.get("cloudsubscribex.transfer_engine.transfer_ops")
 if transfer_ops is None:
     transfer_ops = load_module(
-        "cloudsubscribex.subscribe.engine.transfer_ops",
-        "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
+        "cloudsubscribex.transfer_engine.transfer_ops",
+        "plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py",
     )
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 

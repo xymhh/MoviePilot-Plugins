@@ -45,11 +45,11 @@ from .media_targets import MediaTargetsService
 from .mp_organize import MpOrganizeMixin
 from .recyclebin_restore import RecyclebinRestoreService
 from .strm_duplicates import StrmDuplicatesService
-from .transfer_ops import TransferOpsMixin
+from ...transfer_engine.transfer_ops import TransferOpsMixin
 
 # 向后兼容：跨盘暂存引用计数与路径工具已搬到 transfer_ops，旧调用方（含单测）
 # 仍从本模块取用，这里按引用再导出，保证取到的是同一份状态对象。
-from .transfer_ops import (  # noqa: F401  (兼容再导出)
+from ...transfer_engine.transfer_ops import (  # noqa: F401  (兼容再导出)
     _STAGING_REFS,
     _STAGING_REFS_LOCK,
     _acquire_staging_ref,

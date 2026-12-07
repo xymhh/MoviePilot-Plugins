@@ -92,11 +92,11 @@ from plugin_env import (  # noqa: E402
 
 # 与 test_ingest_pipeline_1_15_0.py 同样的理由：已加载时复用，未加载
 # 才加载，避免 fork 出第二个模块对象。
-transfer_ops = sys.modules.get("cloudsubscribex.subscribe.engine.transfer_ops")
+transfer_ops = sys.modules.get("cloudsubscribex.transfer_engine.transfer_ops")
 if transfer_ops is None:
     transfer_ops = load_module(
-        "cloudsubscribex.subscribe.engine.transfer_ops",
-        "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
+        "cloudsubscribex.transfer_engine.transfer_ops",
+        "plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py",
     )
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 

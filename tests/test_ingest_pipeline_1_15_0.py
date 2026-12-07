@@ -54,11 +54,11 @@ ensure_package("cloudsubscribex.core")
 # 才加载，避免 fork 出第二个模块对象。
 import sys
 
-transfer_ops = sys.modules.get("cloudsubscribex.subscribe.engine.transfer_ops")
+transfer_ops = sys.modules.get("cloudsubscribex.transfer_engine.transfer_ops")
 if transfer_ops is None:
     transfer_ops = load_module(
-        "cloudsubscribex.subscribe.engine.transfer_ops",
-        "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
+        "cloudsubscribex.transfer_engine.transfer_ops",
+        "plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py",
     )
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 

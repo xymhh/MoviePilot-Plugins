@@ -34,7 +34,7 @@ Q6（Howard 2026-12-02 定“CSX 只有下载时重命名，其余重命名都�
   与同名 warning 用例随之改写/删除，等价覆盖见新文件
   ``tests/test_download_rename_mp_template_3_2_0.py``。
 
-只测 v3 位置（``plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py``、
+只测 v3 位置（``plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py``、
 ``plugins.v3/cloudsubscribex/organize/service.py``），不碰真机、不碰线上文件。
 """
 
@@ -106,8 +106,8 @@ register_package(
 )
 
 transfer_ops = load_module(
-    "cloudsubscribex.subscribe.engine.transfer_ops",
-    "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
+    "cloudsubscribex.transfer_engine.transfer_ops",
+    "plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py",
 )
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 

@@ -256,8 +256,8 @@ SubscribeFlowService = load_module(
     "plugins.v3/cloudsubscribex/subscribe/engine/subscribe_flow.py",
 ).SubscribeFlowService
 TransferOpsMixin = load_module(
-    "cloudsubscribex.subscribe.engine.transfer_ops",
-    "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py",
+    "cloudsubscribex.transfer_engine.transfer_ops",
+    "plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py",
 ).TransferOpsMixin
 PostprocessService = load_module(
     "cloudsubscribex.subscribe.engine.postprocess",

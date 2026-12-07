@@ -338,7 +338,7 @@ class DeletedUploadBranchTests(unittest.TestCase):
 
     def test_transfer_ops_upload_helper_deleted(self):
         source = self._source(
-            "plugins.v3/cloudsubscribex/subscribe/engine/transfer_ops.py"
+            "plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py"
         )
         tree = ast.parse(source)
         method_names = {
