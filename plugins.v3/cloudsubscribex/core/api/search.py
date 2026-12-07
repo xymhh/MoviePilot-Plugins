@@ -1055,6 +1055,7 @@ class SearchApi(OwnerDelegator):
         all_items, resource_types_list = shape_resource_search_items(
             source_results, allowed_resource_types, source_display_names
         )
+        elapsed = round(time.monotonic() - started, 2)
 
         # 构造当前系统可用且支持的目标网盘列表供跨盘转存选择
         available_drives = []
