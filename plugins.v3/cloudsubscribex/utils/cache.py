@@ -9,7 +9,33 @@ from hashlib import sha256
 from importlib import import_module
 from typing import Any, Callable, Optional, Sequence
 
-from app.core.cache import TTLCache
+try:  # 宿主运行时提供 app.core.cache；单测环境可能未注入
+    from app.core.cache import TTLCache
+except Exception:  # noqa: BLE001 - 无宿主缓存时用最小 dict 实现兜底
+    class _DictTTLCache(dict):  # type: ignore[no-redef]
+        """无宿主缓存时的最小 dict 实现（仅单测环境用，无 TTL/容量淘汰）。
+
+        与 tests/plugin_env.py 的 install_real_ttl_cache 同款：只保证
+        ``create_platform_ttl_cache`` 在模块级调用时不炸，纯函数与
+        键归一化不受影响。
+        """
+
+        def __init__(self, region=None, maxsize=None, ttl=None, **kwargs):
+            super().__init__()
+            self.region = region
+            self.maxsize = maxsize
+            self.ttl = ttl
+
+        def set(self, key, value, **kwargs):
+            self[key] = value
+
+        def delete(self, key, **kwargs):
+            self.pop(key, None)
+
+        def exists(self, key, **kwargs):
+            return key in self
+
+    TTLCache = _DictTTLCache
 
 try:  # 单测环境可能只注入了 app.core.cache
     from app.log import logger

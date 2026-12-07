@@ -12,14 +12,31 @@
 季号回填、organize 路径的“识别器不存在时直调”兜底，都还留在调用方。
 """
 
+from __future__ import annotations
+
 import copy
 from typing import Any
 
-from app.core.metainfo import MetaInfo
 from app.log import logger
-from app.schemas.types import MediaType
 
-from ..core.media import recognize_media
+# 宿主类型只在运行时存在：模块级硬导入会在单测环境（无 app.* 桩，
+# 或 core 包只是占位）直接炸掉本模块；改 try/except 兜底为 None，
+# 用到时再明确报错。必须保持模块级属性（而非函数内延迟导入）：
+# 一是调用方打桩靠它（test_service_split 往 media_resolve 上贴
+# MetaInfo/recognize_media 的替身）；二是桩只在加载期存在，
+# 函数内现取可能已撤掉。
+try:
+    from app.core.metainfo import MetaInfo
+except Exception:  # noqa: BLE001 - 单测环境无宿主类型
+    MetaInfo = None  # type: ignore[assignment]
+try:
+    from app.schemas.types import MediaType
+except Exception:  # noqa: BLE001 - 单测环境无宿主类型
+    MediaType = None  # type: ignore[assignment]
+try:
+    from ..core.media import recognize_media
+except Exception:  # noqa: BLE001 - 单测环境 core 包可能只是占位
+    recognize_media = None  # type: ignore[assignment]
 
 
 #: build_recognition_meta 里“不碰该字段”的哨兵：调用方传了值（含 None）
@@ -44,6 +61,8 @@ def build_recognition_meta(
     不写 meta.type（只把 mtype 当 recognize_media 的参数传），形状不同、
     保持原样。
     """
+    if MetaInfo is None or MediaType is None:
+        raise RuntimeError("宿主未提供 MetaInfo/MediaType，无法拼识别元数据")
     meta = MetaInfo(str(title or ""))
     if media_type is not _UNSET:
         meta.type = (
@@ -71,6 +90,8 @@ def recognize_once(recognizer: Any, chain: Any, cache_key: Any, **kwargs: Any):
     """
     if recognizer is not None:
         return recognizer(cache_key, **kwargs)
+    if recognize_media is None:
+        raise RuntimeError("宿主未提供 recognize_media，无法直调识别")
     return recognize_media(chain, **kwargs)
 
 
