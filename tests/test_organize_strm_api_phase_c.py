@@ -34,7 +34,6 @@
 """
 
 import ast
-import os
 import sys
 import tempfile
 import threading
@@ -696,7 +695,6 @@ class RegistrationAstTests(unittest.TestCase):
         """
         entries = _parse_api_entries()
         methods = _collect_instance_methods()
-        new_handlers = {handler for _m, _p, handler in NEW_ENDPOINTS}
         by_path = {}
         for methods_tuple, path, _auth, handler in entries:
             for method in methods_tuple:

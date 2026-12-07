@@ -33,7 +33,6 @@
 
 import ast
 import inspect
-import os
 import sys
 import unittest
 from pathlib import Path
@@ -45,7 +44,6 @@ V3_DIR = REPO_ROOT / "plugins.v3" / "cloudsubscribex"
 sys.path.insert(0, str(REPO_ROOT / "tests"))
 
 from plugin_env import (  # noqa: E402
-    ensure_package,
     install_app_mocks,
     load_module,
     register_module,

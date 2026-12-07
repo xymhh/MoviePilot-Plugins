@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 from types import ModuleType
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 
 def _load_api_module():

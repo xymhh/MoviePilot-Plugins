@@ -27,7 +27,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 

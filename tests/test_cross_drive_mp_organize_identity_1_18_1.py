@@ -86,7 +86,6 @@ except ImportError:  # 直接用 unittest 跑单文件时 tests/ 不在 path 上
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from test_finalize_mp_wait_1_12_6 import SyncHandler
 
-from plugin_env import install_app_mocks
 from plugin_env import (  # noqa: E402
     load_module, materialize_handler_fields, migrate_handler_stubs,
 )

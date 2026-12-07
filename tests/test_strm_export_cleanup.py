@@ -115,7 +115,6 @@ class CleanupStaleExportsTest(unittest.TestCase):
 
     def test_cleanup_failure_is_swallowed(self):
         provider = _FakeProvider()
-        provider = _FakeProvider()
         client = _FakeClient([])
         client.fs_files = MagicMock(side_effect=RuntimeError("boom"))
         # 不抛异常即通过
@@ -126,8 +125,6 @@ class CleanupStaleExportsTest(unittest.TestCase):
 class ExportCallsCleanupTest(unittest.TestCase):
     def test_cleanup_runs_before_export_start(self):
         order = []
-        provider = _FakeProvider()
-        provider = _FakeProvider()
         client = _FakeClient([])
         client.fs_files = MagicMock(
             side_effect=lambda payload: order.append("list") or {"data": []},

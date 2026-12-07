@@ -21,7 +21,6 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 

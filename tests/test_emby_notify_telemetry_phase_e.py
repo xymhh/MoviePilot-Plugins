@@ -35,7 +35,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace, ModuleType
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 

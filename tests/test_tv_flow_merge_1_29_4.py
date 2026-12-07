@@ -20,7 +20,6 @@ import unittest
 from test_episode_dedup import rule_scoring_module  # noqa: E402,F401
 from test_manual_share_dedupe import (  # noqa: E402
     FakeOwner,
-    TelevisionSyncProcessor,
     UpgradeService,
     _manual_resource,
     _share_files,

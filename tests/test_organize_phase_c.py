@@ -17,7 +17,6 @@ from __future__ import annotations
 import importlib.util
 import os
 import sys
-import threading
 import time
 import unittest
 from pathlib import PurePosixPath
@@ -27,7 +26,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 
 from plugin_env import (  # noqa: E402
     REPO_ROOT,
-    ensure_package,
     install_app_mocks,
     load_module,
     register_module,

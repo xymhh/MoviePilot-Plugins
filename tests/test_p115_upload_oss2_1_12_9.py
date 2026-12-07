@@ -9,7 +9,7 @@ v2 的 ``P115UploadService`` 分片重试与 oss2 细节已随上传分支删除
 import os
 import sys
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from plugin_env import load_module, register_module
 

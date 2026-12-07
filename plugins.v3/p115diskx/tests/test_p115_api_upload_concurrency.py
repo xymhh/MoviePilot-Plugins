@@ -12,7 +12,6 @@ P115DiskX 3.0.7 分片并发上传回归测试
 """
 
 import os
-import sys
 import tempfile
 from pathlib import Path
 from unittest import TestCase

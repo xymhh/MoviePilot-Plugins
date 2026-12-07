@@ -5,7 +5,6 @@
 """
 import ast
 import os
-import re
 import unittest
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
