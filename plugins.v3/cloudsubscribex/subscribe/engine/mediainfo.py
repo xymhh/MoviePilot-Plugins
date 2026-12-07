@@ -61,13 +61,13 @@ __all__ = [
 
 def emby_refresh_connection(service: Any) -> Optional[Tuple[str, str]]:
     """读取 Emby 刷新所需连接信息（host, api_key），不依赖用户 ID。"""
-    config = service.config.config or {}
+    emby_config = service.config.config or {}
     instance = service.instance
     host = str(
-        config.get("host") or getattr(instance, "_host", "") or ""
+        emby_config.get("host") or getattr(instance, "_host", "") or ""
     ).strip().rstrip("/")
     api_key = str(
-        config.get("apikey") or getattr(instance, "_apikey", "") or ""
+        emby_config.get("apikey") or getattr(instance, "_apikey", "") or ""
     ).strip()
     if not host or not api_key:
         return None

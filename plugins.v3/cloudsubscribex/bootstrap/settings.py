@@ -17,8 +17,8 @@ PluginSettings() 时的兜底：参数表键与模板键直接引用表/模板�
 - search_source_order：声明 ['pansou']，旧调用点兜底 []
 （宿主存量配置里这三键早已有值，兜底本就走不到；只影响全新安装缺键的边缘情形。）
 
-本文件由 /tmp/p4_gen_settings.py + /tmp/p4_emit_settings.py 生成，
-不要手改；改配置键请先改 core/config.py 再重新生成。
+本文件由 scripts/generate_plugin_settings.py 生成，不要手改；
+改配置键请先改 core/config.py 再重新生成。
 """
 
 from __future__ import annotations

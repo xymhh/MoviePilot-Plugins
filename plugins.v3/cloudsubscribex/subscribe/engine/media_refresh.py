@@ -192,11 +192,11 @@ class MediaRefreshMixin(OwnerDelegator):
         for server in servers or []:
             if str(server.get("type") or "") != "emby" or not server.get("enabled"):
                 continue
-            config = server.get("config") or {}
+            server_config = server.get("config") or {}
             name = str(server.get("name") or "emby")
             try:
                 ok = self._emby_library_refresh(
-                    config.get("host", ""), config.get("apikey", ""),
+                    server_config.get("host", ""), server_config.get("apikey", ""),
                 )
                 results[name] = "ok" if ok else "failed"
             except Exception as error:  # noqa: BLE001
