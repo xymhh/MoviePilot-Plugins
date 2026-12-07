@@ -50,7 +50,6 @@ class SearchApi(OwnerDelegator):
         "bangumi_id", "anilist_id",
     )
 
-    @staticmethod
     def api_vue_test_search_proxy(self, payload: Dict[str, Any]) -> dict:
         """通过 Cloudflare Trace 测试搜索代理出口和请求延迟。"""
         payload = dict(payload or {})
