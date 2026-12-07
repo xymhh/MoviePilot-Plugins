@@ -34,7 +34,7 @@ class TestOrganizeNoNav(unittest.TestCase):
             "plugins.v3/cloudsubscribex/core/api/registration.py"
         )
         self.assertNotIn('"nav_key": "organize"', registration)
-        self.assertIn('"nav_key": "channels"', registration)
+        self.assertIn('"nav_key": "dashboard"', registration)
         self.assertIn('"nav_key": "history"', registration)
 
     def test_organize_page_and_panel_deleted(self):

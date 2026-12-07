@@ -117,7 +117,7 @@ class TestShareInfoContract(unittest.TestCase):
 
     def setUp(self):
         self.service = AliPanShareService(MagicMock(), MagicMock())
-        self.yun139 = Yun139ShareService(MagicMock(), MagicMock(), MagicMock())
+        self.yun139 = Yun139ShareService(MagicMock(), MagicMock())
 
     def test_alipan_returns_share_code(self):
         """阿里云盘分享链接必须回填 share_code，同时保留 share_id 供接口使用。"""
@@ -154,7 +154,7 @@ class TestManualShareInfoValidation(unittest.TestCase):
 
     def setUp(self):
         self.alipan = AliPanShareService(MagicMock(), MagicMock())
-        self.yun139 = Yun139ShareService(MagicMock(), MagicMock(), MagicMock())
+        self.yun139 = Yun139ShareService(MagicMock(), MagicMock())
 
     def _valid(self, resource_type, share_info):
         return sync_module.SyncApi._manual_share_info_valid(resource_type, share_info)

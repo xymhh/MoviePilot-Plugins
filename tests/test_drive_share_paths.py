@@ -182,7 +182,7 @@ class TestYun139ShareRelativePath(unittest.TestCase):
         self.client = MagicMock()
         self.files = MagicMock()
         self.upload = MagicMock()
-        self.service = Yun139ShareService(self.client, self.files, self.upload)
+        self.service = Yun139ShareService(self.client, self.files)
 
     def test_yun139_multi_depth_paths(self):
         with patch.object(self.service, "_require_share", return_value=("link1", "pwd1")):

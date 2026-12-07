@@ -178,7 +178,7 @@ class _FakeClient:
 
 def _build_service(root_response=None, sub_response=None):
     """构造 share 服务，并把 ``_share_post`` 换成按 pCaID 分发的桩。"""
-    service = Yun139ShareService(_FakeClient(), MagicMock(), MagicMock())
+    service = Yun139ShareService(_FakeClient(), MagicMock())
     root = ROOT_RESPONSE if root_response is None else root_response
     sub = SUB_RESPONSE if sub_response is None else sub_response
 

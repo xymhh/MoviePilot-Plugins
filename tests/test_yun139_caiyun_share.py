@@ -188,7 +188,7 @@ class TestCaiyunShareInfoParsing(unittest.TestCase):
     """两种 caiyun 分享链接都要能解析出分享 ID。"""
 
     def setUp(self):
-        self.service = Yun139ShareService(MagicMock(), MagicMock(), MagicMock())
+        self.service = Yun139ShareService(MagicMock(), MagicMock())
 
     def test_web_share_link(self):
         info = self.service.extract_share_info(WEB_SHARE_URL)
@@ -232,7 +232,7 @@ class TestManualTransferGate(unittest.TestCase):
     """手动转存门槛校验必须放行 caiyun 链接。"""
 
     def setUp(self):
-        self.service = Yun139ShareService(MagicMock(), MagicMock(), MagicMock())
+        self.service = Yun139ShareService(MagicMock(), MagicMock())
 
     def _valid(self, share_info):
         return sync_module.SyncApi._manual_share_info_valid("yun139", share_info)

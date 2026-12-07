@@ -276,7 +276,6 @@ _REAL_MODULES = (
     ("cloudsubscribex.core.subscribe.service", "plugins.v3/cloudsubscribex/core/subscribe/service.py"),
     ("cloudsubscribex.core.api.source_filter", "plugins.v3/cloudsubscribex/core/api/source_filter.py"),
     ("cloudsubscribex.core.api.title_parse", "plugins.v3/cloudsubscribex/core/api/title_parse.py"),
-    ("cloudsubscribex.core.api.emby_proxy", "plugins.v3/cloudsubscribex/core/api/emby_proxy.py"),
     ("cloudsubscribex.core.api.page", "plugins.v3/cloudsubscribex/core/api/page.py"),
     ("cloudsubscribex.core.api.account", "plugins.v3/cloudsubscribex/core/api/account.py"),
     ("cloudsubscribex.core.api.doctor", "plugins.v3/cloudsubscribex/core/api/doctor.py"),
