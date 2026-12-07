@@ -124,7 +124,7 @@ matching_path = os.path.abspath(
 )
 spec_match = importlib.util.spec_from_file_location("cloudsubscribex.search_core.matching", matching_path)
 mod_match = importlib.util.module_from_spec(spec_match)
-mod_match.__package__ = "cloudsubscribex.search"
+mod_match.__package__ = "cloudsubscribex.search_core"
 sys.modules["cloudsubscribex.search_core.matching"] = mod_match
 spec_match.loader.exec_module(mod_match)
 resource_title_matches = mod_match.resource_title_matches
@@ -157,7 +157,7 @@ magnet_path = os.path.abspath(
 )
 spec_mag = importlib.util.spec_from_file_location("cloudsubscribex.search_core.magnet", magnet_path)
 mod_mag = importlib.util.module_from_spec(spec_mag)
-mod_mag.__package__ = "cloudsubscribex.search"
+mod_mag.__package__ = "cloudsubscribex.search_core"
 sys.modules["cloudsubscribex.search_core.magnet"] = mod_mag
 spec_mag.loader.exec_module(mod_mag)
 media_titles = mod_mag.media_titles
