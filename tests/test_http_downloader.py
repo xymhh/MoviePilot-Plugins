@@ -60,7 +60,7 @@ cloud_module = load_module(
     "cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py"
 )
 transfer_module = load_module(
-    "cloudsubscribex.transfer.service", "plugins.v3/cloudsubscribex/transfer/service.py"
+    "cloudsubscribex.downloader.download", "plugins.v3/cloudsubscribex/downloader/download.py"
 )
 
 HttpFileDownloadService = transfer_module.HttpFileDownloadService
