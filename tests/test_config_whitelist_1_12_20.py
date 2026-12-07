@@ -300,6 +300,11 @@ class TestConfigWhitelist(unittest.TestCase):
             )
         init_path = os.path.join(PLUGIN_DIR, "__init__.py")
         init_text = open(init_path, encoding="utf-8").read()
+        # P3：配置应用已抽到 bootstrap/config_apply.py，一并扫描。
+        init_text += open(
+            os.path.join(PLUGIN_DIR, "bootstrap", "config_apply.py"),
+            encoding="utf-8",
+        ).read()
         for key, literal in (
             ("cross_transfer_daily_upload_limit_gb", "900"),
             ("transfer_task_batch_size", "50"),

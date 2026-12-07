@@ -200,6 +200,7 @@ CloudDriveManager = drive_manager_module.CloudDriveManager
 CloudDriveCapability = cloud_module.CloudDriveCapability
 
 SHELL_PATH = REPO_ROOT / "plugins.v3" / "cloudsubscribex" / "__init__.py"
+APPLY_PATH = REPO_ROOT / "plugins.v3" / "cloudsubscribex" / "bootstrap" / "config_apply.py"
 
 
 def _apply_config_get_default(func_name: str, key: str):
@@ -208,21 +209,22 @@ def _apply_config_get_default(func_name: str, key: str):
     沿用 test_organize_strm_api_phase_c 的 AST 做法：不断言 mock，
     断言真实源码里的默认值。
     """
-    tree = ast.parse(SHELL_PATH.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.FunctionDef) or node.name != func_name:
-            continue
-        for sub in ast.walk(node):
-            if (
-                isinstance(sub, ast.Call)
-                and isinstance(sub.func, ast.Attribute)
-                and sub.func.attr == "get"
-                and sub.args
-                and isinstance(sub.args[0], ast.Constant)
-                and sub.args[0].value == key
-                and len(sub.args) >= 2
-            ):
-                return sub.args[1]
+    for path in (SHELL_PATH, APPLY_PATH):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef) or node.name != func_name:
+                continue
+            for sub in ast.walk(node):
+                if (
+                    isinstance(sub, ast.Call)
+                    and isinstance(sub.func, ast.Attribute)
+                    and sub.func.attr == "get"
+                    and sub.args
+                    and isinstance(sub.args[0], ast.Constant)
+                    and sub.args[0].value == key
+                    and len(sub.args) >= 2
+                ):
+                    return sub.args[1]
     return None
 
 
@@ -348,21 +350,22 @@ class TestPrototypeDefaults(unittest.TestCase):
 
     def test_apply_search_config_filter_set_is_prototype_12(self):
         # _apply_search_config 里过滤用的 12 项字面量集必须与原型顺序一致。
-        tree = ast.parse(SHELL_PATH.read_text(encoding="utf-8"))
         found = set()
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.FunctionDef):
-                continue
-            if node.name != "_apply_search_config":
-                continue
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.Set):
-                    values = {
-                        item.value for item in sub.elts
-                        if isinstance(item, ast.Constant)
-                    }
-                    if len(values) == 12:
-                        found = values
+        for path in (SHELL_PATH, APPLY_PATH):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.FunctionDef):
+                    continue
+                if node.name != "_apply_search_config":
+                    continue
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Set):
+                        values = {
+                            item.value for item in sub.elts
+                            if isinstance(item, ast.Constant)
+                        }
+                        if len(values) == 12:
+                            found = values
         self.assertEqual(found, set(PROTOTYPE_ORDER))
 
     def test_apply_sync_config_defaults(self):
