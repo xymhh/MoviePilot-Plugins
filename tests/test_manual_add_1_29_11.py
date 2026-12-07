@@ -34,7 +34,7 @@ _MODULES = (
     "cloudsubscribex.core.services",
     "cloudsubscribex.core.media",
     "cloudsubscribex.search_core.types",
-    "cloudsubscribex.core.services.media_resolve",
+    "cloudsubscribex.library.media_resolve",
     "cloudsubscribex.core.services.platform_agent",
     "cloudsubscribex.core.services.platform_links",
 )
@@ -160,8 +160,8 @@ class ManualAddResolveTests(unittest.TestCase):
             "plugins.v3/cloudsubscribex/search_core/types.py",
         )
         load_module(
-            "cloudsubscribex.core.services.media_resolve",
-            "plugins.v3/cloudsubscribex/core/services/media_resolve.py",
+            "cloudsubscribex.library.media_resolve",
+            "plugins.v3/cloudsubscribex/library/media_resolve.py",
         )
         load_module(
             "cloudsubscribex.core.services.platform_agent",

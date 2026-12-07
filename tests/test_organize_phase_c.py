@@ -33,8 +33,8 @@ from plugin_env import (  # noqa: E402
     set_media_type,
 )
 
-ORGANIZE_BASE = "plugins.v3/cloudsubscribex/organize"
-ORGANIZE_PKG = "cloudsubscribex.organize"
+ORGANIZE_BASE = "plugins.v3/cloudsubscribex/library"
+ORGANIZE_PKG = "cloudsubscribex.library"
 
 
 class _FakeMetaInfo:
@@ -87,8 +87,8 @@ def _load_organize_modules():
         "plugins.v3/cloudsubscribex/utils/organize_plan.py",
     )
     mods["media_resolve"] = load_module(
-        "cloudsubscribex.core.services.media_resolve",
-        "plugins.v3/cloudsubscribex/core/services/media_resolve.py",
+        "cloudsubscribex.library.media_resolve",
+        "plugins.v3/cloudsubscribex/library/media_resolve.py",
     )
     # load_module 的 _ensure_parents 会把 cloudsubscribex.core 的
     # __path__ 绑回 plugins.v3；organize/service.py 自 3.8.0 起 import

@@ -35,7 +35,7 @@ Q6（Howard 2026-12-02 定“CSX 只有下载时重命名，其余重命名都�
   ``tests/test_download_rename_mp_template_3_2_0.py``。
 
 只测 v3 位置（``plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py``、
-``plugins.v3/cloudsubscribex/organize/service.py``），不碰真机、不碰线上文件。
+``plugins.v3/cloudsubscribex/library/service.py``），不碰真机、不碰线上文件。
 """
 
 import os
@@ -68,9 +68,9 @@ install_app_mocks(
     "cloudsubscribex.subscribe.engine.baseline",
     "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.organize", "cloudsubscribex.organize.plan",
-    "cloudsubscribex.organize.recognize",
-    "cloudsubscribex.core.services", "cloudsubscribex.core.services.media_resolve",
+    "cloudsubscribex.library", "cloudsubscribex.library.plan",
+    "cloudsubscribex.library.recognize",
+    "cloudsubscribex.core.services", "cloudsubscribex.library.media_resolve",
 )
 
 # install_app_mocks 会把 cloudsubscribex 包路径绑回 plugins.v3；
@@ -84,7 +84,7 @@ try:
         ("cloudsubscribex.subscribe", "plugins.v3/cloudsubscribex/subscribe"),
         ("cloudsubscribex.subscribe.engine",
          "plugins.v3/cloudsubscribex/subscribe/engine"),
-        ("cloudsubscribex.organize", "plugins.v3/cloudsubscribex/organize"),
+        ("cloudsubscribex.library", "plugins.v3/cloudsubscribex/library"),
         ("cloudsubscribex.utils", "plugins.v3/cloudsubscribex/utils"),
         ("cloudsubscribex.core", "plugins.v3/cloudsubscribex/core"),
         ("cloudsubscribex.core.services",
@@ -116,17 +116,17 @@ TransferOpsMixin = transfer_ops.TransferOpsMixin
 # organize_one 返回的 target 字段就是 mock。先加载真实的 plan /
 # recognize（recognize 的 media_resolve 依赖仍用占位即可）。
 load_module(
-    "cloudsubscribex.organize.plan",
-    "plugins.v3/cloudsubscribex/organize/plan.py",
+    "cloudsubscribex.library.plan",
+    "plugins.v3/cloudsubscribex/library/plan.py",
 )
 load_module(
-    "cloudsubscribex.organize.recognize",
-    "plugins.v3/cloudsubscribex/organize/recognize.py",
+    "cloudsubscribex.library.recognize",
+    "plugins.v3/cloudsubscribex/library/recognize.py",
 )
 
 organize_service = load_module(
-    "cloudsubscribex.organize.service",
-    "plugins.v3/cloudsubscribex/organize/service.py",
+    "cloudsubscribex.library.service",
+    "plugins.v3/cloudsubscribex/library/service.py",
 )
 OrganizeService = organize_service.OrganizeService
 TargetFile = organize_service.TargetFile

@@ -36,9 +36,9 @@ install_app_mocks(
     "cloudsubscribex.subscribe.engine.baseline",
     "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.organize", "cloudsubscribex.organize.plan",
-    "cloudsubscribex.organize.recognize",
-    "cloudsubscribex.core.services", "cloudsubscribex.core.services.media_resolve",
+    "cloudsubscribex.library", "cloudsubscribex.library.plan",
+    "cloudsubscribex.library.recognize",
+    "cloudsubscribex.core.services", "cloudsubscribex.library.media_resolve",
 )
 install_core_delegation()
 
@@ -53,7 +53,7 @@ try:
         ("cloudsubscribex.subscribe", "plugins.v3/cloudsubscribex/subscribe"),
         ("cloudsubscribex.subscribe.engine",
          "plugins.v3/cloudsubscribex/subscribe/engine"),
-        ("cloudsubscribex.organize", "plugins.v3/cloudsubscribex/organize"),
+        ("cloudsubscribex.library", "plugins.v3/cloudsubscribex/library"),
         ("cloudsubscribex.utils", "plugins.v3/cloudsubscribex/utils"),
         ("cloudsubscribex.core", "plugins.v3/cloudsubscribex/core"),
         ("cloudsubscribex.core.services",

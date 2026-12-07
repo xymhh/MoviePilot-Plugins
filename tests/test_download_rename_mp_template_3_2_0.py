@@ -29,7 +29,7 @@ MP 模板原文（只读核对，见 ``~/workspace/moviepilot-core``）：
 
 只测 v3 位置（``plugins.v3/cloudsubscribex/subscribe/engine/naming.py``、
 ``plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py``、
-``plugins.v3/cloudsubscribex/organize/service.py``），不碰真机、不碰线上文件。
+``plugins.v3/cloudsubscribex/library/service.py``），不碰真机、不碰线上文件。
 """
 
 import os
@@ -63,9 +63,9 @@ install_app_mocks(
     "cloudsubscribex.subscribe.engine.baseline",
     "cloudsubscribex.subscribe.engine.utils",
     "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
-    "cloudsubscribex.organize", "cloudsubscribex.organize.plan",
-    "cloudsubscribex.organize.recognize",
-    "cloudsubscribex.core.services", "cloudsubscribex.core.services.media_resolve",
+    "cloudsubscribex.library", "cloudsubscribex.library.plan",
+    "cloudsubscribex.library.recognize",
+    "cloudsubscribex.core.services", "cloudsubscribex.library.media_resolve",
 )
 
 # install_app_mocks 会把 cloudsubscribex 包路径绑回 plugins.v3；
@@ -79,7 +79,7 @@ try:
         ("cloudsubscribex.subscribe", "plugins.v3/cloudsubscribex/subscribe"),
         ("cloudsubscribex.subscribe.engine",
          "plugins.v3/cloudsubscribex/subscribe/engine"),
-        ("cloudsubscribex.organize", "plugins.v3/cloudsubscribex/organize"),
+        ("cloudsubscribex.library", "plugins.v3/cloudsubscribex/library"),
         ("cloudsubscribex.utils", "plugins.v3/cloudsubscribex/utils"),
         ("cloudsubscribex.core", "plugins.v3/cloudsubscribex/core"),
         ("cloudsubscribex.core.services",
@@ -114,12 +114,12 @@ transfer_ops = load_module(
 TransferOpsMixin = transfer_ops.TransferOpsMixin
 
 load_module(
-    "cloudsubscribex.organize.plan",
-    "plugins.v3/cloudsubscribex/organize/plan.py",
+    "cloudsubscribex.library.plan",
+    "plugins.v3/cloudsubscribex/library/plan.py",
 )
 load_module(
-    "cloudsubscribex.organize.recognize",
-    "plugins.v3/cloudsubscribex/organize/recognize.py",
+    "cloudsubscribex.library.recognize",
+    "plugins.v3/cloudsubscribex/library/recognize.py",
 )
 # ensure_package("cloudsubscribex.core") 与 load_module 的
 # _ensure_parents 会把 core 包 __path__ 绑回 plugins.v3；
@@ -129,14 +129,14 @@ register_package(
     "cloudsubscribex.core", paths=["plugins.v3/cloudsubscribex/core"]
 )
 organize_service = load_module(
-    "cloudsubscribex.organize.service",
-    "plugins.v3/cloudsubscribex/organize/service.py",
+    "cloudsubscribex.library.service",
+    "plugins.v3/cloudsubscribex/library/service.py",
 )
 OrganizeService = organize_service.OrganizeService
 TargetFile = organize_service.TargetFile
 organize_plan = load_module(
-    "cloudsubscribex.organize.plan",
-    "plugins.v3/cloudsubscribex/organize/plan.py",
+    "cloudsubscribex.library.plan",
+    "plugins.v3/cloudsubscribex/library/plan.py",
 )
 OrganizeEntry = organize_plan.OrganizeEntry
 PackagePlan = organize_plan.PackagePlan

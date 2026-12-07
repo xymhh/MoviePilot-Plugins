@@ -280,7 +280,7 @@ class ServiceInitMixin:
             构造失败只记日志，绝不阻塞插件主流程。
             """
             try:
-                from ..organize import OrganizeService
+                from ..library import OrganizeService
 
                 sync_handler = getattr(self, "_sync_handler", None)
                 try:

@@ -340,8 +340,8 @@ _V3_PACKAGE_PATHS = [
     ("cloudsubscribex.handlers", "handlers"),
     ("cloudsubscribex.subscribe.engine", "handlers/sync"),
     ("cloudsubscribex.search", "search"),
-    # 注意：organize / strm 不在这里注册——register_package 会建
-    # AutoMockModule 占位包，`from .organize import ...` 会取到
+    # 注意：library / strm 不在这里注册——register_package 会建
+    # AutoMockModule 占位包，`from .library import ...` 会取到
     # MagicMock 而不是真实包；只靠父包 __path__=v3 让它正常导入。
 ]
 
@@ -811,7 +811,7 @@ class ShellInitTests(unittest.TestCase):
     def test_organize_service_is_real_instance_and_strm_first(self):
         service = self.plugin._organize_service
         self.assertEqual(type(service).__name__, "OrganizeService")
-        self.assertEqual(type(service).__module__, "cloudsubscribex.organize.service")
+        self.assertEqual(type(service).__module__, "cloudsubscribex.library.service")
         # 构造顺序：strm 先、organize 后——organize 拿到的是同一个 STRM 服务。
         self.assertIs(service._strm_service, self.plugin._strm_service)
 

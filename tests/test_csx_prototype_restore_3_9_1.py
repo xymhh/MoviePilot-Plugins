@@ -156,7 +156,7 @@ UIConfig = _config_module.UIConfig
 is_plugin_config_key = _config_module.is_plugin_config_key
 
 # 真实 organize 模块：service 的 recognize 依赖重（app.schemas.types +
-# core.services.media_resolve），只打桩这一个兄弟模块；plan / service /
+# library.media_resolve），只打桩这一个兄弟模块；plan / service /
 # utils.organize_plan / core.config_normalize 全部真实加载。
 # 注意加载顺序：utils.organize_plan 必须先于 plan（plan 从它 import，
 # 后加载会重建模块、类 identity 与 service 持有的不一致）。
@@ -170,11 +170,11 @@ organize_plan_module = _load(
 )
 plan_module = _load(
     f"{_PKG}.organize.plan",
-    "plugins.v3/cloudsubscribex/organize/plan.py",
+    "plugins.v3/cloudsubscribex/library/plan.py",
 )
 service_module = _load(
     f"{_PKG}.organize.service",
-    "plugins.v3/cloudsubscribex/organize/service.py",
+    "plugins.v3/cloudsubscribex/library/service.py",
 )
 QUARANTINE_DIR = plan_module.QUARANTINE_DIR
 filter_quarantined = plan_module.filter_quarantined
