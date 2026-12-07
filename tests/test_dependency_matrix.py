@@ -1,0 +1,290 @@
+"""架构门禁（P2）：插件包级依赖矩阵。
+
+用 AST 静态扫描 ``plugins.v3/cloudsubscribex`` 各包之间的 import，
+冻结当前的依赖图：新增一条包级边就失败——回边必须先拆、再把白名单
+一起改掉，不能悄悄长回来。
+
+白名单以 P2 第 3 步收尾提交 bd984588 的实测图为准（81 条边）：
+- 已拆的三条回边不在白名单里：library→subscribe、
+  transfer_engine→subscribe、core→search；
+- 新增的两条正向边在白名单里：transfer_engine→library、
+  library→domain（应用层依赖纯 domain 层，是分层方向本身）。
+硬规则（白名单之外再单独锁死，报错信息更直接）：
+- domain/ 只 import 标准库与 app.log：不碰 cloudsubscribex.*，
+  不碰 app.* 的其他模块（app.log 只是日志，domain/search.py 在用）；
+- library/、transfer_engine/ 不得 import subscribe/（P2 第 3 步的成果）；
+- 强连通分量不得超过 13 个包，且 search 不得在环里（P2 第 3 步后
+  search 已脱离；其余 13 包的环见 docs/plan 里的 P2 文档）。
+
+注意：扫描只认静态 import（import / from import），不认字符串
+import_module 与懒加载里的动态导入；白名单是上限——删边不报错，
+加边才报错。
+"""
+
+import ast
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
+
+# P2 第 3 步收尾（bd984588）实测的 81 条包级边。加边前必须先拆环、
+# 更新本文档与 docs/plan 里的 P2 架构文档，再改这张表。
+ALLOWED_EDGES = {
+    ("__root__", "bootstrap"),
+    ("__root__", "checkin"),
+    ("__root__", "core"),
+    ("__root__", "driver"),
+    ("__root__", "emby"),
+    ("__root__", "handlers"),
+    ("__root__", "notify"),
+    ("__root__", "search_core"),
+    ("__root__", "strm"),
+    ("__root__", "subscribe"),
+    ("__root__", "tg"),
+    ("__root__", "utils"),
+    ("__root__", "version"),
+    ("bootstrap", "checkin"),
+    ("bootstrap", "core"),
+    ("bootstrap", "downloader"),
+    ("bootstrap", "driver"),
+    ("bootstrap", "emby"),
+    ("bootstrap", "library"),
+    ("bootstrap", "notify"),
+    ("bootstrap", "search_core"),
+    ("bootstrap", "strm"),
+    ("bootstrap", "tg"),
+    ("bootstrap", "transfer_engine"),
+    ("bootstrap", "utils"),
+    ("checkin", "core"),
+    ("checkin", "drive"),
+    ("checkin", "notify"),
+    ("checkin", "search_core"),
+    ("core", "checkin"),
+    ("core", "domain"),
+    ("core", "downloader"),
+    ("core", "drive"),
+    ("core", "emby"),
+    ("core", "library"),
+    ("core", "notify"),
+    ("core", "search_core"),
+    ("core", "telemetry"),
+    ("core", "tg"),
+    ("core", "utils"),
+    ("core", "version"),
+    ("downloader", "core"),
+    ("drive", "core"),
+    ("drive", "downloader"),
+    ("drive", "driver"),
+    ("drive", "strm"),
+    ("drive", "telemetry"),
+    ("drive", "upload"),
+    ("drive", "utils"),
+    ("driver", "telemetry"),
+    ("emby", "core"),
+    ("handlers", "notify"),
+    ("handlers", "search_core"),
+    ("handlers", "subscribe"),
+    ("library", "core"),
+    ("library", "domain"),
+    ("library", "drive"),
+    ("library", "utils"),
+    ("search", "search_core"),
+    ("search_core", "domain"),
+    ("search_core", "utils"),
+    ("strm", "subscribe"),
+    ("strm", "utils"),
+    ("subscribe", "core"),
+    ("subscribe", "domain"),
+    ("subscribe", "drive"),
+    ("subscribe", "handlers"),
+    ("subscribe", "library"),
+    ("subscribe", "search_core"),
+    ("subscribe", "telemetry"),
+    ("subscribe", "tg"),
+    ("subscribe", "transfer_engine"),
+    ("subscribe", "utils"),
+    ("tg", "core"),
+    ("tg", "search_core"),
+    ("transfer_engine", "core"),
+    ("transfer_engine", "downloader"),
+    ("transfer_engine", "drive"),
+    ("transfer_engine", "library"),
+    ("utils", "core"),
+    ("utils", "search_core"),
+}
+
+
+def _top_level() -> set[str]:
+    return {
+        entry.name[:-3] if entry.name.endswith(".py") else entry.name
+        for entry in PLUGIN.iterdir()
+        if not entry.name.startswith(".") and entry.name != "__pycache__"
+    }
+
+
+def _pkg_of(path: Path) -> str:
+    parts = list(path.relative_to(PLUGIN).with_suffix("").parts)
+    if parts[-1] == "__init__":
+        parts = parts[:-1]
+    return parts[0] if parts else "__root__"
+
+
+def _modname(path: Path) -> str:
+    parts = list(path.relative_to(PLUGIN).with_suffix("").parts)
+    if parts[-1] == "__init__":
+        parts = parts[:-1]
+    return "cloudsubscribex." + ".".join(parts) if parts else "cloudsubscribex"
+
+
+def _resolve(from_mod, level, cur_pkg):
+    if level == 0:
+        mod = from_mod or ""
+    else:
+        base = cur_pkg.split(".")
+        if level - 1 > len(base):
+            return None
+        prefix = base[:len(base) - (level - 1)] if level > 1 else base
+        mod = ".".join(prefix + [from_mod]) if from_mod else ".".join(prefix)
+    return mod if mod.startswith("cloudsubscribex.") else None
+
+
+def _scan() -> tuple[dict[tuple[str, str], set[str]], dict[str, set[str]]]:
+    """返回（包级边→源文件集合，包→其出边集合）。"""
+    top_level = _top_level()
+    edges: dict[tuple[str, str], set[str]] = {}
+    out: dict[str, set[str]] = {}
+    for path in sorted(PLUGIN.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        src_pkg = _pkg_of(path)
+        src_mod = _modname(path)
+        # __init__.py 自身就是包，相对导入以它为准；普通模块以父包为准。
+        cur_pkg = src_mod if path.name == "__init__.py" else src_mod.rpartition(".")[0]
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                if node.module is None:
+                    # from . import X / from .. import X：X 若是顶层包名则记一条边。
+                    for alias in node.names:
+                        if alias.name in top_level and alias.name != src_pkg:
+                            edges.setdefault((src_pkg, alias.name), set()).add(str(path.relative_to(ROOT)))
+                            out.setdefault(src_pkg, set()).add(alias.name)
+                    continue
+                target = _resolve(node.module, node.level, cur_pkg)
+                if target and target.startswith("cloudsubscribex."):
+                    dst = target.split(".")[1]
+                    if dst != src_pkg:
+                        edges.setdefault((src_pkg, dst), set()).add(str(path.relative_to(ROOT)))
+                        out.setdefault(src_pkg, set()).add(dst)
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.startswith("cloudsubscribex."):
+                        dst = alias.name.split(".")[1]
+                        if dst != src_pkg:
+                            edges.setdefault((src_pkg, dst), set()).add(str(path.relative_to(ROOT)))
+                            out.setdefault(src_pkg, set()).add(dst)
+    return edges, out
+
+
+def _sccs(out: dict[str, set[str]]) -> list[set[str]]:
+    """Tarjan 强连通分量（只返回多于 1 个包的）。"""
+    sys.setrecursionlimit(10000)
+    index_counter = [0]
+    stack: list[str] = []
+    lowlink: dict[str, int] = {}
+    index: dict[str, int] = {}
+    on_stack: dict[str, bool] = {}
+    result: list[set[str]] = []
+
+    def strongconnect(node: str):
+        index[node] = index_counter[0]
+        lowlink[node] = index_counter[0]
+        index_counter[0] += 1
+        stack.append(node)
+        on_stack[node] = True
+        for successor in out.get(node, ()):  # noqa: B905 - 字典 get 带默认
+            if successor not in index:
+                strongconnect(successor)
+                lowlink[node] = min(lowlink[node], lowlink[successor])
+            elif on_stack.get(successor):
+                lowlink[node] = min(lowlink[node], index[successor])
+        if lowlink[node] == index[node]:
+            component = set()
+            while True:
+                member = stack.pop()
+                on_stack[member] = False
+                component.add(member)
+                if member == node:
+                    break
+            if len(component) > 1:
+                result.append(component)
+
+    for node in sorted(out):
+        if node not in index:
+            strongconnect(node)
+    return result
+
+
+def test_dependency_matrix_no_new_edges():
+    edges, _ = _scan()
+    new = sorted(set(edges) - ALLOWED_EDGES)
+    assert not new, (
+        "新增包级依赖边（先拆环、更新本文档与 docs/plan 的 P2 文档，再改白名单）：\n"
+        + "\n".join(
+            f"  {src} -> {dst}（{sorted(edges[(src, dst)])}）" for src, dst in new
+        )
+    )
+
+
+def test_domain_imports_stdlib_only():
+    offenders = []
+    domain = PLUGIN / "domain"
+    for path in sorted(domain.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if mod.startswith("cloudsubscribex") or (
+                    mod.startswith("app") and mod != "app.log"
+                ):
+                    offenders.append(f"{path.relative_to(ROOT)}:{node.lineno} from {mod} import ...")
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.startswith("cloudsubscribex") or (
+                        alias.name.startswith("app") and alias.name != "app.log"
+                    ):
+                        offenders.append(f"{path.relative_to(ROOT)}:{node.lineno} import {alias.name}")
+    assert offenders == [], f"domain/ 不得 import 插件包或 app.*（app.log 除外）：{offenders}"
+
+
+def test_no_library_or_transfer_engine_to_subscribe():
+    edges, _ = _scan()
+    offenders = []
+    for src in ("library", "transfer_engine"):
+        if ("library", "subscribe") in edges or (src, "subscribe") in edges:
+            offenders.append(
+                f"{src} -> subscribe（{sorted(edges[(src, 'subscribe')])}）"
+            )
+    assert offenders == [], f"library/transfer_engine 不得 import subscribe/（P2 第 3 步已拆）：{offenders}"
+
+
+def test_scc_does_not_grow():
+    _, out = _scan()
+    sccs = _sccs(out)
+    assert len(sccs) <= 1, f"强连通分量多于 1 个：{sccs}"
+    if sccs:
+        biggest = max(sccs, key=len)
+        assert len(biggest) <= 13, f"强连通分量扩大到 {len(biggest)} 个包：{sorted(biggest)}"
+        assert "search" not in biggest, f"search 又回到强连通分量里：{sorted(biggest)}"
+
+
+if __name__ == "__main__":
+    import unittest
+
+    unittest.main()
