@@ -68,12 +68,12 @@ class MpOrganizeMixin(OwnerDelegator):
     ) -> Optional[Any]:
         """确定一次整理用的有效 MediaInfo。
 
-        薄适配：唯一实现见 ``subscribe/engine/utils.py`` 的
+        薄适配：唯一实现见 ``library/media_resolve.py`` 的
         ``resolve_effective_mediainfo``（Phase 3a 第 6 项）。
         mediainfo 非空就直接用它；否则用 media 字典拼一个最小
         MediaInfo，拼不出 type 时返回 None。
         """
-        from ..subscribe.engine.utils import resolve_effective_mediainfo
+        from .media_resolve import resolve_effective_mediainfo
 
         return resolve_effective_mediainfo(mediainfo=mediainfo, media=media)
 

@@ -47,8 +47,7 @@ from ..core.episode_parse import parse_season_episode
 from ..core.media import media_identity
 from ..utils import FileMatcher, MediaFileParser
 from ..utils.share_recognize import episode_from_name, rescue_tail_episodes_from_names
-from ..subscribe.engine.baseline import normalize_platform_cache_key
-from ..subscribe.engine.utils import format_episode_ranges
+from ..utils.cache import normalize_platform_cache_key
 
 
 class SyncNamingService(OwnerDelegator):
@@ -416,10 +415,10 @@ class SyncNamingService(OwnerDelegator):
     def _effective_mediainfo(cls, subscribe, mediainfo: MediaInfo) -> MediaInfo:
         """使用订阅卡片的展示信息与平台分类生成整理专用媒体副本。
 
-        薄适配：唯一实现见 ``subscribe/engine/utils.py`` 的
+        薄适配：唯一实现见 ``library/media_resolve.py`` 的
         ``resolve_effective_mediainfo``（Phase 3a 第 6 项）。
         """
-        from ..subscribe.engine.utils import resolve_effective_mediainfo
+        from .media_resolve import resolve_effective_mediainfo
 
         return resolve_effective_mediainfo(
             mediainfo=mediainfo,
@@ -726,8 +725,3 @@ class SyncNamingService(OwnerDelegator):
                 if episode is not None:
                     episodes.add(episode)
         return video_count, episodes
-
-    @staticmethod
-    def _format_episode_ranges(episodes: Set[int]) -> str:
-        """把集数集合压缩为 E01-E03、E05 形式，优先使用平台工具。"""
-        return format_episode_ranges(episodes)

@@ -338,6 +338,29 @@ class TestResolveOrganizeTarget320(unittest.TestCase):
 class TestOrganizeAfterSave320(unittest.TestCase):
     """_organize_after_save：组织名为空或与保存名不一致时回落 MP 整理。"""
 
+    def setUp(self):
+        # 本文件约定 media_resolve 用占位：先行文件若已加载真实模块，
+        # 懒导入会拿到真实现——它对本文件的极简 media（无 media_type）
+        # 返回 None，organize_one 分支就走不到。用占位钉死，tearDown 还原。
+        import types
+
+        self._prev_media_resolve = sys.modules.get(
+            "cloudsubscribex.library.media_resolve"
+        )
+        stub = types.ModuleType("cloudsubscribex.library.media_resolve")
+        stub.resolve_effective_mediainfo = lambda *args, **kwargs: SimpleNamespace(
+            type="tv", title="宝珠", tmdb_id=318349, year=2026, season=1,
+        )
+        sys.modules["cloudsubscribex.library.media_resolve"] = stub
+
+    def tearDown(self):
+        if self._prev_media_resolve is None:
+            sys.modules.pop("cloudsubscribex.library.media_resolve", None)
+        else:
+            sys.modules["cloudsubscribex.library.media_resolve"] = (
+                self._prev_media_resolve
+            )
+
     def test_empty_name_falls_back_to_mp(self):
         """开关开但命名没给组织名：不调 organize_one，走 MP 整理。"""
         service = _FakeOrganizeService()

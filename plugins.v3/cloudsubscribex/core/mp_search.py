@@ -110,8 +110,8 @@ def _make_response(content: bytes, status_code: int = 200,
         return resp
 
 try:
-    from ..search.types import TYPE_NAMES as _TYPE_NAMES
-    from ..search.types import normalize_resource_type as _normalize_resource_type
+    from ..search_core.types import TYPE_NAMES as _TYPE_NAMES
+    from ..search_core.types import normalize_resource_type as _normalize_resource_type
 
     if not isinstance(_TYPE_NAMES, dict):  # 测试桩可能把模块替成 MagicMock
         raise ImportError("TYPE_NAMES 不是 dict")

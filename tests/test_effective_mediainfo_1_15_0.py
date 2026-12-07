@@ -1,6 +1,6 @@
 """1.15.0 Phase 3a 第 6 项：_effective_mediainfo 合一。
 
-唯一实现是 subscribe/engine/utils.py 的 resolve_effective_mediainfo；
+唯一实现是 library/media_resolve.py 的 resolve_effective_mediainfo；
 mp_organize 的 (mediainfo, media) 与 naming 的 (subscribe, mediainfo)
 两个旧方法只是薄适配，签名不变；trigger_mp_organize 一次整理只
 解析一次有效 MediaInfo（目标目录解析复用同一份）。

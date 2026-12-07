@@ -1037,7 +1037,7 @@ class TransferOpsMixin(OwnerDelegator):
                 return "", ""
             return stashed_dir, stashed_name
         try:
-            from ..subscribe.engine.utils import resolve_effective_mediainfo
+            from ..library.media_resolve import resolve_effective_mediainfo
 
             mediainfo = resolve_effective_mediainfo(None, media)
             if mediainfo is None:

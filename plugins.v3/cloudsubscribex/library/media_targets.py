@@ -25,7 +25,7 @@ from sqlalchemy import func, or_
 from ..core import OwnerDelegator
 from ..core.media import media_server_tmdb_filters, tmdb_id_of
 from ..drive.common import positive_int
-from ..subscribe.engine.utils import normalize_season
+from ..domain.matching import normalize_season
 
 try:
     from ..core.media_scope import is_ignored_media_path
