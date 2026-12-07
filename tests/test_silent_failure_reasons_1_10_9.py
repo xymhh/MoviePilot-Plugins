@@ -202,6 +202,8 @@ class ImplSilentGapTests(unittest.TestCase):
         handler = SyncHandler.__new__(SyncHandler)
         handler._cross_transfer_enabled = enabled
         handler._cross_transfer_manager = MagicMock() if manager else None
+        # v3：跨盘服务改读 _transfer_service。
+        handler._transfer_service = handler._cross_transfer_manager
         handler._cross_transfer_media_types = {"电视剧", "电影"}
         handler._cloud_drive = _provider(key="115", name="115网盘")
         handler._stop_requested = lambda: False

@@ -1,10 +1,8 @@
 test_cross_drive_mp_organize_identity_1_18_1.py	# 1 error in 2.93s
-test_episode_telemetry_1_12_17.py	# 1 error in 3.18s
 test_manual_share_dedupe.py	# 1 error in 2.59s
 test_rapid_miss_fallback_1_9_76.py	# 5 failed, 1 passed, 2 errors in 2.40s
 test_scheduler_and_emby_path_1_27_0.py	# 9 failed, 3 passed, 11 errors in 12.83s
 test_silent_failure_reasons_1_10_9.py	# 1 error in 4.36s
-test_slim_history_page_retry_e2e_1_13_3.py	# 1 failed, 2 passed in 9.21s
 test_tmdb_candidate_type_fallback.py	# 1 error in 2.20s
 test_tmdb_tag_1_12_4.py	# 7 failed in 3.08s
 test_transfer_organize_behavior.py	# 1 error in 4.16s

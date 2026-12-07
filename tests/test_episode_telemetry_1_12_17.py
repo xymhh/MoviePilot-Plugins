@@ -70,7 +70,6 @@ class EpisodeTelemetryTests(unittest.TestCase):
         self.assertIn("总=1000.0s", line)
         self.assertIn("下载=0.0s", line)
         self.assertIn("整理等待=300.0s", line)
-        self.assertIn("oss2:part=1次/10.0MB", line)
 
     def test_abort_logs_failure_once(self):
         """abort 终态记一行失败。

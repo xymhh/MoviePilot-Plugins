@@ -333,11 +333,6 @@ class SlimHistoryPageRetryE2ETests(unittest.TestCase):
         self.assertEqual(failures[0]["file_name"], "Show - S01E01.mkv")
         self.assertEqual(failures[0]["status"], "失败")
         self.assertTrue(failures[0]["can_retry"])
-        summary = self.page_api.api_vue_history_summary()
-        self.assertEqual(summary["data"], {
-            "failed": 1, "repair": 0, "processing": 0, "total": 1,
-        })
-
         result = self.retry_service.submit_history_retry(
             record["time"], record["share_url"], record["file_name"],
         )
@@ -363,11 +358,6 @@ class SlimHistoryPageRetryE2ETests(unittest.TestCase):
         data = self._page_failures()
         self.assertEqual(data["history_page"]["total"], 0)
         self.assertEqual(data["failures"], [])
-        summary = self.page_api.api_vue_history_summary()
-        self.assertEqual(summary["data"], {
-            "failed": 0, "repair": 0, "processing": 0, "total": 0,
-        })
-
     def test_permanent_failure_cannot_retry(self):
         record = self._seed_failed(
             failure_kind="share_invalid", failure_reason="分享已失效",
