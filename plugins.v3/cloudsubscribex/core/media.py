@@ -23,6 +23,13 @@ from ..domain.media import (
     _present,
     normalize_media_source,
     media_identity,
+    # 以下 4 个是旧调用方从 core.media 转发的符号（本文件内不用，
+    # 删掉会断 core/api/search.py、core/subscribe/service.py 等的 import）；
+    # 写成冗余别名是刻意重导出，ruff 不计 F401。
+    apply_media_identity as apply_media_identity,
+    call_with_supported_kwargs as call_with_supported_kwargs,
+    media_id_of as media_id_of,
+    tmdb_identity_update as tmdb_identity_update,
     legacy_media_ids,
     tmdb_id_of,
     _parameters,
