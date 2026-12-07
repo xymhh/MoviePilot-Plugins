@@ -38,6 +38,7 @@ install_app_mocks(
     "app.helper", "app.helper.mediaserver", "app.helper.browser", "app.application", "app.adapters",
     "app.modules", "app.modules.filemanager",
     "app.modules.filemanager.transhandler", "app.db", "app.db.models",
+    "app.db.models.subscribe",
     "app.db.subscribe_oper", "app.utils", "app.utils.http", "app.utils.string",
 )
 register_module("app.core", package=True)
@@ -100,6 +101,7 @@ register_module(
 register_module(
     "cloudsubscribex.core.media",
     apply_media_identity=MagicMock(),
+    get_subscribe_by_media=MagicMock(),
     legacy_media_ids=MagicMock(),
     media_identity=MagicMock(),
     recognize_media=MagicMock(),
@@ -118,7 +120,14 @@ register_module(
     unique_texts=lambda values: list(dict.fromkeys(values or [])),
     is_anime_media=MagicMock(return_value=False),
 )
-register_module("cloudsubscribex.search_core.scanner", SearchSourceRegistry=MagicMock())
+register_module(
+    "cloudsubscribex.search_core.scanner",
+    SearchSourceRegistry=MagicMock(),
+    # checkin/registry.py 模块级 import 该名字（_collect_checkin_definitions
+    # 迭代其返回值）；占位须补齐，否则单独跑本文件在 core/api/search.py
+    # 的导入链上报 ImportError。
+    get_search_source_definitions=lambda: [],
+)
 register_module(
     "cloudsubscribex.search_core.types",
     PREVIEW_PROVIDER_KEYS=set(),
