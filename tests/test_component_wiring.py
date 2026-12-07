@@ -126,14 +126,17 @@ _service_module = load_module(
 SyncHandler = _service_module.SyncHandler
 OwnerDelegator = sys.modules["cloudsubscribex.core"].OwnerDelegator
 
-SPLIT_MODULES = ("transfer_ops", "media_refresh")
+SPLIT_MODULES = (
+    ("transfer_ops", "cloudsubscribex.transfer_engine.transfer_ops"),
+    ("media_refresh", "cloudsubscribex.subscribe.engine.media_refresh"),
+)
 
 
 def _split_classes():
     """拆分出来的职责类：模块必须是真实加载的（不是占位包）。"""
     classes = []
-    for name in SPLIT_MODULES:
-        module = sys.modules[f"cloudsubscribex.subscribe.engine.{name}"]
+    for name, module_path in SPLIT_MODULES:
+        module = sys.modules[module_path]
         if isinstance(module, AutoMockModule):
             raise AssertionError(f"{name} 被占位包顶替，装配测试失去意义")
         classes.append((name, module))

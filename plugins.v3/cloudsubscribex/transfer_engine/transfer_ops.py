@@ -14,12 +14,8 @@ from app.core.config import global_vars
 from app.core.context import MediaInfo
 from app.log import logger
 
-from ..core import (
-    CloudDriveCapability,
-    CloudDriveProvider,
-    CloudFile,
-    OwnerDelegator,
-)
+from ..core.cloud import CloudDriveCapability, CloudDriveProvider, CloudFile
+from ..domain.delegation import OwnerDelegator
 from ..core.error_text import sanitize_error_text
 from ..core.episode_parse import parse_episodes_from_names
 from ..core.share_link import canonicalize_share_url
