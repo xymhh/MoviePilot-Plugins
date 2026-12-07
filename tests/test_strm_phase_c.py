@@ -69,15 +69,15 @@ try:
         spec.loader.exec_module(pkg)
         return pkg
 
-    # 全量进程里先跑的旧测试可能把 subscribe.engine.naming 留成桩模块
+    # 全量进程里先跑的旧测试可能把 library.naming 留成桩模块
     # （AutoMockModule）或 v2 模块；v3 strm_duplicates 加载时
-    # `from .naming import _TMDB_TAG_RE` 会直接取桩上的 MagicMock，
+    # `from ...library.naming import _TMDB_TAG_RE` 会直接取桩上的 MagicMock，
     # 分组键算不出、兄弟清理静默跳过。这里先把非 v3 的 naming 驱逐，
     # 让真实 v3 模块加载（已绑定的旧引用不受影响）。
-    _naming = sys.modules.get("cloudsubscribex.subscribe.engine.naming")
+    _naming = sys.modules.get("cloudsubscribex.library.naming")
     if _naming is not None and "plugins.v3" not in str(
             getattr(_naming, "__file__", "")):
-        sys.modules.pop("cloudsubscribex.subscribe.engine.naming", None)
+        sys.modules.pop("cloudsubscribex.library.naming", None)
 
     _UTILS_STRM = load_module(
         "cloudsubscribex.utils.strm", "plugins.v3/cloudsubscribex/utils/strm.py")

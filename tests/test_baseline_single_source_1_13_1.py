@@ -166,8 +166,8 @@ rule_scoring_module = load_module(
 UpgradeRuleScoringService = rule_scoring_module.UpgradeRuleScoringService
 
 naming_module = load_module(
-    "cloudsubscribex.subscribe.engine.naming",
-    "plugins.v3/cloudsubscribex/subscribe/engine/naming.py",
+    "cloudsubscribex.library.naming",
+    "plugins.v3/cloudsubscribex/library/naming.py",
 )
 SyncNamingService = naming_module.SyncNamingService
 

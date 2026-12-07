@@ -144,8 +144,8 @@ rule_scoring_module = load_module(
 
 # 加载 naming（被 _find_cloud_movie_file / _platform_target 依赖）
 naming_module = load_module(
-    "cloudsubscribex.subscribe.engine.naming",
-    "plugins.v3/cloudsubscribex/subscribe/engine/naming.py",
+    "cloudsubscribex.library.naming",
+    "plugins.v3/cloudsubscribex/library/naming.py",
 )
 
 

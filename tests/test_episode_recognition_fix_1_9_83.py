@@ -5,7 +5,7 @@
 同时 TMDB 日期错位把库里已有的 E05 判为未播出、从订阅 note 剔除。
 
 A: `utils/share_recognize.py` 暴露同源解析 `episode_from_name`；
-   `subscribe/engine/naming.py` 在部分文件认不出时补判（不再只在整批无集号时兜底）。
+   `library/naming.py` 在部分文件认不出时补判（不再只在整批无集号时兜底）。
 
 B: `subscribe/engine/television.py` 媒体库已存在的集不再按 TMDB 日期判未播出。
 """
@@ -84,10 +84,10 @@ class TestEpisodeFromNameA(unittest.TestCase):
 
 class TestASummarizeWiring(unittest.TestCase):
     def setUp(self):
-        self.source = read("subscribe/engine/naming.py")
+        self.source = read("library/naming.py")
 
     def test_imports_episode_from_name(self):
-        self.assertIn("from ...utils.share_recognize import episode_from_name", self.source)
+        self.assertIn("from ..utils.share_recognize import episode_from_name", self.source)
 
     def test_partial_unresolved_is_recovered(self):
         """关键：episodes 非空时也要补判 unresolved（原来的 if not episodes 只在整批无集号时兜底）。"""
@@ -142,7 +142,7 @@ class TestRealMethodBody(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.sr = load_share_recognize()
-        source = read("subscribe/engine/naming.py")
+        source = read("library/naming.py")
         tree = ast.parse(source)
         fn = next(
             node for node in ast.walk(tree)

@@ -110,8 +110,8 @@ load_module(
 
 # 加载被测模块
 naming_module = load_module(
-    "cloudsubscribex.subscribe.engine.naming",
-    "plugins.v3/cloudsubscribex/subscribe/engine/naming.py",
+    "cloudsubscribex.library.naming",
+    "plugins.v3/cloudsubscribex/library/naming.py",
 )
 SyncNamingService = naming_module.SyncNamingService
 

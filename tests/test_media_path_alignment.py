@@ -84,8 +84,8 @@ _ensure("cloudsubscribex.search_core.types").normalize_resource_type = lambda v:
 _ensure("cloudsubscribex.search_core.types").resource_type_from_url = lambda url: "cloud"
 
 history_module = load_module(
-    "cloudsubscribex.subscribe.engine.media_targets",
-    "plugins.v3/cloudsubscribex/subscribe/engine/media_targets.py",
+    "cloudsubscribex.library.media_targets",
+    "plugins.v3/cloudsubscribex/library/media_targets.py",
 )
 HistoryService = history_module.MediaTargetsService
 

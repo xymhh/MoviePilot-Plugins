@@ -9,7 +9,7 @@ fallback 无条目匹配时也直接产出“电视剧”，导致媒体库多�
 2. ``_platform_classified_root`` 的宿主目录不可用兜底分支，在回退产出
    “电视剧”时打 warning 日志（便于线上发现配置未启用类型目录）。
 
-只测 v3 位置（``plugins.v3/cloudsubscribex/subscribe/engine/naming.py``），
+只测 v3 位置（``plugins.v3/cloudsubscribex/library/naming.py``），
 不碰真机、不碰线上目录。
 """
 
@@ -74,8 +74,8 @@ ensure_package(
 
 MediaType = set_media_type(movie="电影", tv="电视剧")
 naming = load_module(
-    "cloudsubscribex.subscribe.engine.naming",
-    "plugins.v3/cloudsubscribex/subscribe/engine/naming.py",
+    "cloudsubscribex.library.naming",
+    "plugins.v3/cloudsubscribex/library/naming.py",
 )
 SyncNamingService = naming.SyncNamingService
 
@@ -117,10 +117,10 @@ class TestNamingTypeFolder320(unittest.TestCase):
         naming.logger = self._original_logger
 
     def test_loads_v3_naming_module(self):
-        """本文件测的是 v3 位置，不是 v2 的 subscribe/engine/naming.py。"""
+        """本文件测的是 v3 位置，不是 v2 的 library/naming.py。"""
         self.assertTrue(
             str(getattr(naming, "__file__", "")).replace(os.sep, "/").endswith(
-                "plugins.v3/cloudsubscribex/subscribe/engine/naming.py"
+                "plugins.v3/cloudsubscribex/library/naming.py"
             ),
             getattr(naming, "__file__", ""),
         )

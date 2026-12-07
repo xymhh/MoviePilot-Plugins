@@ -311,12 +311,12 @@ def _load_v3_plugin_module():
         "plugins.v3/cloudsubscribex/core/media.py",
     )
     # 全量进程里先跑的旧测试可能把 handlers.sync.naming 留成桩模块；
-    # v3 naming 加载时 `from .naming import _TMDB_TAG_RE` 会取到
+    # v3 naming 加载时 `from ...library.naming import _TMDB_TAG_RE` 会取到
     # MagicMock。这里先把非 v3 的 naming 驱逐，让真实 v3 模块加载。
-    _naming = sys.modules.get("cloudsubscribex.subscribe.engine.naming")
+    _naming = sys.modules.get("cloudsubscribex.library.naming")
     if _naming is not None and "plugins.v3" not in str(
             getattr(_naming, "__file__", "")):
-        sys.modules.pop("cloudsubscribex.subscribe.engine.naming", None)
+        sys.modules.pop("cloudsubscribex.library.naming", None)
     # 同理：先跑的测试（如 test_config_whitelist_1_12_20）可能已把 v2 的
     # core/config.py 留在 sys.modules；壳顶层 `from .core.config import ...`
     # 会直接复用它（新键缺失、strm 默认值是旧的），必须先驱逐 v2 配置。

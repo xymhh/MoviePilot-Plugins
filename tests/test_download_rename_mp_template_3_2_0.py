@@ -27,7 +27,7 @@ MP 模板原文（只读核对，见 ``~/workspace/moviepilot-core``）：
 例是否含“ - 第 X 集”后缀、目录段是否带 ``{tmdb-...}``）以线上 MP 配
 置为准，不在本文件里断言。
 
-只测 v3 位置（``plugins.v3/cloudsubscribex/subscribe/engine/naming.py``、
+只测 v3 位置（``plugins.v3/cloudsubscribex/library/naming.py``、
 ``plugins.v3/cloudsubscribex/transfer_engine/transfer_ops.py``、
 ``plugins.v3/cloudsubscribex/library/service.py``），不碰真机、不碰线上文件。
 """
@@ -102,8 +102,8 @@ ensure_package(
 
 MediaType = set_media_type(movie="电影", tv="电视剧")
 naming = load_module(
-    "cloudsubscribex.subscribe.engine.naming",
-    "plugins.v3/cloudsubscribex/subscribe/engine/naming.py",
+    "cloudsubscribex.library.naming",
+    "plugins.v3/cloudsubscribex/library/naming.py",
 )
 SyncNamingService = naming.SyncNamingService
 

@@ -69,10 +69,10 @@ try:
         spec.loader.exec_module(pkg)
         return pkg
 
-    _naming = sys.modules.get("cloudsubscribex.subscribe.engine.naming")
+    _naming = sys.modules.get("cloudsubscribex.library.naming")
     if _naming is not None and "plugins.v3" not in str(
             getattr(_naming, "__file__", "")):
-        sys.modules.pop("cloudsubscribex.subscribe.engine.naming", None)
+        sys.modules.pop("cloudsubscribex.library.naming", None)
 
     load_module(
         "cloudsubscribex.utils.strm", "plugins.v3/cloudsubscribex/utils/strm.py")

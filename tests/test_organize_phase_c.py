@@ -59,7 +59,7 @@ def _load_organize_modules():
     # 注意：app.core.metainfo 在仓库里没有真实模块（MP 运行时才有），
     # 打桩是唯一办法；但 cloudsubscribex.core.media 有真实 v3 模块，
     # 必须加载真实文件——打裸桩会遮住 media_identity，让后加载的
-    # subscribe/engine/naming.py 导入失败（strm 用例因此挂掉）。
+    # library/naming.py 导入失败（strm 用例因此挂掉）。
     register_module("app.core.metainfo", MetaInfo=_FakeMetaInfo)
     load_module(
         "cloudsubscribex.core.media",

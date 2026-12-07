@@ -12,7 +12,7 @@ from app.db.subscribe_oper import SubscribeOper
 from app.log import logger
 from app.schemas.types import MediaType
 
-from .mp_organize import PLUGIN_TRIGGER_DOWNLOADER
+from ...library.mp_organize import PLUGIN_TRIGGER_DOWNLOADER
 from .postprocess_types import PostprocessBatchContext
 from .utils import extract_ed2k_filename, normalize_season
 from ...core import CloudDriveCapability, OwnerDelegator

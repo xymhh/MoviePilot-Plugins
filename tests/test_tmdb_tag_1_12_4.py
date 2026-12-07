@@ -45,8 +45,8 @@ ensure_package("cloudsubscribex.core").CloudFile = MagicMock()
 
 MediaType = set_media_type(movie="电影", tv="电视剧")
 naming = load_module(
-    "cloudsubscribex.subscribe.engine.naming",
-    "plugins.v3/cloudsubscribex/subscribe/engine/naming.py",
+    "cloudsubscribex.library.naming",
+    "plugins.v3/cloudsubscribex/library/naming.py",
 )
 SyncNamingService = naming.SyncNamingService
 naming.media_identity = lambda value: (

@@ -41,8 +41,8 @@ from .history_backfill import HistoryBackfillService
 from .landed import LandedVerifyService
 from .matching import FileMatchingService
 from .media_refresh import MediaRefreshMixin
-from .media_targets import MediaTargetsService
-from .mp_organize import MpOrganizeMixin
+from ...library.media_targets import MediaTargetsService
+from ...library.mp_organize import MpOrganizeMixin
 from .recyclebin_restore import RecyclebinRestoreService
 from .strm_duplicates import StrmDuplicatesService
 from ...transfer_engine.transfer_ops import TransferOpsMixin
@@ -59,7 +59,7 @@ from ...transfer_engine.transfer_ops import (  # noqa: F401  (兼容再导出)
 )
 from .metadata import SyncMetadataService
 from .movie import MovieSyncProcessor
-from .naming import SyncNamingService
+from ...library.naming import SyncNamingService
 from .notify import SyncNotificationService
 from .platform_history import PlatformHistoryService
 from .postprocess import PostprocessService

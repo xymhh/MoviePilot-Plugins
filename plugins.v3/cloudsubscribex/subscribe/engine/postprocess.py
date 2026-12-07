@@ -15,7 +15,8 @@ from .postprocess_types import (  # noqa: F401 - 兼容旧导入
 from .postprocess_magnet import PostprocessMagnetMixin
 from .postprocess_organize import PostprocessOrganizeMixin
 from .postprocess_terminal import PostprocessTerminalMixin
-from .utils import extract_ed2k_filename
+from ...library.mp_organize import PLUGIN_TRIGGER_DOWNLOADER
+from .utils import extract_ed2k_filename, normalize_season
 from ...core import CloudDriveCapability, OwnerDelegator
 from ...core.failure import apply_failure, failure_retryable_of
 from ...search_core.subs_filter import anime_file_candidates

@@ -11,7 +11,7 @@ get_no_exists_info 按 tmdb id + 季问 Emby，是 MP 自己的按集查库
 前先问 MP，查到已存在就返回 already_in_library、不触发、不记
 失败、不重试；查不出来（身份缺失/解析不出/宿主异常）就放行整理。
 
-覆盖 subscribe/engine/mp_organize.py 的 _episode_exists_in_library_via_mp
+覆盖 library/mp_organize.py 的 _episode_exists_in_library_via_mp
 与 trigger_mp_organize 的已入库分支，以及 subscribe/engine/transfer_ops.py
 跨盘调用方对 already_in_library 的处理（只断言原因分流，不跑
 整条跨盘流程）。
@@ -168,8 +168,8 @@ def _install_stubs():
 _install_stubs()
 
 mp_organize = load_module(
-    "cloudsubscribex.subscribe.engine.mp_organize",
-    "plugins.v3/cloudsubscribex/subscribe/engine/mp_organize.py",
+    "cloudsubscribex.library.mp_organize",
+    "plugins.v3/cloudsubscribex/library/mp_organize.py",
 )
 MpOrganizeMixin = mp_organize.MpOrganizeMixin
 

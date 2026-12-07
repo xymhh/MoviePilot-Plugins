@@ -82,12 +82,12 @@ _ensure("cloudsubscribex.search_core.types").resource_type_from_url = lambda url
 
 # 别重载已加载的模块（会分叉模块对象）；只在未加载时加载。
 _media_targets_module = sys.modules.get(
-    "cloudsubscribex.subscribe.engine.media_targets"
+    "cloudsubscribex.library.media_targets"
 )
 if _media_targets_module is None:
     _media_targets_module = load_module(
-        "cloudsubscribex.subscribe.engine.media_targets",
-        "plugins.v3/cloudsubscribex/subscribe/engine/media_targets.py",
+        "cloudsubscribex.library.media_targets",
+        "plugins.v3/cloudsubscribex/library/media_targets.py",
     )
 MediaTargetsService = _media_targets_module.MediaTargetsService
 

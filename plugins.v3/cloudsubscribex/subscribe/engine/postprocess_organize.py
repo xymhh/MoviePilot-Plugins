@@ -14,7 +14,7 @@ from app.log import logger
 from app.schemas.types import MediaType
 
 from .postprocess_types import PostprocessBatchContext
-from .mp_organize import PLUGIN_TRIGGER_DOWNLOADER
+from ...library.mp_organize import PLUGIN_TRIGGER_DOWNLOADER
 from .utils import extract_ed2k_filename, normalize_season
 from ...core import CloudDriveCapability, OwnerDelegator
 from ...core.failure import apply_failure, failure_retryable_of

@@ -863,8 +863,8 @@ def _install_trigger_stubs():
 _install_trigger_stubs()
 
 mp_organize_module = load_module(
-    "cloudsubscribex.subscribe.engine.mp_organize",
-    "plugins.v3/cloudsubscribex/subscribe/engine/mp_organize.py",
+    "cloudsubscribex.library.mp_organize",
+    "plugins.v3/cloudsubscribex/library/mp_organize.py",
 )
 MpOrganizeMixin = mp_organize_module.MpOrganizeMixin
 PLUGIN_TRIGGER_DOWNLOADER = mp_organize_module.PLUGIN_TRIGGER_DOWNLOADER

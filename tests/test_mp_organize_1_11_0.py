@@ -163,8 +163,8 @@ def _install_stubs():
 
 
 mp_organize = load_module(
-    "cloudsubscribex.subscribe.engine.mp_organize",
-    "plugins.v3/cloudsubscribex/subscribe/engine/mp_organize.py",
+    "cloudsubscribex.library.mp_organize",
+    "plugins.v3/cloudsubscribex/library/mp_organize.py",
 )
 MpOrganizeMixin = mp_organize.MpOrganizeMixin
 

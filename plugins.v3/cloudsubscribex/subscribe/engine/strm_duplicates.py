@@ -83,7 +83,7 @@ from ...core.episode_parse import (
 )
 from ...utils.strm import DEFAULT_VIDEO_EXTENSIONS
 from ...utils.strm_deletion_suppression import suppress_deleted_strm_path
-from .naming import _TMDB_TAG_RE
+from ...library.naming import _TMDB_TAG_RE
 
 #: .strm 内容是单行 URL；redirect 形带 pickcode，分享形带 id。
 #: file_name 参数是视频在网盘里的准确文件名（URL 编码后）。
