@@ -15,7 +15,7 @@ from app.db.subscribe_oper import SubscribeOper
 from app.schemas.types import MediaType
 
 from ...core.media import legacy_media_ids, list_subscribes_by_tmdb_id, tmdb_id_of
-from ...search.magnet import extract_magnet_hash
+from ...search_core.magnet import extract_magnet_hash
 from .utils import extract_ed2k_filename
 from app.log import logger
 
