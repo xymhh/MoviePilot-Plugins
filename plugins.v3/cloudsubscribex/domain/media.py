@@ -13,7 +13,7 @@ v2 以 ``tmdbid``、``doubanid`` 等独立字段传递媒体身份，v3 则统�
 from __future__ import annotations
 
 import inspect
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 TMDB_SOURCE = "themoviedb"
 

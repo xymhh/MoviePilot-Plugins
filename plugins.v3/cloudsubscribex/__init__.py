@@ -113,7 +113,7 @@ from .core.downloader_view import (
 from .core.subscribe import AutoSubscribeService
 from .handlers import SearchHandler, SyncHandler, SubscribeHandler, WebhookHandler
 from .search_core.scanner import SearchSourceRegistry
-from .search_core.types import ensure_magnet_for_cloud_policy
+from .search_core.types import ensure_magnet_for_cloud_policy as ensure_magnet_for_cloud_policy
 from . import subscribe  # noqa: F401 - 导入即注册自动订阅渠道
 from .utils import (
     FileMatcher as FileMatcher,
@@ -2124,7 +2124,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
     def _init_subscribe_handler(self):
         self._subscribe_handler = SubscribeHandler(plugin=self)
 
-    def _cloud_upgrade_predicate(self, subscribe) -> bool:
+    def _cloud_upgrade_predicate(self, subscribe_info) -> bool:
         """洗版判断谓词：传给 SearchHandler（P2 第 1 步注入点）。
 
         判断逻辑在服务层 is_cloud_upgrade_subscribe；调用时读插件当前
@@ -2133,7 +2133,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
         return is_cloud_upgrade_subscribe(
             getattr(self, "_enable_cloud_upgrade", False),
             getattr(self, "_upgrade_subscribe_ids", []),
-            subscribe,
+            subscribe_info,
         )
 
     def _init_handlers(self):

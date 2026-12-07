@@ -24,7 +24,6 @@ from threading import Event as ThreadEvent, RLock, local
 from concurrent.futures import ThreadPoolExecutor
 
 import pytz
-from app.core.config import settings
 
 from ..core.config import is_plugin_config_key
 from ..core.config_normalize import (
@@ -531,7 +530,6 @@ class ConfigApplyMixin:
             self._ensure_downloader_entry()
 
     def _apply_sync_config(self, settings: PluginSettings) -> None:
-            from ..core.aria2 import configure_aria2, resolve_data_dir
             from ..utils.file_matcher import FileMatcher
             from ..utils.file_parser import MediaFileParser
             self._transfer_task_batch_size = int(settings.transfer_task_batch_size or 50)

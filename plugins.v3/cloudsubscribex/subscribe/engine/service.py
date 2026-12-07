@@ -72,9 +72,7 @@ from .subtitles import SubtitleService
 from .television import TelevisionSyncProcessor
 from .transfer_details import TransferDetailsService
 from .upgrade import UpgradeService
-from .utils import extract_ed2k_filename, format_episode_ranges
-from ...search_core.magnet import extract_magnet_hash
-from .media_server import MediaServerNotifier, MediaServerResolver
+from .utils import format_episode_ranges
 from ...search_core.service import SearchHandler
 from ...handlers.subscription import SubscribeHandler
 from ...core import (

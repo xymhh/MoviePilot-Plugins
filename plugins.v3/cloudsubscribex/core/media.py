@@ -11,28 +11,22 @@ v2 以 ``tmdbid``、``doubanid`` 等独立字段传递媒体身份，v3 则统�
 
 from __future__ import annotations
 
-import inspect
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional
 from app.log import logger
 
 
 from ..domain.media import (
     TMDB_SOURCE,
-    _SOURCE_ALIASES,
     _SOURCE_ID_FIELDS,
     _LEGACY_ARGUMENTS,
     _read,
     _present,
     normalize_media_source,
     media_identity,
-    apply_media_identity,
     legacy_media_ids,
-    media_id_of,
     tmdb_id_of,
-    tmdb_identity_update,
     _parameters,
     _accepted_kwargs,
-    call_with_supported_kwargs,
 )
 
 def coerce_media_source(value: Any) -> Any:
