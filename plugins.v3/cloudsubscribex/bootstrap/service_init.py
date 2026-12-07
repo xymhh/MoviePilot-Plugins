@@ -132,7 +132,7 @@ class ServiceInitMixin:
             """
             try:
                 from ..downloader import QuarkDownloader
-                from ..transfer import TransferService
+                from ..transfer_engine import TransferService
 
                 downloaders: Dict[str, Any] = {}
                 registry = getattr(self, "_cloud_drive_registry", None)

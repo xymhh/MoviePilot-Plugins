@@ -86,7 +86,7 @@ load_module("cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud
 load_module("cloudsubscribex.core.definitions", "plugins.v3/cloudsubscribex/core/definitions.py")
 
 register_package("cloudsubscribex.core")
-register_mock("cloudsubscribex.transfer.service")
+register_mock("cloudsubscribex.transfer_engine.service")
 
 register_package("cloudsubscribex.utils")
 register_mock("cloudsubscribex.utils.cache", create_platform_ttl_cache=MagicMock())

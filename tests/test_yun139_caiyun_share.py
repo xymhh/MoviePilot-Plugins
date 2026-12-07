@@ -102,7 +102,7 @@ register_module(
     SearchCandidate=dict,
 )
 register_mock("cloudsubscribex.core.media")
-register_mock("cloudsubscribex.transfer.service", HttpFileDownloadService=MagicMock())
+register_mock("cloudsubscribex.transfer_engine.service", HttpFileDownloadService=MagicMock())
 register_mock("cloudsubscribex.search_core.matching", positive_ints=MagicMock())
 register_mock(
     "cloudsubscribex.utils.cache",

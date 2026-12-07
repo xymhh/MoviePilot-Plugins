@@ -63,7 +63,7 @@ def _load_transfer_modules():
         paths=["plugins.v3/cloudsubscribex/downloader"],
     )
     register_package(
-        "cloudsubscribex.transfer",
+        "cloudsubscribex.transfer_engine",
         paths=["plugins.v3/cloudsubscribex/transfer"],
     )
     mods = {}
@@ -97,8 +97,8 @@ def _load_transfer_modules():
         )
     for name in ("hooks", "service"):
         mods[f"transfer_{name}"] = load_module(
-            f"cloudsubscribex.transfer.{name}",
-            f"plugins.v3/cloudsubscribex/transfer/{name}.py",
+            f"cloudsubscribex.transfer_engine.{name}",
+            f"plugins.v3/cloudsubscribex/transfer_engine/{name}.py",
         )
     return mods
 

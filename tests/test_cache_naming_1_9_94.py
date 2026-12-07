@@ -20,7 +20,7 @@ if plugin_dir not in sys.path:
 
 for name, path in (
     ("cloudsubscribex", plugin_dir),
-    ("cloudsubscribex.transfer", os.path.join(plugin_dir, "transfer")),
+    ("cloudsubscribex.transfer_engine", os.path.join(plugin_dir, "transfer_engine")),
     ("cloudsubscribex.downloader", os.path.join(plugin_dir, "downloader")),
 ):
     package = register_module(name, package=True)
@@ -36,8 +36,8 @@ class _SpeedSampler:
 download._SpeedSampler = _SpeedSampler
 
 service = load_module(
-    "cloudsubscribex.transfer.service",
-    "plugins.v3/cloudsubscribex/transfer/service.py",
+    "cloudsubscribex.transfer_engine.service",
+    "plugins.v3/cloudsubscribex/transfer_engine/service.py",
 )
 sanitize = service._sanitize_local_name
 

@@ -1,16 +1,14 @@
-"""跨盘转移包：订阅命中后的转存 / 下载编排（重构阶段 B）。
+"""兼容转接：实现已在 P2 第 2 步搬到 transfer_engine/，本包只留重导出。
 
-- ``service``：``TransferService``——115 内移动 / 来源下载 + 上传
-  到 115 转存目录的编排（任务队列 / 进度 / 取消 / 去重 / 每日额度）。
-- ``hooks``：转存后整理触发——``OrganizeTrigger`` 协议 +
-  ``DebouncedOrganizeTrigger``（防抖 60 秒，默认空操作，阶段 C 绑定
-  真正整理服务）。
-
-本包不走 ``CloudDriveRegistry``：驱动与下载器全部由插件壳构造注入。
+老 import 路径照常用；新代码请直接从 transfer_engine import。
 """
 
-from .hooks import DebouncedOrganizeTrigger, NoOpOrganizeTrigger, OrganizeTrigger
-from .service import TransferService
+from ..transfer_engine import (
+    TransferService,
+    OrganizeTrigger,
+    DebouncedOrganizeTrigger,
+    NoOpOrganizeTrigger,
+)
 
 __all__ = [
     "TransferService",

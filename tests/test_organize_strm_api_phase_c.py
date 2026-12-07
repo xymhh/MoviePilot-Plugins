@@ -334,7 +334,7 @@ _V3_PACKAGE_PATHS = [
     ("cloudsubscribex.core", "core"),
     ("cloudsubscribex.core.api", "core/api"),
     ("cloudsubscribex.core.services", "core/services"),
-    ("cloudsubscribex.transfer", "transfer"),
+    ("cloudsubscribex.transfer_engine", "transfer"),
     ("cloudsubscribex.drive", "drive"),
     ("cloudsubscribex.drive.p115", "drive/p115"),
     ("cloudsubscribex.handlers", "handlers"),

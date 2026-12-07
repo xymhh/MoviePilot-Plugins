@@ -101,7 +101,7 @@ class DriveManagerMagnetFilterTests(unittest.TestCase):
         for name in (
             "cloudsubscribex.core",
             "cloudsubscribex.core.cloud",
-            "cloudsubscribex.transfer.service",
+            "cloudsubscribex.transfer_engine.service",
             "cloudsubscribex.drive",
             "cloudsubscribex.drive.scanner",
             "cloudsubscribex.search_core.types",
@@ -120,7 +120,7 @@ class DriveManagerMagnetFilterTests(unittest.TestCase):
             CloudDriveRegistry=object,
         )
         register_mock(
-            "cloudsubscribex.transfer.service",
+            "cloudsubscribex.transfer_engine.service",
             CrossTransferTaskManager=MagicMock(),
         )
         register_module("cloudsubscribex.drive", package=True)

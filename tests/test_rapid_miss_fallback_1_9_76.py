@@ -10,7 +10,7 @@ import unittest
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
 
-TRANSFER = "plugins.v3/cloudsubscribex/transfer/service.py"
+TRANSFER = "plugins.v3/cloudsubscribex/transfer_engine/service.py"
 INIT = "plugins.v3/cloudsubscribex/__init__.py"
 CLIENT = "plugins.v3/cloudsubscribex/drive/p115/client.py"
 

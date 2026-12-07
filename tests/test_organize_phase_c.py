@@ -77,7 +77,7 @@ def _load_organize_modules():
         paths=["plugins.v3/cloudsubscribex/core/services"],
     )
     register_package(
-        "cloudsubscribex.transfer",
+        "cloudsubscribex.transfer_engine",
         paths=["plugins.v3/cloudsubscribex/transfer"],
     )
     register_package(ORGANIZE_PKG, paths=[ORGANIZE_BASE])
@@ -106,8 +106,8 @@ def _load_organize_modules():
         f"{ORGANIZE_PKG}.service", f"{ORGANIZE_BASE}/service.py"
     )
     mods["hooks"] = load_module(
-        "cloudsubscribex.transfer.hooks",
-        "plugins.v3/cloudsubscribex/transfer/hooks.py",
+        "cloudsubscribex.transfer_engine.hooks",
+        "plugins.v3/cloudsubscribex/transfer_engine/hooks.py",
     )
     # 包 __init__：load_module 会把 __package__ 置成父包（错），这里按包加载。
     path = os.path.join(REPO_ROOT, ORGANIZE_BASE, "__init__.py")

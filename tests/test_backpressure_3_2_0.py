@@ -79,7 +79,7 @@ def _stub_module(name: str, **attrs: object) -> types.ModuleType:
 
 
 _ensure_pkg(_PKG, PLUGIN_DIR)
-_ensure_pkg(f"{_PKG}.transfer", PLUGIN_DIR / "transfer")
+_ensure_pkg(f"{_PKG}.transfer_engine", PLUGIN_DIR / "transfer_engine")
 _ensure_pkg(f"{_PKG}.downloader", PLUGIN_DIR / "downloader")
 _ensure_pkg(f"{_PKG}.core", PLUGIN_DIR / "core")
 _ensure_pkg(f"{_PKG}.core.services", PLUGIN_DIR / "core" / "services")
@@ -116,15 +116,15 @@ _stub_module(
 
 backpressure_module = _load(
     f"{_PKG}.transfer.backpressure",
-    "plugins.v3/cloudsubscribex/transfer/backpressure.py",
+    "plugins.v3/cloudsubscribex/transfer_engine/backpressure.py",
 )
 hooks_module = _load(
     f"{_PKG}.transfer.hooks",
-    "plugins.v3/cloudsubscribex/transfer/hooks.py",
+    "plugins.v3/cloudsubscribex/transfer_engine/hooks.py",
 )
 service_module = _load(
     f"{_PKG}.transfer.service",
-    "plugins.v3/cloudsubscribex/transfer/service.py",
+    "plugins.v3/cloudsubscribex/transfer_engine/service.py",
 )
 
 BackpressureGate = backpressure_module.BackpressureGate

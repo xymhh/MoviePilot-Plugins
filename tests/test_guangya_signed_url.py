@@ -22,7 +22,7 @@ register_module("cloudsubscribex.drive", package=True)
 register_module("cloudsubscribex.drive.guangya", package=True)
 register_module("cloudsubscribex.core.cloud", CloudFile=object)
 register_module(
-    "cloudsubscribex.transfer.service", HttpFileDownloadService=MagicMock()
+    "cloudsubscribex.transfer_engine.service", HttpFileDownloadService=MagicMock()
 )
 register_module(
     "cloudsubscribex.drive.common",

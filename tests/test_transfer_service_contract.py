@@ -21,7 +21,7 @@ if plugin_dir not in sys.path:
 
 for name, path in (
     ("cloudsubscribex", plugin_dir),
-    ("cloudsubscribex.transfer", os.path.join(plugin_dir, "transfer")),
+    ("cloudsubscribex.transfer_engine", os.path.join(plugin_dir, "transfer_engine")),
     ("cloudsubscribex.downloader", os.path.join(plugin_dir, "downloader")),
 ):
     package = register_module(name, package=True)
@@ -34,7 +34,7 @@ class _SpeedSampler:
     def update(self, _done):
         return 0.0
 download._SpeedSampler = _SpeedSampler
-backpressure = register_module("cloudsubscribex.transfer.backpressure")
+backpressure = register_module("cloudsubscribex.transfer_engine.backpressure")
 class BackpressureGate:
     def __init__(self, **_kwargs):
         pass
@@ -45,7 +45,7 @@ class BackpressureGate:
     def snapshot(self):
         return {"paused": False, "pending_nonrapid": 0, "threshold": 0}
 backpressure.BackpressureGate = BackpressureGate
-hooks = register_module("cloudsubscribex.transfer.hooks")
+hooks = register_module("cloudsubscribex.transfer_engine.hooks")
 class DebouncedOrganizeTrigger:
     def __init__(self, _target=None):
         self.paths = []
@@ -56,8 +56,8 @@ class DebouncedOrganizeTrigger:
 hooks.DebouncedOrganizeTrigger = DebouncedOrganizeTrigger
 
 service_module = load_module(
-    "cloudsubscribex.transfer.service",
-    "plugins.v3/cloudsubscribex/transfer/service.py",
+    "cloudsubscribex.transfer_engine.service",
+    "plugins.v3/cloudsubscribex/transfer_engine/service.py",
 )
 TransferService = service_module.TransferService
 

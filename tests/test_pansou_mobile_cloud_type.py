@@ -73,7 +73,7 @@ types_module = load_module(
 # 网盘能力/跨盘任务/驱动扫描器都用真实模块（同进程内其它测试可能已把它们注册成
 # Mock，这里显式按文件加载覆盖，保证能力枚举是真实的）。
 load_module("cloudsubscribex.core.cloud", "plugins.v3/cloudsubscribex/core/cloud.py")
-load_module("cloudsubscribex.transfer.service", "plugins.v3/cloudsubscribex/transfer/service.py")
+load_module("cloudsubscribex.transfer_engine.service", "plugins.v3/cloudsubscribex/transfer_engine/service.py")
 load_module("cloudsubscribex.drive.scanner", "plugins.v3/cloudsubscribex/drive/scanner.py")
 
 # 出站请求捕获

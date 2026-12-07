@@ -57,7 +57,7 @@ load_module(
     "cloudsubscribex.core.cloud",
     "plugins.v3/cloudsubscribex/core/cloud.py",
 )
-register_mock("cloudsubscribex.transfer.service", HttpFileDownloadService=MagicMock())
+register_mock("cloudsubscribex.transfer_engine.service", HttpFileDownloadService=MagicMock())
 
 # ---- drive 包层级与占位依赖 ----
 register_module("cloudsubscribex.drive", package=True)

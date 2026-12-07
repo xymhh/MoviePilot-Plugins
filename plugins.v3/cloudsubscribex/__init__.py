@@ -2041,6 +2041,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
 
 
 
+
     def _notify_organize_finished(self, title: str, text: str) -> None:
         """整理完成通知（新 OrganizeService 的 notify 回调）。
 
