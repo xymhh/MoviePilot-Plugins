@@ -1374,67 +1374,101 @@ class TelevisionFlowMixin:
 
                 # 更新订阅状态
                 self._owner.metadata._set_task_phase(subscribe, "更新订阅进度", 96)
-                if upgrade_scope:
-                    # 洗版结算：不调 check_and_finish_subscribe，订阅保持激活
-                    # 以持续搜索更优资源；只更新进度与单集评分。
-                    if upgrade_episodes and not manual_upgrade and not transient_target:
-                        remaining_lack = self._subscribe_handler.update_subscribe_progress(
-                            subscribe=subscribe,
-                            mediainfo=mediainfo,
-                            success_episodes=sorted(upgrade_episodes),
-                        )
-                        if remaining_lack is not None:
-                            logger.debug(
-                                f"{mediainfo.title_year} S{season:02d} "
-                                f"已更新订阅进度（{len(upgrade_episodes)} 集）"
-                            )
-                        else:
-                            logger.warning(
-                                f"{mediainfo.title_year} S{season:02d} 更新订阅进度失败"
-                            )
-                    if (
-                            new_priority != existing_ep_pri
-                            and not manual_upgrade
-                            and not transient_target
-                    ):
-                        try:
-                            from app.db.subscribe_oper import SubscribeOper
-                            SubscribeOper().update(subscribe.id, {"episode_priority": new_priority})
-                            logger.debug(
-                                f"{mediainfo.title_year} S{season:02d} "
-                                f"已更新 {len(new_priority)} 集评分"
-                            )
-                        except Exception as e:
-                            logger.warning(
-                                f"{mediainfo.title_year} S{season:02d} "
-                                f"更新 episode_priority 失败：{e}"
-                            )
-                    if upgrade_downloaded:
-                        self._owner.metadata._set_task_phase(subscribe, "洗版完成", 100)
-                        logger.info(
-                            f"{mediainfo.title_year} S{season:02d} "
-                            f"洗版转存完成，共升级 {upgrade_downloaded} 集"
-                        )
-                    else:
-                        self._owner.metadata._set_task_phase(subscribe, "无需替换", 100)
-                        logger.info(
-                            f"{mediainfo.title_year} S{season:02d} "
-                            "洗版转存完成，未发现可升级资源"
-                        )
-                else:
-                    # 将媒体路径已存在的集数和本次成功转存的集数合并
-                    all_success_episodes = list(set(success_episodes) | existing_episodes_in_resources)
-                    if all_success_episodes and not transient_target:
-                        remaining_lack = self._subscribe_handler.check_and_finish_subscribe(
-                            subscribe=subscribe,
-                            mediainfo=mediainfo,
-                            success_episodes=all_success_episodes
-                        )
-                        if track_points and remaining_lack == 0 and hasattr(
-                                self._search_handler, "clear_subscription_budgets"
-                        ):
-                            self._search_handler.clear_subscription_budgets(sub_key)
 
+                self._settle_tv_subscribe(
+                    subscribe=subscribe,
+                    mediainfo=mediainfo,
+                    season=season,
+                    upgrade_scope=upgrade_scope,
+                    upgrade_episodes=upgrade_episodes,
+                    manual_upgrade=manual_upgrade,
+                    transient_target=transient_target,
+                    new_priority=new_priority,
+                    existing_ep_pri=existing_ep_pri,
+                    upgrade_downloaded=upgrade_downloaded,
+                    success_episodes=success_episodes,
+                    existing_episodes_in_resources=existing_episodes_in_resources,
+                    track_points=track_points,
+                    sub_key=sub_key
+                )
             except Exception as e:
                 logger.error(f"处理订阅 {subscribe.name} 出错：{str(e)}")
             return transferred_count
+
+    def _settle_tv_subscribe(
+            self,
+            subscribe: Any,
+            mediainfo: Any,
+            season: Any,
+            upgrade_scope: Any,
+            upgrade_episodes: Any,
+            manual_upgrade: Any,
+            transient_target: Any,
+            new_priority: Any,
+            existing_ep_pri: Any,
+            upgrade_downloaded: Any,
+            success_episodes: Any,
+            existing_episodes_in_resources: Any,
+            track_points: Any,
+            sub_key: Any
+    ) -> None:
+        if upgrade_scope:
+            # 洗版结算：不调 check_and_finish_subscribe，订阅保持激活
+            # 以持续搜索更优资源；只更新进度与单集评分。
+            if upgrade_episodes and not manual_upgrade and not transient_target:
+                remaining_lack = self._subscribe_handler.update_subscribe_progress(
+                    subscribe=subscribe,
+                    mediainfo=mediainfo,
+                    success_episodes=sorted(upgrade_episodes),
+                )
+                if remaining_lack is not None:
+                    logger.debug(
+                        f"{mediainfo.title_year} S{season:02d} "
+                        f"已更新订阅进度（{len(upgrade_episodes)} 集）"
+                    )
+                else:
+                    logger.warning(
+                        f"{mediainfo.title_year} S{season:02d} 更新订阅进度失败"
+                    )
+            if (
+                    new_priority != existing_ep_pri
+                    and not manual_upgrade
+                    and not transient_target
+            ):
+                try:
+                    from app.db.subscribe_oper import SubscribeOper
+                    SubscribeOper().update(subscribe.id, {"episode_priority": new_priority})
+                    logger.debug(
+                        f"{mediainfo.title_year} S{season:02d} "
+                        f"已更新 {len(new_priority)} 集评分"
+                    )
+                except Exception as e:
+                    logger.warning(
+                        f"{mediainfo.title_year} S{season:02d} "
+                        f"更新 episode_priority 失败：{e}"
+                    )
+            if upgrade_downloaded:
+                self._owner.metadata._set_task_phase(subscribe, "洗版完成", 100)
+                logger.info(
+                    f"{mediainfo.title_year} S{season:02d} "
+                    f"洗版转存完成，共升级 {upgrade_downloaded} 集"
+                )
+            else:
+                self._owner.metadata._set_task_phase(subscribe, "无需替换", 100)
+                logger.info(
+                    f"{mediainfo.title_year} S{season:02d} "
+                    "洗版转存完成，未发现可升级资源"
+                )
+        else:
+            # 将媒体路径已存在的集数和本次成功转存的集数合并
+            all_success_episodes = list(set(success_episodes) | existing_episodes_in_resources)
+            if all_success_episodes and not transient_target:
+                remaining_lack = self._subscribe_handler.check_and_finish_subscribe(
+                    subscribe=subscribe,
+                    mediainfo=mediainfo,
+                    success_episodes=all_success_episodes
+                )
+                if track_points and remaining_lack == 0 and hasattr(
+                        self._search_handler, "clear_subscription_budgets"
+                ):
+                    self._search_handler.clear_subscription_budgets(sub_key)
