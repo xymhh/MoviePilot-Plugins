@@ -5,9 +5,10 @@ _apply_plugin_config 解析一次，向下传对象。_apply_* 方法与已迁�
 模块必须读 settings.<field>，不得再写 config.get("...") / cfg.get("...")。
 
 覆盖范围（只锁已迁完的部分）：
-- __init__.py 里的 5 个 _apply_* 方法（方法级 AST 扫描）；
+- bootstrap/config_apply.py 里的 5 个 _apply_* 方法（方法级 AST 扫描；
+  P3 第二步后 _apply_* 全迁出，__init__.py 里已无）；
 - bootstrap/config_apply.py、bootstrap/settings.py、
-  core/api/page.py（整文件扫描）。
+  core/api/page.py（整文件扫描，_apply_plugin_config 本体除外）。
 不覆盖（原因见各处注释，改它们要另立项）：
 - __init__.py 的 _apply_plugin_config 本体：它拥有原始 dict
   （normalize / changed_keys diff / 持久化 / 解析一次）；
@@ -29,15 +30,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
 
-APPLY_METHODS_INIT = {
-    "_apply_notification_config",
-    "_apply_base_config",
-    "_apply_sync_config",
-}
+APPLY_METHODS_INIT = set()  # P3 第二步后 __init__.py 里已无 _apply_* 方法，全在 config_apply.py。
 
 APPLY_METHODS_CONFIG_APPLY = {
     "_apply_search_config",
     "_apply_tg_monitor_config",
+    "_apply_notification_config",
+    "_apply_base_config",
+    "_apply_sync_config",
 }
 
 WHOLE_FILES = (
@@ -48,10 +48,21 @@ WHOLE_FILES = (
 
 
 def _string_key_get_calls(tree: ast.AST) -> list[str]:
-    """找出对 config/cfg 用字符串字面量键的 .get 调用。"""
+    """找出对 config/cfg 用字符串字面量键的 .get 调用。
+
+    _apply_plugin_config 本体除外：它拥有原始 dict（normalize /
+    changed_keys diff / 持久化 / 解析一次），见模块 docstring。
+    """
+    # 先标出 _apply_plugin_config 的行范围，落在里面的调用不算。
+    excluded = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "_apply_plugin_config":
+            excluded.update(range(node.lineno, node.end_lineno + 1))
     found = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
+            continue
+        if getattr(node, "lineno", 0) in excluded:
             continue
         func = node.func
         if not isinstance(func, ast.Attribute) or func.attr != "get":
