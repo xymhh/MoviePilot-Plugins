@@ -3,6 +3,10 @@ from typing import Any, Iterable
 from urllib.parse import unquote
 from app.log import logger
 
+# P2 第 0 步：normalize_season 的唯一实现搬到 domain/matching.py，
+# 这里只留兼容转发（调用方仍从 .utils import）。
+from ...domain.matching import normalize_season  # noqa: F401
+
 try:
     from app.domain.episode import format_ranges as platform_format_ranges
 except Exception:
@@ -119,11 +123,3 @@ def format_episode_ranges(episodes: Iterable[Any]) -> str:
         start = previous = number
     ranges.append(f"E{start:02d}" if start == previous else f"E{start:02d}-E{previous:02d}")
     return "、".join(ranges)
-
-
-def normalize_season(value: Any, default: int = 1) -> int:
-    """规范化季号：None 或空字符串回退默认季号；0 表示特别篇 S00。"""
-    try:
-        return max(0, int(default if value is None or value == "" else value))
-    except (TypeError, ValueError):
-        return default

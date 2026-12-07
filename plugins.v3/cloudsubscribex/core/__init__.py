@@ -12,9 +12,10 @@ from .cloud import (
     DirectoryListing,
     DirectoryLookup,
 )
-from .delegation import OwnerDelegator, get_component, resolve_component
+from ..domain.delegation import OwnerDelegator, get_component, resolve_component
 from .scraper import MediaScraper
-from .search import (
+# P2 第 0 步：搜索类型与配置形状已下移到 domain，本包只留重导出。
+from ..domain.search import (
     SEARCH_CIRCUIT_BREAKER,
     SearchCandidate,
     SearchCapability,
@@ -29,7 +30,7 @@ from .search import (
     normalize_search_candidate,
 )
 from .drive_manager import CloudDriveManager
-from .definitions import DriverDefinition, FieldSpec, GroupSpec, SearchSourceDefinition
+from ..domain.definitions import DriverDefinition, FieldSpec, GroupSpec, SearchSourceDefinition
 
 __all__ = [
     "render_template",

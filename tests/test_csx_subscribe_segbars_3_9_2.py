@@ -42,7 +42,7 @@ SEARCH_TAB = os.path.join(TABS_DIR, "SearchTab.vue")
 DOWNLOAD_TAB = os.path.join(TABS_DIR, "DownloadTab.vue")
 CHANNELS_PAGE = os.path.join(CONFIG_DIR, "SearchChannelsPage.vue")
 SEARCH_TYPES_PY = os.path.join(
-    REPO_ROOT, "plugins.v3", "cloudsubscribex", "search", "types.py"
+    REPO_ROOT, "plugins.v3", "cloudsubscribex", "domain", "types.py"
 )
 PLUGIN_CONFIG_PY = os.path.join(
     REPO_ROOT, "plugins.v3", "cloudsubscribex", "core", "config.py"

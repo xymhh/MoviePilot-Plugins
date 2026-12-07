@@ -170,7 +170,7 @@ def _load_runtime_probe():
     core = sys.modules["cloudsubscribex.core"]
     saved_core = {key: core.__dict__.get(key, None) for key in ("OwnerDelegator", "CloudDriveCapability")}
     delegation_spec = importlib.util.spec_from_file_location(
-        "_csx_real_delegation_1_27_1", os.path.join(PLUGIN_ROOT, "core", "delegation.py")
+        "_csx_real_delegation_1_27_1", os.path.join(PLUGIN_ROOT, "domain", "delegation.py")
     )
     delegation = importlib.util.module_from_spec(delegation_spec)
     delegation_spec.loader.exec_module(delegation)

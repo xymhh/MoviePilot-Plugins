@@ -62,6 +62,12 @@ register_package(
     "brwsessx.core",
     paths=[os.path.join(plugins_v2_path, "cloudsubscribex", "core")],
 )
+# P2 第 0 步：core/search.py 已成转接，真实实现在 domain/；
+# 转接用相对导入 ..domain，得先把 brwsessx.domain 指到真实目录。
+register_package(
+    "brwsessx.domain",
+    paths=[os.path.join(plugins_v2_path, "cloudsubscribex", "domain")],
+)
 register_package(
     "brwsessx.utils",
     paths=[os.path.join(plugins_v2_path, "cloudsubscribex", "utils")],

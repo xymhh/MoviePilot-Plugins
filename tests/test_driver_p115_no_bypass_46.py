@@ -400,6 +400,11 @@ class TestBackpressureField(unittest.TestCase):
         p115_pkg = types.ModuleType("csx46test.drive.p115")
         p115_pkg.__path__ = []
         sys.modules["csx46test.drive.p115"] = p115_pkg
+        # P2 第 0 步：core/definitions.py 已成转接层，需注册 domain 包
+        # （转接层做 ``from ..domain.definitions import ...``）。
+        domain_pkg = types.ModuleType("csx46test.domain")
+        domain_pkg.__path__ = [str(PLUGIN_DIR / "domain")]
+        sys.modules["csx46test.domain"] = domain_pkg
 
         def _load(name, path):
             spec = importlib.util.spec_from_file_location(name, str(path))

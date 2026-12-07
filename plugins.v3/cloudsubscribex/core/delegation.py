@@ -1,42 +1,8 @@
-"""组合式职责对象的状态委托。"""
+"""兼容转接：实现已在 P2 第 0 步搬到 domain/delegation.py，本模块只留重导出。
 
+老 import 路径照常用；新代码请直接从 domain.delegation import。
+"""
 
-class OwnerDelegator:
-    """将职责对象未定义的属性读写委托给所属对象。"""
+from ..domain.delegation import OwnerDelegator, get_component, resolve_component
 
-    def __init__(self, owner):
-        object.__setattr__(self, "_owner", owner)
-
-    def __getattr__(self, name):
-        return getattr(self._owner, name)
-
-    def __setattr__(self, name, value):
-        if name == "_owner":
-            object.__setattr__(self, name, value)
-            return
-        setattr(self._owner, name, value)
-
-
-def get_component(owner, component_type, cache_name: str):
-    """按类型创建并缓存职责组件。"""
-    components = owner.__dict__.setdefault(cache_name, {})
-    component = components.get(component_type)
-    if component is None:
-        component = component_type(owner)
-        components[component_type] = component
-    return component
-
-
-def resolve_component(owner, component_types, name: str, cache_name: str):
-    """从职责组件中解析宿主未直接定义的属性。"""
-    for component_type in component_types:
-        # 只认真实类：被测试替身/Mock 顶替的条目 hasattr 恒为 True，
-        # 会抢在真组件前面把调用吞掉（属性改走委托后这个洞必须堵）。
-        if not isinstance(component_type, type):
-            continue
-        if hasattr(component_type, name):
-            component = get_component(owner, component_type, cache_name)
-            return getattr(component, name)
-    raise AttributeError(
-        f"{owner.__class__.__name__!s} object has no attribute {name!r}"
-    )
+__all__ = ["OwnerDelegator", "get_component", "resolve_component"]

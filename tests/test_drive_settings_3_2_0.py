@@ -91,6 +91,11 @@ def _load_definition_module():
     core_pkg = types.ModuleType("csx320test.core")
     core_pkg.__path__ = []
     sys.modules["csx320test.core"] = core_pkg
+    # P2 第 0 步：core/definitions.py 已成转接，真实实现在 domain/；
+    # 转接用相对导入 ..domain，得先把 csx320test.domain 指到真实目录。
+    domain_pkg = types.ModuleType("csx320test.domain")
+    domain_pkg.__path__ = [str(PLUGIN_DIR / "domain")]
+    sys.modules["csx320test.domain"] = domain_pkg
     drive_pkg = types.ModuleType("csx320test.drive")
     drive_pkg.__path__ = []
     sys.modules["csx320test.drive"] = drive_pkg
