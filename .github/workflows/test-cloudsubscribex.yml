@@ -43,7 +43,7 @@ jobs:
           pip install -r plugins.v3/cloudsubscribex/requirements.txt
           # pytz / requests / httpx / apscheduler 由 MoviePilot 运行时提供
           #（插件自身不声明），纯 CI 环境必须显式安装；pytest 作为运行器。
-          pip install pytz requests httpx apscheduler fastapi pytest beautifulsoup4 cryptography
+          pip install pytz requests httpx apscheduler fastapi pytest beautifulsoup4 cryptography oss2
 
       # 一文件一进程：这批用例普遍用 sys.modules 打桩 MoviePilot，同进程
       # 全量跑会互相污染（顺序一变就红）。run_v3_tests.py 逐个文件隔离
