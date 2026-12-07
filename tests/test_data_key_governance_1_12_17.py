@@ -140,6 +140,9 @@ DYNAMIC_PATTERNS = {
     "self._OFFLINE_PENDING_KEY": "pending_offline_strm",
     # checkin/service.py：_SCHEDULE_STATE_KEY == "checkin_schedule_state"
     "self._SCHEDULE_STATE_KEY": "checkin_schedule_state",
+    # subscribe/terminal.py：TerminalQueue 的默认表键
+    "self._pending_key": "pending_offline_strm",
+    "self._terminal_key": "terminal_offline_strm",
 }
 # 唯一允许的裸变量键：旧插件数据迁移逐键搬运（core/legacy_migration.py），
 # 每个键单独 try，失败不牵连其余键（test_legacy_id_migration.py 覆盖）。

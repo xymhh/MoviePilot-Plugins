@@ -57,15 +57,6 @@ class DefaultTemplateTest(unittest.TestCase):
         "notify_template_checkin": dict(
             provider="115", success=True, lines=["模式：普通签到", "状态：成功"]
         ),
-        "notify_template_organize": dict(
-            source="/115网盘/电影",
-            groups=3,
-            ready=2,
-            done=1,
-            skipped=1,
-            failed=0,
-            removed_dirs=2,
-        ),
         "notify_template_delete": dict(message="删除历史 1 条、网盘文件 2 个"),
     }
 

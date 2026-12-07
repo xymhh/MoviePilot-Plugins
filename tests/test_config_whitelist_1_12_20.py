@@ -70,6 +70,8 @@ PARAM_KEYS = (
     "transfer_risk_cooldown",
     "transfer_task_batch_size",
     "cross_transfer_daily_upload_limit_gb",
+    "cross_transfer_upload_partsize_mb",
+    "cross_transfer_backpressure_threshold",
 )
 
 EXPECTED_PARAM_TABLE = {
@@ -82,6 +84,8 @@ EXPECTED_PARAM_TABLE = {
     "transfer_risk_cooldown": {"default": 1800, "kind": "risk"},
     "transfer_task_batch_size": {"default": 50, "kind": "speed"},
     "cross_transfer_daily_upload_limit_gb": {"default": 900, "kind": "risk"},
+    "cross_transfer_upload_partsize_mb": {"default": 64, "kind": "speed"},
+    "cross_transfer_backpressure_threshold": {"default": 2, "kind": "risk"},
 }
 
 
