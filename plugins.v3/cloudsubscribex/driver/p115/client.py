@@ -247,6 +247,7 @@ class P115ClientWithTimeout(P115Client):
         cookies: Any,
         default_timeout: Optional[Dict[str, Any]] = None,
         slow_timeout: Optional[Dict[str, Any]] = None,
+        proxies: Optional[Dict[str, str]] = None,
         **kwargs,
     ):
         """
@@ -259,6 +260,8 @@ class P115ClientWithTimeout(P115Client):
         super().__init__(cookies, **kwargs)
         self._default_timeout = default_timeout
         self._slow_timeout = slow_timeout or default_timeout
+        # 兼容旧栈参数：115 API 直连，代理只在 OSS 数据面（engine/transport）生效。
+        self._legacy_upload_proxies = dict(proxies or {})
 
     def __getattribute__(self, name: str):
         if name.startswith("_") or name in (
