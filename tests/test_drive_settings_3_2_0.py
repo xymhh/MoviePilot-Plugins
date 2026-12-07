@@ -46,6 +46,7 @@ CORE_DEFINITIONS_PATH = PLUGIN_DIR / "core" / "definitions.py"
 CONFIG_PATH = PLUGIN_DIR / "core" / "config.py"
 PLUGIN_INIT_PATH = PLUGIN_DIR / "__init__.py"
 APPLY_PATH = PLUGIN_DIR / "bootstrap" / "config_apply.py"
+SERVICE_INIT_PATH = PLUGIN_DIR / "bootstrap" / "service_init.py"
 
 #: 新键与期望默认值（表单定义与默认配置两处必须一致）。
 NEW_KEY_DEFAULTS = {
@@ -243,7 +244,7 @@ class TestPluginShellWiring(unittest.TestCase):
         self.assertIn("max(1, min(verify_retries, 5))", source)
 
     def test_init_driver_p115_passes_new_keys(self):
-        source = _function_source(PLUGIN_INIT_PATH, "_init_driver_p115")
+        source = _function_source(SERVICE_INIT_PATH, "_init_driver_p115")
         for key in (
             '"upload_engine"',
             '"verify_enabled"',

@@ -742,18 +742,25 @@ class RegistrationAstTests(unittest.TestCase):
             "organize_stop", "organize_history", "organize_cleanup",
             "run_strm_full_scan", "run_strm_increment",
         ]
-        tree = ast.parse((V3_DIR / "__init__.py").read_text(encoding="utf-8"))
         found = {}
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.ClassDef) or node.name != "CloudSubscribeX":
-                continue
-            for item in node.body:
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    decorators = {
-                        d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", "")
-                        for d in item.decorator_list
-                    }
-                    found[item.name] = (decorators, item.args.args[0].arg if item.args.args else None)
+        for class_name, path in (
+            ("CloudSubscribeX", V3_DIR / "__init__.py"),
+            ("ServiceInitMixin", V3_DIR / "bootstrap" / "service_init.py"),
+        ):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ClassDef) or node.name != class_name:
+                    continue
+                for item in node.body:
+                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        decorators = {
+                            d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", "")
+                            for d in item.decorator_list
+                        }
+                        found[item.name] = (
+                            decorators,
+                            item.args.args[0].arg if item.args.args else None,
+                        )
         for name in shell_methods:
             self.assertIn(name, found, f"壳方法 {name} 未定义")
             decorators, first_arg = found[name]
