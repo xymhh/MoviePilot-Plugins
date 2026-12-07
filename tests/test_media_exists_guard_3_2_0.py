@@ -397,7 +397,7 @@ class MediaExistsGuardConfigTests(unittest.TestCase):
         self.assertIn("media_exists_guard_enabled", defaults)
         self.assertIsInstance(defaults["media_exists_guard_enabled"], ast.Constant)
         self.assertIs(defaults["media_exists_guard_enabled"].value, True)
-        init_text = _read(os.path.join(plugin_dir, "__init__.py"))
+        init_text = _read(os.path.join(plugin_dir, "__init__.py")) + _read(os.path.join(plugin_dir, "bootstrap", "config_apply.py"))
         self.assertIn(
             'config.get("media_exists_guard_enabled", True)', init_text
         )

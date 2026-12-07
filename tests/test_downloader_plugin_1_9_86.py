@@ -230,11 +230,11 @@ class TestDownloaderEntryWiring(unittest.TestCase):
         """
         path = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "plugins.v3", "cloudsubscribex", "__init__.py",
+            "plugins.v3", "cloudsubscribex", "bootstrap", "config_apply.py",
         )
         source = open(path, encoding="utf-8").read()
         apply_at = source.index("def _apply_plugin_config")
-        apply_body = source[apply_at:source.index("def _strm_scan_time_budget", apply_at)]
+        apply_body = source[apply_at:]
         self.assertEqual(
             apply_body.count("self._ensure_downloader_entry()"), 3,
             "三个出口（无变化/热更新/全量末尾）各调一次",

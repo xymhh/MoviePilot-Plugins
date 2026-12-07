@@ -259,7 +259,7 @@ class PluginScheduledTaskTests(unittest.TestCase):
         body = registration[registration.index("    def get_service(self)"):]
         body = body[:body.index("    def _maintenance_services(self)")]
         self.assertIn("services.extend(self._maintenance_services())", body)
-        init = (root / "__init__.py").read_text(encoding="utf-8")
+        init = (root / "__init__.py").read_text(encoding="utf-8") + (root / "bootstrap" / "config_apply.py").read_text(encoding="utf-8")
         keys_block = init[init.index("service_config_keys = {"):]
         keys_block = keys_block[:keys_block.index("}")]
         for key in (

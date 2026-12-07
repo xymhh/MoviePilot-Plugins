@@ -45,6 +45,7 @@ DEFINITION_PATH = PLUGIN_DIR / "drive" / "p115" / "definition.py"
 CORE_DEFINITIONS_PATH = PLUGIN_DIR / "core" / "definitions.py"
 CONFIG_PATH = PLUGIN_DIR / "core" / "config.py"
 PLUGIN_INIT_PATH = PLUGIN_DIR / "__init__.py"
+APPLY_PATH = PLUGIN_DIR / "bootstrap" / "config_apply.py"
 
 #: 新键与期望默认值（表单定义与默认配置两处必须一致）。
 NEW_KEY_DEFAULTS = {
@@ -234,7 +235,7 @@ class TestPluginShellWiring(unittest.TestCase):
     """插件壳接线（AST 静态核对，不拉起整个插件模块）。"""
 
     def test_apply_sync_config_reads_new_keys(self):
-        source = _function_source(PLUGIN_INIT_PATH, "_apply_sync_config")
+        source = _function_source(APPLY_PATH, "_apply_sync_config")
         for key in NEW_KEY_DEFAULTS:
             self.assertIn(f'config.get("{key}"', source, key)
         # 归一化：非法引擎回落 auto、校验次数钳制 1–5。
@@ -255,7 +256,7 @@ class TestPluginShellWiring(unittest.TestCase):
         ):
             self.assertIn(key, source, key)
         # 旧客户端的超时接线不动：仍走 _p115_timeout_kwargs。
-        self.assertIn("_p115_timeout_kwargs", Path(PLUGIN_INIT_PATH).read_text(encoding="utf-8"))
+        self.assertIn("_p115_timeout_kwargs", Path(PLUGIN_INIT_PATH).read_text(encoding="utf-8") + Path(APPLY_PATH).read_text(encoding="utf-8"))
 
 
 class TestEngineThreeModes(unittest.TestCase):

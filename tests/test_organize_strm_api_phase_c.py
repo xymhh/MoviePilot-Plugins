@@ -793,7 +793,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_apply_sync_config_defaults_match_ui(self):
         """壳 _apply_sync_config 的 config.get 默认值与 UI 默认值一致（旧坑）。"""
-        shell_path = V3_DIR / "__init__.py"
+        shell_path = V3_DIR / "bootstrap" / "config_apply.py"
         for key, expected in {**NEW_CONFIG_DEFAULTS, **STRM_DEFAULTS}.items():
             found = _config_get_defaults(shell_path, "_apply_sync_config", key)
             self.assertTrue(found, f"_apply_sync_config 未读 {key}")

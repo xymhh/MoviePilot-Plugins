@@ -520,6 +520,11 @@ class StartupWiringTests(unittest.TestCase):
         )
         with open(path, encoding="utf-8") as handle:
             lines = handle.readlines()
+        apply_path = os.path.join(
+            project_root, "plugins.v3", "cloudsubscribex", "bootstrap", "config_apply.py"
+        )
+        with open(apply_path, encoding="utf-8") as handle:
+            lines = lines + handle.readlines()
         mirror = next(
             index for index, line in enumerate(lines)
             if "self._sync_handler.remove_platform_transfer_history_mirror()" in line

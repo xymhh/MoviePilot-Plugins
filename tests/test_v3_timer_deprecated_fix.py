@@ -31,13 +31,13 @@ class TestTimerTimezone(unittest.TestCase):
         self.assertEqual(src.count("_tz_aware_cron("), 7)  # 7 处调用点
 
     def test_checkin_default_staggered(self):
-        src = (PKG / "__init__.py").read_text(encoding="utf-8")
+        src = (PKG / "__init__.py").read_text(encoding="utf-8") + (PKG / "bootstrap" / "config_apply.py").read_text(encoding="utf-8")
         self.assertIn('_checkin_cron: str = "10 8 * * *"', src)
         self.assertIn('config.get("checkin_cron") or "10 8 * * *"', src)
         self.assertIn('_auto_subscribe_cron: str = "0 8 * * *"', src)
 
     def test_explicit_checkin_config_not_overridden(self):
-        src = (PKG / "__init__.py").read_text(encoding="utf-8")
+        src = (PKG / "__init__.py").read_text(encoding="utf-8") + (PKG / "bootstrap" / "config_apply.py").read_text(encoding="utf-8")
         self.assertIn('config.get("checkin_cron") or "10 8 * * *"', src)
 
 
