@@ -429,13 +429,14 @@ class TestProviderWiring(unittest.TestCase):
         self.assertFalse(
             os.path.exists(os.path.join(REPO_ROOT, base, "upload_proxy.py"))
         )
-        # upload_policy 仍有引用者（client.py 用 UPLOAD_DATA_PUT_MIN_INTERVAL），留下来。
-        self.assertTrue(
+        # P1：upload_policy.py 已删除，常量改从 driver/p115/retry 取。
+        self.assertFalse(
             os.path.exists(os.path.join(REPO_ROOT, base, "upload_policy.py"))
         )
         client_source = self._read(f"{base}/client.py")
         self.assertNotIn("P115UploadService", client_source)
         self.assertIn("UPLOAD_DATA_PUT_MIN_INTERVAL", client_source)
+        self.assertIn("driver.p115.retry", client_source)
 
     def test_get_module_still_17_plus_7_downloaders_is_24(self):
         driver = _make_driver()
