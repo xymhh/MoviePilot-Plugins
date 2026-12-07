@@ -157,6 +157,12 @@ PLUGIN_CONFIG_EXTRA_KEYS: frozenset[str] = frozenset({
     "checkin_cron",
     "checkin_retry_count",
     "cookies",
+    "upload_proxy",
+    # 驱动配置与旧版迁移读取的键（driver/p115/__init__.py、core/p115diskx_migration.py）。
+    "cookie",
+    "timeout_enabled",
+    "timeout_default",
+    "timeout_slow",
     "dian115_email",
     "dian115_password",
     "exclude_keywords",
