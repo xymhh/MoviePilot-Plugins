@@ -75,9 +75,10 @@ class _RecordingLogger:
 class StrmDefaultsTest(unittest.TestCase):
     def test_strm_write_side_effects_are_opt_in(self):
         config = get_default_config()
-        self.assertFalse(config["strm_generate_enabled"])
+        # v3 默认：生成/增量默认开，全量校准默认关（避免首装即全盘扫）。
+        self.assertTrue(config["strm_generate_enabled"])
         self.assertFalse(config["strm_full_scan_enabled"])
-        self.assertFalse(config["strm_increment_enabled"])
+        self.assertTrue(config["strm_increment_enabled"])
         self.assertEqual(config["strm_base_url"], "")
 
     def test_default_template_uses_builtin_redirect(self):

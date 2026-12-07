@@ -51,6 +51,13 @@ install_app_mocks("app.chain.media")
 install_app_mocks("app.chain.subscribe")
 install_app_mocks("app.chain.download")
 install_app_mocks("app.chain.message")
+install_app_mocks("app.chain.anilist")
+install_app_mocks("app.chain.recommend")
+install_app_mocks("app.chain.bangumi")
+install_app_mocks("app.chain.douban")
+install_app_mocks("app.chain.tmdb")
+install_app_mocks("app.chain.filter")
+install_app_mocks("app.chain.rss")
 install_app_mocks("app.helper")
 install_app_mocks("app.helper.mediaserver")
 install_app_mocks("app.helper.browser")
@@ -99,6 +106,16 @@ mock_core.CloudDriveCapability = MagicMock()
 
 mock_core_search = types.ModuleType("cloudsubscribex.core.search")
 mock_core_search.SearchQuery = MagicMock()
+mock_core_search.SearchRegistry = MagicMock()
+mock_core_search.SearchCapability = MagicMock()
+mock_core_search.SEARCH_CIRCUIT_BREAKER = MagicMock()
+mock_core_search.SearchCandidate = dict
+mock_core_search.SearchProvider = object
+mock_core_search.format_search_label = lambda value: str(value)
+mock_core_search.format_search_log_prefix = lambda value: str(value)
+mock_core_search.normalize_search_candidate = lambda value: value
+mock_core_search.resolve_component = lambda *a, **k: MagicMock()
+mock_core_search.get_component = lambda *a, **k: MagicMock()
 sys.modules["cloudsubscribex.core.search"] = mock_core_search
 
 # 加载 matching.py

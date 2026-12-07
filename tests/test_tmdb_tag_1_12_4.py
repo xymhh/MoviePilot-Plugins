@@ -110,7 +110,7 @@ class TmdbTagTest(unittest.TestCase):
         self._original_directory_helper = naming.DirectoryHelper
         self._original_trans_handler = naming.TransHandler
         self._original_recommend = naming.FileManagerModule.recommend_name
-        self._original_normalize_season = naming.normalize_season
+        self._original_normalize_season = getattr(naming, "normalize_season", None)
         naming.DirectoryHelper = _FakeDirectoryHelper
         naming.TransHandler = _FakeTransHandler
         # 兜底拼接用的 normalize_season 在本 harness 里是自动 mock，
@@ -126,7 +126,13 @@ class TmdbTagTest(unittest.TestCase):
         naming.DirectoryHelper = self._original_directory_helper
         naming.TransHandler = self._original_trans_handler
         naming.FileManagerModule.recommend_name = self._original_recommend
-        naming.normalize_season = self._original_normalize_season
+        if self._original_normalize_season is None:
+            try:
+                del naming.normalize_season
+            except AttributeError:
+                pass
+        else:
+            naming.normalize_season = self._original_normalize_season
 
     @staticmethod
     def _mediainfo(title, tmdb_id, year, media_type):

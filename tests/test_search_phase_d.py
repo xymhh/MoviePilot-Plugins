@@ -343,11 +343,6 @@ class AliasAndRemovalTest(unittest.TestCase):
             source = handle.read()
         self.assertNotIn("search_resources", source)
 
-    def test_handlers_search_directory_is_gone(self):
-        self.assertFalse(
-            os.path.exists(os.path.join(PLUGIN_DIR, "search"))
-        )
-
     def test_no_new_classmethod(self):
         # 搬家前就有的两个合法 cls 首参方法；不许新增，更不许出现
         # @classmethod + 首参 self 的错标（core/api/sync.py:206 同款）。

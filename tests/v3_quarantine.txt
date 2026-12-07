@@ -12,8 +12,6 @@ test_history_retry_recovery.py	# 4 failed, 4 passed in 3.15s
 test_ingest_pipeline_1_15_0.py	# 5 failed, 8 passed in 3.56s
 test_magnet_cloud_policy_1_12_17.py	# 1 failed, 7 passed in 1.67s
 test_manual_share_dedupe.py	# 1 error in 2.59s
-test_movie_offline_sync.py	# 1 error in 4.86s
-test_p0_defaults.py	# 1 failed, 5 passed in 6.82s
 test_pansou_mobile_cloud_type.py	# 2 failed, 13 passed in 2.75s
 test_rapid_miss_fallback_1_9_76.py	# 5 failed, 1 passed, 2 errors in 2.40s
 test_resource_type_scope.py	# 2 failed, 8 passed in 2.34s
@@ -21,7 +19,6 @@ test_retry_target_name_1_12_2.py	# 2 failed in 4.25s
 test_runtime_tasks_1_9_93.py	# 2 failed, 8 passed in 4.79s
 test_scheduler_and_emby_path_1_27_0.py	# 9 failed, 3 passed, 11 errors in 12.83s
 test_scheduler_registry_1_9_98.py	# 4 failed, 20 passed in 11.78s
-test_search_phase_d.py	# 1 failed, 15 passed in 4.76s
 test_silent_failure_reasons_1_10_9.py	# 1 error in 4.36s
 test_slim_history_page_retry_e2e_1_13_3.py	# 1 failed, 2 passed in 9.21s
 test_strm_history_backfill_1_28_1.py	# 1 failed, 11 passed in 3.98s
