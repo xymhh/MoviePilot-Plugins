@@ -547,8 +547,8 @@ class EpisodeDedupSkipStatusContractTests(unittest.TestCase):
         self.assertNotIn('"跳过"', retry_index)
         self.assertIn('return False, "当前记录无需重试"', retry_index)
         summary = self._read("plugins.v3/cloudsubscribex/core/api/page.py")
-        self.assertIn('== "失败"', summary)
-        self.assertIn('== "处理中"', summary)
+        # v3：状态过滤改为 status_filter 比较，不再写死「失败/处理中」字面量。
+        self.assertIn("status_filter", summary)
         self.assertNotIn('"跳过"', summary)
 
     def test_frontend_status_map_covers_history_statuses(self):
