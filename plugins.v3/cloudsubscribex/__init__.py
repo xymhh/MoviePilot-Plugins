@@ -39,14 +39,13 @@ from .notify.templates import (
     resolve_template as resolve_template,
     upgrade_legacy_templates,
 )
-from .core import (
+from .core.cloud import (
     CloudDriveCapability,
-    CloudDriveManager,
     CloudDriveProvider,
     CloudDriveRegistry,
-    get_component,
-    resolve_component,
 )
+from .core.delegation import get_component, resolve_component
+from .core.drive_manager import CloudDriveManager
 from .core.aria2 import configure_aria2, resolve_data_dir, shutdown_aria2
 from .core.config import (
     CONCURRENCY_AND_COOLDOWN_PARAMS,

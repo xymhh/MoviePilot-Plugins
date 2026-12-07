@@ -14,7 +14,8 @@ import pytz
 from app.core.config import settings
 from app.log import logger
 
-from ..core import OwnerDelegator, render_template, resolve_template
+from ..core.delegation import OwnerDelegator
+from ..notify.templates import render_template, resolve_template
 from ..core.bypass_guard import bypass_guard
 from .registry import get_checkin_definitions
 from ..core.definitions import CheckinDefinition

@@ -76,13 +76,22 @@ register_module(
 register_module("cloudsubscribex.core.cloud", CloudDriveCapability=MagicMock())
 # 1.9.85：core/api/*.py 改为直连子模块（消除 core.api <-> core 的导入环），
 # 测试桩要跟着注册子模块属性，否则 from ..delegation / ..search 取不到符号。
-register_module("cloudsubscribex.core.delegation", OwnerDelegator=OwnerDelegator)
+register_module(
+    "cloudsubscribex.core.delegation",
+    OwnerDelegator=OwnerDelegator,
+    resolve_component=lambda *a, **k: MagicMock(),
+    get_component=lambda *a, **k: MagicMock(),
+)
 register_module(
     "cloudsubscribex.core.search",
     SearchCapability=MagicMock(),
     SearchCapabilityError=type("SearchCapabilityError", (RuntimeError,), {}),
     SEARCH_CIRCUIT_BREAKER=MagicMock(),
     SearchCandidate=dict,
+    SearchQuery=dict,
+    format_search_label=lambda value: str(value),
+    format_search_log_prefix=lambda value: str(value),
+    normalize_search_candidate=lambda value: value,
 )
 register_module(
     "cloudsubscribex.core.api.page",

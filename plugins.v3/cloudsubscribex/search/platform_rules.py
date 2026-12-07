@@ -8,7 +8,7 @@ from app.log import logger
 from app.schemas import MediaInfo, TorrentInfo
 from app.utils.string import StringUtils
 
-from ..core import OwnerDelegator
+from ..core.delegation import OwnerDelegator
 from .matching import positive_ints
 
 

@@ -19,14 +19,14 @@ from app.schemas import MediaInfo
 from app.schemas.types import MediaType
 
 from .platform_rules import PlatformRuleService
-from ..core import (
+from ..core.search import (
     SEARCH_CIRCUIT_BREAKER,
     SearchCapability,
     SearchQuery,
     format_search_label,
     format_search_log_prefix,
-    resolve_component,
 )
+from ..core.delegation import resolve_component
 from ..core.media import tmdb_id_of
 from .dian115 import Dian115SearchService
 from .hdhaven import HDHavenSearchService
