@@ -25,6 +25,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 from test_downloader_plugin_1_9_86 import _plugin  # noqa: E402
 
 EXPECTED_KEYS = {
+    # v3：插件还常驻声明 17 个 115 存储方法（未配 Cookie 也要声明）。
+    "get_parent_item", "rename_file", "create_folder", "get_item",
+    "get_file_item", "download_file", "storage_manage", "upload_file",
+    "snapshot_storage", "storage_usage", "get_folder", "exists",
+    "list_files", "get_file_item_strict", "delete_file",
+    "support_transtype", "any_files",
     "search_torrents",
     "download",
     "list_torrents",

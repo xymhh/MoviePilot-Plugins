@@ -1,11 +1,9 @@
 test_cache_sweep_1_32_0.py	# 1 failed, 16 passed in 1.88s
 test_cross_drive_mp_organize_identity_1_18_1.py	# 1 error in 2.93s
 test_csx_channels_upstream_3_5_2.py	# 1 failed, 15 passed in 1.55s
-test_csx_no_failure_records_3_7_5.py	# 1 failed, 9 passed in 3.74s
 test_csx_settings_upstream_3_5_0.py	# 1 failed, 8 passed in 2.09s
 test_download_organizing_phase_1_12_6.py	# 8 failed, 5 passed in 1.12s
 test_download_upload_phase_1_10_11.py	# 3 failed, 11 passed in 1.18s
-test_downloader_module_1_9_87.py	# 5 failed in 5.32s
 test_episode_dedup.py	# 1 failed, 47 passed, 7 subtests passed in 3.43s
 test_episode_telemetry_1_12_17.py	# 1 error in 3.18s
 test_magnet_cloud_policy_1_12_17.py	# 1 failed, 7 passed in 1.67s

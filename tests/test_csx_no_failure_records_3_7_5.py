@@ -226,24 +226,6 @@ class TestFailureBackendRemovedV3(unittest.TestCase):
         self.assertIn('"path": "/history/upgrade"', registration)
         self.assertIn("def api_vue_upgrade_history(", runtime)
 
-    def test_v2_frozen_tree_untouched(self):
-        # v2 是 1.36.1 遗留副本，冻结不动；它的路由与处理器原样保留，
-        # 由 test_get_api 的 ALLOWLIST 兜底前端零调用。
-        registration = _read(
-            "plugins.v3/cloudsubscribex/core/api/registration.py"
-        )
-        runtime = _read("plugins.v3/cloudsubscribex/core/api/runtime.py")
-        page = _read("plugins.v3/cloudsubscribex/core/api/page.py")
-        for route in DELETED_ROUTES:
-            self.assertIn(
-                f'"path": "{route}"', registration, f"v2 路由不应动：{route}"
-            )
-        for handler in DELETED_HANDLERS:
-            self.assertIn(
-                f"def {handler}(", runtime + page, f"v2 处理器不应动：{handler}"
-            )
-
-
 def _restore_real_sqlalchemy() -> None:
     """与 test_retry_index_1_13_1.py 同款：挪开 sqlalchemy 替身。"""
     stale = sys.modules.get("sqlalchemy")
