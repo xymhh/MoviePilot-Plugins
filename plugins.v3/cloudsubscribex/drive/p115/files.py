@@ -229,8 +229,20 @@ class P115BatchFileMutation:
 
 
 class P115FileService(OwnerDelegator):
+    """115 文件服务；目录/查询/变更优先走 driver-p115 的单一 provider。"""
+
     DIRECTORY_PAGE_SIZE = 1000
     MUTATION_BATCH_SIZE = 1000
+
+    def _driver_provider(self) -> Any:
+        """取新驱动 provider（未就绪时返回 None，调用方回落旧实现）。"""
+        getter = getattr(self, "get_driver_provider", None)
+        if not callable(getter):
+            return None
+        try:
+            return getter()
+        except Exception:  # noqa: BLE001 - 驱动未就绪按缺失去处理
+            return None
 
     def _iter_directory(self, cid: Any, ensure_file: Optional[bool] = None):
         """按页读取一个115目录，并让工具层处理字段标准化和响应校验。"""
@@ -438,11 +450,30 @@ class P115FileService(OwnerDelegator):
 
     def get_pid_by_path(self, path: str, mkdir: bool = True) -> int:
         """通过路径获取目录 CID；需要时逐级创建目录。"""
+        provider = self._driver_provider()
+        if provider is not None:
+            try:
+                result = provider.resolve_directory(path, create=mkdir)
+                directory_id = result.get("dir_id")
+                return int(directory_id) if directory_id is not None else -1
+            except Exception as error:  # noqa: BLE001 - 回落旧实现
+                logger.debug("新驱动解析目录失败，回落旧栈：%s", error)
         checked, directory_id = self._resolve_pid_by_path(path, create=mkdir)
         return directory_id if checked else -1
 
     def get_pid_by_path_checked(self, path: str) -> Tuple[bool, int]:
         """只读解析目录，区分“确认不存在”和“115接口检查失败”。"""
+        provider = self._driver_provider()
+        if provider is not None:
+            try:
+                result = provider.resolve_directory(path, create=False)
+                directory_id = result.get("dir_id")
+                if directory_id is not None:
+                    return True, int(directory_id)
+                # 新驱动明确报“目录不存在”才回 False，异常也按未确认处理。
+                return not bool(result.get("error")), -1
+            except Exception as error:  # noqa: BLE001 - 回落旧实现
+                logger.debug("新驱动只读解析目录失败，回落旧栈：%s", error)
         return self._resolve_pid_by_path(path, create=False)
 
     def rename_file_by_sha1(
@@ -819,6 +850,12 @@ class P115FileService(OwnerDelegator):
 
     def list_files_by_cid_checked(self, cid: Any) -> Tuple[bool, List[dict]]:
         """按 CID 列目录，并区分空目录和115接口失败。"""
+        provider = self._driver_provider()
+        if provider is not None and cid not in (None, "", -1):
+            try:
+                return True, list(provider.list_directory(cid))
+            except Exception as error:  # noqa: BLE001 - 回落旧实现
+                logger.debug("新驱动列目录失败，回落旧栈：%s", error)
         if not self.client or cid in (None, "", -1):
             return False, []
         try:
@@ -859,6 +896,12 @@ class P115FileService(OwnerDelegator):
 
     def list_files_recursive(self, path: str, max_depth: int = 5) -> List[dict]:
         """下载完成后按目录批次读取真实文件树，并保留源父目录。"""
+        provider = self._driver_provider()
+        if provider is not None:
+            try:
+                return list(provider.list_files_recursive(path, max_depth=max_depth))
+            except Exception as error:  # noqa: BLE001 - 回落旧实现
+                logger.debug("新驱动递归列文件失败，回落旧栈：%s", error)
         root_cid = self.get_pid_by_path(path, mkdir=False)
         if root_cid == -1:
             return []
@@ -1145,6 +1188,12 @@ class P115FileService(OwnerDelegator):
         target_name = str(file_name or "").strip()
         if not target_name:
             return None
+        provider = self._driver_provider()
+        if provider is not None:
+            try:
+                return provider.find_file(dir_path, target_name)
+            except Exception as error:  # noqa: BLE001 - 回落旧实现
+                logger.debug("新驱动定位文件失败，回落旧栈：%s", error)
         cache_key = self._target_file_cache_key(dir_path, target_name)
         cached = self._target_file_cache.get(cache_key)
         if isinstance(cached, dict):
