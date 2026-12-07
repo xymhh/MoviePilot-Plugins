@@ -2,27 +2,21 @@
 
 from __future__ import annotations
 
-import copy
 import time
-import uuid
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.db import SessionFactory
-from app.db.models.subscribe import Subscribe
 from app.db.subscribe_oper import SubscribeOper
 from app.log import logger
 from app.schemas.types import MediaType
 
 from .mp_organize import PLUGIN_TRIGGER_DOWNLOADER
-from .utils import extract_ed2k_filename, normalize_season
-from ...core import CloudDriveCapability, OwnerDelegator
-from ...core.failure import apply_failure, failure_retryable_of
+from .postprocess_types import PostprocessBatchContext
+from .utils import normalize_season
 from ...search.subs_filter import anime_file_candidates
 from ...utils import MediaFileParser
-from ...utils.strm_deletion_suppression import suppress_deleted_strm_path
-from ..terminal import TerminalQueue
 
 
 class PostprocessMagnetMixin:

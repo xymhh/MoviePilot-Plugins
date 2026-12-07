@@ -1,31 +1,11 @@
 """电视剧订阅搜索、匹配与转存流程。"""
 
-from datetime import date
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict
 
 from app.log import logger
-from app.schemas.types import MediaType
-from app.utils.string import StringUtils
 
 from .television_flow import TelevisionFlowMixin
-from .candidate_filter import (
-    episode_miss_seen,
-    remember_episode_miss,
-    remember_mismatch,
-)
-from .utils import normalize_season
-from .media_server import MediaServerResolver
 from ...core import OwnerDelegator
-from ...core.failure import apply_failure
-from ...core.services.skip_stats import SkipStatsCollector
-from ...core.state import (
-    STAGE_TRANSFERRING,
-    STAGE_VERIFYING,
-    STATUS_DOWNLOADING,
-    STATUS_PENDING_CONFIRM,
-    STATUS_PROCESSING,
-    transition,
-)
 
 
 class TelevisionSyncProcessor(OwnerDelegator, TelevisionFlowMixin):

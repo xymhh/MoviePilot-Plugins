@@ -7,10 +7,11 @@ P3 第一步：从 ``CloudSubscribeX`` 入口抽出两个最长的配置应用�
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from app.log import logger
 
+from ..core.aria2 import configure_aria2, resolve_data_dir
 from ..core.config import CONCURRENCY_AND_COOLDOWN_PARAMS
 
 logger = logger or logging.getLogger(__name__)
@@ -25,7 +26,10 @@ import pytz
 from app.core.config import settings
 
 from ..core.config import is_plugin_config_key
-from ..core.config_normalize import normalize_plugin_config
+from ..core.config_normalize import (
+    clamp_organize_schedule_interval_hours,
+    normalize_plugin_config,
+)
 from ..core.media_scope import configure_media_path_ignores
 from ..notify.templates import DEFAULT_TEMPLATES
 
@@ -832,6 +836,7 @@ class ConfigApplyMixin:
             self._platform_download_policy = str(config.get("platform_download_policy", "block") or "block")
 
     def _apply_notification_config(self, config: Dict[str, Any]) -> None:
+            from ..handlers import WebhookHandler
             self._notify = bool(config.get("notify", False))
             self._notify_templates = {
                 key: str(config.get(key) or "").strip() or default

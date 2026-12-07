@@ -3,17 +3,14 @@
 负责核心的同步逻辑：处理电影订阅、处理电视剧订阅
 """
 import copy
-import hashlib
 import re
 import threading
 import time
 import traceback
-from concurrent.futures import Future
 from pathlib import Path, PurePosixPath
 from typing import List, Dict, Any, Set, Optional, Callable, Tuple, Mapping, Iterable
 
 from app.core.context import MediaInfo
-from app.db import SessionFactory
 from app.db.subscribe_oper import SubscribeOper
 
 try:
@@ -75,27 +72,18 @@ from .subtitles import SubtitleService
 from .television import TelevisionSyncProcessor
 from .transfer_details import TransferDetailsService
 from .upgrade import UpgradeService
-from .utils import extract_ed2k_filename, format_episode_ranges
-from ...search.magnet import extract_magnet_hash
-from .media_server import MediaServerNotifier, MediaServerResolver
+from .utils import format_episode_ranges
 from ...search.service import SearchHandler
 from ...handlers.subscription import SubscribeHandler
 from ...core import (
     CloudDriveCapability,
     CloudDriveProvider,
     get_component,
-    MediaScraper,
 )
 from ...core.media import (
     legacy_media_ids,
-    list_subscribes_by_tmdb_id,
     tmdb_id_of,
 )
-from ...utils import (
-    StrmGenerator,
-    StrmTemplateError,
-)
-from ...utils.cache import create_platform_ttl_cache
 from ...utils.path_map import map_local_to_server_path
 from ...utils.strm_deletion_suppression import StrmDeletionSuppression
 from ..terminal import TerminalQueue

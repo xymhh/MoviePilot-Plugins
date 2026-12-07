@@ -5,12 +5,13 @@ from __future__ import annotations
 import copy
 import hashlib
 import re
-import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from app.core.context import MediaInfo
+from app.db import SessionFactory
+from app.db.subscribe_oper import SubscribeOper
 from app.schemas.types import MediaType
 
 from ...core.media import legacy_media_ids, list_subscribes_by_tmdb_id, tmdb_id_of

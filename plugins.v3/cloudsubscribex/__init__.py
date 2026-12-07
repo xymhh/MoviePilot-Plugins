@@ -48,11 +48,15 @@ from .core.delegation import get_component, resolve_component
 from .core.drive_manager import CloudDriveManager
 from .bootstrap.config_apply import ConfigApplyMixin
 from .bootstrap.service_init import ServiceInitMixin
-from .core.aria2 import configure_aria2, resolve_data_dir, shutdown_aria2
+from .core.aria2 import (
+    configure_aria2 as configure_aria2,
+    resolve_data_dir as resolve_data_dir,
+    shutdown_aria2,
+)
 from .core.config import (
-    CONCURRENCY_AND_COOLDOWN_PARAMS,
+    CONCURRENCY_AND_COOLDOWN_PARAMS as CONCURRENCY_AND_COOLDOWN_PARAMS,
     PLUGIN_CONFIG_EXTRA_KEYS as PLUGIN_CONFIG_EXTRA_KEYS,
-    is_plugin_config_key,
+    is_plugin_config_key as is_plugin_config_key,
 )
 from .core.api import (
     AccountApi,
@@ -76,13 +80,13 @@ from .emby.redirect import RedirectApi
 from .checkin.service import CheckinService
 from .tg.channels import ChannelStore
 from .core.config_normalize import (
-    clamp_organize_schedule_interval_hours,
-    normalize_plugin_config,
+    clamp_organize_schedule_interval_hours as clamp_organize_schedule_interval_hours,
+    normalize_plugin_config as normalize_plugin_config,
 )
 from .core.scheduler import SchedulerRegistry
 from .core.hook import MessageRoutingHook, PluginEventHandler, SubscriptionSearchHook
 from .core.legacy_migration import LegacyIdMigrator
-from .core.media_scope import configure_media_path_ignores
+from .core.media_scope import configure_media_path_ignores as configure_media_path_ignores
 from .core.services import (
     SubscriptionControlService,
     CacheWatchService,
@@ -107,12 +111,21 @@ from .core.downloader_view import (
 from .core.subscribe import AutoSubscribeService
 from .handlers import SearchHandler, SyncHandler, SubscribeHandler, WebhookHandler
 from .search.scanner import SearchSourceRegistry
-from .search.types import ensure_magnet_for_cloud_policy
+from .search.types import ensure_magnet_for_cloud_policy as ensure_magnet_for_cloud_policy
 from . import subscribe  # noqa: F401 - 导入即注册自动订阅渠道
-from .utils import FileMatcher, configure_magnet_metadata_url
-from .utils.file_parser import MediaFileParser
-from .utils.http_client import build_proxy_url, validate_proxy_address
-from .core.services.upload_quota import UploadQuota, clamp_limit_gb
+from .utils import (
+    FileMatcher as FileMatcher,
+    configure_magnet_metadata_url as configure_magnet_metadata_url,
+)
+from .utils.file_parser import MediaFileParser as MediaFileParser
+from .utils.http_client import (
+    build_proxy_url as build_proxy_url,
+    validate_proxy_address as validate_proxy_address,
+)
+from .core.services.upload_quota import (
+    UploadQuota as UploadQuota,
+    clamp_limit_gb as clamp_limit_gb,
+)
 
 _COMPONENT_TYPES = (
     PageApi,

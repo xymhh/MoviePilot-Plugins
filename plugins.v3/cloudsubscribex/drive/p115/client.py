@@ -1,16 +1,11 @@
 """
 115网盘客户端封装
 """
-import copy
 import hashlib
 import threading
-import time
-from base64 import b64encode
 from inspect import signature as inspect_signature
-from io import BytesIO
 from typing import Optional, List, Dict, Any, Callable
 
-import qrcode
 from app.log import logger
 
 from .files import P115FileService
@@ -23,8 +18,8 @@ from ...utils.cache import create_platform_ttl_cache
 from ...driver.p115.auth import P115AuthMixin, P115CheckinError  # noqa: F401 - 旧调用方仍从本模块导入
 
 try:
-    from p115client import P115Client, check_response
-    from p115client.const import APP_TO_SSOENT
+    from p115client import P115Client, check_response  # noqa: F401
+    from p115client.const import APP_TO_SSOENT  # noqa: F401
     from urllib3_future.util import Timeout as _Urllib3Timeout
     PAVAILABLE = True
 except ImportError:

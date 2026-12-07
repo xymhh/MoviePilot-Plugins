@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import threading
-from typing import Any, Dict, List, Optional
+from concurrent.futures import Future
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.log import logger
 from app.schemas.types import NotificationType
@@ -178,7 +179,6 @@ class SyncHandlerInitMixin:
             )
 
     def _init_upgrade_rules(self, get_val):
-            from ...core.scraper import MediaScraper
             """Phase 5 第 3 项（v1.20.0）：洗版与判重规则：自愈间隔、洗版开关/订阅/模式、集数判重、画质偏好、本地路径与分类目录。原 __init__ 第 364-395 行原样搬移，行为不变。"""
             self._self_heal_interval = get_val("self_heal_interval", 10)
             self._enable_cloud_upgrade = bool(get_val("enable_cloud_upgrade", False))
@@ -256,6 +256,7 @@ class SyncHandlerInitMixin:
                 )
 
     def _init_strm_media_server(self, get_val):
+            from ...core.scraper import MediaScraper
             from ...utils import StrmGenerator, StrmTemplateError
             from .media_server import MediaServerNotifier, MediaServerResolver
             """Phase 5 第 3 项（v1.20.0）：STRM 与媒体服务器：STRM 生成器、媒体服务器通知器与解析器。原 __init__ 第 435-518 行原样搬移，行为不变。"""

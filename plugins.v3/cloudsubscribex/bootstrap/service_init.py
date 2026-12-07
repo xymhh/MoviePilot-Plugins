@@ -118,6 +118,7 @@ class ServiceInitMixin:
             self._sync_p115_storage_client()
 
     def _init_transfer_service(self) -> None:
+            from ..core.cloud import CloudDriveCapability
             """建跨盘转移服务（重构阶段 B，transfer.TransferService）并挂到插件上。
 
             驱动用 ``driver_getter`` 懒取（``_driver_p115`` 在

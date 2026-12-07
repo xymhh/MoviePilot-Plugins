@@ -457,7 +457,7 @@ class P115FileService(OwnerDelegator):
                 directory_id = result.get("dir_id")
                 return int(directory_id) if directory_id is not None else -1
             except Exception as error:  # noqa: BLE001 - 回落旧实现
-                logger.debug("新驱动解析目录失败，回落旧栈：%s", error)
+                logger.debug("新驱动解析目录失败，回落旧栈：%s", error, exc_info=True)
         checked, directory_id = self._resolve_pid_by_path(path, create=mkdir)
         return directory_id if checked else -1
 
@@ -473,7 +473,7 @@ class P115FileService(OwnerDelegator):
                 # 新驱动明确报“目录不存在”才回 False，异常也按未确认处理。
                 return not bool(result.get("error")), -1
             except Exception as error:  # noqa: BLE001 - 回落旧实现
-                logger.debug("新驱动只读解析目录失败，回落旧栈：%s", error)
+                logger.debug("新驱动只读解析目录失败，回落旧栈：%s", error, exc_info=True)
         return self._resolve_pid_by_path(path, create=False)
 
     def rename_file_by_sha1(
@@ -855,7 +855,7 @@ class P115FileService(OwnerDelegator):
             try:
                 return True, list(provider.list_directory(cid))
             except Exception as error:  # noqa: BLE001 - 回落旧实现
-                logger.debug("新驱动列目录失败，回落旧栈：%s", error)
+                logger.debug("新驱动列目录失败，回落旧栈：%s", error, exc_info=True)
         if not self.client or cid in (None, "", -1):
             return False, []
         try:
@@ -901,7 +901,7 @@ class P115FileService(OwnerDelegator):
             try:
                 return list(provider.list_files_recursive(path, max_depth=max_depth))
             except Exception as error:  # noqa: BLE001 - 回落旧实现
-                logger.debug("新驱动递归列文件失败，回落旧栈：%s", error)
+                logger.debug("新驱动递归列文件失败，回落旧栈：%s", error, exc_info=True)
         root_cid = self.get_pid_by_path(path, mkdir=False)
         if root_cid == -1:
             return []
@@ -1193,7 +1193,7 @@ class P115FileService(OwnerDelegator):
             try:
                 return provider.find_file(dir_path, target_name)
             except Exception as error:  # noqa: BLE001 - 回落旧实现
-                logger.debug("新驱动定位文件失败，回落旧栈：%s", error)
+                logger.debug("新驱动定位文件失败，回落旧栈：%s", error, exc_info=True)
         cache_key = self._target_file_cache_key(dir_path, target_name)
         cached = self._target_file_cache.get(cache_key)
         if isinstance(cached, dict):
