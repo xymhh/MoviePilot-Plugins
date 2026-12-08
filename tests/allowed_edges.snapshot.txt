@@ -34,7 +34,6 @@ checkin -> search_core
 checkin -> utils
 core -> domain
 core -> downloader
-core -> emby
 core -> library
 core -> notify
 core -> search_core

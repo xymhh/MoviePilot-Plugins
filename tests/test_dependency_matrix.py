@@ -66,6 +66,14 @@ PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
 # core→checkin 与 checkin→core 两条边消失，新增 checkin→utils；
 # 白名单现为 82 条（与实测一致）；SCC 5 包 → 4 包 + 2 包（checkin 脱离，
 # 剩 {core, downloader, library, tg} 4 包 + {handlers, subscribe} 2 包）。
+# P5-6（core→emby 断开）：与计划原文的出入——emby 已在 P5-3 脱离 SCC，
+# 计划里选项②（断 emby→core）已做完；本步只做选项①断 core→emby：
+# core/api/__init__.py 删 RedirectApi 重导出行（插件根已直接从
+# .emby.redirect 取），core/api/registration.py 的 /emby_proxy/status|
+# restart 两条路由连同 api_emby_proxy_status/api_emby_proxy_restart
+# 移到 emby/proxy.py 的 EmbyProxyApi（OwnerDelegator），插件根 get_api()
+# 把两段路由拼起来，注册表总数不变；core→emby 边消失，白名单现为 81 条
+# （与实测一致）；SCC 成员不变（仍 4 包 + 2 包），P5_MAX_SCC_SIZE 保持 4。
 ALLOWED_EDGES = {
     ("__root__", "bootstrap"),
     ("__root__", "checkin"),
@@ -101,7 +109,6 @@ ALLOWED_EDGES = {
     ("checkin", "utils"),
     ("core", "domain"),
     ("core", "downloader"),
-    ("core", "emby"),
     ("core", "library"),
     ("core", "notify"),
     ("core", "search_core"),

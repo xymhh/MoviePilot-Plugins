@@ -254,7 +254,9 @@ class TestP1SystemPages(unittest.TestCase):
                         if isinstance(key, ast.Constant) and key.value == "path":
                             paths.append(value.value)
         self.assertIn("/diagnostic/export", paths)
-        self.assertEqual(len(paths), 89)
+        # P5-6：/emby_proxy/status|restart 两条路由移到 emby 侧 EmbyProxyApi，
+        # registration.py 只剩 87 条；插件根 get_api() 拼起来总数仍 89。
+        self.assertEqual(len(paths), 87)
 
 
 class TestP1Homes(unittest.TestCase):

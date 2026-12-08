@@ -11,10 +11,11 @@ import json
 import os
 import threading
 import time
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from app.log import logger
 
+from ..domain.delegation import OwnerDelegator
 from .rules import (
     INDEX_REDIRECT,
     PLAYBACK_INFO,
@@ -880,3 +881,38 @@ def restart_emby_proxy(owner: Any) -> Dict[str, Any]:
     except Exception as error:  # noqa: BLE001
         logger.error(f"Emby 302 反代重启失败：{error}")
         return service.status()
+
+
+class EmbyProxyApi(OwnerDelegator):
+    """Emby 302 反代的管理端点（``/emby_proxy/status`` 与 ``/emby_proxy/restart``）。
+
+    P5-6：路由注册从 ``core/api/registration.py`` 移到 emby 侧，断开
+    ``core→emby`` 边。插件根 ``get_api()`` 把这里的路由拼到
+    ``MoviePilotRegistration.get_api()`` 后面，注册表总数不变。
+    """
+
+    def get_api(self) -> List[Dict[str, Any]]:
+        return [
+            {
+                "path": "/emby_proxy/status",
+                "endpoint": self.api_emby_proxy_status,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "Emby 302 反代运行状态",
+            },
+            {
+                "path": "/emby_proxy/restart",
+                "endpoint": self.api_emby_proxy_restart,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "重启 Emby 302 反代",
+            },
+        ]
+
+    def api_emby_proxy_status(self) -> Dict[str, Any]:
+        """返回内置 Emby 302 反代的开关、运行态与命中统计。"""
+        return emby_proxy_status(self._owner)
+
+    def api_emby_proxy_restart(self) -> Dict[str, Any]:
+        """停再起自带反代；配置关闭时只停不起。"""
+        return restart_emby_proxy(self._owner)

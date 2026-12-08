@@ -14,6 +14,7 @@
 
 __all__ = [
     "DEFAULT_PORT",
+    "EmbyProxyApi",
     "EmbyProxyApp",
     "EmbyProxyService",
     "EmbyProxyStats",
@@ -29,6 +30,7 @@ __all__ = [
 
 _PROXY_NAMES = {
     "DEFAULT_PORT",
+    "EmbyProxyApi",
     "EmbyProxyApp",
     "EmbyProxyService",
     "EmbyProxyStats",

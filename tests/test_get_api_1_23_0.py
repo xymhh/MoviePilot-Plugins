@@ -28,6 +28,12 @@ runtime.py``、``core/services/platform.py``、``core/subscribe/service.py``
 恢复 ``sys.modules`` 与父包属性（app.*、pytz、apscheduler 是全量套件
 共享的打桩基础设施，不动）。
 
+P5-6 起 ``/emby_proxy/status|restart`` 两条路由改由 emby 侧
+``EmbyProxyApi`` 注册（断 ``core→emby`` 边）：``setUpClass`` 里把
+``EmbyProxyApi(owner).get_api()`` 拼到
+``MoviePilotRegistration.get_api()`` 后面，复现插件根 ``get_api()``
+的拼接，注册表总数仍为 89 条 / 90 对。
+
 前端调用的写法有五种，扫描器都要认：
 
 * ``api.get/post/put/delete(`plugin/${pluginId}/...`)`` 模板字符串；
@@ -273,6 +279,8 @@ _REAL_MODULES = (
     ("cloudsubscribex.core.api.duplicate", "plugins.v3/cloudsubscribex/core/api/duplicate.py"),
     ("cloudsubscribex.core.api.qrcode", "plugins.v3/cloudsubscribex/core/api/qrcode.py"),
     ("cloudsubscribex.emby.redirect", "plugins.v3/cloudsubscribex/emby/redirect.py"),
+    # P5-6：/emby_proxy/status|restart 两条路由改由 emby 侧 EmbyProxyApi 注册。
+    ("cloudsubscribex.emby.proxy", "plugins.v3/cloudsubscribex/emby/proxy.py"),
     ("cloudsubscribex.core.api.channels", "plugins.v3/cloudsubscribex/core/api/channels.py"),
     ("cloudsubscribex.core.api.checkin", "plugins.v3/cloudsubscribex/core/api/checkin.py"),
     ("cloudsubscribex.core.api.config", "plugins.v3/cloudsubscribex/core/api/config.py"),
@@ -301,6 +309,8 @@ _COMPONENT_MODULE_CLASSES = (
     ("cloudsubscribex.core.api.media_library", "MediaLibraryApi"),
     ("cloudsubscribex.core.api.qrcode", "QRCodeService"),
     ("cloudsubscribex.emby.redirect", "RedirectApi"),
+    # P5-6：EmbyProxyApi 的两条路由拼进注册表（复现插件根 get_api() 的拼接）。
+    ("cloudsubscribex.emby.proxy", "EmbyProxyApi"),
     ("cloudsubscribex.core.api.duplicate", "DuplicateApi"),
     ("cloudsubscribex.core.api.tg", "TgMonitorApi"),
     ("cloudsubscribex.core.services.runtime", "SyncRuntimeService"),
@@ -635,6 +645,7 @@ class GetApiTests(unittest.TestCase):
                 "cloudsubscribex.core.subscribe.registry",
                 "cloudsubscribex.core.failure", "cloudsubscribex.core.state",
                 "cloudsubscribex.core.error_text",
+                "cloudsubscribex.emby",
                 "cloudsubscribex.drive", "cloudsubscribex.drive.scanner",
                 "cloudsubscribex.handlers", "cloudsubscribex.handlers.search",
                 "cloudsubscribex.search", "cloudsubscribex.search_core.scanner",
@@ -659,7 +670,15 @@ class GetApiTests(unittest.TestCase):
         _COMPONENT_TYPES = components
         cls.owner = _Owner()
         cls.registration = registration_module.MoviePilotRegistration(cls.owner)
-        cls.api_entries = cls.registration.get_api()
+        # P5-6：/emby_proxy/status|restart 改由 emby 侧 EmbyProxyApi 注册；
+        # 这里把两段路由拼起来，复现插件根 get_api() 的拼接，注册表总数不变。
+        emby_api_cls = next(
+            component for component in components
+            if component.__name__ == "EmbyProxyApi"
+        )
+        cls.api_entries = (
+            cls.registration.get_api() + emby_api_cls(cls.owner).get_api()
+        )
 
     @classmethod
     def tearDownClass(cls):

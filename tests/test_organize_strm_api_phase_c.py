@@ -83,7 +83,7 @@ NEW_ENDPOINTS = [
 PHASE_E_ENDPOINTS = [
     ("GET", "/telemetry/status", "api_telemetry_status"),
 ]
-EXPECTED_TOTAL_ENTRIES = 89  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条 − 3.1.5 删 36 条 + 3.1.6 恢复 6 条 /history/* + #46 TG 移植 11 条 /tg/* + #46 strm 6 条分享清理端点 − 3.7.5 删 7 条失败记录接口（6 条 /history/* + /history/summary）+ 3.8.0 新增 1 条 POST /transfer/share + 3.9.7 新增 1 条 GET /diagnostic/export。
+EXPECTED_TOTAL_ENTRIES = 87  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条 − 3.1.5 删 36 条 + 3.1.6 恢复 6 条 /history/* + #46 TG 移植 11 条 /tg/* + #46 strm 6 条分享清理端点 − 3.7.5 删 7 条失败记录接口（6 条 /history/* + /history/summary）+ 3.8.0 新增 1 条 POST /transfer/share + 3.9.7 新增 1 条 GET /diagnostic/export − P5-6 移 2 条 /emby_proxy/* 到 emby 侧 EmbyProxyApi（插件根 get_api() 拼起来总数仍 89）。
 
 # 阶段 C 新增配置键及 UI 默认值（产品文档 §4.5/§4.6）。
 NEW_CONFIG_DEFAULTS = {
@@ -652,7 +652,7 @@ class RegistrationAstTests(unittest.TestCase):
         entries = _parse_api_entries()
         self.assertEqual(
             len(entries), EXPECTED_TOTAL_ENTRIES,
-            f"注册表应为 {EXPECTED_TOTAL_ENTRIES} 条（99 + 7 + 1 − 36 + 6 + 11 + 6 − 7 + 1 + 1），实得 {len(entries)}",
+            f"注册表应为 {EXPECTED_TOTAL_ENTRIES} 条（99 + 7 + 1 − 36 + 6 + 11 + 6 − 7 + 1 + 1 − 2），实得 {len(entries)}",
         )
 
     def test_every_handler_is_defined(self):
@@ -880,6 +880,40 @@ class DynamicApiTests(unittest.TestCase):
                 getattr(endpoint, "__name__", None), handler,
                 f"{method} {path} 应为 {handler}",
             )
+
+    def test_emby_proxy_routes_moved_to_emby_side(self):
+        """P5-6：/emby_proxy/status|restart 改由 emby 侧 EmbyProxyApi 注册，
+        不再经 MoviePilotRegistration（断 core→emby 边）；插件根 get_api()
+        把两段路由拼起来，注册表总数仍为 89 条。"""
+        emby_proxy_module = sys.modules.get("cloudsubscribex.emby.proxy")
+        if emby_proxy_module is None:
+            # 插件壳真实加载时已从根 import 进 emby.proxy，一般走不到这里。
+            emby_proxy_module = load_module(
+                "cloudsubscribex.emby.proxy",
+                "plugins.v3/cloudsubscribex/emby/proxy.py",
+            )
+        owner = _SelectiveOwner(self.api)
+        emby_api = emby_proxy_module.EmbyProxyApi(owner)
+        entries = emby_api.get_api()
+        by_key = {
+            (method, entry["path"]): entry
+            for entry in entries
+            for method in entry["methods"]
+        }
+        self.assertEqual(
+            sorted(by_key),
+            [("GET", "/emby_proxy/status"), ("POST", "/emby_proxy/restart")],
+        )
+        for entry in entries:
+            self.assertEqual(entry["auth"], "bear")
+            self.assertTrue(callable(entry["endpoint"]), f"{entry['path']} endpoint 不可调用")
+            self.assertIs(
+                getattr(entry["endpoint"], "__self__", None), emby_api,
+                f"{entry['path']} 的 endpoint 应是 EmbyProxyApi 的 bound method",
+            )
+        # 拼起来仍是 89 条：registration 87 条 + emby 侧 2 条。
+        registration = self.registration_module.MoviePilotRegistration(owner)
+        self.assertEqual(len(registration.get_api()) + len(entries), 89)
 
     def test_organize_scan_status_stop_history(self):
         result = self.api.api_vue_organize_scan({"source_path": STAGING_ROOT})

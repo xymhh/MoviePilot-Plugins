@@ -31,7 +31,6 @@ from ..agent import (
 )
 from ..config import UIConfig
 from ...domain.config_normalize import clamp_organize_schedule_interval_hours
-from ...emby.proxy import emby_proxy_status, restart_emby_proxy
 from ...telemetry import get_telemetry_status
 
 
@@ -631,20 +630,6 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "STRM 播放直链 302 跳转（pickcode → 网盘直链）",
             },
             {
-                "path": "/emby_proxy/status",
-                "endpoint": self.api_emby_proxy_status,
-                "methods": ["GET"],
-                "auth": "bear",
-                "summary": "Emby 302 反代运行状态",
-            },
-            {
-                "path": "/emby_proxy/restart",
-                "endpoint": self.api_emby_proxy_restart,
-                "methods": ["POST"],
-                "auth": "bear",
-                "summary": "重启 Emby 302 反代",
-            },
-            {
                 "path": "/telemetry/status",
                 "endpoint": self.api_telemetry_status,
                 "methods": ["GET"],
@@ -731,14 +716,6 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "检查网盘扫码登录状态（POST）",
             },
         ]
-
-    def api_emby_proxy_status(self) -> Dict[str, Any]:
-        """返回内置 Emby 302 反代的开关、运行态与命中统计。"""
-        return emby_proxy_status(self._owner)
-
-    def api_emby_proxy_restart(self) -> Dict[str, Any]:
-        """停再起自带反代；配置关闭时只停不起。"""
-        return restart_emby_proxy(self._owner)
 
     def api_telemetry_status(self) -> Dict[str, Any]:
         """返回上传计量快照与 115 熔断器状态（只读；驱动未建时熔断为 unknown）。"""

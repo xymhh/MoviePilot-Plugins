@@ -77,6 +77,7 @@ from .core.api import (
     TgMonitorApi,
 )
 from .core.api.share_cleanup import ShareCleanupApi
+from .emby.proxy import EmbyProxyApi
 from .emby.redirect import RedirectApi
 from .checkin.service import CheckinService
 from .tg.channels import ChannelStore
@@ -143,6 +144,7 @@ _COMPONENT_TYPES = (
     MediaLibraryApi,
     QRCodeService,
     RedirectApi,
+    EmbyProxyApi,  # P5-6：/emby_proxy/status|restart 路由改由 emby 侧注册
     DuplicateApi,
     ShareCleanupApi,  # #46 strm：分享 STRM 失效清理 API
     TgMonitorApi,  # #46 tg：TG 频道监控 API
@@ -597,7 +599,11 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
         return self._get_component(MoviePilotRegistration).get_page()
 
     def get_api(self) -> List[Dict[str, Any]]:
-        return self._get_component(MoviePilotRegistration).get_api()
+        # P5-6：Emby 反代管理路由由 emby 侧 EmbyProxyApi 注册，不再经
+        # core/api/registration.py（断 core→emby 边）；注册表总数不变。
+        return self._get_component(MoviePilotRegistration).get_api() + self._get_component(
+            EmbyProxyApi
+        ).get_api()
 
     def get_command(self) -> List[Dict[str, Any]]:
         return self._get_component(MoviePilotRegistration).get_command()
