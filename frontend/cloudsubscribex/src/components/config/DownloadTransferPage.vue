@@ -236,7 +236,7 @@
                   “扫码登录”按钮打开的 QrCodeDialog（GET /qrcode）。 -->
                 <div class="drive-qr" v-html="sheetQrSvg" />
                 <div class="drive-qr-tip">{{ qrTip(sheetDrive.value) }}</div>
-                <div class="drive-qr-sub">二维码为原型占位图。扫码确认后，登录凭证会自动回填到上一页的凭证字段，无需手动粘贴。</div>
+                <div class="drive-qr-sub">扫码请点上方「扫码登录」，二维码在独立弹窗中显示；登录凭证会自动回填，无需手动粘贴。</div>
               </div>
               </div>
             </div>
@@ -244,7 +244,7 @@
           <div class="sheet-foot">
             <span class="spacer" />
             <button type="button" class="btn ghost sm" @click="sheetVisible = false">关闭</button>
-            <button type="button" class="btn primary sm" @click="emit('save')">保存</button>
+            <button type="button" class="btn primary sm" :disabled="savingSheet" @click="saveSheetCredentials">{{ savingSheet ? "保存中…" : "保存" }}</button>
           </div>
         </div>
       </div>
@@ -444,9 +444,51 @@ const sheetQrSvg = computed(() => {
 const sheetVisible = ref(false)
 const sheetDrive = ref(null)
 
+const savingSheet = ref(false)
+
 function openDriveSheet(value) {
   sheetDrive.value = drives.value.find((d) => d.value === value) || null
   if (sheetDrive.value) sheetVisible.value = true
+}
+
+// 2026-12-08 第 3 项：弹窗“保存”只写本盘凭证，不触发页面级全局保存。
+// 做法：读服务端已保存配置做底（不带页面里未保存的其它改动），只覆盖
+// 当前盘的凭证键，再走现有 config/save；成功后关弹窗、回写本地 config。
+async function saveSheetCredentials() {
+  if (!sheetDrive.value || savingSheet.value) return
+  const drive = sheetDrive.value
+  const updates = {}
+  for (const field of drive.fields || []) {
+    if (field?.key) updates[field.key] = props.config[field.key]
+  }
+  if (!Object.keys(updates).length) {
+    sheetVisible.value = false
+    return
+  }
+  savingSheet.value = true
+  try {
+    const raw = await props.api.get(`plugin/form/${props.pluginId}`)
+    const data = raw?.data?.model ? raw.data : raw
+    const base = data?.model
+    if (!base || typeof base !== "object") {
+      throw new Error("未能读取当前插件配置")
+    }
+    const payload = JSON.parse(JSON.stringify(base))
+    Object.assign(payload, updates)
+    const result = unwrapResponse(
+      await props.api.post(`plugin/${props.pluginId}/config/save`, payload),
+    )
+    if (result.success === false) {
+      throw new Error(result.message || "保存凭证失败")
+    }
+    Object.assign(props.config, updates)
+    sheetVisible.value = false
+    emit("notify", `${drive.title} 凭证已保存`, "success")
+  } catch (error) {
+    emit("notify", `保存凭证失败：${error?.message || error}`, "error")
+  } finally {
+    savingSheet.value = false
+  }
 }
 
 const shareLink = ref("")

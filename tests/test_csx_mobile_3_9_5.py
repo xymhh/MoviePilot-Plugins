@@ -391,9 +391,9 @@ class TestConfigDialogScroll(unittest.TestCase):
     def test_dialog_heights_unchanged(self):
         config = _read(CONFIG_VUE)
         self.assertIn(
-            "height: min(800px, calc(100dvh - 80px))",
+            "height: calc(100dvh - 80px)",
             config,
-            "2026-12-08 方案 A 第 2 步：设置壳预留宿主弹窗边距 + 标题栏（真机待验）",
+            "2026-12-08 dev.6 真机：去掉 800px 上限，设置壳填满宿主弹窗，Dock 贴底",
         )
         app_page = _read(APP_PAGE)
         self.assertIn(
