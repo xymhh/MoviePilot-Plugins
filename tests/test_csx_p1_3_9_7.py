@@ -255,8 +255,10 @@ class TestP1SystemPages(unittest.TestCase):
                             paths.append(value.value)
         self.assertIn("/diagnostic/export", paths)
         # P5-6：/emby_proxy/status|restart 两条路由移到 emby 侧 EmbyProxyApi，
-        # registration.py 只剩 87 条；插件根 get_api() 拼起来总数仍 89。
-        self.assertEqual(len(paths), 87)
+        # registration.py 只剩 87 条；Gopeed 多分享下载加 1 条
+        # POST /transfer/quark-shares，变为 88 条；插件根 get_api()
+        # 拼起来总数 90。
+        self.assertEqual(len(paths), 88)
 
 
 class TestP1Homes(unittest.TestCase):

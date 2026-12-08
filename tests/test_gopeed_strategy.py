@@ -508,6 +508,67 @@ class GopeedStrategyTests(unittest.TestCase):
             )
         self.assertEqual(client.create_share_calls, [])
 
+    def test_download_accepts_production_file_info(self):
+        """生产 file_info（订阅流 CloudFile）：带分享链接时按名 + 大小匹配下载。
+
+        阻断 1 的另一半：_run_downloader_source 直接把订阅流的
+        file_info 交给 download()，以前因没有 gopeed_* 字段直接抛错，
+        开关打开也下不了；现在用 info["url"] 现解析一次并匹配。
+        """
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([
+            ("测试剧 S01E01.mkv", 100), ("测试剧 S01E02.mkv", 200),
+        ])
+        client = FakeGopeedClient({share: files})
+        service = self._service(client)
+        dest = self._dest()
+        landed = service.download(
+            {
+                "id": "fid-1", "name": "测试剧 S01E02.mkv", "size": 200,
+                "url": share,
+            },
+            str(dest),
+        )
+        self.assertEqual(landed, str(dest / "测试剧 S01E02.mkv"))
+        self.assertEqual((dest / "测试剧 S01E02.mkv").stat().st_size, 200)
+
+    def test_download_production_file_info_mismatch_fails_fast(self):
+        """生产 file_info 名称 / 大小对不上分享内容时 fail fast，不猜序号。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        client = FakeGopeedClient({share: files})
+        service = self._service(client)
+        dest = self._dest()
+        with self.assertRaises(GopeedError):
+            service.download(
+                {
+                    "id": "fid-9", "name": "测试剧 S01E09.mkv", "size": 900,
+                    "url": share,
+                },
+                str(dest),
+            )
+        self.assertEqual(client.create_share_calls, [])
+
+    def test_download_production_file_info_uses_orig_name(self):
+        """本地消歧改名后：匹配用 orig_name，落盘用消歧后的 name。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        client = FakeGopeedClient({share: files})
+        service = self._service(client)
+        dest = self._dest()
+        landed = service.download(
+            {
+                "id": "fid-0",
+                "name": "测试剧 S01E01 (abc12345).mkv",
+                "orig_name": "测试剧 S01E01.mkv", "size": 100,
+                "url": share,
+            },
+            str(dest),
+        )
+        self.assertEqual(
+            landed, str(dest / "测试剧 S01E01 (abc12345).mkv")
+        )
+
     def test_stop_requested_aborts(self):
         """stop_requested 为真时直接停，不建任务。"""
         share = "https://pan.quark.cn/s/aaaa"

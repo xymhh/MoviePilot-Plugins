@@ -1369,6 +1369,9 @@ class TransferOpsMixin(OwnerDelegator):
                         # P2：跨盘只下载到本地，不向目标盘上传；下载完成后
                         # 下方触发 MP 整理，由 MP 把本地文件上传进媒体库。
                         download_only=True,
+                        # 任务带上分享链接：Gopeed 下载器靠它反查分享里
+                        # 的文件（订阅流 file_item 本身不带分享链接）。
+                        share_url=share_url,
                     )
                 except Exception:
                     if probe_key is not None and gate is not None:

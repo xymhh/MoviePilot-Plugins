@@ -298,6 +298,13 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "链接直达转存：115 分享链接跳过搜索直接转存到转存目录",
             },
             {
+                "path": "/transfer/quark-shares",
+                "endpoint": self.api_vue_transfer_quark_shares,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "夸克多分享下载：Gopeed 拆包选集后落盘并交 MP 整理",
+            },
+            {
                 "path": "/sync/manual/resolve",
                 "endpoint": self.api_vue_resolve_manual_links,
                 "methods": ["POST"],

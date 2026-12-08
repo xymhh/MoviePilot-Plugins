@@ -257,6 +257,10 @@ class TransferService:
         if key:
             self._downloaders[key] = downloader
 
+    def get_downloader(self, source_key: str) -> Any:
+        """取一个来源下载器（未注册返回 None；Gopeed 端点用它判断开关）。"""
+        return self._downloaders.get(str(source_key or "").strip().lower())
+
     def _resolve_driver(self) -> Any:
         """取当前驱动：已绑定的优先，否则调 ``driver_getter`` 现取。"""
         if self._driver is not None:
@@ -416,17 +420,23 @@ class TransferService:
         parent_task_id: str = "",
         media: Optional[Dict[str, Any]] = None,
         download_only: bool = False,
+        share_url: str = "",
     ) -> dict:
         """旧 manager 同名接口：建任务并返回公开任务字典。
 
         ``algorithm`` / ``fallback`` 只保留签名兼容（新链路里秒传由
         驱动内部探针、失败不重试，两个参数不再影响行为）。
+        ``share_url`` 是来源分享链接：订阅流传进来后任务才带它，
+        ``_run_downloader_source`` 会把它注入 ``file_info["url"]``，
+        需要分享链接的下载器（如 Gopeed）才能按文件反查分享；
+        内置下载器不读该键，不受影响。
         """
         task_id = self.create(
             source_key, source_file, target_key=target_key,
             save_path=save_path, target_name=target_name,
             parent_task_id=parent_task_id, media=media,
             download_only=download_only,
+            share_url=share_url,
         )
         with self._lock:
             task = self._tasks.get(task_id) or {}
@@ -902,8 +912,14 @@ class TransferService:
             if live is not None:
                 live["local_path"] = str(local_path)
         # 下载器按 file_info["name"] 落盘：把消歧后的文件名写进副本，
-        # 保证实际落盘路径就是上面算好的 local_path。
+        # 保证实际落盘路径就是上面算好的 local_path。原名另存
+        # orig_name（本地消歧改名后下载器仍能按原名反查分享里那一项）；
+        # 任务的分享链接注入 url（需要分享链接的下载器如 Gopeed 用，
+        # 内置下载器不读该键）。
         info = dict(info)
+        info["orig_name"] = str(info.get("name") or "").strip()
+        if share_url and not str(info.get("url") or "").strip():
+            info["url"] = share_url
         info["name"] = local_path.name
         download_speed = _SpeedSampler()
         def download_progress(done: int, total_bytes: int) -> None:

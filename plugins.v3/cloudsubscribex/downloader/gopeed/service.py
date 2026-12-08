@@ -893,10 +893,18 @@ class GopeedDownloadService:
     ) -> str:
         """把 ``file_info`` 下载到 ``dest_dir``，返回本地完整路径。
 
-        只认经本下载器 ``resolve`` 拿到的 ``file_info``（带
-        ``gopeed_share_url`` / ``gopeed_index``）；落盘名用
-        ``file_info["name"]``（transfer_engine 已按任务算好消歧名），
-        下载前按新鲜解析复核原始文件（R1.1）。
+        两类入参：
+
+        - 经本下载器 ``resolve`` 拿到的 ``file_info``（带
+          ``gopeed_share_url`` / ``gopeed_index``）：按序号下载，下载前
+          按新鲜解析复核原始文件（R1.1）。
+        - 生产 ``file_info``（订阅流的 CloudFile，只有 ``id`` / ``name`` /
+          ``size``）：分享链接在 ``info["url"]``（transfer_engine 在
+          ``_run_downloader_source`` 里把任务的分享链接注入；内置下载器
+          不读该键，不受影响），现解析一次，按名称 + 大小匹配目标文件，
+          fid 能对上时优先取该条；对不上就 fail fast，不猜序号。
+          落盘名用 ``file_info["name"]``（transfer_engine 已按任务算好
+          消歧名）；匹配用的原名取 ``orig_name``（同上，本地消歧前的名）。
         """
         info = normalize_file_info(file_info)
         share_url = str(info.get("gopeed_share_url") or "").strip()
@@ -904,26 +912,77 @@ class GopeedDownloadService:
             index = int(info.get("gopeed_index"))
         except (TypeError, ValueError):
             index = -1
-        if not share_url or index < 0:
+        if share_url and index >= 0:
+            expected_name = str(info.get("gopeed_orig_name") or "").strip()
+            expected_size = _safe_int(info.get("gopeed_orig_size"))
+            expected_fid = str(info.get("gopeed_orig_fid") or "")
+            target_name = str(info.get("name") or "").strip()
+            if not expected_name:
+                raise GopeedError("Gopeed 下载失败：文件信息缺少原始文件名")
+            return self._download_one(
+                share_url=share_url,
+                index=index,
+                expected_name=expected_name,
+                expected_size=expected_size,
+                expected_fid=expected_fid,
+                target_name=target_name or expected_name,
+                dest_dir=dest_dir,
+                resolved_files=None,
+                progress_callback=progress_callback,
+            )
+        # 生产 file_info：没有 gopeed_* 字段时走分享链接 + 新鲜解析匹配。
+        share_url = str(
+            info.get("url") or info.get("share_url") or ""
+        ).strip()
+        if not share_url:
             raise GopeedError(
                 "Gopeed 下载失败：文件信息缺少分享链接 / 序号"
-                "（须经本下载器 resolve）"
+                "（须经本下载器 resolve，或带分享链接）"
             )
-        expected_name = str(info.get("gopeed_orig_name") or "").strip()
-        expected_size = _safe_int(info.get("gopeed_orig_size"))
-        expected_fid = str(info.get("gopeed_orig_fid") or "")
+        expected_name = str(
+            info.get("orig_name") or info.get("name") or ""
+        ).strip()
+        expected_size = _safe_int(info.get("size"))
+        expected_fid = str(
+            info.get("file_id") or info.get("id") or ""
+        )
         target_name = str(info.get("name") or "").strip()
         if not expected_name:
             raise GopeedError("Gopeed 下载失败：文件信息缺少原始文件名")
+        resolved = self._resolve_with_retry(share_url)
+        resolved_files = [
+            item for item in (resolved.get("files") or [])
+            if isinstance(item, dict)
+        ]
+        candidates = [
+            (pos, entry)
+            for pos, entry in enumerate(resolved_files)
+            if str(entry.get("name") or "") == expected_name
+            and _safe_int(entry.get("size")) == expected_size
+        ]
+        if not candidates:
+            raise GopeedError(
+                "Gopeed 选集失配（R1.1）：分享里找不到该文件："
+                f"{expected_name}（{expected_size}）"
+            )
+        index = candidates[0][0]
+        for pos, entry in candidates:
+            entry_fid = str(entry.get("file_id") or entry.get("id") or "")
+            if expected_fid and entry_fid and entry_fid == expected_fid:
+                index = pos
+                break
+        matched = resolved_files[index]
         return self._download_one(
             share_url=share_url,
             index=index,
-            expected_name=expected_name,
-            expected_size=expected_size,
-            expected_fid=expected_fid,
+            expected_name=str(matched.get("name") or expected_name),
+            expected_size=_safe_int(matched.get("size")),
+            expected_fid=str(
+                matched.get("file_id") or matched.get("id") or ""
+            ),
             target_name=target_name or expected_name,
             dest_dir=dest_dir,
-            resolved_files=None,
+            resolved_files=resolved_files,
             progress_callback=progress_callback,
         )
 

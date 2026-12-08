@@ -170,6 +170,9 @@ ALLOWLIST = {
     # 前端零调用；v2 注册表冻结保留接口（底层 tg 监控、funnel、重复扫描服务仍在）。
     # 3.1.6：失败记录页随插件主入口恢复，前端又调 6 条 /history/* 与
     # /page_data、/sync/pause，不再进 ALLOWLIST。
+    # Gopeed 多分享下载入口：手动贴分享链接的运维入口，前端暂无按钮，
+    # 保留供手动调用与后续前端接入。
+    ("/transfer/quark-shares", "POST"): "Gopeed 多分享下载入口，前端暂无按钮；保留供手动调用",
     # 3.7.5：失败记录删除，前端不再调 6 条 /history/* 与 /page_data
     # （/sync/pause 仍在工作台调用，不进 ALLOWLIST）；v2 接口保留。
     ("/page_data", "GET"): "3.7.5 失败记录删除，前端零调用；v2 接口保留供 CLI history/progress 命令",
@@ -236,8 +239,10 @@ V3_ONLY_CALLED = {
 # 恢复”卡片调用，不进 ALLOWLIST）。
 # v1.35.4 加 2 条运维路由（/organize/staging POST + /organize/staging/status GET，
 # 两者都在 ALLOWLIST 里写明「前端暂未接入」）。
-EXPECTED_REGISTERED_ENTRIES = 89
-EXPECTED_REGISTERED_PAIRS = 90
+# Gopeed 多分享下载加 1 条（/transfer/quark-shares POST，前端暂无按钮，
+# 在 ALLOWLIST 里写明原因）。
+EXPECTED_REGISTERED_ENTRIES = 90
+EXPECTED_REGISTERED_PAIRS = 91
 
 # 第 5 项：7 个服务层方法的新签名（去掉 apikey 后的剩余参数名）。
 SERVICE_METHOD_PARAMS = {

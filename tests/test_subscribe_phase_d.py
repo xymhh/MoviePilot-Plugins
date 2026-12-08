@@ -342,7 +342,7 @@ class _FakeTransferService:
     def create_from_cloud_file(self, source_key, item, target_key,
                                save_path, target_name, fallback=True,
                                parent_task_id="", media=None,
-                               download_only=False):
+                               download_only=False, share_url=""):
         self.created.append({
             "source_key": source_key,
             "item": item,
@@ -351,6 +351,7 @@ class _FakeTransferService:
             "target_name": target_name,
             "download_only": download_only,
             "parent_task_id": parent_task_id,
+            "share_url": share_url,
         })
         return {"id": "task-1"}
 
@@ -526,6 +527,10 @@ class SubscribeSearchChainTests(unittest.TestCase):
         self.assertEqual(created["target_key"], "115")
         self.assertTrue(created["download_only"])
         self.assertEqual(created["parent_task_id"], "p1")
+        # 任务带上分享链接：Gopeed 下载器靠它反查分享里的文件。
+        self.assertEqual(
+            created["share_url"], "https://pan.quark.cn/s/abc",
+        )
         self.assertEqual(transfer.waited, ["task-1"])
         self.assertEqual(file_item.get("staging_name"), "ep01.mkv")
 

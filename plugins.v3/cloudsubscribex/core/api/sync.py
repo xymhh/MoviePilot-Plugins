@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import PurePosixPath
+import threading
 import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
@@ -1078,6 +1079,289 @@ class SyncApi(OwnerDelegator):
                 "results": results,
             },
         }
+
+    def api_vue_transfer_quark_shares(
+            self, payload=None, wait=False, **_kwargs
+    ) -> dict:
+        """POST /transfer/quark-shares：多分享 Gopeed 拆包选集下载。
+
+        ``download_shares()`` 的生产调用方（Copaw 复审阻断 1）：手动
+        一次贴多个夸克分享链接，resolve 全部分享 → 按 tmdbid 合起来
+        拆包、每集留最大 → 落盘路径逐个交给现有 ``trigger_mp_organize``
+        链入库，不在 downloader 层调 manual_transfer/do_transfer。
+
+        入参：``share_urls``（列表；单个链接也可传 ``share_url`` /
+        ``url``）、``tmdbid``（可选）、``wait`` / ``wait_seconds``
+        （默认不等，最长 600 秒）。不等时立即返回 started，后台线程
+        下完自动整理并通知；等时在限时内等完返回整理结果，超时返回
+        pending（线程继续跑完并整理）。Gopeed 未启用（downloaders
+        的 quark 不是 Gopeed 服务）时直接报错，不回落内置下载器。
+        """
+        payload = payload or {}
+        urls: List[str] = []
+        raw_urls = payload.get("share_urls")
+        if isinstance(raw_urls, str):
+            raw_urls = [raw_urls]
+        for raw in list(raw_urls or []) or [
+            payload.get("share_url") or payload.get("url") or ""
+        ]:
+            text = str(raw or "").strip()
+            if text and text not in urls:
+                urls.append(text)
+        if not urls:
+            return {"success": False, "message": "缺少分享链接"}
+        if len(urls) > 20:
+            return {"success": False, "message": "一次最多 20 个分享链接"}
+        for url in urls:
+            if not (
+                    url.startswith("http://") or url.startswith("https://")
+            ) or "pan.quark.cn" not in url:
+                return {
+                    "success": False,
+                    "message": f"不是夸克分享链接：{url}",
+                }
+        try:
+            tmdbid = int(payload.get("tmdbid") or 0)
+        except (TypeError, ValueError):
+            tmdbid = 0
+        try:
+            wait = bool(wait or payload.get("wait"))
+        except Exception:  # noqa: BLE001 - wait 解析失败按不等处理
+            wait = False
+        try:
+            wait_seconds = int(payload.get("wait_seconds") or 120)
+        except (TypeError, ValueError):
+            wait_seconds = 120
+        wait_seconds = max(5, min(wait_seconds, 600))
+        try:
+            return self._do_api_vue_transfer_quark_shares(
+                urls, tmdbid, wait, wait_seconds,
+            )
+        except Exception as error:  # noqa: BLE001 - 端点异常只返回错误
+            logger.error(f"夸克多分享下载异常：{error}", exc_info=True)
+            return {"success": False, "message": f"下载失败：{error}"}
+
+    def _do_api_vue_transfer_quark_shares(
+            self,
+            share_urls: List[str],
+            tmdbid: int,
+            wait: bool,
+            wait_seconds: int,
+    ) -> dict:
+        plugin = self._transfer_share_plugin()
+        service = getattr(plugin, "_transfer_service", None)
+        if service is None:
+            return {"success": False, "message": "转存服务未就绪"}
+        getter = getattr(service, "get_downloader", None)
+        if callable(getter):
+            downloader = getter("quark")
+        else:
+            downloader = (getattr(service, "_downloaders", {}) or {}).get(
+                "quark"
+            )
+        if not hasattr(downloader, "download_shares"):
+            return {
+                "success": False,
+                "message": (
+                    "Gopeed 未启用：请先在配置里打开 Gopeed 下载开关，"
+                    "并填好地址与令牌"
+                ),
+            }
+        # 短时间防重复点击保护（与手动转存同款 TTL 缓存）。
+        fingerprint = (
+            "gopeed-shares:"
+            f"{tmdbid}:{'|'.join(sorted(share_urls))}"
+        )
+        if fingerprint in _RECENT_MANUAL_SUBMITS:
+            return {
+                "success": True,
+                "message": "多分享下载已在处理中，请勿重复点击",
+            }
+        _RECENT_MANUAL_SUBMITS[fingerprint] = True
+        holder: Dict[str, Any] = {"done": threading.Event()}
+        def _run() -> None:
+            outcome: Dict[str, Any] = {
+                "landed": [], "organized": [],
+                "unrecognized": [], "specials": [],
+            }
+            try:
+                result = downloader.download_shares(
+                    list(share_urls), tmdbid=tmdbid or None,
+                )
+            except Exception as error:  # noqa: BLE001 - 线程内异常记入结果
+                holder["error"] = str(error)
+                holder["done"].set()
+                self._notify_quark_shares(
+                    plugin, share_urls, tmdbid, None, str(error), [],
+                )
+                return
+            if isinstance(result, dict):
+                outcome["landed"] = list(result.get("landed") or [])
+                outcome["unrecognized"] = list(
+                    result.get("unrecognized") or []
+                )
+                outcome["specials"] = list(result.get("specials") or [])
+            outcome["organized"] = self._organize_quark_shares(
+                plugin, outcome["landed"], tmdbid,
+            )
+            holder["outcome"] = outcome
+            holder["done"].set()
+            self._notify_quark_shares(
+                plugin, share_urls, tmdbid, outcome, "", outcome["organized"],
+            )
+
+        threading.Thread(
+            target=_run, daemon=True,
+            name="cloudsubscribe-gopeed-shares",
+        ).start()
+        if not wait:
+            return {
+                "success": True,
+                "message": (
+                    f"多分享下载已开始（{len(share_urls)} 个分享），"
+                    "完成后自动整理入库"
+                ),
+                "data": {
+                    "status": "started",
+                    "share_count": len(share_urls),
+                    "tmdbid": tmdbid,
+                },
+            }
+        finished = holder["done"].wait(timeout=max(0, wait_seconds))
+        if "error" in holder:
+            return {
+                "success": False,
+                "message": f"下载失败：{holder['error']}",
+                "data": {
+                    "status": "failed",
+                    "share_count": len(share_urls),
+                    "tmdbid": tmdbid,
+                },
+            }
+        if not finished or "outcome" not in holder:
+            return {
+                "success": True,
+                "message": "多分享下载进行中，完成后自动整理入库",
+                "data": {
+                    "status": "pending",
+                    "share_count": len(share_urls),
+                    "tmdbid": tmdbid,
+                },
+            }
+        outcome = holder["outcome"]
+        landed = outcome.get("landed") or []
+        organized = outcome.get("organized") or []
+        done_count = sum(
+            1 for row in organized if row.get("status") == "success"
+        )
+        ok = bool(landed) and done_count == len(organized) and bool(organized)
+        return {
+            "success": ok,
+            "message": (
+                f"已下载 {len(landed)} 个，整理入库 {done_count} 个"
+                if ok else "下载未全部整理入库"
+            ),
+            "data": {
+                "status": "success" if ok else "failed",
+                "share_count": len(share_urls),
+                "tmdbid": tmdbid,
+                "landed": landed,
+                "organized": organized,
+                "unrecognized": outcome.get("unrecognized") or [],
+                "specials": outcome.get("specials") or [],
+            },
+        }
+
+    def _organize_quark_shares(
+            self, plugin: Any, landed: List[str], tmdbid: int
+    ) -> List[Dict[str, Any]]:
+        """把 download_shares 的落盘路径逐个交给现有 MP 整理链。
+
+        复用 ``trigger_mp_organize``（与 ``_transfer_file_impl`` 的
+        download_only 交接同款）；``already_in_library`` 按其约定当
+        成功处理。整理触发不可用时记 skipped，文件留在下载目录。
+        """
+        handler = getattr(plugin, "_sync_handler", None)
+        mp_organize = getattr(handler, "mp_organize", None) if handler else None
+        trigger = (
+            getattr(mp_organize, "trigger_mp_organize", None)
+            if mp_organize is not None else None
+        )
+        organized: List[Dict[str, Any]] = []
+        for path in landed or []:
+            path = str(path or "").strip()
+            if not path:
+                continue
+            parent, _, name = path.rpartition("/")
+            if not parent or not name:
+                organized.append({
+                    "path": path, "status": "failed",
+                    "error": "落盘路径异常",
+                })
+                continue
+            if not callable(trigger):
+                organized.append({
+                    "path": path, "status": "skipped",
+                    "error": "MP 整理触发不可用：文件留在下载目录，请手动整理",
+                })
+                continue
+            media = {"tmdb_id": tmdbid} if tmdbid else None
+            try:
+                accepted, info = trigger(parent, name, media=media)
+            except Exception as error:  # noqa: BLE001 - 单文件整理失败不拦其余
+                accepted, info = False, {
+                    "reason": "error", "message": f"MP 整理触发异常：{error}",
+                }
+            info = info if isinstance(info, dict) else {}
+            reason = str(info.get("reason") or "")
+            succeeded = bool(accepted) or reason == "already_in_library"
+            organized.append({
+                "path": path,
+                "status": "success" if succeeded else "failed",
+                "reason": reason,
+                "message": str(info.get("message") or ""),
+            })
+        return organized
+
+    def _notify_quark_shares(
+            self,
+            plugin: Any,
+            share_urls: List[str],
+            tmdbid: int,
+            outcome: Optional[Dict[str, Any]],
+            error: str,
+            organized: List[Dict[str, Any]],
+    ) -> None:
+        """多分享下载收尾通知（后台线程跑完才发；发不出只记日志）。"""
+        post = getattr(plugin, "post_message", None)
+        ntype = getattr(plugin, "_notification_type", None)
+        if not callable(post) or ntype is None:
+            return
+        if error or outcome is None:
+            title = "【网盘订阅助手】夸克多分享下载失败"
+            text = (
+                f"分享 {len(share_urls)} 个"
+                + (f"（tmdbid {tmdbid}）" if tmdbid else "")
+                + f"\n原因：{error or '未知错误'}"
+            )
+        else:
+            landed = outcome.get("landed") or []
+            done_count = sum(
+                1 for row in organized if row.get("status") == "success"
+            )
+            title = "【网盘订阅助手】夸克多分享下载完成"
+            text = (
+                f"分享 {len(share_urls)} 个"
+                + (f"（tmdbid {tmdbid}）" if tmdbid else "")
+                + f"\n已下载 {len(landed)} 个，整理入库 {done_count} 个"
+            )
+            unrecognized = outcome.get("unrecognized") or []
+            if unrecognized:
+                text += f"\n未识别 {len(unrecognized)} 个，请人工处理"
+        try:
+            post(mtype=ntype, title=title, text=text)
+        except Exception:  # noqa: BLE001 - 通知失败不得影响下载主流程
+            logger.debug("夸克多分享下载通知失败", exc_info=True)
 
     def start_selected_resources(
             self,
