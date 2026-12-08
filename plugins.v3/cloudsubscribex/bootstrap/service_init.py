@@ -131,6 +131,22 @@ class ServiceInitMixin:
             self._bind_upload_service_driver()
             self._sync_p115_storage_client()
 
+    def _notify_gopeed_kill_switch(self, message: str) -> None:
+        """Gopeed 跳闸通知（GopeedDownloadService 的 on_kill_switch 回调口）。
+
+        只记日志 Howard 看不到：跳闸说明 Gopeed 连续不可用，须发一条
+        MP 通知让他知道下载停了。通知失败只记日志，不影响下载主流程
+        （服务侧调回调时已有 try/except 兜底）。
+        """
+        try:
+            self.post_message(
+                mtype=self._notification_type,
+                title="【网盘订阅助手】Gopeed 下载跳闸",
+                text=str(message or "Gopeed 连续不可用已跳闸"),
+            )
+        except Exception as error:  # noqa: BLE001 - 通知失败只记日志
+            logger.debug(f"Gopeed 跳闸通知失败：{error}", exc_info=True)
+
     def _init_transfer_service(self) -> None:
             from ..core.cloud import CloudDriveCapability
             """建跨盘转移服务（重构阶段 B，transfer.TransferService）并挂到插件上。
@@ -221,6 +237,7 @@ class ServiceInitMixin:
                                         self, "_gopeed_residue_cleanup", True
                                     )
                                 ),
+                                on_kill_switch=self._notify_gopeed_kill_switch,
                             )
                             logger.info(
                                 "夸克下载器已切换到 Gopeed（gopeed_enabled 开）"
