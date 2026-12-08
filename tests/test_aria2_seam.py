@@ -53,7 +53,7 @@ transfer_module = load_module(
     "cloudsubscribex.downloader.download", "plugins.v3/cloudsubscribex/downloader/download.py"
 )
 
-aria2_module = sys.modules["cloudsubscribex.core.aria2"]
+aria2_module = sys.modules["cloudsubscribex.downloader.aria2"]
 HttpFileDownloadService = transfer_module.HttpFileDownloadService
 Aria2FileDownloadService = aria2_module.Aria2FileDownloadService
 

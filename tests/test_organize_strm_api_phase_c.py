@@ -269,7 +269,7 @@ def _load_v3_plugin_module():
         "cloudsubscribex.notify",
         "cloudsubscribex.notify.templates",
         "cloudsubscribex.notify.webhook",
-        "cloudsubscribex.core.aria2", "cloudsubscribex.core.api",
+        "cloudsubscribex.downloader.aria2", "cloudsubscribex.core.api",
         "cloudsubscribex.core.hook", "cloudsubscribex.core.legacy_migration",
         "cloudsubscribex.core.media_scope", "cloudsubscribex.core.services",
         "cloudsubscribex.core.storage", "cloudsubscribex.core.retry_policy",

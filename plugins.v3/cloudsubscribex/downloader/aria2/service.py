@@ -1,7 +1,7 @@
 """基于 aria2 daemon 的下载服务。
 
-与 :class:`downloader.download.HttpFileDownloadService` 同签名，复用其
-``_LinkRefresher`` / ``_ProgressGate``；只把"分段拼文件"交给 aria2 进程。
+与 :class:`downloader.download.HttpFileDownloadService` 同签名，复用
+``downloader.base`` 的 ``_LinkRefresher`` / ``_ProgressGate``；只把"分段拼文件"交给 aria2 进程。
 """
 
 from __future__ import annotations
@@ -100,7 +100,7 @@ class Aria2FileDownloadService:
             stop_requested=None,
             preserve_partial: bool = False,
     ) -> str:
-        from ...downloader.download import _LinkRefresher, _ProgressGate
+        from ..base import _LinkRefresher, _ProgressGate
 
         refresher = _LinkRefresher(
             lambda: self._resolver(file_item),

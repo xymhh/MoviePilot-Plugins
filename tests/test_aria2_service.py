@@ -54,7 +54,7 @@ transfer_module = load_module(
     "plugins.v3/cloudsubscribex/transfer_engine/service.py",
 )
 
-aria2_module = sys.modules["cloudsubscribex.core.aria2"]
+aria2_module = sys.modules["cloudsubscribex.downloader.aria2"]
 Aria2FileDownloadService = aria2_module.Aria2FileDownloadService
 
 
@@ -130,7 +130,7 @@ class Aria2ServiceTest(unittest.TestCase):
         # 其它测试文件可能把 transfer/aria2 换成 MagicMock；这里恢复真实模块，
         # 因为本服务在 download_file 内才延迟导入 _LinkRefresher/_ProgressGate。
         sys.modules["cloudsubscribex.transfer_engine.service"] = transfer_module
-        sys.modules["cloudsubscribex.core.aria2"] = aria2_module
+        sys.modules["cloudsubscribex.downloader.aria2"] = aria2_module
         self._tmp = TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         aria2_module.configure_aria2(

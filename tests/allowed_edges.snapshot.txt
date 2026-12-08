@@ -4,6 +4,7 @@ __root__ -> bootstrap
 __root__ -> checkin
 __root__ -> core
 __root__ -> domain
+__root__ -> downloader
 __root__ -> driver
 __root__ -> emby
 __root__ -> handlers
@@ -41,7 +42,6 @@ core -> telemetry
 core -> tg
 core -> utils
 core -> version
-downloader -> core
 downloader -> domain
 drive -> core
 drive -> domain

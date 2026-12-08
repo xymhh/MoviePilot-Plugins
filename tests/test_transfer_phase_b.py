@@ -55,8 +55,8 @@ def _load_transfer_modules():
         "cloudsubscribex.core", paths=["plugins.v3/cloudsubscribex/core"]
     )
     register_package(
-        "cloudsubscribex.core.aria2",
-        paths=["plugins.v3/cloudsubscribex/core/aria2"],
+        "cloudsubscribex.downloader.aria2",
+        paths=["plugins.v3/cloudsubscribex/downloader/aria2"],
     )
     register_package(
         "cloudsubscribex.downloader",
@@ -74,20 +74,20 @@ def _load_transfer_modules():
         )
     for name in ("rpc", "service"):
         mods[f"aria2_{name}"] = load_module(
-            f"cloudsubscribex.core.aria2.{name}",
-            f"plugins.v3/cloudsubscribex/core/aria2/{name}.py",
+            f"cloudsubscribex.downloader.aria2.{name}",
+            f"plugins.v3/cloudsubscribex/downloader/aria2/{name}.py",
         )
     # 包 __init__：load_module 会把 __package__ 置成父包（错），这里按包加载。
     aria2_path = os.path.join(
-        REPO_ROOT, "plugins.v3/cloudsubscribex/core/aria2/__init__.py"
+        REPO_ROOT, "plugins.v3/cloudsubscribex/downloader/aria2/__init__.py"
     )
     spec = importlib.util.spec_from_file_location(
-        "cloudsubscribex.core.aria2", aria2_path,
+        "cloudsubscribex.downloader.aria2", aria2_path,
         submodule_search_locations=[os.path.dirname(aria2_path)],
     )
     aria2_pkg = importlib.util.module_from_spec(spec)
-    aria2_pkg.__package__ = "cloudsubscribex.core.aria2"
-    sys.modules["cloudsubscribex.core.aria2"] = aria2_pkg
+    aria2_pkg.__package__ = "cloudsubscribex.downloader.aria2"
+    sys.modules["cloudsubscribex.downloader.aria2"] = aria2_pkg
     spec.loader.exec_module(aria2_pkg)
     mods["aria2"] = aria2_pkg
     for name in ("download", "base", "quark"):

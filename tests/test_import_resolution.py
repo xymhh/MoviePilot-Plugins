@@ -3,6 +3,8 @@
 3.1.0 教训：重构搬模块后漏改的两处相对 import（``core.services -> core.checkin``、
 ``core.aria2 -> core.transfer``），名字 grep 查不出来，本地单测因桩遮住也没报，
 真机安装直接加载失败（``No module named 'app.plugins.cloudsubscribex.core.checkin'``）。
+P5-7 起 aria2 搬进 ``downloader/aria2``，下面夹具里的坏 import 同步改到新家
+（``downloader.aria2 -> cloudsubscribex.transfer``）。
 
 本测试遍历插件树所有 .py 文件，解析 AST，对每个相对 import 按层级解析成绝对
 模块路径，检查对应 .py 文件或包 ``__init__.py`` 是否存在；修完后必须 0 缺失。
@@ -209,7 +211,7 @@ class TestImportResolution(unittest.TestCase):
             bad_services.write_text(
                 "from ..checkin.service import CheckinService\n", encoding="utf-8"
             )
-            bad_aria2 = plugin / "core" / "aria2" / "service.py"
+            bad_aria2 = plugin / "downloader" / "aria2" / "service.py"
             bad_aria2.parent.mkdir(parents=True)
             bad_aria2.write_text(
                 "from ..transfer import _LinkRefresher, _ProgressGate\n",
@@ -221,7 +223,7 @@ class TestImportResolution(unittest.TestCase):
                 any("core.checkin" in p for p in problems), problems
             )
             self.assertTrue(
-                any("core.transfer" in p for p in problems), problems
+                any("downloader.transfer" in p for p in problems), problems
             )
             # 好的：目标存在且名字存在
             good_checkin = plugin / "checkin" / "service.py"
@@ -229,8 +231,8 @@ class TestImportResolution(unittest.TestCase):
             good_checkin.write_text(
                 "class CheckinService:\n    pass\n", encoding="utf-8"
             )
-            good_download = plugin / "downloader" / "download.py"
-            good_download.parent.mkdir(parents=True)
+            good_download = plugin / "downloader" / "base.py"
+            good_download.parent.mkdir(parents=True, exist_ok=True)
             good_download.write_text(
                 "class _LinkRefresher:\n    pass\n\n\nclass _ProgressGate:\n    pass\n",
                 encoding="utf-8",
@@ -239,7 +241,7 @@ class TestImportResolution(unittest.TestCase):
                 "from ...checkin.service import CheckinService\n", encoding="utf-8"
             )
             bad_aria2.write_text(
-                "from ...downloader.download import _LinkRefresher, _ProgressGate\n",
+                "from ..base import _LinkRefresher, _ProgressGate\n",
                 encoding="utf-8",
             )
             self.assertEqual([], check_tree(plugin, v3))

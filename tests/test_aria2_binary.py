@@ -19,7 +19,7 @@ if plugins_v2_path not in sys.path:
 
 binary_module = load_module(
     "aria2_binary_under_test",
-    "plugins.v3/cloudsubscribex/core/aria2/binary.py",
+    "plugins.v3/cloudsubscribex/downloader/aria2/binary.py",
 )
 
 

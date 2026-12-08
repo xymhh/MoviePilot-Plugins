@@ -139,7 +139,7 @@ def _load_plugin_module():
         "apscheduler.triggers.interval", "pytz",
         "cloudsubscribex", "cloudsubscribex.core", "cloudsubscribex.utils",
         "cloudsubscribex.notify.templates",
-        "cloudsubscribex.core.aria2", "cloudsubscribex.core.api",
+        "cloudsubscribex.downloader.aria2", "cloudsubscribex.core.api",
         "cloudsubscribex.core.hook", "cloudsubscribex.core.legacy_migration",
         "cloudsubscribex.core.media_scope", "cloudsubscribex.core.services",
         "cloudsubscribex.core.storage", "cloudsubscribex.core.retry_policy",

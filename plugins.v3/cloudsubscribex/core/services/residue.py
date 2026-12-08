@@ -20,7 +20,7 @@ from pathlib import Path
 
 from app.log import logger
 
-from ..aria2 import resolve_data_dir
+from ...downloader.aria2 import resolve_data_dir
 from ..delegation import OwnerDelegator
 from ..residue import (
     DEFAULT_REAL_NAME_MIN_AGE_SECONDS,

@@ -11,7 +11,7 @@ from typing import Any, Dict, Optional
 
 from app.log import logger
 
-from ..core.aria2 import configure_aria2, resolve_data_dir
+from ..downloader.aria2 import configure_aria2, resolve_data_dir
 from ..core.config import CONCURRENCY_AND_COOLDOWN_PARAMS
 from .settings import PluginSettings
 

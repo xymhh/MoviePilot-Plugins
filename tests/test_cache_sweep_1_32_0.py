@@ -35,9 +35,10 @@ ensure_package("cloudsubscribex")
 ensure_package("cloudsubscribex.core")
 ensure_package("cloudsubscribex.core.services")
 # 用占位包（保留真实 __path__）而不是 register_mock：services/residue.py 里
-# `from ..aria2 import resolve_data_dir` 只需要这个符号，但把 aria2 换成
+# `from ...downloader.aria2 import resolve_data_dir` 只需要这个符号，但把 aria2 换成
 # `__path__=[]` 的 MagicMock 会让后续测试加载 aria2 子模块时全部 ImportError。
-ensure_package("cloudsubscribex.core.aria2")
+ensure_package("cloudsubscribex.downloader")
+ensure_package("cloudsubscribex.downloader.aria2")
 
 delegation_module = load_module(
     "cloudsubscribex.core.delegation",
@@ -63,7 +64,7 @@ def resolve_data_dir(download_path, plugin_data_path):
     return Path(text) if text else Path("/tmp/cloudsubscribex-aria2")
 
 
-# services/residue.py 用 from ..aria2 import resolve_data_dir 取了模块级名字，
+# services/residue.py 用 from ...downloader.aria2 import resolve_data_dir 取了模块级名字，
 # 直接替换它持有的那个函数，比 mock 整个包干净。
 residue_service_module.resolve_data_dir = resolve_data_dir
 

@@ -1030,7 +1030,7 @@ def _load_shell_module():
         "cloudsubscribex.notify.webhook",
         "cloudsubscribex.emby", "cloudsubscribex.emby.redirect",
         "cloudsubscribex.emby.proxy", "cloudsubscribex.emby.rules",
-        "cloudsubscribex.core.aria2", "cloudsubscribex.core.api",
+        "cloudsubscribex.downloader.aria2", "cloudsubscribex.core.api",
         "cloudsubscribex.core.hook", "cloudsubscribex.core.legacy_migration",
         "cloudsubscribex.core.media_scope", "cloudsubscribex.core.services",
         "cloudsubscribex.core.storage", "cloudsubscribex.core.retry_policy",

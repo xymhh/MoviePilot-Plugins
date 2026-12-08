@@ -34,8 +34,8 @@ _register_real_package("cloudsubscribex.core", _plugin_dir("core"))
 
 import importlib  # noqa: E402 - 依赖上面的包路径注册
 
-aria2_module = importlib.import_module("cloudsubscribex.core.aria2")
-engine_module = importlib.import_module("cloudsubscribex.core.aria2.engine")
+aria2_module = importlib.import_module("cloudsubscribex.downloader.aria2")
+engine_module = importlib.import_module("cloudsubscribex.downloader.aria2.engine")
 residue_module = load_module(
     "cloudsubscribex.core.residue",
     "plugins.v3/cloudsubscribex/core/residue.py",

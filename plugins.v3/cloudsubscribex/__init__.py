@@ -49,7 +49,7 @@ from .core.drive_manager import CloudDriveManager
 from .bootstrap.config_apply import ConfigApplyMixin
 from .bootstrap.service_init import ServiceInitMixin
 from .bootstrap.settings import PluginSettings
-from .core.aria2 import (
+from .downloader.aria2 import (
     configure_aria2 as configure_aria2,
     resolve_data_dir as resolve_data_dir,
     shutdown_aria2,
