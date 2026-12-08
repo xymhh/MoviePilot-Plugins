@@ -1037,15 +1037,31 @@ class GopeedDownloadService:
         progress_lock = threading.Lock()
         file_progress: Dict[str, int] = {}
         done_bytes = 0
+        last_reported = 0
+
+        def _emit_locked() -> None:
+            """锁内汇总并回调（调用方必须已持 progress_lock）。
+
+            竞态修复（Copaw 复审阻断 2）：回调必须在锁内调，否则主线程
+            的完成回调会被工作线程的进度回调超车，done 回退
+            （[100, 300, 100, 300]）；last_reported 再加一道单调保护。
+            """
+            nonlocal last_reported
+            if progress_callback is None:
+                return
+            current = max(
+                done_bytes + sum(file_progress.values()), last_reported
+            )
+            last_reported = current
+            progress_callback(current, total_size)
+
         def _aggregate_progress(item_key: str) -> Callable[[int, int], None]:
             def _report(done: int, _total: int) -> None:
-                nonlocal done_bytes
                 if progress_callback is None:
                     return
                 with progress_lock:
                     file_progress[item_key] = max(0, int(done or 0))
-                    current = done_bytes + sum(file_progress.values())
-                progress_callback(current, total_size)
+                    _emit_locked()
 
             return _report
 
@@ -1080,8 +1096,7 @@ class GopeedDownloadService:
                             f"{items[pos]['share_url']}|{items[pos]['index']}",
                             None,
                         )
-                    if progress_callback is not None:
-                        progress_callback(done_bytes, total_size)
+                        _emit_locked()
             except BaseException:
                 for future in futures:
                     future.cancel()
