@@ -69,13 +69,10 @@ class="adv"
                   :disabled="Boolean(field.disabled?.(config))">
                 <span class="tr" />
               </label>
-              <input
+              <CronPicker
                 v-else-if="field.type === 'cron'"
                 v-model="config[field.key]"
-                type="text"
-                class="field mono"
-                :placeholder="field.placeholder"
-                :disabled="Boolean(field.disabled?.(config))">
+                :disabled="Boolean(field.disabled?.(config))" />
               <MultiSelectDialogField
                 v-else-if="(field.type === 'select' || field.type === 'multi-select') && field.multiple"
                 hide-label
@@ -486,13 +483,10 @@ size="18" />
                   :disabled="Boolean(field.disabled?.(config))">
                 <span class="tr" />
               </label>
-              <input
+              <CronPicker
                 v-else-if="field.type === 'cron'"
                 v-model="config[field.key]"
-                type="text"
-                class="field mono"
-                :placeholder="field.placeholder"
-                :disabled="Boolean(field.disabled?.(config))">
+                :disabled="Boolean(field.disabled?.(config))" />
               <MultiSelectDialogField
                 v-else-if="(field.type === 'select' || field.type === 'multi-select') && field.multiple"
                 hide-label
@@ -859,6 +853,7 @@ import AccountInfo from "./AccountInfo.vue";
 import CheckinTimeline from "./CheckinTimeline.vue";
 import RegionMediaMapField from "./RegionMediaMapField.vue";
 import MultiSelectDialogField from "./MultiSelectDialogField.vue";
+import CronPicker from "./CronPicker.vue";
 import ConfirmDialog from "../dialogs/ConfirmDialog.vue";
 import AppleSettingsRow from "../ui/AppleSettingsRow.vue";
 import AppleSegmentedControl from "../ui/AppleSegmentedControl.vue";

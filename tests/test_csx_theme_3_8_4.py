@@ -75,7 +75,7 @@ FIXED_ROOTS = {
 # RegionMediaMapField 2——主弹层 + 字幕组规则编辑子弹窗）；逐文件对 HEAD
 # 复核过，无其他来源。B lane 6 个弹层由 v-dialog/v-card 改 Teleport +
 # .overlay/.sheet 后，各自根须自带 csx-scope 并调 useCsxHostTheme 同步主题。
-EXPECTED_SCOPE_ROOT_COUNT = 39
+EXPECTED_SCOPE_ROOT_COUNT = 40  # 3.9.15：CronPicker 新增一个 Teleport 层 csx-scope 根（定时点选弹层）
 
 
 def _read(path: str) -> str:

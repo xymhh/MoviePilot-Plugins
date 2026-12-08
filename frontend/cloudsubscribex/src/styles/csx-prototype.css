@@ -494,7 +494,7 @@
 
       /* ---------- sheet ---------- */
       .overlay{
-        position:fixed; inset:0; z-index:60; background:rgba(10,20,35,.42);
+        position:fixed; inset:0; z-index:3000; background:rgba(10,20,35,.42);
         display:flex; align-items:center; justify-content:center; padding:14px;
         backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
       }
