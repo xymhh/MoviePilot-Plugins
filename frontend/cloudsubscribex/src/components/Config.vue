@@ -2094,8 +2094,8 @@ watch(
   width: min(62rem, calc(100vw - 32px));
   max-width: min(62rem, 100%);
   min-width: 0;
-  height: min(800px, calc(100dvh - 56px));
-  max-height: min(800px, calc(100dvh - 56px));
+  height: min(800px, calc(100dvh - 96px));
+  max-height: min(800px, calc(100dvh - 96px));
   min-height: 0;
   flex-direction: column;
   overflow: hidden;

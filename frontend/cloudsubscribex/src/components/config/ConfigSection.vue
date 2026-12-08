@@ -90,6 +90,11 @@ class="adv"
                 class="field"
                 :disabled="Boolean(field.disabled?.(config))">
                 <option
+                  v-if="!selectItems(field).length"
+                  disabled>
+                  无可用选项，请先在网盘管理中配置驱动
+                </option>
+                <option
                   v-for="opt in selectItems(field)"
                   :key="String(opt.value)"
                   :value="opt.value">
@@ -191,7 +196,15 @@ class="adv"
                 <span v-if="field.suffix || field.unit" class="unit">{{ field.suffix || field.unit }}</span>
               </div>
               <div v-else class="field-with-actions">
+                <textarea
+                  v-if="field.type === 'text' && (field.key?.endsWith('_re') || String(field.label || '').includes('正则'))"
+                  v-model="config[field.key]"
+                  class="field"
+                  rows="2"
+                  :placeholder="field.placeholder"
+                  :disabled="Boolean(field.disabled?.(config))" />
                 <input
+                  v-else
                   v-model="config[field.key]"
                   :type="field.type === 'password' ? 'password' : field.type === 'time' ? 'time' : 'text'"
                   :name="field.key"
@@ -409,7 +422,7 @@ class="adv"
   每组包进 .sgroup-card（白卡 + 组头进卡头 + 行分隔，token 见
   csx-prototype.css 3.9.12 区），组头与行本身不动；旧注释“组头在
   卡片之上”作废——组头现在卡片之内。 -->
-<section v-else class="sgroup">
+<section v-else-if="visibleFieldsFor(group).length" class="sgroup">
 <div class="sgroup-card">
 <div
 v-if="!group.hideHeading"
@@ -429,7 +442,7 @@ tabindex="0"
 </span>
 <div class="group-heading-right">
 <span v-if="groupHasChanges(group)" class="group-modified-dot" title="本组有修改" />
-<span class="group-field-count">{{ (group.fields || []).length}} 项</span>
+<span class="group-field-count">{{ visibleFieldsFor(group).length}} 项</span>
 <button
 v-if="index === 0 && canResetCurrentSubtab"
 type="button"
@@ -447,7 +460,7 @@ size="18" />
 </div>
 
 <div v-show="isGroupExpanded(group)">
-        <template v-for="field in group.fields" :key="field.key">
+        <template v-for="field in visibleFieldsFor(group)" :key="field.key">
           <template v-if="isFieldVisible(group, field)">
             <!-- 行字段：标题左、控件右（原型 .srow；AppleSettingsRow 已按原型重做）。
               3.9.8：全部 Vuetify 输入组件（v-switch/v-select/v-text-field/
@@ -493,6 +506,11 @@ size="18" />
                 v-model="config[field.key]"
                 class="field"
                 :disabled="Boolean(field.disabled?.(config))">
+                <option
+                  v-if="!selectItems(field).length"
+                  disabled>
+                  无可用选项，请先在网盘管理中配置驱动
+                </option>
                 <option
                   v-for="opt in selectItems(field)"
                   :key="String(opt.value)"
@@ -595,7 +613,15 @@ size="18" />
                 <span v-if="field.suffix || field.unit" class="unit">{{ field.suffix || field.unit }}</span>
               </div>
               <div v-else class="field-with-actions">
+                <textarea
+                  v-if="field.type === 'text' && (field.key?.endsWith('_re') || String(field.label || '').includes('正则'))"
+                  v-model="config[field.key]"
+                  class="field"
+                  rows="2"
+                  :placeholder="field.placeholder"
+                  :disabled="Boolean(field.disabled?.(config))" />
                 <input
+                  v-else
                   v-model="config[field.key]"
                   :type="field.type === 'password' ? 'password' : field.type === 'time' ? 'time' : 'text'"
                   :name="field.key"
@@ -1100,6 +1126,10 @@ function isRowField(field) {
 // 3.9.8：行可见性 = 条件显示 + 内嵌测试按钮行不重复渲染。
 function isFieldVisible(group, field) {
   return evalShowCondition(field.show, props.config) && !isFieldEmbedded(group, field)
+}
+
+function visibleFieldsFor(group) {
+  return (group?.fields || []).filter((f) => isFieldVisible(group, f))
 }
 
 // 3.9.8：宽行控件（原型 .srow.wide）——除开关/数字外全部字段走宽行，

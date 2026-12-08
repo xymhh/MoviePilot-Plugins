@@ -509,7 +509,9 @@
         background:linear-gradient(90deg, rgba(91,207,250,.16), rgba(245,171,185,.16));
         border-bottom:1px solid var(--hair2);
       }
-      .sheet-head h3{ margin:0; font-size:.95rem; font-weight:640; flex:1; min-width:0; }
+      .sheet-head .sheet-sub{ flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .sheet-head .badge, .sheet-head button{ flex:none; }
+      .sheet-head h3{ margin:0; font-size:.95rem; font-weight:640; flex:0 1 auto; min-width:min-content; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:52%; }
       .sheet-body{ padding:16px 18px; overflow-y:auto; font-size:.85rem; line-height:1.6; }
       .sheet-foot{
         display:flex; align-items:center; gap:8px; padding:12px 18px;
