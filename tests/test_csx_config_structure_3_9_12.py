@@ -9,7 +9,7 @@ overlay 内容盒；且 3.9.10/3.9.11“让文档成为唯一滚动体”的方�
   不再复写高度；其余各级容器只做 min-height:0 + overflow:visible，
   不得再设 overflow-y:auto 或定高）。
 - 根节点仍是定高窗口（桌面 min(800px, 100dvh-56px) 不动；手机 ≤960px
-  用 92dvh，与 115STRM 的 ≤768px 92dvh 对齐、取并集）。
+  用 100dvh，与 115STRM 的 ≤768px 100dvh 对齐、取并集）。
 - 移动端 DOM 顺序重排：顶栏 → 侧栏（搜索框 → 主页签）→ segbar →
   内容滚动体 → Dock；用网格区域重排（.config-main 改 display:contents，
   只在 ≤960px 生效，桌面端 DOM 与两列布局一行不动）。
@@ -139,13 +139,13 @@ class TestStageScrollOnlyScrollBody3912(unittest.TestCase):
             self.assertIn(prop, body.replace(" ", ""),
                         f".stage-scroll 基规则缺少 {prop}：它必须是内层滚动体")
 
-    def test_root_fixed_height_92dvh_at_960px(self):
+    def test_root_fixed_height_100dvh_at_960px(self):
         block = _media_block(_style_body(_read(CONFIG_VUE)), "max-width: 960px")
         self.assertTrue(block, "Config.vue 缺少 ≤960px 媒体查询")
         body = _rule_body(block, ".cloud-subscribe-config")
         self.assertIsNotNone(body, "≤960px 块缺少 .cloud-subscribe-config")
-        self.assertIn("height: 92dvh", body, "手机档根节点须是定高窗口 92dvh，不再放开自然高度")
-        self.assertIn("max-height: 92dvh", body, "手机档根节点 max-height 须同样是 92dvh")
+        self.assertIn("height: 100dvh", body, "手机档根节点须是定高窗口 100dvh，不再放开自然高度")
+        self.assertIn("max-height: 100dvh", body, "手机档根节点 max-height 须同样是 100dvh")
         self.assertNotIn("height: auto", body, "3.9.11 的根节点释放已删：定高窗口是内层滚动的前提")
 
     def test_mobile_block_adds_no_second_scroll_body(self):

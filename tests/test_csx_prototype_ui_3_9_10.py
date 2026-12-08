@@ -496,11 +496,11 @@ class TestWindowShellAndMobileScroll3910(unittest.TestCase):
         block = _media_block(config, "max-width: 960px")
         self.assertTrue(block, "Config.vue 缺少 ≤960px 媒体查询")
         self.assertNotIn(".v-", block, "≤960px 块不得写 .v- 开头的 override")
-        # 根节点仍是定高窗口（手机 92dvh），不再放开。
+        # 根节点仍是定高窗口（手机 100dvh），不再放开。
         root = _last_rule_body(block, ".cloud-subscribe-config")
         self.assertIsNotNone(root, "Config.vue ≤960px 缺少 .cloud-subscribe-config 规则体")
-        self.assertIn("height: 92dvh", root, "手机档根节点须是定高窗口 92dvh")
-        self.assertIn("max-height: 92dvh", root, "手机档根节点 max-height 须同样是 92dvh")
+        self.assertIn("height: 100dvh", root, "手机档根节点须是定高窗口 100dvh")
+        self.assertIn("max-height: 100dvh", root, "手机档根节点 max-height 须同样是 100dvh")
         self.assertNotIn("height: auto", root, "3.9.11 的根节点释放已删")
         # 网格重排：layout 是 grid + 五区顺序；main 改 display:contents。
         layout = _last_rule_body(block, ".config-layout")
