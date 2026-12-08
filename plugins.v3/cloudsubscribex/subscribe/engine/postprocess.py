@@ -696,9 +696,13 @@ class PostprocessService(OwnerDelegator, PostprocessMagnetMixin, PostprocessTerm
         if plugin is None:
             return
         try:
-            from ...tg.monitor import get_channel_monitor
+            # P5-8：频道监控改走 domain/channel_monitor.py 端口
+            # （tg/monitor.py 在 import 时注册实现），不再直引 tg 包。
+            from ...domain.channel_monitor import get_channel_monitor
 
             monitor = get_channel_monitor(plugin)
+            if monitor is None:
+                return
             monitor.apply_finalize_outcome(
                 share_url,
                 int(item.get("subscribe_id") or 0),

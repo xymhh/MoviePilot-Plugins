@@ -22,20 +22,13 @@ _SUBSCRIBE_MEDIA_KEY_CACHE = create_platform_ttl_cache(
     "sync:subscribe_media_keys", maxsize=512, ttl=60
 )
 
-# 1.7.114：热升级后「调用方是新的、已加载的执行层还是旧的」，参数被裁剪掉
-# 就意味着这一轮跑的仍是旧代码。留个痕迹让界面提示重启，而不是静默降级。
-_SIGNATURE_MISMATCH: Dict[str, Any] = {"count": 0, "dropped": [], "at": 0}
-
-
-def sync_signature_mismatch() -> Dict[str, Any]:
-    """返回签名不一致的累计情况（供 /tg/status 提示重启）。"""
-    return dict(_SIGNATURE_MISMATCH)
-
-
-def _record_signature_mismatch(dropped: List[str]) -> None:
-    _SIGNATURE_MISMATCH["count"] = int(_SIGNATURE_MISMATCH.get("count") or 0) + 1
-    _SIGNATURE_MISMATCH["dropped"] = sorted(dropped)[:6]
-    _SIGNATURE_MISMATCH["at"] = int(time.time())
+# P5-8：签名状态本体下移 domain/sync_signature.py（唯一读者是
+# tg/monitor.py 的 status()）；本模块只留重导出（对象同一，不能复制）。
+from ...domain.sync_signature import (  # noqa: F401 - 兼容旧导入路径
+    _SIGNATURE_MISMATCH,
+    _record_signature_mismatch,
+    sync_signature_mismatch,
+)
 
 
 class SyncExecutionService(OwnerDelegator):

@@ -27,7 +27,8 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from app.log import logger
 
-from ..search_core.types import TYPE_HOSTS
+from ..domain.channel_monitor import register_channel_monitor_factory
+from ..domain.types import TYPE_HOSTS
 from ..domain.tg_match import match_item, parse_message_episode_scope
 from ..domain.tg_quality import normalize_quality_preferences, parse_quality
 
@@ -593,9 +594,11 @@ class _MonitorStore:
                 store = self._owner._get_data_store()
             except Exception:  # noqa: BLE001 - 单测替身只有 get_data_path
                 try:
-                    from ..core.storage import CloudSubscribeDataStore
+                    # P5-8：宿主 DB 适配器改走 domain/data_store.py 端口，
+                    # 不再直引 core.storage（core.storage 在 import 时注册）。
+                    from ..domain.data_store import create_data_store
 
-                    store = CloudSubscribeDataStore(self._owner)
+                    store = create_data_store(self._owner)
                 except Exception:  # noqa: BLE001
                     store = None
             if store is not None:
@@ -2403,7 +2406,9 @@ class TgChannelMonitor:
         items = self._store.load(ITEMS_KEY, []) or []
         # 1.7.114：热升级后「调用方新、执行层旧」会在 sync 层留痕，界面提示重启。
         try:
-            from ..core.services.sync import sync_signature_mismatch
+            # P5-8：签名状态随服务层下移 domain/sync_signature.py。
+            from ..domain.sync_signature import sync_signature_mismatch
+
             mismatch = sync_signature_mismatch()
         except Exception as error:  # noqa: BLE001 - 状态接口不能因为导入失败挂掉
             logger.debug(f"读取同步签名状态失败：{error}")
@@ -2634,3 +2639,9 @@ def get_channel_monitor(owner) -> TgChannelMonitor:
             monitor._owner = owner
             monitor._store = _MonitorStore(owner)
         return monitor
+
+
+# P5-8：core/subscribe 不再直接 import 本模块，改为读
+# domain/channel_monitor.py 的端口；实现仍在本模块，import 时把
+# get_channel_monitor 注册过去（与 P5-5 的 checkin 注册同款形态）。
+register_channel_monitor_factory(get_channel_monitor)

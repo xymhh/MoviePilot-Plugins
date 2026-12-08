@@ -414,3 +414,17 @@ class CloudSubscribeDataStore:
 
     def close(self) -> None:
         self.manager.close()
+
+
+# P5-8：tg/monitor.py 的状态库回落不再直引本模块，改为读
+# domain/data_store.py 的端口；类本身仍在这里，import 时把自己
+# 注册过去（与 P5-5 的 checkin 注册同款“import 即注册”形态）。
+# 隔离加载（包名不是 cloudsubscribex，如 test_p115diskx_migration_46
+# 的 csx46store）时相对导入找不到 domain 端口，跳过注册——此时的
+# 模块本就不是生产用的 storage，注册进生产端口反而是错的。
+try:
+    from ..domain.data_store import register_data_store_factory  # noqa: E402
+except ImportError:  # pragma: no cover - 隔离加载
+    register_data_store_factory = None  # type: ignore[assignment]
+if register_data_store_factory is not None:
+    register_data_store_factory(CloudSubscribeDataStore)

@@ -39,7 +39,6 @@ core -> library
 core -> notify
 core -> search_core
 core -> telemetry
-core -> tg
 core -> utils
 core -> version
 downloader -> domain
@@ -70,12 +69,9 @@ subscribe -> handlers
 subscribe -> library
 subscribe -> search_core
 subscribe -> telemetry
-subscribe -> tg
 subscribe -> transfer_engine
 subscribe -> utils
-tg -> core
 tg -> domain
-tg -> search_core
 transfer_engine -> core
 transfer_engine -> domain
 transfer_engine -> downloader

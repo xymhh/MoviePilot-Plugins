@@ -18,8 +18,12 @@ from typing import Any, Dict, Optional
 
 from app.log import logger
 
+from ..domain.channel_monitor import TG_CHANNEL_TYPE, register_channel_store_factory
+from ..domain.search_source_registry import get_search_source_definitions
+
 CHANNELS_FILE = "channels.json"
-TG_CHANNEL_TYPE = "tg_channel"
+# P5-8：TG 频道类型常量以 domain/channel_monitor.py 为唯一来源，
+# 本模块重导出（调用方不再为一个字符串常量 import 整个 tg 包）。
 PRIORITY_MIN = -9999
 PRIORITY_MAX = 9999
 #: 迁移时启用渠道的优先级起点（每档 10，越大越优先）；与 QuarkChannel 的
@@ -55,9 +59,7 @@ def _as_int(value: Any, default: int, minimum: int, maximum: int) -> int:
 
 def _search_definition(channel_type: str) -> Optional[Any]:
     """按 id 取搜索源定义；未注册时返回 None。"""
-    from ..search_core.scanner import SearchSourceRegistry
-
-    for definition in SearchSourceRegistry.get_definitions():
+    for definition in get_search_source_definitions():
         if definition.id == channel_type:
             return definition
     return None
@@ -182,9 +184,7 @@ class ChannelStore:
             values = list(self._definitions.values())
             values.sort(key=lambda d: getattr(d, "order", 100))
             return values
-        from ..search_core.scanner import SearchSourceRegistry
-
-        return SearchSourceRegistry.get_definitions()
+        return get_search_source_definitions()
 
     def _build_item(self, payload: dict, existing: Optional[dict] = None) -> dict:
         """合并已有渠道与局部字段，生成规范化的渠道对象。"""
@@ -387,3 +387,9 @@ class ChannelStore:
             self._save_locked()
             self._load_error = False
             return len(migrated)
+
+
+# P5-8：core 不再直接 import 本模块，改为读 domain/channel_monitor.py
+# 的端口；存储实现仍在本模块，import 时把 ChannelStore 注册过去
+# （与 P5-5 的 checkin 注册同款“import 即注册”形态）。
+register_channel_store_factory(ChannelStore)

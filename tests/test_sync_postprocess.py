@@ -734,23 +734,25 @@ class TestTerminalStateSyncsMonitor(unittest.TestCase):
 
     _write_terminal_state 成功/失败都调监控；用户主动删除/停止不调
     （那不是 finalize 的终态）；无 share_url / 无插件宿主时静默跳过。
-    监控模块用 sys.modules 里的替身注入，避免加载真实 tg_monitor
+    监控用端口里的替身注入，避免加载真实 tg_monitor
     （它依赖 telethon 等重型模块）。
     """
 
     def setUp(self):
         self.monitor = _RecordingMonitor()
-        self._real_tg_module = sys.modules.get("cloudsubscribex.tg.monitor")
-        sys.modules["cloudsubscribex.tg.monitor"] = types.SimpleNamespace(
-            get_channel_monitor=lambda plugin: self.monitor,
+        # P5-8：终态回写改读 domain.channel_monitor 端口，不再直引
+        # tg.monitor——假监控改注册进端口。
+        self._port = load_module(
+            "cloudsubscribex.domain.channel_monitor",
+            "plugins.v3/cloudsubscribex/domain/channel_monitor.py",
         )
-        self.addCleanup(self._restore_tg_module)
+        self._port.register_channel_monitor_factory(
+            lambda plugin: self.monitor,
+        )
+        self.addCleanup(self._restore_monitor_factory)
 
-    def _restore_tg_module(self):
-        if self._real_tg_module is None:
-            sys.modules.pop("cloudsubscribex.tg.monitor", None)
-        else:
-            sys.modules["cloudsubscribex.tg.monitor"] = self._real_tg_module
+    def _restore_monitor_factory(self):
+        self._port.register_channel_monitor_factory(None)
 
     def _service(self):
         service = DummyPostprocessService()

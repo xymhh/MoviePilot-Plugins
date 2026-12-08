@@ -700,12 +700,15 @@ class ChannelsApiTest(unittest.TestCase):
                 return {"ok": True, "added": 2}
 
         _tg = _current_tg_module()
-        original = _tg.get_channel_monitor
-        _tg.get_channel_monitor = lambda owner: _FakeMonitor()
+        # P5-8：api_channel_scan 改读 domain.channel_monitor 端口，
+        # 假监控改注册进端口（真实 tg/monitor.py 在模块级加载时已把
+        # 真实工厂注册进端口，测完恢复它）。
+        port = sys.modules["cloudsubscribex.domain.channel_monitor"]
+        port.register_channel_monitor_factory(lambda owner: _FakeMonitor())
         try:
             result = self.api.api_channel_scan(self.tg["id"])
         finally:
-            _tg.get_channel_monitor = original
+            port.register_channel_monitor_factory(_tg.get_channel_monitor)
         self.assertTrue(result["success"])
         self.assertEqual(result["data"], {"added": 2})
         self.assertEqual(calls["scan"], ("手动", ["@yunpanx"]))
@@ -717,12 +720,15 @@ class ChannelsApiTest(unittest.TestCase):
                 return {"ok": False, "message": "频道监控未启用"}
 
         _tg = _current_tg_module()
-        original = _tg.get_channel_monitor
-        _tg.get_channel_monitor = lambda owner: _FakeMonitor()
+        # P5-8：api_channel_scan 改读 domain.channel_monitor 端口，
+        # 假监控改注册进端口（真实 tg/monitor.py 在模块级加载时已把
+        # 真实工厂注册进端口，测完恢复它）。
+        port = sys.modules["cloudsubscribex.domain.channel_monitor"]
+        port.register_channel_monitor_factory(lambda owner: _FakeMonitor())
         try:
             result = self.api.api_channel_scan(self.tg["id"])
         finally:
-            _tg.get_channel_monitor = original
+            port.register_channel_monitor_factory(_tg.get_channel_monitor)
         self.assertFalse(result["success"])
         self.assertIn("未启用", result["message"])
 

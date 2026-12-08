@@ -10,7 +10,7 @@ from typing import Any, Dict, Optional
 from app.log import logger
 from app.schemas.types import MediaType
 
-from ...tg.channels import TG_CHANNEL_TYPE, ChannelStore
+from ...domain.channel_monitor import TG_CHANNEL_TYPE, create_channel_store
 from ..delegation import OwnerDelegator
 from ...search_core.scanner import SearchSourceRegistry
 
@@ -20,11 +20,16 @@ class ChannelsApi(OwnerDelegator):
     _TEST_TITLE = "测试"
 
     # -------------------------------------------------------------- 内部工具
-    def _store(self) -> ChannelStore:
+    def _store(self) -> Any:
         accessor = getattr(self, "_channel_store", None)
         if callable(accessor):
             return accessor()
-        return ChannelStore(self.get_data_path())
+        # P5-8：渠道存储改走 domain/channel_monitor.py 端口（tg/channels.py
+        # 在 import 时注册 ChannelStore），不再直引 tg 包。
+        store = create_channel_store(self.get_data_path())
+        if store is None:
+            raise RuntimeError("渠道存储未注册（tg 未加载）")
+        return store
 
     def _refresh_runtime(
             self, search_config_updates: Optional[Dict[str, Any]] = None
@@ -270,9 +275,13 @@ class ChannelsApi(OwnerDelegator):
         if not target:
             return {"success": False, "message": "渠道缺少频道标识"}
         try:
-            from ...tg.monitor import get_channel_monitor
+            # P5-8：频道监控改走 domain/channel_monitor.py 端口
+            # （tg/monitor.py 在 import 时注册实现），不再直引 tg 包。
+            from ...domain.channel_monitor import get_channel_monitor
 
             monitor = get_channel_monitor(self._owner)
+            if monitor is None:
+                raise RuntimeError("频道监控未注册（tg 未加载）")
             result = monitor.scan(trigger="手动", channels=[target])
         except Exception as error:  # noqa: BLE001 - 扫描失败记录到统计
             store.record_stat(channel["id"], error=type(error).__name__)

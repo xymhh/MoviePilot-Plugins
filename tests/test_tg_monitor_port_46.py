@@ -264,9 +264,14 @@ def _load_real_v3_tg_modules():
         "cloudsubscribex.telemetry",
         get_telemetry_status=lambda **kwargs: {"success": True},
     )
-    register_module(
-        "cloudsubscribex.tg.monitor",
-        get_channel_monitor=lambda owner: _MONITOR_HOLDER["monitor"],
+    # P5-8：core/api/tg.py 改读 domain.channel_monitor 端口，不再直引
+    # tg.monitor——假监控改注册进端口，不再给 registration.py 打 tg 桩。
+    port = load_module(
+        "cloudsubscribex.domain.channel_monitor",
+        "plugins.v3/cloudsubscribex/domain/channel_monitor.py",
+    )
+    port.register_channel_monitor_factory(
+        lambda owner: _MONITOR_HOLDER["monitor"],
     )
     load_module(
         "cloudsubscribex.core.delegation",

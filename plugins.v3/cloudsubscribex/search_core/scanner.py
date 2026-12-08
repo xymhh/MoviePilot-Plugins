@@ -115,3 +115,15 @@ class SearchSourceRegistry:
 def get_search_source_definitions() -> List[Type[SearchSourceDefinition]]:
     """获取所有已发现的搜索渠道定义列表。"""
     return SearchSourceRegistry.get_definitions()
+
+
+# P5-8：tg/channels.py 不再直接 import 本模块，改为读
+# domain/search_source_registry.py 的端口；发现逻辑与缓存仍在本模块，
+# import 时把 get_definitions 注册过去（与 P5-5 的 checkin 注册同款形态）。
+from ..domain.search_source_registry import (  # noqa: E402
+    register_search_source_definitions_provider,
+)
+
+register_search_source_definitions_provider(
+    SearchSourceRegistry.get_definitions,
+)

@@ -23,8 +23,14 @@ from ..delegation import OwnerDelegator
 
 class TgMonitorApi(OwnerDelegator):
     def _monitor(self):
-        from ...tg.monitor import get_channel_monitor
-        return get_channel_monitor(self._owner)
+        # P5-8：频道监控改走 domain/channel_monitor.py 端口
+        # （tg/monitor.py 在 import 时注册实现），不再直引 tg 包。
+        from ...domain.channel_monitor import get_channel_monitor
+
+        monitor = get_channel_monitor(self._owner)
+        if monitor is None:
+            raise RuntimeError("频道监控未注册（tg 未加载）")
+        return monitor
 
     @staticmethod
     def _ids(payload: Dict[str, Any]) -> List[str]:

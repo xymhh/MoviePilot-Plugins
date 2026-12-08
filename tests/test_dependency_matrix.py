@@ -22,6 +22,7 @@
   drive、strm、transfer_engine 不得再回到环里（P5-4 起已脱离）；
   checkin 不得再回到环里（P5-5 起已脱离）；
   downloader 不得再回到环里（P5-7 起已脱离）。
+  tg 不得再回到环里（P5-8 起已脱离）。
 
 注意：扫描只认静态 import（import / from import），不认字符串
 import_module 与懒加载里的动态导入；白名单是上限——删边不报错，
@@ -75,16 +76,18 @@ PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
 # 移到 emby/proxy.py 的 EmbyProxyApi（OwnerDelegator），插件根 get_api()
 # 把两段路由拼起来，注册表总数不变；core→emby 边消失，白名单现为 81 条
 # （与实测一致）；SCC 成员不变（仍 4 包 + 2 包），P5_MAX_SCC_SIZE 保持 4。
-# P5-7（core/aria2 整包搬 downloader/aria2）：downloader/download.py 的
-# core.aria2 import 改包内 .aria2、CloudFile 改指 domain.cloud，
-# _LinkRefresher/_ProgressGate 搬 downloader/base.py（download.py 与
-# aria2/service.py 都从 .base 取）；bootstrap/config_apply.py、插件根
-# __init__.py、core/services/residue.py 的三处调用方同步改指；
-# downloader→core 边消失，新增 __root__→downloader（插件根直接从
-# .downloader.aria2 取名，是 DAG 边）；core→downloader 边保留
-# （core/services/residue.py 的 resolve_data_dir）；白名单现为 81 条
-# （与实测一致）；SCC 4 包 → 3 包（downloader 脱离，剩 {core, library, tg}
-# 3 包 + {handlers, subscribe} 2 包）。
+# P5-8（监控器端口反转 + 搜索源/数据存储/签名状态端口）：core/api/channels.py
+# 与 core/api/tg.py 的 get_channel_monitor 改读 domain.channel_monitor 端口、
+# ChannelStore 改走同端口的工厂（tg/channels.py 在 import 时注册）、
+# subscribe/engine/postprocess.py 的终态回写改读同一端口；
+# tg/monitor.py 的 TYPE_HOSTS 改指 domain.types、CloudSubscribeDataStore
+# 回落改读 domain.data_store 端口（core/storage.py 在 import 时注册）、
+# sync_signature_mismatch 随状态下移 domain/sync_signature.py；
+# tg/channels.py 的 SearchSourceRegistry 改读
+# domain.search_source_registry 端口（search_core/scanner.py 在 import 时
+# 注册 get_definitions）；core→tg、subscribe→tg、tg→core、tg→search_core
+# 四条边消失，白名单现为 77 条（与实测一致）；SCC 3 包 → 2 包（tg 脱离，
+# 剩 {core, library} 2 包 + {handlers, subscribe} 2 包）。
 ALLOWED_EDGES = {
     ("__root__", "bootstrap"),
     ("__root__", "checkin"),
@@ -125,7 +128,6 @@ ALLOWED_EDGES = {
     ("core", "notify"),
     ("core", "search_core"),
     ("core", "telemetry"),
-    ("core", "tg"),
     ("core", "utils"),
     ("core", "version"),
     ("downloader", "domain"),
@@ -156,12 +158,9 @@ ALLOWED_EDGES = {
     ("subscribe", "library"),
     ("subscribe", "search_core"),
     ("subscribe", "telemetry"),
-    ("subscribe", "tg"),
     ("subscribe", "transfer_engine"),
     ("subscribe", "utils"),
-    ("tg", "core"),
     ("tg", "domain"),
-    ("tg", "search_core"),
     ("transfer_engine", "core"),
     ("transfer_engine", "domain"),
     ("transfer_engine", "downloader"),
@@ -357,11 +356,11 @@ def test_no_library_or_transfer_engine_to_subscribe():
 
 
 # P5 验收口径（P5-3 起）：终点是没有 >1 的 SCC；中间态最大 SCC 包数
-# 单调不增。P5-7 实测最大 SCC 为 3 包（downloader 脱离，
-# 剩 {core, library, tg} 3 包 + {handlers, subscribe} 2 包），
+# 单调不增。P5-8 实测最大 SCC 为 2 包（tg 脱离，
+# 剩 {core, library} 2 包 + {handlers, subscribe} 2 包），
 # 下一步只许下调本常数，不得上调。旧断言 len(sccs) <= 1 已过期——
 # 任何一次真拆环都会分裂出第 2 个 SCC；边集只减不增由快照断言精确保证。
-P5_MAX_SCC_SIZE = 3
+P5_MAX_SCC_SIZE = 2
 
 
 def test_scc_does_not_grow():
@@ -379,9 +378,9 @@ def test_scc_does_not_grow():
             f"search_core 又回到强连通分量里：{sorted(biggest)}"
         )
         assert "emby" not in biggest, f"emby 又回到强连通分量里：{sorted(biggest)}"
-        for _name in ("drive", "strm", "transfer_engine", "checkin", "downloader"):
+        for _name in ("drive", "strm", "transfer_engine", "checkin", "downloader", "tg"):
             assert not any(_name in scc for scc in sccs), (
-                f"{_name} 又回到强连通分量里（P5-7 起 downloader 已脱离）：{sccs}"
+                f"{_name} 又回到强连通分量里（P5-8 起 tg 已脱离）：{sccs}"
             )
 
 
