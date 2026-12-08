@@ -1,9 +1,10 @@
-"""Gopeed 专属下载策略（第 3 步）：多分享拆包选集 → Gopeed 下载 → 落盘校验。
+"""Gopeed 专属下载策略（第 3 步 + 第 4 步）：多分享拆包选集 → Gopeed 下载 → 改名 → 落盘校验。
 
 编排层在服务内：resolve 各分享 → ``domain.share_unpack`` 拆包选集 →
 按分享回推 ``selectFiles``（R1.1：建任务前按新鲜解析复核、建任务后按
 任务 meta 再复核名称 + 大小 + fid，失配立即删任务 fail fast）→ 建任务
-→ 轮询到 done → 逐个校验落盘（大小校验）→ 返回本机路径。
+→ 轮询到 done → 逐个校验落盘（大小校验）→ 下载后改名（第 4 步）→
+返回本机路径（标准名；改名失败回落原名，MP 整理再认）。
 
 - 下载只用 Gopeed：扩展失败 → 直链 Gopeed（resolve 出来的 ``req.url``），
   直链失败直接抛错，**不回落内置下载器**（Howard 2026-12-08 定）。
@@ -17,8 +18,17 @@
   失败 / 中断删 Gopeed 任务并清残留（半成品 / .bin）。
 - 并发（R3.3）：单账号，每账号并发闸门 = ``max_concurrent_tasks``
   （默认 5，Howard 实测包络）。
+- 改名（第 4 步）：下载后、返回路径前，按 TMDB 媒体信息 + MP 重命名
+  模板算标准集名（只改文件名，不动目录）；算不出 / 目标已存在 /
+  改名失败都回落原名、不抛错。交 MP 整理复用现有链路，不在
+  downloader 层调 manual_transfer / do_transfer、不 import subscribe：
+  transfer_engine 的 ``_run_downloader_source`` 把实际落盘路径记为
+  ``method="download_only"`` + ``result_local_path``，再由
+  ``_transfer_file_impl`` 调 ``mp_organize.trigger_mp_organize``。
 - 不碰 ``app.*``（模块级只 import 标准库 + domain 协议 / 纯函数 +
-  同包客户端异常）；日志懒加载 + try/兜底。
+  同包客户端异常；改名用的 MediaChain / MetaInfo /
+  FileManagerModule 只在默认解析器与命名器里懒加载）；日志懒加载
+  + try/兜底。
 - 安全约束：直链（``req.url``）、令牌绝不写日志、历史、通知或异常
   消息；日志里只有分享链接、文件名、大小与任务 ID。
 """
@@ -131,6 +141,98 @@ def _file_matches(entry: Any, name: str, size: int, file_id: str) -> bool:
     return True
 
 
+def _default_mediainfo_resolver(tmdbid: int, mtype_hint: str) -> Any:
+    """按 tmdbid 取 TMDB MediaInfo（默认解析器，懒加载 MP 链）。
+
+    走进程内 ``MediaChain.tmdb_info`` / ``get_tmdbinfo``（与
+    ``core/downloader_view.py`` 的海报解析同款，不直接调 TMDB 公网）；
+    先按 ``mtype_hint``（tv/movie）取，取不到再换另一类型试一次；
+    任何异常都返回 None（调用方不改名、原名落盘，MP 整理再认）。
+    """
+    try:
+        key = int(tmdbid or 0)
+    except (TypeError, ValueError):
+        return None
+    if key <= 0:
+        return None
+    try:
+        from app.chain.media import MediaChain
+
+        chain = MediaChain()
+    except Exception as error:  # noqa: BLE001 - 链不可用只回落不改名
+        logger.debug(f"Gopeed 改名：MediaChain 不可用：{error}", exc_info=True)
+        return None
+    hints = [str(mtype_hint or "").strip().lower()]
+    for other in ("tv", "movie"):
+        if other not in hints:
+            hints.append(other)
+    for hint in hints:
+        mtype = hint if hint in ("tv", "movie") else None
+        for fetcher_name in ("tmdb_info", "get_tmdbinfo"):
+            fetcher = getattr(chain, fetcher_name, None)
+            if not callable(fetcher):
+                continue
+            for kwargs in (
+                {"tmdbid": key, "mtype": mtype},
+                {"tmdbid": key},
+            ):
+                try:
+                    info = fetcher(**kwargs)
+                except TypeError:
+                    continue
+                except Exception:  # noqa: BLE001 - 单次取数失败换下一组参数
+                    info = None
+                if info:
+                    return info
+    return None
+
+
+def _default_namer(
+    display_name: str,
+    season: Optional[int],
+    episode: Optional[int],
+    mediainfo: Any,
+) -> Optional[str]:
+    """按 MP 重命名模板算标准集名（默认命名器，只取文件名部分）。
+
+    与 ``library/naming.py`` 的 ``_platform_rename_path`` 同款核心
+    （MetaInfo + ``FileManagerModule.recommend_name``），只取返回的相对
+    路径里的文件名——文件仍落在本目录，媒体库路径由 MP 整理算。
+    算不出 / 异常时返回 None（调用方原名落盘）。
+    """
+    if mediainfo is None:
+        return None
+    try:
+        from app.core.metainfo import MetaInfo
+        from app.modules.filemanager import FileManagerModule
+    except Exception as error:  # noqa: BLE001 - 命名模块不可用只回落原名
+        logger.debug(f"Gopeed 改名：MP 命名模块不可用：{error}", exc_info=True)
+        return None
+    try:
+        meta = MetaInfo(str(display_name or ""))
+        media_type = getattr(mediainfo, "type", None)
+        if media_type is not None:
+            meta.type = media_type
+        year = getattr(mediainfo, "year", None)
+        if year:
+            meta.year = year
+        if season is not None:
+            meta.begin_season = int(season)
+        if episode is not None:
+            setter = getattr(meta, "set_episode", None)
+            if callable(setter):
+                setter(int(episode))
+            else:
+                meta.begin_episode = int(episode)
+        relative_name = FileManagerModule.recommend_name(meta, mediainfo)
+        if not isinstance(relative_name, str) or not relative_name.strip():
+            return None
+        return Path(relative_name).name
+    except Exception as error:  # noqa: BLE001 - 算名失败只回落原名
+        logger.debug(f"Gopeed 改名：算标准名失败：{error}", exc_info=True)
+        return None
+
+
 class GopeedKillSwitch(RuntimeError):
     """Gopeed kill switch 已跳闸：连续不可用达到阈值，后续调用直接失败。"""
 
@@ -155,6 +257,12 @@ class GopeedDownloadService:
       满 window 秒未恢复 → 跳闸；跳闸后 cooldown 秒自动复位
       （默认 3 次 / 900 秒 / 900 秒，即 Copaw 建议值）。
     - ``resolve_retries``：单次 resolve 的 transient 重试次数（默认 3）。
+    - ``mediainfo_resolver``：按 tmdbid 取 MediaInfo 的回调
+      ``(tmdbid, mtype_hint) -> MediaInfo | None``，默认走进程内
+      MediaChain（第 4 步改名用）；返回 None 或抛错时不改名。
+    - ``namer``：算标准集名的回调
+      ``(display_name, season, episode, mediainfo) -> str | None``，
+      默认走 MP 重命名模板（只取文件名）；返回 None / 空串时不改名。
     - ``time_fn`` / ``sleep_fn``：时钟与睡眠注入（默认单调时钟与
       ``time.sleep``，测试可注入假时钟跳过等待）。
     """
@@ -173,6 +281,10 @@ class GopeedDownloadService:
         kill_switch_window_seconds: float = 900.0,
         kill_switch_cooldown_seconds: float = 900.0,
         resolve_retries: int = 3,
+        mediainfo_resolver: Optional[Callable[[int, str], Any]] = None,
+        namer: Optional[
+            Callable[[str, Optional[int], Optional[int], Any], Optional[str]]
+        ] = None,
         time_fn: Optional[Callable[[], float]] = None,
         sleep_fn: Optional[Callable[[float], None]] = None,
     ) -> None:
@@ -190,6 +302,10 @@ class GopeedDownloadService:
             0.0, float(kill_switch_cooldown_seconds or 0.0)
         )
         self._resolve_retries = max(1, int(resolve_retries or 3))
+        self._mediainfo_resolver = (
+            mediainfo_resolver or _default_mediainfo_resolver
+        )
+        self._namer = namer or _default_namer
         self._time = time_fn or time.monotonic
         self._sleep = sleep_fn or time.sleep
         self._lock = threading.Lock()
@@ -255,6 +371,57 @@ class GopeedDownloadService:
         with self._lock:
             self._unavailable_count = 0
             self._unavailable_since = None
+
+    # -- 下载后改名（第 4 步） --
+
+    def _standard_name(
+        self,
+        display_name: str,
+        season: Optional[int],
+        episode: Optional[int],
+        mediainfo: Any,
+    ) -> str:
+        """给一个选中文件算标准集名；算不出返回空串（调用方原名落盘）。"""
+        if mediainfo is None:
+            return ""
+        try:
+            result = self._namer(display_name, season, episode, mediainfo)
+        except Exception:  # noqa: BLE001 - 命名失败只回落原名
+            logger.debug(
+                f"Gopeed 改名失败，回落原名：{display_name}", exc_info=True
+            )
+            return ""
+        if not isinstance(result, str):
+            return ""
+        return _sanitize_name(result)
+
+    def _rename_landed(self, landed: str, rename_to: str) -> str:
+        """把已落盘文件改成标准名，返回最终路径。
+
+        目标已存在 / 改名失败时返回原路径，不覆盖、不抛错（MP 整理
+        会再认）；改名是同目录 os.replace，不跨盘。
+        """
+        target_name = _sanitize_name(rename_to)
+        if not target_name:
+            return landed
+        current = Path(landed)
+        if current.name == target_name:
+            return landed
+        target = current.with_name(target_name)
+        if target.exists():
+            logger.warning(
+                f"Gopeed 改名跳过（目标已存在）：{current.name} -> {target_name}"
+            )
+            return landed
+        try:
+            os.replace(current, target)
+        except OSError as error:
+            logger.warning(
+                f"Gopeed 改名失败，回落原名：{current.name}：{error}"
+            )
+            return landed
+        logger.info(f"Gopeed 下载后改名：{current.name} -> {target_name}")
+        return str(target)
 
     # -- 幂等与落盘校验 --
 
@@ -585,14 +752,17 @@ class GopeedDownloadService:
         target_name: str,
         dest_dir: str,
         resolved_files: Optional[List[Dict[str, Any]]] = None,
+        rename_to: Optional[str] = None,
         progress_callback: Optional[Callable[[int, int], None]] = None,
         stop_requested: Optional[Callable[[], bool]] = None,
     ) -> str:
-        """下载一个选中文件：幂等复用 → 建任务前复核 → 下载 → 校验落盘。
+        """下载一个选中文件：幂等复用 → 建任务前复核 → 下载 → 校验落盘 → 改名。
 
         ``resolved_files`` 为空时现解析一次并按新鲜解析复核（单文件
         入口）；多分享入口传已解析好的清单，不重复解析。transient 失败
         退避重试 ``retry_attempts`` 次；terminal / auth 直接抛错。
+        ``rename_to`` 非空时下载后改成该标准名（第 4 步），幂等复用也
+        认改名后的目标；改名失败回落原名。
         """
         self._check_kill_switch()
         if stop_requested and stop_requested():
@@ -603,12 +773,21 @@ class GopeedDownloadService:
         if not target:
             raise GopeedError("Gopeed 下载失败：文件名为空")
         expected_path = str(dest / target)
+        renamed_name = _sanitize_name(rename_to or "")
+        renamed_path = str(dest / renamed_name) if renamed_name else ""
         key = self._idempotency_key(share_url, expected_name, expected_size)
         with self._lock:
             hit = self._ledger.get(key)
         if hit and self._size_matches(hit, expected_size):
             logger.info(f"Gopeed 下载幂等复用（不再建任务）：{hit}")
             return hit
+        if renamed_path and self._size_matches(renamed_path, expected_size):
+            with self._lock:
+                self._ledger[key] = renamed_path
+            logger.info(
+                f"Gopeed 下载幂等复用（已改名目标已存在）：{renamed_path}"
+            )
+            return renamed_path
         if self._size_matches(expected_path, expected_size):
             with self._lock:
                 self._ledger[key] = expected_path
@@ -649,6 +828,7 @@ class GopeedDownloadService:
                     stop_requested=stop_requested,
                 )
                 self._record_success()
+                landed = self._rename_landed(landed, renamed_name)
                 with self._lock:
                     self._ledger[key] = landed
                 return landed
@@ -757,10 +937,11 @@ class GopeedDownloadService:
         progress_callback: Optional[Callable[[int, int], None]] = None,
         stop_requested: Optional[Callable[[], bool]] = None,
     ) -> Dict[str, Any]:
-        """多分享拆包选集下载：resolve 各分享 → 选集 → 逐文件下载。
+        """多分享拆包选集下载：resolve 各分享 → 选集 → 逐文件下载 → 改名。
 
         返回 ``{"landed": [...], "unrecognized": [...], "specials": [...]}``：
-        ``landed`` 是校验后的本机路径（原始文件名，第 4 步改名前返回）；
+        ``landed`` 是校验后、改名后的本机路径（标准名；取不到媒体信息
+        或算不出标准名时回落原名，MP 整理再认）；
         ``unrecognized`` / ``specials`` 是拆包未选中的清单（只含名称 /
         分享 / 原因，不含直链，调用方人工处理）。
         """
@@ -796,6 +977,29 @@ class GopeedDownloadService:
             shares.append(entry)
         unpacked = unpack_shares(shares, tmdbid=tmdbid)
         grouped = group_selected_by_share(unpacked)
+        # 第 4 步改名：媒体信息只取一次（选中有季/集按剧取，否则按电影取）；
+        # 取不到就原名落盘，MP 整理再认。
+        mediainfo = None
+        try:
+            tmdb_key = int(tmdbid or 0)
+        except (TypeError, ValueError):
+            tmdb_key = 0
+        if tmdb_key > 0:
+            hint = (
+                "tv"
+                if any(
+                    item.season or item.episode for item in unpacked.selected
+                )
+                else "movie"
+            )
+            try:
+                mediainfo = self._mediainfo_resolver(tmdb_key, hint)
+            except Exception as error:  # noqa: BLE001 - 取不到媒体信息就原名落盘
+                logger.debug(
+                    f"Gopeed 改名：取 TMDB 信息失败（tmdbid={tmdb_key}）：{error}",
+                    exc_info=True,
+                )
+                mediainfo = None
         total_size = sum(max(0, int(item.size or 0)) for item in unpacked.selected)
         items: List[Dict[str, Any]] = []
         for share_url, selected_list in grouped.items():
@@ -820,6 +1024,12 @@ class GopeedDownloadService:
                             orig.get("file_id") or orig.get("id") or ""
                         ),
                         "target_name": str(orig.get("name") or ""),
+                        "rename_to": self._standard_name(
+                            selected.name,
+                            selected.season,
+                            selected.episode,
+                            mediainfo,
+                        ),
                         "size": _safe_int(orig.get("size")),
                     }
                 )
@@ -850,6 +1060,7 @@ class GopeedDownloadService:
                 target_name=item["target_name"],
                 dest_dir=str(dest),
                 resolved_files=originals_by_share.get(item["share_url"]),
+                rename_to=item.get("rename_to") or "",
                 progress_callback=_aggregate_progress(key),
                 stop_requested=stop_requested,
             )

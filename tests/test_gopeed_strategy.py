@@ -13,6 +13,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from plugin_env import ensure_package, load_module, register_mock
@@ -489,6 +490,12 @@ class GopeedStrategyTests(unittest.TestCase):
         landed = service.download(info, str(dest))
         self.assertEqual(landed, str(dest / "目标名 S01E01.mkv"))
         self.assertEqual((dest / "目标名 S01E01.mkv").stat().st_size, 100)
+        # 交接契约（第 4 步）：返回路径的父目录 + 文件名，就是
+        # transfer_engine 记进 result_local_path 再交给
+        # trigger_mp_organize 的那一对；落盘名 = 任务的目标名，下载器
+        # 不另改名（协议入口的改名在任务侧已算好）。
+        self.assertEqual(Path(landed).parent, dest)
+        self.assertEqual(Path(landed).name, info["name"])
 
     def test_download_rejects_info_without_share_context(self):
         """没经本下载器 resolve 的 file_info 无法下载（缺分享上下文）。"""
@@ -554,6 +561,101 @@ class GopeedStrategyTests(unittest.TestCase):
         self.assertEqual(len(result["specials"]), 1)
         self.assertEqual(result["specials"][0]["name"], "测试剧 S00E01.mkv")
         self.assertEqual(result["specials"][0]["season"], 0)
+
+
+    # -- 第 4 步：下载后改名 --
+
+    def _renaming_service(self, client, namer=None, resolver=None):
+        """带假解析器 / 假命名器的服务：解析器只取一次，命名器按模板拼名。"""
+        calls = {"resolver": []}
+
+        def _resolver(tmdbid, hint):
+            calls["resolver"].append((tmdbid, hint))
+            if resolver is not None:
+                return resolver(tmdbid, hint)
+            return SimpleNamespace(title="测试剧", year=2026, type="tv")
+
+        def _namer(display_name, season, episode, mediainfo):
+            if namer is not None:
+                return namer(display_name, season, episode, mediainfo)
+            return (
+                f"{mediainfo.title} - "
+                f"S{season:02d}E{episode:02d}.mkv"
+            )
+
+        service = self._service(
+            client, mediainfo_resolver=_resolver, namer=_namer
+        )
+        return service, calls
+
+    def test_rename_after_download_uses_standard_name(self):
+        """下载后改名：落盘用标准名，返回路径也是标准名，原名文件不在了。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        client = FakeGopeedClient({share: files})
+        service, calls = self._renaming_service(client)
+        dest = self._dest()
+        result = service.download_shares([share], dest_dir=str(dest), tmdbid=1)
+        self.assertEqual(result["landed"], [str(dest / "测试剧 - S01E01.mkv")])
+        self.assertTrue((dest / "测试剧 - S01E01.mkv").is_file())
+        self.assertFalse((dest / "测试剧 S01E01.mkv").exists())
+        self.assertEqual(calls["resolver"], [(1, "tv")])
+
+    def test_rename_skipped_when_namer_returns_none(self):
+        """命名器算不出标准名 → 原名落盘，不抛错。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        client = FakeGopeedClient({share: files})
+        service, _ = self._renaming_service(
+            client, namer=lambda *args: None
+        )
+        dest = self._dest()
+        result = service.download_shares([share], dest_dir=str(dest), tmdbid=1)
+        self.assertEqual(result["landed"], [str(dest / "测试剧 S01E01.mkv")])
+
+    def test_rename_skipped_when_resolver_returns_none(self):
+        """取不到 TMDB 信息 → 不改名，命名器一次也不调。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        client = FakeGopeedClient({share: files})
+        namer_calls = []
+        service, _ = self._renaming_service(
+            client,
+            resolver=lambda *args: None,
+            namer=lambda *args: namer_calls.append(args) or "不该算出的名.mkv",
+        )
+        dest = self._dest()
+        result = service.download_shares([share], dest_dir=str(dest), tmdbid=1)
+        self.assertEqual(result["landed"], [str(dest / "测试剧 S01E01.mkv")])
+        self.assertEqual(namer_calls, [])
+
+    def test_rename_collision_keeps_original(self):
+        """标准名目标已存在（大小还对不上）→ 不覆盖，原名落盘。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        client = FakeGopeedClient({share: files})
+        service, _ = self._renaming_service(client)
+        dest = self._dest()
+        (dest / "测试剧 - S01E01.mkv").write_bytes(b"\0" * 5)
+        result = service.download_shares([share], dest_dir=str(dest), tmdbid=1)
+        self.assertEqual(result["landed"], [str(dest / "测试剧 S01E01.mkv")])
+        self.assertEqual((dest / "测试剧 - S01E01.mkv").stat().st_size, 5)
+
+    def test_rename_idempotent_second_call_reuses_renamed(self):
+        """改名后重试：第二遍不再建任务，直接复用改名后的文件。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        client = FakeGopeedClient({share: files})
+        service, _ = self._renaming_service(client)
+        dest = self._dest()
+        first = service.download_shares([share], dest_dir=str(dest), tmdbid=1)
+        calls_after_first = len(client.create_share_calls)
+        second = service.download_shares([share], dest_dir=str(dest), tmdbid=1)
+        self.assertEqual(first["landed"], second["landed"])
+        self.assertEqual(
+            second["landed"], [str(dest / "测试剧 - S01E01.mkv")]
+        )
+        self.assertEqual(len(client.create_share_calls), calls_after_first)
 
 
 if __name__ == "__main__":
