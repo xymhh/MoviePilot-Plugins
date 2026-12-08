@@ -1936,6 +1936,11 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
 
     def _init_clients(self):
         """初始化驱动管理器与跨盘任务调度。"""
+        # P5-4：注册表只认显式 import。必须先让 7 家 definition 模块完成
+        # 注册，再让 CloudDriveManager.initialize() 遍历注册表建 provider，
+        # 否则首次启动时注册表还是空的，115 就会出现“驱动就绪但提供方
+        # 未登记”（2026-12-08 dev.8 根因）。
+        self._ensure_driver_definitions()
         self._cloud_drive = None
         self._cloud_drive_registry = CloudDriveRegistry()
         if self._search_proxy:

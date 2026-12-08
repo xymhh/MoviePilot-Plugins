@@ -9,6 +9,24 @@ from app.log import logger
 
 
 class ServiceInitMixin:
+    def _ensure_driver_definitions(self) -> None:
+        """确保 7 家 definition 已显式注册到 domain 注册表（幂等）。
+
+        注册动作在模块 import 时完成；放在函数体里避免顶层重依赖炸桩
+        环境。返回前断言非空，绝不静默继续。
+        """
+        from ..domain.driver_registry import DriverRegistry
+
+        from ..drive.alipan.definition import AliPanDriverDefinition  # noqa: F401
+        from ..drive.guangya.definition import GuangyaDriverDefinition  # noqa: F401
+        from ..drive.p115.definition import P115DriverDefinition  # noqa: F401
+        from ..drive.p123.definition import P123DriverDefinition  # noqa: F401
+        from ..drive.quark.definition import QuarkDriverDefinition  # noqa: F401
+        from ..drive.tianyi.definition import TianyiDriverDefinition  # noqa: F401
+        from ..drive.yun139.definition import Yun139DriverDefinition  # noqa: F401
+
+        DriverRegistry.ensure_registered()
+
     def _init_driver_p115(self) -> None:
             """建新 115 驱动（重构阶段 A，driver-p115）并挂到插件上。
 
@@ -20,20 +38,7 @@ class ServiceInitMixin:
             client/upload_service（见 _sync_p115_storage_client）。
             每次应用配置（初始化与保存后）都会重建，保证配置变更生效。
             """
-            # P5-4：显式 import 7 家 definition 模块触发 DriverRegistry 注册
-            # （drive/__init__.py 已做同样注册；此处是双保险：插件启动即完成
-            # 注册，之后任何只读 domain 注册表的调用方都不依赖 drive 包是否
-            # 已被 import 过）。放函数体而非模块顶层：定义链拉起重依赖
-            # （app.utils.string 等），顶层 import 会炸掉只 import 插件壳的
-            # 桩环境（如 test_config_whitelist_1_12_20）；此处执行时已是
-            # 真实 MP 环境，且一般已是 sys.modules 缓存命中。
-            from ..drive.alipan.definition import AliPanDriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.guangya.definition import GuangyaDriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.p115.definition import P115DriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.p123.definition import P123DriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.quark.definition import QuarkDriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.tianyi.definition import TianyiDriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.yun139.definition import Yun139DriverDefinition  # noqa: F401 - 显式注册用导入
+            self._ensure_driver_definitions()
             cookies = str(
                 self.__dict__.get("_cookies") or self.__dict__.get("cookies") or ""
             ).strip()

@@ -276,7 +276,7 @@ const props = defineProps({
   // 按它渲染；三个挂载方都传。
   section: { type: Object, default: null },
 })
-const emit = defineEmits(["scan", "notify", "save"])
+const emit = defineEmits(["scan", "notify", "save", "credentials-saved"])
 
 /** 内层 ConfigSection 事件显式转发（声明的事件不再进 $attrs）。 */
 function reEmit(event) {
@@ -516,6 +516,7 @@ async function saveSheetCredentials() {
         }
         const userName = verification.account?.user?.name || "已连接"
         sheetVisible.value = false
+        emit("credentials-saved", Object.keys(updates))
         emit("notify", `115 凭证已保存并登录成功：${userName}`, "success")
       } catch (verifyError) {
         emit(
@@ -527,6 +528,7 @@ async function saveSheetCredentials() {
       }
     } else {
       sheetVisible.value = false
+      emit("credentials-saved", Object.keys(updates))
       emit("notify", `${drive.title} 凭证已保存`, "success")
     }
   } catch (error) {

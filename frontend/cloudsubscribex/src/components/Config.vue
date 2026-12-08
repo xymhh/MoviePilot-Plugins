@@ -109,6 +109,7 @@
                   @test-proxy="testSearchProxy"
                   @test-auto-subscribe-proxy="testAutoSubscribeProxy"
                   @refresh-account="refreshAccount"
+                  @credentials-saved="markCredentialsSaved"
                   @hdhive-oauth-start="startHdhiveOAuth"
                   @hdhive-oauth-exchange="exchangeHdhiveOAuth"
                   @checkin-result="handleCheckinResult"
@@ -141,6 +142,7 @@
                   @test-proxy="testSearchProxy"
                   @test-auto-subscribe-proxy="testAutoSubscribeProxy"
                   @refresh-account="refreshAccount"
+                  @credentials-saved="markCredentialsSaved"
                   @hdhive-oauth-start="startHdhiveOAuth"
                   @hdhive-oauth-exchange="exchangeHdhiveOAuth"
                   @checkin-result="handleCheckinResult"
@@ -184,6 +186,7 @@
                   @test-proxy="testSearchProxy"
                   @test-auto-subscribe-proxy="testAutoSubscribeProxy"
                   @refresh-account="refreshAccount"
+                  @credentials-saved="markCredentialsSaved"
                   @hdhive-oauth-start="startHdhiveOAuth"
                   @hdhive-oauth-exchange="exchangeHdhiveOAuth"
                   @checkin-result="handleCheckinResult"
@@ -214,6 +217,7 @@
                   @test-proxy="testSearchProxy"
                   @test-auto-subscribe-proxy="testAutoSubscribeProxy"
                   @refresh-account="refreshAccount"
+                  @credentials-saved="markCredentialsSaved"
                   @hdhive-oauth-start="startHdhiveOAuth"
                   @hdhive-oauth-exchange="exchangeHdhiveOAuth"
                   @checkin-result="handleCheckinResult"
@@ -241,6 +245,7 @@
                   @test-proxy="testSearchProxy"
                   @test-auto-subscribe-proxy="testAutoSubscribeProxy"
                   @refresh-account="refreshAccount"
+                  @credentials-saved="markCredentialsSaved"
                   @hdhive-oauth-start="startHdhiveOAuth"
                   @hdhive-oauth-exchange="exchangeHdhiveOAuth"
                   @checkin-result="handleCheckinResult"
@@ -699,6 +704,18 @@ const isDirty = computed(() => {
 function takeSnapshot() {
   try {
     savedSnapshot.value = JSON.stringify(config)
+  } catch {}
+}
+
+// 凭证弹窗只保存自己的键：只把这些键纳入已保存快照，页面上其它
+// 未保存改动仍保持脏状态，不会被静默当成“已同步”。
+function markCredentialsSaved(keys) {
+  try {
+    const saved = JSON.parse(savedSnapshot.value)
+    for (const key of keys || []) {
+      saved[key] = JSON.parse(JSON.stringify(config[key]))
+    }
+    savedSnapshot.value = JSON.stringify(saved)
   } catch {}
 }
 /** 放弃未保存的修改，回到上次保存（或打开时）的状态。 */
