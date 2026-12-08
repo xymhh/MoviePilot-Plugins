@@ -422,7 +422,7 @@ class="adv"
   每组包进 .sgroup-card（白卡 + 组头进卡头 + 行分隔，token 见
   csx-prototype.css 3.9.12 区），组头与行本身不动；旧注释“组头在
   卡片之上”作废——组头现在卡片之内。 -->
-<section v-else-if="visibleFieldsFor(group).length" class="sgroup">
+<section v-else class="sgroup" v-show="visibleFieldsFor(group).length">
 <div class="sgroup-card">
 <div
 v-if="!group.hideHeading"

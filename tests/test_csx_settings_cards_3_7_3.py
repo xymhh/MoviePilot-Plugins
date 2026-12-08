@@ -88,7 +88,7 @@ class TestSettingsGroupCards(unittest.TestCase):
     def test_group_renders_as_flat_list(self):
         # 3.9.8：每组是原型 .sgroup 扁平列表（只有 margin-bottom:22px 组距，
         # 无卡片样式），组头在行之上。
-        self.assertIn('<section v-else class="sgroup">', SECTION)
+        self.assertIn('<section v-else class="sgroup"', SECTION)  # 3.9.15：空组用 v-show 隐藏，标签前缀不变
         self.assertNotIn('<section class="config-group">', SECTION)
         self.assertIn(".sgroup{ margin-bottom:22px; }", PROTO_CSS, "组间只有 22px 间距，无卡片样式")
 
