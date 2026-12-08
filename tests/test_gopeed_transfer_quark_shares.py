@@ -10,6 +10,7 @@ TransferService / Gopeed 服务 / MP 整理全是替身，不碰真机、不碰 
 import os
 import re
 import sys
+import threading
 import time
 import unittest
 from types import SimpleNamespace
@@ -160,6 +161,20 @@ class _FakeGopeedService:
         if self.media_type is not None:
             result["media_type"] = self.media_type
         return result
+
+
+class _BlockingGopeedService(_FakeGopeedService):
+    """download_shares 挂起直到放行：模拟多分钟下载。"""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.started = threading.Event()
+        self.release = threading.Event()
+
+    def download_shares(self, share_urls, tmdbid=None, **kwargs):
+        self.started.set()
+        self.release.wait(timeout=10)
+        return super().download_shares(share_urls, tmdbid=tmdbid, **kwargs)
 
 
 class _FakeBuiltinDownloader:
@@ -353,6 +368,41 @@ class QuarkSharesEndpointTests(unittest.TestCase):
         self.assertIn("已在处理中", second["message"])
         self.assertTrue(self._wait_for_organize())
         self.assertEqual(len(self.gopeed.calls), 1)
+
+    def test_in_flight_guard_covers_long_download(self):
+        """in-flight 集合覆盖整个下载过程：进行中指纹在集合里，
+        收尾后清掉；进行中再次提交只记一次下载。
+
+        摘掉 TTL 条目再提交第二次，让它只能由 in-flight 集合拦住，
+        否则 4 秒 TTL 也会拦，分不清是哪个机制在起作用。
+        """
+        blocking = _BlockingGopeedService(landed=[
+            "/downloads/测试剧 S01E01.mkv",
+            "/downloads/测试剧 S01E02.mkv",
+        ])
+        self.plugin._transfer_service = _FakeTransferService(blocking)
+        first = self._call(share_urls=[SHARE_4K])
+        self.assertTrue(first["success"], first)
+        self.assertEqual(first["data"]["status"], "started")
+        self.assertTrue(blocking.started.wait(timeout=5))
+        fingerprint = "gopeed-shares:0:" + "|".join(sorted([SHARE_4K]))
+        self.assertIn(fingerprint, sync_module._GOPEED_SHARES_IN_FLIGHT)
+        _CACHE.pop(fingerprint, None)
+        second = self._call(share_urls=[SHARE_4K])
+        self.assertTrue(second["success"])
+        self.assertIn("已在处理中", second["message"])
+        blocking.release.set()
+        self.assertTrue(self._wait_for_organize())
+        self.assertEqual(len(blocking.calls), 1)
+        deadline = time.time() + 5
+        while (
+            fingerprint in sync_module._GOPEED_SHARES_IN_FLIGHT
+            and time.time() < deadline
+        ):
+            time.sleep(0.05)
+        self.assertNotIn(
+            fingerprint, sync_module._GOPEED_SHARES_IN_FLIGHT
+        )
 
     def test_organize_unavailable_skips(self):
         self.plugin._sync_handler = None

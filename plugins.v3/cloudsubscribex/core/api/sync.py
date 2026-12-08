@@ -34,6 +34,13 @@ _RECENT_MANUAL_SUBMITS = create_platform_ttl_cache(
     "sync:manual_submits", maxsize=256, ttl=4
 )
 
+# 夸克多分享下载进行中的指纹集合：一次下载动辄几分钟，4 秒 TTL
+# 盖不住（过期后同一批链接可再次提交，导致重复下载 + 重复整理）。
+# 由后台线程收尾时清（见 _do_api_vue_transfer_quark_shares 的
+# _run finally）；TTL 缓存仍保留，拦短时间重复点击。
+_GOPEED_SHARES_IN_FLIGHT: set = set()
+_GOPEED_SHARES_IN_FLIGHT_LOCK = threading.Lock()
+
 
 class SyncApi(OwnerDelegator):
     def _submit_sync_operation(self, *args, **kwargs):
@@ -1167,51 +1174,63 @@ class SyncApi(OwnerDelegator):
                     "并填好地址与令牌"
                 ),
             }
-        # 短时间防重复点击保护（与手动转存同款 TTL 缓存）。
+        # 防重复提交：TTL 缓存拦短时间重复点击（与手动转存同款），
+        # in-flight 集合拦整个多分享下载过程（动辄几分钟，4 秒 TTL
+        # 盖不住）；后台线程收尾时清 in-flight（见 _run 的 finally）。
         fingerprint = (
             "gopeed-shares:"
             f"{tmdbid}:{'|'.join(sorted(share_urls))}"
         )
-        if fingerprint in _RECENT_MANUAL_SUBMITS:
-            return {
-                "success": True,
-                "message": "多分享下载已在处理中，请勿重复点击",
-            }
+        with _GOPEED_SHARES_IN_FLIGHT_LOCK:
+            if (
+                fingerprint in _RECENT_MANUAL_SUBMITS
+                or fingerprint in _GOPEED_SHARES_IN_FLIGHT
+            ):
+                return {
+                    "success": True,
+                    "message": "多分享下载已在处理中，请勿重复点击",
+                }
+            _GOPEED_SHARES_IN_FLIGHT.add(fingerprint)
         _RECENT_MANUAL_SUBMITS[fingerprint] = True
         holder: Dict[str, Any] = {"done": threading.Event()}
         def _run() -> None:
-            outcome: Dict[str, Any] = {
-                "landed": [], "organized": [],
-                "unrecognized": [], "specials": [],
-            }
-            batch_media_type = None
             try:
-                result = downloader.download_shares(
-                    list(share_urls), tmdbid=tmdbid or None,
+                outcome: Dict[str, Any] = {
+                    "landed": [], "organized": [],
+                    "unrecognized": [], "specials": [],
+                }
+                batch_media_type = None
+                try:
+                    result = downloader.download_shares(
+                        list(share_urls), tmdbid=tmdbid or None,
+                    )
+                except Exception as error:  # noqa: BLE001 - 线程内异常记入结果
+                    holder["error"] = str(error)
+                    holder["done"].set()
+                    self._notify_quark_shares(
+                        plugin, share_urls, tmdbid, None, str(error), [],
+                    )
+                    return
+                if isinstance(result, dict):
+                    outcome["landed"] = list(result.get("landed") or [])
+                    outcome["unrecognized"] = list(
+                        result.get("unrecognized") or []
+                    )
+                    outcome["specials"] = list(result.get("specials") or [])
+                    batch_media_type = result.get("media_type")
+                outcome["organized"] = self._organize_quark_shares(
+                    plugin, outcome["landed"], tmdbid,
+                    media_type=batch_media_type,
                 )
-            except Exception as error:  # noqa: BLE001 - 线程内异常记入结果
-                holder["error"] = str(error)
+                holder["outcome"] = outcome
                 holder["done"].set()
                 self._notify_quark_shares(
-                    plugin, share_urls, tmdbid, None, str(error), [],
+                    plugin, share_urls, tmdbid, outcome, "",
+                    outcome["organized"],
                 )
-                return
-            if isinstance(result, dict):
-                outcome["landed"] = list(result.get("landed") or [])
-                outcome["unrecognized"] = list(
-                    result.get("unrecognized") or []
-                )
-                outcome["specials"] = list(result.get("specials") or [])
-                batch_media_type = result.get("media_type")
-            outcome["organized"] = self._organize_quark_shares(
-                plugin, outcome["landed"], tmdbid,
-                media_type=batch_media_type,
-            )
-            holder["outcome"] = outcome
-            holder["done"].set()
-            self._notify_quark_shares(
-                plugin, share_urls, tmdbid, outcome, "", outcome["organized"],
-            )
+            finally:
+                with _GOPEED_SHARES_IN_FLIGHT_LOCK:
+                    _GOPEED_SHARES_IN_FLIGHT.discard(fingerprint)
 
         threading.Thread(
             target=_run, daemon=True,
