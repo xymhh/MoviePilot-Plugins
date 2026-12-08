@@ -37,6 +37,17 @@ class TestCredentialSheetSave(unittest.TestCase):
         self.assertIn("plugin/form/", source, "保存前读服务端已存配置做底")
         self.assertIn("Object.assign(payload, updates)", source)
         self.assertIn("config/save", source)
+        self.assertIn("account/refresh", source, "保存后必须触发登录验证")
+        self.assertIn("登录验证失败", source)
+
+
+class TestAccountVerifyLogging(unittest.TestCase):
+    def test_drive_account_verify_is_logged(self):
+        source = _read(os.path.join(
+            ROOT, "plugins.v3", "cloudsubscribex", "core", "api", "account.py"
+        ))
+        self.assertIn("账户验证成功", source)
+        self.assertIn("账户验证失败", source)
 
 
 class TestCronPicker(unittest.TestCase):

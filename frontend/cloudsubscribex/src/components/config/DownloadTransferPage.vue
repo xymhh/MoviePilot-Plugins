@@ -482,8 +482,53 @@ async function saveSheetCredentials() {
       throw new Error(result.message || "保存凭证失败")
     }
     Object.assign(props.config, updates)
-    sheetVisible.value = false
-    emit("notify", `${drive.title} 凭证已保存`, "success")
+    // 2026-12-08：保存后必须真的验证一次登录（115 用现有 account/refresh
+    // → user_my_info 链），不能只关弹窗发提示；验证失败保留弹窗。
+    if (drive.value === "115") {
+      try {
+        // 后端 config/save 已在保存后走 account/refresh → user_my_info
+        // 验证并返回 verification；旧后端无该字段时前端再补一次。
+        let verification = result.verification?.[drive.value]
+        if (!verification) {
+          const verify = unwrapResponse(
+            await props.api.post(
+              `plugin/${props.pluginId}/account/refresh`,
+              { key: `drive:${drive.value}` },
+            ),
+          )
+          if (verify.success === false) {
+            throw new Error(verify.message || "登录验证失败")
+          }
+          const verifyData = verify.data?.data || verify.data || {}
+          const account = verifyData.account || {}
+          verification = {
+            connected: Boolean(account.connected),
+            account,
+            error: account.error,
+          }
+        }
+        if (verification.connected !== true) {
+          throw new Error(
+            verification.error
+              || verification.account?.error
+              || "登录验证失败：账号未连接",
+          )
+        }
+        const userName = verification.account?.user?.name || "已连接"
+        sheetVisible.value = false
+        emit("notify", `115 凭证已保存并登录成功：${userName}`, "success")
+      } catch (verifyError) {
+        emit(
+          "notify",
+          `凭证已保存，但登录验证失败：${verifyError?.message || verifyError}`,
+          "error",
+        )
+        return
+      }
+    } else {
+      sheetVisible.value = false
+      emit("notify", `${drive.title} 凭证已保存`, "success")
+    }
   } catch (error) {
     emit("notify", `保存凭证失败：${error?.message || error}`, "error")
   } finally {
