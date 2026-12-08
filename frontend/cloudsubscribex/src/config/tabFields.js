@@ -2,9 +2,10 @@
 //
 // 与 fields.js 的 TASK_LAYOUT（设置弹窗 6 组）并列的第二种呈现：同样
 // 只按 key 从同一批 legacy 定义里挑字段重组，不复制定义、不新增字段。
-// 因此七页签字段并集 + 下面的 TAB_CONFIG_ONLY_KEYS = 258 项静态
-//（页签去重 242 + 设置独占 16），与 tests/test_config_regroup_1_29_5.py
-// 的 TASK_COUNTS 同一基数（262 总数 − 4 跨组复用键）。
+// 因此七页签字段并集 + 下面的 TAB_CONFIG_ONLY_KEYS = 259 项静态
+//（页签去重 242 + 设置独占 17），与 tests/test_config_regroup_1_29_5.py
+// 的 TASK_COUNTS 同一基数（263 总数 − 4 跨组复用键）。
+// Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，258→259 / 独占 16→17。
 //
 // 分组口径（csx-seven-modules.md）：
 // - 搜索：search 通用设置 + 后端动态搜索渠道 schema；
@@ -144,6 +145,7 @@ const DRIVE_BASIC_KEYS = [
 //（storage_module / log_level / doctor_run / diagnostic_export /
 // drive_test，无对应页签）+ 媒体扩展名 2 键（P1-13 移回基础页，
 // 不再属于下载页签）。
+// Gopeed 第 1 步（2026-12-08）：+gopeed_enabled（转存开关只在设置弹窗，不进页签）。
 export const TAB_CONFIG_ONLY_KEYS = [
   "notify",
   "notification_type",
@@ -161,6 +163,7 @@ export const TAB_CONFIG_ONLY_KEYS = [
   "drive_test",
   "video_extensions",
   "subtitle_extensions",
+  "gopeed_enabled",
 ];
 
 export const TAB_LAYOUT = [

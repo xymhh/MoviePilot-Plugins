@@ -228,6 +228,14 @@ export function createTransferSection(options) {
             show: enabled("cross_transfer_enabled"),
           },
           {
+            key: "gopeed_enabled",
+            label: "Gopeed 下载引擎",
+            type: "switch",
+            hint: "宿主机 Gopeed 高速下载，默认关闭；失败直接报错",
+            cols: 4,
+            show: enabled("cross_transfer_enabled"),
+          },
+          {
             key: "cross_transfer_aria2_connections",
             label: "aria2 每文件连接数",
             type: "number",

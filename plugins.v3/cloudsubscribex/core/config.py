@@ -487,6 +487,20 @@ class UIConfig:
             "cross_transfer_aria2_max_concurrent": 2,
             "cross_transfer_aria2_min_split_size": "1M",
             "cross_transfer_aria2_disk_cache": "32M",
+            # Gopeed 第 1 步（2026-12-08）：宿主机 Gopeed（夸克扩展）高速下载。
+            # 开关默认关（opt-in，Howard 2026-12-08 定：默认内置，验稳后再翻）；
+            # 连接数默认 0 = 建任务时不显式传 opts.extra.connections，沿用
+            # Gopeed 服务端全局设置——第 0 步实测值仍待定（令牌未到位），
+            # 任何位置都不许写 256（V2 的 DEFAULT_CONNECTIONS = 256 是按
+            # Gopeed 1.9.3 写的，已过期）；落盘目录默认 /downloads（Howard
+            # 已定，已映射好），不能写死，见 gopeed_download_path。
+            "gopeed_enabled": False,
+            "gopeed_url": "http://gopeed:9999",
+            "gopeed_token": "",
+            "gopeed_connections": 0,
+            "gopeed_residue_cleanup": True,
+            "gopeed_max_concurrent_tasks": 5,
+            "gopeed_download_path": "/downloads",
             "cross_transfer_direct_stream": True,
             "cross_transfer_upload_concurrency": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_concurrency"]["default"],
             "cross_transfer_upload_partsize_mb": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"],

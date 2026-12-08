@@ -1,6 +1,6 @@
 """CSX 插件配置（P4：配置收敛）。
 
-一个 Settings dataclass 收拢全部插件配置键（309 个），启动时在
+一个 Settings dataclass 收拢全部插件配置键（316 个），启动时在
 _apply_plugin_config 里解析一次（PluginSettings.from_config），向下传对象；
 application 层禁止用字符串键访问配置。
 
@@ -239,6 +239,13 @@ class PluginSettings:
     cross_transfer_upload_proxy_password: str = ''
     cross_transfer_upload_proxy_username: str = ''
     download_non115_to_local: bool = True
+    gopeed_connections: int = 0
+    gopeed_download_path: str = '/downloads'
+    gopeed_enabled: bool = False
+    gopeed_max_concurrent_tasks: int = 5
+    gopeed_residue_cleanup: bool = True
+    gopeed_token: str = field(default='', repr=False)
+    gopeed_url: str = 'http://gopeed:9999'
     share_direct_to_staging: bool = True
     subscription_concurrency: int = CONCURRENCY_AND_COOLDOWN_PARAMS["subscription_concurrency"]["default"]
     transfer_risk_cooldown: int = CONCURRENCY_AND_COOLDOWN_PARAMS["transfer_risk_cooldown"]["default"]

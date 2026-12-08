@@ -75,9 +75,10 @@ TAB_COUNTS = {
 
 # 设置弹窗 6 组计数（3.8.0 新分组，见 tests/test_config_regroup_1_29_5.py）。
 # 3.9.7 P1：与 regroup 测试同一组数（见该文件的 TASK_COUNTS 注释）。
+# Gopeed 第 1 步（2026-12-08）：订阅同步 139→140（+gopeed_enabled）。
 TASK_COUNTS = {
     "basic": 10,
-    "subscribe-sync": 139,
+    "subscribe-sync": 140,
     "drive-mgmt": 39,
     "strm-gen": 26,
     "other": 26,
@@ -97,6 +98,7 @@ CONFIG_ONLY_KEYS = [
     "webhook_timeout",
     # 3.9.7 P1：系统配置新增 5 键 + 媒体扩展名 2 键只留设置页
     #（见 tabFields.js 的 TAB_CONFIG_ONLY_KEYS）。
+    # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled（只留设置页）。
     "storage_module",
     "log_level",
     "doctor_run",
@@ -104,6 +106,7 @@ CONFIG_ONLY_KEYS = [
     "drive_test",
     "video_extensions",
     "subtitle_extensions",
+    "gopeed_enabled",
 ]
 
 
