@@ -96,12 +96,11 @@ try:
     # 单独加载旧模块；这里断言新位置有该类（create_exporter 用它）。
     # 阶段 D：strm_duplicates 已随订阅引擎搬入 subscribe/engine
     #（旧 subscribe/engine/strm_duplicates.py 已删）。
-    load_module(
-        "cloudsubscribex.subscribe.engine.strm_duplicates",
-        "plugins.v3/cloudsubscribex/subscribe/engine/strm_duplicates.py")
-    # 叶子模块先加载，包 __init__ 后加载：__init__ 里的
-    # `from .service import StrmService` 会复用 sys.modules 里已有的
-    # 模块对象（否则会再加载一份，出现两个 StrmService 类对象）。
+    # P5-10：引擎模块改在 _DUPLICATES 之后加载——它在模块末尾 import 即
+    # 注册清理本体，注册须落在下面 load_module 的同一份 duplicates 模块
+    # 对象上（先加载会触发隐式真加载、再 load_module 又造出第二份对象，
+    # 注册就丢了）；test_sibling_cleanup_and_suppression 端到端断言旧兄弟
+    # 真被清掉，即自注册已生效，不再显式注入。
     _GENERATOR = load_module(
         "cloudsubscribex.strm.generator",
         "plugins.v3/cloudsubscribex/strm/generator.py")
@@ -113,9 +112,17 @@ try:
     _DUPLICATES = load_module(
         "cloudsubscribex.strm.duplicates",
         "plugins.v3/cloudsubscribex/strm/duplicates.py")
+    _STRM_DUP_ENGINE = load_module(
+        "cloudsubscribex.subscribe.engine.strm_duplicates",
+        "plugins.v3/cloudsubscribex/subscribe/engine/strm_duplicates.py")
     _SERVICE = load_module(
         "cloudsubscribex.strm.service",
         "plugins.v3/cloudsubscribex/strm/service.py")
+    # P5-10：引擎模块在模块末尾 import 即注册清理本体（已落在上面同一份
+    # _DUPLICATES 上）；test_sibling_cleanup_and_suppression 端到端断言
+    # 旧兄弟真被清掉，即自注册已生效。
+    assert _DUPLICATES._cleanup_fn is _STRM_DUP_ENGINE.cleanup_sibling_strms, (
+        "P5-10 自注册未生效：strm/duplicates 未持有引擎清理本体")
     _STRM_PKG = _load_strm_package()
 finally:
     plugin_env._bind_real_path = _ORIG_BIND_REAL_PATH

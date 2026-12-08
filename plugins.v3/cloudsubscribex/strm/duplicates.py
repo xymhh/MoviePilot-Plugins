@@ -2,11 +2,10 @@
 """同集兄弟 STRM 清理与删除屏蔽登记。
 
 ``cleanup_sibling_strms`` 的本体在 ``subscribe/engine/strm_duplicates.py``
-（阶段 C 集成步骤再决定是否物理迁移），这里延迟 import 后转发：
-``subscribe.engine`` 包拉起的依赖链很重（naming / core.media 等），
-strm 包在模块级 import 它会在插件启动早期付出不必要的加载成本，
-且与旧代码的导入死锁注释（utils/strm_export.py）同理，能晚则晚。
-首次调用失败时按 fail-open 处理（返回 []），清理失败不影响生成主流程。
+（阶段 C 集成步骤再决定是否物理迁移），这里只持注册回调：
+本体所在模块在导入末尾向这里注册（import 即注册，P5-5/P5-8 同款），
+本模块不再 import subscribe 包——P5-10 断 ``strm→subscribe`` 边。
+未注入时按 fail-open 处理（返回 []），清理失败不影响生成主流程。
 
 删除屏蔽（已定语义）：插件主动删的 ``.strm`` 须登记屏蔽，防 Emby
 ``library.deleted`` 触发深度删除连锁误删网盘视频（v1.31.6 事故）。
@@ -34,25 +33,30 @@ __all__ = [
     "cleanup_sibling_strms",
     "normalize_media_server_path",
     "note_strm_deleted",
+    "register_cleanup_fn",
     "suppress_deleted_strm_path",
 ]
 
+#: 同集旧 STRM 清理本体（``subscribe/engine/strm_duplicates.py`` 的
+#: ``cleanup_sibling_strms``），由本体所在模块在导入末尾注册；未注入时为 None，
+#: 清理按 fail-open 跳过。本模块绝不 import subscribe 包（P5-10）。
 _cleanup_fn: Optional[Callable[..., List[Path]]] = None
 
 
-def _load_cleanup_fn() -> Optional[Callable[..., List[Path]]]:
-    """延迟加载旧 ``cleanup_sibling_strms``（首次调用时一次）。"""
+def register_cleanup_fn(fn: Optional[Callable[..., List[Path]]]) -> None:
+    """注册同集旧 STRM 清理本体（本体模块导入末尾自注册用；可重复注册，后者覆盖前者）。
+
+    ``fn`` 为 None 时清空注册（清理退回 fail-open）。非可调用值直接
+    拒绝，避免调用时才炸在生成主流程里。
+    """
     global _cleanup_fn
-    if _cleanup_fn is not None:
-        return _cleanup_fn
-    try:
-        from ..subscribe.engine.strm_duplicates import (
-            cleanup_sibling_strms as old_cleanup,
-        )
-    except Exception as error:  # noqa: BLE001 - 旧模块不可用时清理直接跳过
-        logger.warning(f"同集旧 STRM 清理不可用（旧模块加载失败）：{error}")
-        return None
-    _cleanup_fn = old_cleanup
+    if fn is not None and not callable(fn):
+        raise TypeError("cleanup_fn 须可调用或为 None")
+    _cleanup_fn = fn
+
+
+def _load_cleanup_fn() -> Optional[Callable[..., List[Path]]]:
+    """取已注册的清理本体；未注册时返回 None（fail-open，清理直接跳过）。"""
     return _cleanup_fn
 
 

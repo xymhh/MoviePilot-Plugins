@@ -60,13 +60,12 @@ library -> utils
 search -> search_core
 search_core -> domain
 search_core -> utils
-strm -> subscribe
 strm -> utils
 subscribe -> core
 subscribe -> domain
-subscribe -> handlers
 subscribe -> library
 subscribe -> search_core
+subscribe -> strm
 subscribe -> telemetry
 subscribe -> transfer_engine
 subscribe -> utils

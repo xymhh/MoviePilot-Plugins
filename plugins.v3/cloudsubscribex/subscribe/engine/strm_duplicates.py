@@ -997,3 +997,20 @@ class StrmDuplicatesService(OwnerDelegator):
             if value:
                 return value
         return None
+
+
+# P5-10：strm→subscribe 脱环——清理本体不再由 strm/duplicates.py 懒调，
+# 改由本模块在导入时向 strm/duplicates 注册（import 即注册，P5-5
+# checkin / P5-8 tg 同款）；strm 侧未注册时 fail-open。注册只拉
+# strm/duplicates（stdlib + utils），不拉 subscribe.engine 之外的重依赖。
+# 异名加载（如测试把本模块挂到别的包名下）时相对导入找不到 strm，
+# 只记 debug、不阻塞引擎加载——那种加载本就不是生产用的引擎模块。
+try:
+    from ...strm.duplicates import register_cleanup_fn as _register_cleanup_fn
+
+    _register_cleanup_fn(cleanup_sibling_strms)
+except ImportError as _error:  # noqa: BLE001 - 注册失败时清理退回 fail-open
+    logger.debug(
+        f"同集旧 STRM 清理回调未注册（strm/duplicates 不可用）：{_error}",
+        exc_info=True,
+    )

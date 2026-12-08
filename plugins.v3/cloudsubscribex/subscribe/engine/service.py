@@ -74,7 +74,11 @@ from .transfer_details import TransferDetailsService
 from .upgrade import UpgradeService
 from .utils import format_episode_ranges
 from ...search_core.service import SearchHandler
-from ...handlers.subscription import SubscribeHandler
+# P5-10：subscribe→handlers 脱环——SubscribeHandler 只用作
+# SyncHandler.__init__ 的 subscribe_handler 参数注解，运行时真正用的是
+# 鸭子类型（check_and_finish_subscribe / update_subscribe_progress），
+# 实例由调用方注入或 plugin._subscribe_handler 回退；注解改 Any，
+# 不再 import handlers 包。
 from ...core import (
     CloudDriveCapability,
     CloudDriveProvider,
@@ -172,7 +176,7 @@ class SyncHandler(SyncHandlerInitMixin, SyncHandlerOfflineMixin):
             plugin: Optional[Any] = None,
             cloud_drive: Optional[CloudDriveProvider] = None,
             search_handler: Optional[SearchHandler] = None,
-            subscribe_handler: Optional[SubscribeHandler] = None,
+            subscribe_handler: Optional[Any] = None,
             chain: Any = None,
             cloud_transfer_path: Optional[str] = None,
             cloud_media_root: Optional[str] = None,

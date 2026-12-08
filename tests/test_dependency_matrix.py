@@ -13,17 +13,17 @@
 - domain/ 只 import 标准库与 app.log：不碰 cloudsubscribex.*，
   不碰 app.* 的其他模块（app.log 只是日志，domain/search.py 在用）；
 - library/、transfer_engine/ 不得 import subscribe/（P2 第 3 步的成果）；
-- 强连通分量：终点是没有 >1 的 SCC（P5 验收口径）；中间态最大 SCC
-  包数单调不增，以常数 P5_MAX_SCC_SIZE 锁死（P5-3 实测 10 包，
-  每步随实测下调，不得上调）。旧口径 `len(sccs) <= 1` 已过期——
-  任何一次真拆环都会分裂出第 2 个 SCC；边集只减不增由快照断言
-  （test_dependency_matrix_matches_snapshot，边集精确相等）保证。
+- 强连通分量：终点是没有 >1 的 SCC（P5 验收口径），P5-10 已达成——
+  门禁直接断言 SCC 归零（P5-3 起的中间态口径“最大 SCC 包数单调不增，
+  以常数 P5_MAX_SCC_SIZE 锁死”至此完成使命，常数已退役）。边集只减
+  不增由快照断言（test_dependency_matrix_matches_snapshot，边集精确相等）保证。
   search、utils、search_core、emby 不得再回到环里（P5-3 起已脱离）；
   drive、strm、transfer_engine 不得再回到环里（P5-4 起已脱离）；
   checkin 不得再回到环里（P5-5 起已脱离）；
   downloader 不得再回到环里（P5-7 起已脱离）。
   tg 不得再回到环里（P5-8 起已脱离）。
   library 不得再回到环里（P5-9 起已脱离）。
+  subscribe、handlers 不得再回到环里（P5-10 起已脱离，终点达成）。
 
 注意：扫描只认静态 import（import / from import），不认字符串
 import_module 与懒加载里的动态导入；白名单是上限——删边不报错，
@@ -98,6 +98,23 @@ PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
 # 与 recognize.py 取两 helper 两处，是 DAG 边；
 # 白名单现为 76 条（与实测一致）；SCC 只剩 {handlers, subscribe} 2 包
 # （library 脱离），P5_MAX_SCC_SIZE 保持 2。
+# P5-10（subscribe 脱环，终点达成）：strm/duplicates.py 的 _load_cleanup_fn
+# 不再懒调 subscribe.engine.strm_duplicates.cleanup_sibling_strms，改持
+# 注册回调；本体所在模块 subscribe/engine/strm_duplicates.py 在模块末尾
+# import 即注册（P5-5 checkin / P5-8 tg 同款，异名加载时 ImportError 只记
+# debug、不阻塞引擎加载）。原定“插件根 __init__ 注入”已放弃：插件根顶层
+# import 引擎模块会拉起 subscribe/engine/__init__ → service.py（要
+# app.core.context），而 _load_shell_module 系壳加载桩环境里 handlers 被
+# 打桩、本不加载 service.py——顶层注入让 test_storage_registration /
+# test_driver_p115_phase_a / test_downloader_plugin_1_9_86 /
+# test_organize_strm_api_phase_c / test_config_whitelist_1_12_20 全红；
+# 改由引擎模块自注册后以上文件恢复。subscribe/engine/service.py 删
+# from ...handlers.subscription import SubscribeHandler，subscribe_handler
+# 参数注解改 Any（运行时只用鸭子类型）；strm→subscribe 与
+# subscribe→handlers 两条边消失，新增 subscribe→strm（DAG 边），
+# 白名单现为 75 条（与实测一致）；SCC 归零——P5_MAX_SCC_SIZE 常数退役，
+# 断言改写为直接断言没有 >1 的 SCC，“不得回环”名单保留（subscribe、
+# handlers 新入名单）。
 ALLOWED_EDGES = {
     ("__root__", "bootstrap"),
     ("__root__", "checkin"),
@@ -159,13 +176,12 @@ ALLOWED_EDGES = {
     ("search", "search_core"),
     ("search_core", "domain"),
     ("search_core", "utils"),
-    ("strm", "subscribe"),
     ("strm", "utils"),
     ("subscribe", "core"),
     ("subscribe", "domain"),
-    ("subscribe", "handlers"),
     ("subscribe", "library"),
     ("subscribe", "search_core"),
+    ("subscribe", "strm"),
     ("subscribe", "telemetry"),
     ("subscribe", "transfer_engine"),
     ("subscribe", "utils"),
@@ -364,33 +380,25 @@ def test_no_library_or_transfer_engine_to_subscribe():
     assert offenders == [], f"library/transfer_engine 不得 import subscribe/（P2 第 3 步已拆）：{offenders}"
 
 
-# P5 验收口径（P5-3 起）：终点是没有 >1 的 SCC；中间态最大 SCC 包数
-# 单调不增。P5-9 实测最大 SCC 仍为 2 包（library 脱离，
-# 只剩 {handlers, subscribe} 2 包），本常数保持 2，不得上调。旧断言
-# len(sccs) <= 1 已过期——任何一次真拆环都会分裂出第 2 个 SCC；边集只减
-# 不增由快照断言精确保证。
-P5_MAX_SCC_SIZE = 2
+# P5 验收口径（P5-10 终点达成）：没有 >1 的 SCC。P5-3 起的中间态口径
+# （最大 SCC 包数单调不增，以 P5_MAX_SCC_SIZE 常数锁死）至此完成使命，
+# 常数已退役——本断言直接断言 SCC 归零；“不得回环”名单保留（任一在册包
+# 回到环里即失败）。旧断言 len(sccs) <= 1 早已过期——任何一次真拆环
+# 都会分裂出第 2 个 SCC；边集只减不增由快照断言精确保证。
 
 
 def test_scc_does_not_grow():
     _, out = _scan()
     sccs = _sccs(out)
-    if sccs:
-        biggest = max(sccs, key=len)
-        assert len(biggest) <= P5_MAX_SCC_SIZE, (
-            f"最大强连通分量扩大到 {len(biggest)} 个包"
-            f"（P5 上限 {P5_MAX_SCC_SIZE}，只许下调）：{sorted(biggest)}"
+    assert not sccs, f"仍有 >1 包的强连通分量（P5-10 终点：SCC 归零）：{sccs}"
+    for _name in (
+        "search", "utils", "search_core", "emby",
+        "drive", "strm", "transfer_engine", "checkin", "downloader", "tg",
+        "library", "subscribe", "handlers",
+    ):
+        assert not any(_name in scc for scc in sccs), (
+            f"{_name} 又回到强连通分量里（P5-10 起 subscribe、handlers 已脱离）：{sccs}"
         )
-        assert "search" not in biggest, f"search 又回到强连通分量里：{sorted(biggest)}"
-        assert "utils" not in biggest, f"utils 又回到强连通分量里：{sorted(biggest)}"
-        assert "search_core" not in biggest, (
-            f"search_core 又回到强连通分量里：{sorted(biggest)}"
-        )
-        assert "emby" not in biggest, f"emby 又回到强连通分量里：{sorted(biggest)}"
-        for _name in ("drive", "strm", "transfer_engine", "checkin", "downloader", "tg", "library"):
-            assert not any(_name in scc for scc in sccs), (
-                f"{_name} 又回到强连通分量里（P5-9 起 library 已脱离）：{sccs}"
-            )
 
 
 if __name__ == "__main__":
