@@ -325,7 +325,7 @@ class TestConfigDialogScroll(unittest.TestCase):
         # 3.9.12：3.9.5 的 ≤959px 块已删——它把 .config-section-scroll
         # 恢复成第二滚动体，与“唯一滚动体是 .stage-scroll”冲突；弹窗内
         # 滚动只靠内层 .stage-scroll（原型基规则 overflow-y:auto），
-        # 根节点定高 92dvh。
+        # 根节点定高 100dvh。
         config = _read(CONFIG_VUE)
         self.assertNotIn("@media (max-width: 959px)", config, "3.9.5 的 ≤959px 块已删")
         css = _style_text(config)
@@ -334,7 +334,7 @@ class TestConfigDialogScroll(unittest.TestCase):
         joined = "\n".join(bodies_960)
         root = _rule_body(joined, ".cloud-subscribe-config")
         self.assertIsNotNone(root, "≤960px 块应有根节点规则")
-        self.assertIn("height: 92dvh", root, "手机档根节点定高 92dvh")
+        self.assertIn("height: 100dvh", root, "手机档根节点定高 100dvh")
         scroll = _rule_body(joined, ".config-main-body > .stage-scroll")
         self.assertIsNotNone(scroll, "≤960px 块应有 .stage-scroll 规则")
         self.assertIn("overscroll-behavior: contain", scroll, "滚动体须补 overscroll-behavior:contain")

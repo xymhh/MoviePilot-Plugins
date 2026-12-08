@@ -1553,6 +1553,9 @@ function mediaLibraryWebhookUrl(field, serverName) {
   flex: 0 0 auto;
   margin-bottom: 16px;
 }
+.subtab-seg .seg button{ display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; min-height:32px; padding:0 12px; line-height:1; }
+.subtab-seg .seg button.active{ font-weight:560; }
+.subtab-seg .seg .v-icon{ flex:none; margin:0; }
 
 /* 组头可折叠（原型 .sgroup-head 之外的既有机制：修改圆点、项数、恢复按钮）。 */
 .group-heading--collapsible {
@@ -1701,5 +1704,13 @@ function mediaLibraryWebhookUrl(field, serverName) {
 .tab-fade-enter-from,
 .tab-fade-leave-to {
   opacity: 0;
+}
+
+@media (max-width: 700px) {
+  .sgroup-head{ display:grid; grid-template-columns:16px minmax(0,1fr) auto; grid-template-areas:"icon title right" "hint hint hint"; align-items:center; column-gap:8px; row-gap:4px; }
+  .sgroup-head .gi{ grid-area:icon; }
+  .sgroup-head h3{ grid-area:title; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sgroup-head .gsub{ grid-area:hint; margin-left:0; text-align:left; white-space:normal; width:100%; }
+  .sgroup-head .group-heading-right{ grid-area:right; }
 }
 </style>

@@ -32,7 +32,7 @@ B lane（配置中心挂载改动：不再是 v-dialog 弹窗，改与 CsxWindow
   config-page-mode（主题扫描只认字面 class="..."，静态 class 须保留）；
   新增 .cloud-subscribe-config.config-page-mode{width:100%;
   max-width:100%;height:100%;max-height:100%}，双类特异度 + 后置
-  压过 ≤960px 的 92dvh 与 :global(.v-overlay__content:has(...))
+  压过 ≤960px 的 100dvh 与 :global(.v-overlay__content:has(...))
   规则，那两条一行不动（齿轮链仍靠它们）；onMounted 的
   emit("layout",{maxWidth:"62rem"}) 仅 !pageMode 时发。
 - 脏守卫：此前 @close/@back-to-overview 两条退出路径都是直发 emit，
@@ -233,7 +233,7 @@ class TestConfigPageMode3913(unittest.TestCase):
                         "Config 根节点须按 pageMode 挂 config-page-mode")
 
     def test_page_mode_height_rule(self):
-        """双类特异度 + 后置，压过 ≤960px 的 92dvh；那条一行不动。"""
+        """双类特异度 + 后置，压过 ≤960px 的 100dvh；那条一行不动。"""
         style = _style_body(_read(CONFIG_VUE))
         body = _rule_body(style, ".cloud-subscribe-config.config-page-mode")
         self.assertIsNotNone(body, "缺少 .cloud-subscribe-config.config-page-mode 规则")
@@ -241,15 +241,15 @@ class TestConfigPageMode3913(unittest.TestCase):
         for prop in ("width:100%", "max-width:100%", "height:100%", "max-height:100%"):
             self.assertIn(prop, compact, f"页模式规则须含 {prop}")
         self.assertGreater(style.find(".cloud-subscribe-config.config-page-mode"),
-                           style.find("height: 92dvh"),
-                           "页模式规则须后置于 ≤960px 的 92dvh 规则")
+                           style.find("height: 100dvh"),
+                           "页模式规则须后置于 ≤960px 的 100dvh 规则")
 
     def test_gear_chain_rules_untouched(self):
-        """齿轮链仍靠的两条一行不动：≤960px 的 92dvh 与 ≤768px 的
+        """齿轮链仍靠的两条一行不动：≤960px 的 100dvh 与 ≤768px 的
         :global overlay 尺寸规则。"""
         config = _read(CONFIG_VUE)
-        self.assertIn("height: 92dvh", config, "≤960px 的 92dvh 定高须保留")
-        self.assertIn("max-height: 92dvh", config, "≤960px 的 92dvh max-height 须保留")
+        self.assertIn("height: 100dvh", config, "≤960px 的 100dvh 定高须保留")
+        self.assertIn("max-height: 100dvh", config, "≤960px 的 100dvh max-height 须保留")
         marker = ":global(.v-overlay__content:has(.cloud-subscribe-config))"
         self.assertEqual(config.count(marker), 1,
                         f"只应剩 1 条 {marker}（≤768px 尺寸规则）")

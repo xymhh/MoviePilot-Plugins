@@ -6,7 +6,7 @@
 高度，宿主弹窗内容盒 .v-overlay__content 成为唯一滚动体，Dock 用
 position:sticky 吸底，切页回顶复位弹窗内容盒。3.9.12 改回 115STRM
 架构：滚动体是内层容器 .stage-scroll（min-height:0 + overflow-y:auto
-+ overscroll-behavior:contain），根节点仍是定高窗口（手机 92dvh），
++ overscroll-behavior:contain），根节点仍是定高窗口（手机 100dvh），
 顶栏/Dock 均为 flex-shrink:0；移动端 DOM 顺序用网格区域重排
 （顶栏 → 侧栏 → segbar → 内容 → Dock，.config-main 改
 display:contents，只在 ≤960px 生效）；切页回顶调内层滚动体
@@ -19,7 +19,7 @@ min-height:auto 时自动最小尺寸取内容高度，主区顶出根节点、D
 推出视口，桌面 1440×900 实测 stage 919px > 根 800px、Dock 底边
 1101px）：
 
-- Config.vue 末尾 ≤960px 块整段替换：根节点 height/max-height: 92dvh；
+- Config.vue 末尾 ≤960px 块整段替换：根节点 height/max-height: 100dvh；
   .config-layout 改 display:grid + grid-template-areas
   topbar/sidebar/segbar/stage/dock；.config-main 改 display:contents；
   .stage-scroll 只补 overscroll-behavior/-webkit-overflow-scrolling/
@@ -133,7 +133,7 @@ def _style_body(source: str) -> str:
 
 
 class TestConfigDialogScrollChain3911(unittest.TestCase):
-    """≤960px 下滚动链：根节点定高 92dvh + 内层 .stage-scroll 唯一滚动体 + 网格重排。"""
+    """≤960px 下滚动链：根节点定高 100dvh + 内层 .stage-scroll 唯一滚动体 + 网格重排。"""
 
     def test_no_700px_media_block_left_in_config(self):
         config = _read(CONFIG_VUE)
@@ -142,16 +142,16 @@ class TestConfigDialogScrollChain3911(unittest.TestCase):
             "3.9.10 的 ≤700px 块已整块移到 ≤960px，不留旧断点分两套滚动",
         )
 
-    def test_root_fixed_height_92dvh_at_960px(self):
-        """3.9.12：根节点仍是定高窗口（手机 92dvh），3.9.11 的
+    def test_root_fixed_height_100dvh_at_960px(self):
+        """3.9.12：根节点仍是定高窗口（手机 100dvh），3.9.11 的
         height:auto/max-height:none/overflow:visible 释放已删——定高
         窗口是内层滚动的前提，放开即无滚动体。"""
         block = _media_block(_style_body(_read(CONFIG_VUE)), "max-width: 960px")
         self.assertTrue(block, "Config.vue 缺少 ≤960px 媒体查询")
         body = _rule_body(block, ".cloud-subscribe-config")
         self.assertIsNotNone(body, "≤960px 块缺少 .cloud-subscribe-config")
-        self.assertIn("height: 92dvh", body, "手机档根节点须是定高窗口 92dvh")
-        self.assertIn("max-height: 92dvh", body, "手机档根节点 max-height 须同样是 92dvh")
+        self.assertIn("height: 100dvh", body, "手机档根节点须是定高窗口 100dvh")
+        self.assertIn("max-height: 100dvh", body, "手机档根节点 max-height 须同样是 100dvh")
         self.assertNotIn("height: auto", body, "3.9.11 的根节点释放已删")
         self.assertNotIn("overflow: visible", body, "3.9.11 的根节点释放已删")
         self.assertIn("width: 100%", body, "全屏弹窗下根节点须铺满宽，否则两侧漏底")
