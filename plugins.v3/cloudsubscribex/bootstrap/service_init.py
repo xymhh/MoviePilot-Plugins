@@ -168,6 +168,73 @@ class ServiceInitMixin:
                             )
                     except Exception as error:  # noqa: BLE001 - 夸克未就绪时跳过
                         logger.debug(f"夸克下载器未就绪：{error}")
+                # Gopeed 下载引擎（第 3 步，opt-in）：开关开且地址/令牌
+                # 都填了时，夸克下载器改挂 Gopeed 服务（多分享拆包选集 +
+                # 单文件任务）；否则继续用内置夸克下载器。Gopeed 未就绪
+                # 时只记日志，不阻塞插件主流程、不改 TransferService 构造。
+                if bool(getattr(self, "_gopeed_enabled", False)):
+                    try:
+                        from ..downloader.gopeed.client import GopeedClient
+                        from ..downloader.gopeed.service import (
+                            GopeedDownloadService,
+                        )
+
+                        gopeed_url = str(
+                            getattr(self, "_gopeed_url", "") or ""
+                        ).strip()
+                        gopeed_token = str(
+                            getattr(self, "_gopeed_token", "") or ""
+                        ).strip()
+                        if gopeed_url and gopeed_token:
+                            downloaders["quark"] = GopeedDownloadService(
+                                client=GopeedClient(gopeed_url, gopeed_token),
+                                download_dir=(
+                                    str(
+                                        getattr(
+                                            self, "_gopeed_download_path", ""
+                                        )
+                                        or ""
+                                    ).strip()
+                                    or str(
+                                        getattr(
+                                            self,
+                                            "_cross_transfer_download_path",
+                                            "",
+                                        )
+                                        or ""
+                                    ).strip()
+                                    or "/downloads"
+                                ),
+                                connections=int(
+                                    getattr(self, "_gopeed_connections", 0) or 0
+                                ),
+                                max_concurrent_tasks=int(
+                                    getattr(
+                                        self,
+                                        "_gopeed_max_concurrent_tasks",
+                                        5,
+                                    )
+                                    or 5
+                                ),
+                                residue_cleanup=bool(
+                                    getattr(
+                                        self, "_gopeed_residue_cleanup", True
+                                    )
+                                ),
+                            )
+                            logger.info(
+                                "夸克下载器已切换到 Gopeed（gopeed_enabled 开）"
+                            )
+                        else:
+                            logger.warning(
+                                "Gopeed 开关已开但地址 / 令牌未填，"
+                                "继续用内置夸克下载器"
+                            )
+                    except Exception as error:  # noqa: BLE001 - Gopeed 未就绪时跳过
+                        logger.warning(
+                            "Gopeed 下载器未就绪，继续用内置夸克下载器："
+                            f"{error}"
+                        )
                 self._transfer_service = TransferService(
                     driver_getter=lambda: getattr(self, "_driver_p115", None),
                     downloaders=downloaders,

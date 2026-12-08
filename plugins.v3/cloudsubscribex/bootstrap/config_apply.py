@@ -580,6 +580,30 @@ class ConfigApplyMixin:
                 )
             except Exception as error:  # noqa: BLE001 - 配置失败不得阻塞插件加载
                 logger.warning(f"配置 aria2 下载引擎失败：{error}")
+            # Gopeed 下载引擎（第 3 步）：开关默认关（opt-in），只存值；
+            # 装配点 service_init 按开关决定夸克下载器挂内置还是 Gopeed。
+            self._gopeed_enabled = bool(settings.gopeed_enabled)
+            self._gopeed_url = str(settings.gopeed_url or "").strip()
+            self._gopeed_token = str(settings.gopeed_token or "").strip()
+            try:
+                gopeed_connections = int(settings.gopeed_connections or 0)
+            except (TypeError, ValueError):
+                gopeed_connections = 0
+            # 0 = 不显式传连接数，沿用 Gopeed 服务端全局（实测 256）。
+            self._gopeed_connections = max(0, min(gopeed_connections, 256))
+            self._gopeed_residue_cleanup = bool(settings.gopeed_residue_cleanup)
+            try:
+                gopeed_max_concurrent = int(
+                    settings.gopeed_max_concurrent_tasks or 5
+                )
+            except (TypeError, ValueError):
+                gopeed_max_concurrent = 5
+            self._gopeed_max_concurrent_tasks = max(
+                1, min(gopeed_max_concurrent, 10)
+            )
+            self._gopeed_download_path = (
+                str(settings.gopeed_download_path or "").strip() or "/downloads"
+            )
             self._cross_transfer_direct_stream = bool(settings.cross_transfer_direct_stream)
             try:
                 upload_concurrency = int(

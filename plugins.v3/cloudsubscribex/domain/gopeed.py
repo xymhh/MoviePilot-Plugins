@@ -23,8 +23,12 @@ class GopeedClientProtocol(Protocol):
     def resolve(self, url: str) -> Dict[str, Any]:
         """解析一个链接（触发匹配的扩展，如夸克扩展）。
 
-        返回 Gopeed 的解析结果 ``data``：含任务名与多文件清单（``files``，
-        每项含 ``name`` / ``size`` / ``path`` / ``id``）。
+        返回归一化后的解析结果（第 0 步实测的 Gopeed 2.0.0 形状）：
+        ``{"id", "name", "size", "files": [...]}``，``files`` 每项含
+        ``name`` / ``size`` / ``path`` / ``ctime`` / ``req``（直链请求，
+        不透明，绝不写日志）与 ``file_id`` / ``id``（取
+        ``req.labels.fid``；2.0.0 的文件项本身没有顶层 ``id``）。
+        ``res`` 为空时返回空 dict（调用方当 transient 重试）。
         """
         ...
 

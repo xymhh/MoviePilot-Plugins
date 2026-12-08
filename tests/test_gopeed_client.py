@@ -139,6 +139,60 @@ class GopeedClientTests(unittest.TestCase):
             {"files": [{"name": "a.mkv", "size": 1}]},
         )
 
+    def test_resolve_unwraps_gopeed_2_res_shape(self):
+        """2.0.0 实测形状：data={id, res:{name,size,files}} → 归一化返回。"""
+        files = [
+            {"name": "1.mp4", "size": 100, "path": "剧 S01",
+             "ctime": 1700000000,
+             "req": {"url": "https://example.com/direct-1",
+                     "extra": {"header": {"Referer": "https://pan.quark.cn/"}},
+                     "labels": {"fid": "fid-1", "type": "file"}}},
+            {"name": "2.mp4", "size": 200, "path": "剧 S01",
+             "ctime": 1700000001,
+             "req": {"url": "https://example.com/direct-2",
+                     "extra": {"header": {}},
+                     "labels": {"fid": "fid-2"}}},
+        ]
+        client, transport = self._client(
+            lambda method, url, kwargs: _ok(
+                {"id": "res-1",
+                 "res": {"name": "剧 S01", "size": 300,
+                         "range": False, "files": files}}
+            )
+        )
+        result = client.resolve("https://pan.quark.cn/s/abc")
+        self.assertEqual(result["id"], "res-1")
+        self.assertEqual(result["name"], "剧 S01")
+        self.assertEqual(result["size"], 300)
+        self.assertEqual(len(result["files"]), 2)
+        self.assertEqual(result["files"][0]["file_id"], "fid-1")
+        self.assertEqual(result["files"][0]["id"], "fid-1")
+        self.assertEqual(result["files"][0]["name"], "1.mp4")
+        self.assertEqual(result["files"][1]["file_id"], "fid-2")
+        # req 原样保留（直链回落用），但绝不进异常与日志。
+        self.assertEqual(
+            result["files"][0]["req"]["url"],
+            "https://example.com/direct-1",
+        )
+        self._assert_token_never_leaked(result)
+
+    def test_resolve_null_res_returns_empty_dict(self):
+        """res 为空（扩展首次调用偶发）→ 空 dict，调用方当 transient 重试。"""
+        client, _ = self._client(
+            lambda method, url, kwargs: _ok({"id": "", "res": None})
+        )
+        self.assertEqual(client.resolve("https://pan.quark.cn/s/abc"), {})
+
+    def test_resolve_uses_long_timeout(self):
+        """resolve 单次调用超时 120 秒（实测 21–30 秒，默认 15 秒不够）。"""
+        client, transport = self._client(
+            lambda method, url, kwargs: _ok({"files": []})
+        )
+        client.resolve("https://pan.quark.cn/s/abc")
+        self.assertEqual(transport.calls[0]["timeout"], 120.0)
+        client.info()
+        self.assertEqual(transport.calls[1]["timeout"], 5.0)
+
     def test_create_task_posts_path_name_and_select_files(self):
         client, transport = self._client(
             lambda method, url, kwargs: _ok("task-1")

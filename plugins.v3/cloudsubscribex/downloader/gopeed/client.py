@@ -10,9 +10,13 @@ A+B 轮模块级硬 import 曾一次炸掉 9 个测试文件），不调 TMDB、
 通知或异常消息。``GopeedError`` 的消息里只有状态码/错误码，不含令牌。
 
 接口按 Gopeed 2.0.0 公开 REST API + V2 参考（``core/gopeed.py``）
-重写，代码不搬、只搬设计。第 0 步实测（令牌未到位）之前，版本、
-连接数、resolve 响应形状均未核实——客户端只按已知的稳定形态写，
-不确定部分不硬编（见 ``DEFAULT_CONNECTIONS`` 的注释）。
+重写，代码不搬、只搬设计。第 0 步已补核（2026-12-08，持令牌实测）：
+版本 2.0.0、服务端全局 HTTP 连接数 256、resolve 响应形状为
+``data = {"id": str, "res": {name, size, range, hash, files: [...]}}``，
+文件项键为 ``ctime / name / path / req / size``，**没有顶层 ``id``**
+（文件 ID 取 ``req.labels.fid``，不透明串）；``req.url`` 即直链、
+``req.extra.header`` 为直链请求头；resolve 单次耗时 21–30 秒，
+且首次可回空 ``res``（当 transient 处理）。
 """
 
 from __future__ import annotations
@@ -40,11 +44,41 @@ __all__ = [
 
 #: 任务级连接数默认值：0 = 不显式传 ``opts.extra.connections``，沿用
 #: Gopeed 服务端全局设置（V2 ``gopeed.py:101-103`` 同款规则）。
-#: 第 0 步实测的连接数值仍待定（令牌未到位，版本/连接数/resolve 形状
-#: 均未核实）：实测填值后改这里，不要在任何位置写 256——V2 的
-#: ``DEFAULT_CONNECTIONS = 256`` 是按 Gopeed 1.9.3 写的，已过期，
-#: 2.0.0 恢复后全局连接数据历史记录已掉回 16。
+#: 第 0 步实测（2026-12-08）：服务端全局 HTTP 连接数确为 256，但按
+#: Copaw 评审“不写 256”，这里仍为 0——全局已是 256，无须显式覆盖。
 DEFAULT_CONNECTIONS = 0
+
+#: ``resolve`` 单次调用超时（秒）：实测 Gopeed 扩展解析真实分享耗时
+#: 21–30 秒，默认 15 秒不够；只放宽 resolve，其余调用仍用实例超时。
+RESOLVE_TIMEOUT = 120.0
+
+
+def _safe_int(value: Any) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _normalize_resolved_file(item: Dict[str, Any]) -> Dict[str, Any]:
+    """把 2.0.0 resolve 的文件项归一化：补 ``file_id`` / ``id``。
+
+    文件项本身没有顶层 ``id``；文件 ID 取 ``req.labels.fid``（夸克
+    文件 ID，不透明串），没有时为空串。``req`` 原样保留（直链回落要
+    用 ``req.url`` 与 ``req.extra.header``），调用方绝不把它写日志。
+    """
+    req = item.get("req") if isinstance(item.get("req"), dict) else {}
+    labels = req.get("labels") if isinstance(req.get("labels"), dict) else {}
+    file_id = str(labels.get("fid") or item.get("id") or item.get("file_id") or "")
+    return {
+        "name": str(item.get("name") or ""),
+        "size": _safe_int(item.get("size")),
+        "path": str(item.get("path") or ""),
+        "ctime": item.get("ctime"),
+        "req": req,
+        "file_id": file_id,
+        "id": file_id,
+    }
 
 
 class GopeedError(RuntimeError):
@@ -95,6 +129,7 @@ class GopeedClient:
         path: str,
         json_body: Optional[dict] = None,
         params: Optional[dict] = None,
+        timeout: Optional[float] = None,
     ) -> Dict[str, Any]:
         if not self._base_url:
             raise GopeedError("Gopeed 地址未配置")
@@ -106,7 +141,11 @@ class GopeedClient:
                 headers=self._headers(),
                 json=json_body,
                 params=params,
-                timeout=self._timeout,
+                timeout=(
+                    max(1.0, float(timeout))
+                    if timeout is not None
+                    else self._timeout
+                ),
             )
         except requests.exceptions.Timeout as error:
             # 超时单独报，不把底层异常（可能含 URL）原样带出。
@@ -132,19 +171,41 @@ class GopeedClient:
     def resolve(self, url: str) -> Dict[str, Any]:
         """解析一个链接（触发匹配的扩展 onResolve，如夸克扩展）。
 
-        返回 Gopeed 的解析结果（``data``）：含任务名与多文件清单
-        （``files``，每项含 ``name`` / ``size`` / ``path`` / ``id``）；
-        扩展未命中或链接无效时 Gopeed 返回错误码，由 ``_request``
-        转为 GopeedError。``data`` 是 list 时包成 ``{"files": [...]}``，
-        直接喂 ``domain.share_unpack.unpack_shares``。
+        返回归一化后的解析结果（第 0 步实测的 2.0.0 形状）：
+        ``{"id", "name", "size", "files": [...]}``，其中 ``files`` 每项
+        含 ``name`` / ``size`` / ``path`` / ``ctime`` / ``req``（直链
+        请求，不透明）与 ``file_id`` / ``id``（取 ``req.labels.fid``，
+        2.0.0 的文件项本身没有顶层 ``id``）。``res`` 为空时（扩展首次
+        调用偶发，code 仍为 0）返回空 dict，由调用方当 transient 重试。
+        旧形态（``data`` 直接含 ``files``、或 ``data`` 是 list）仍原样
+        兼容。扩展未命中或链接无效时 Gopeed 返回错误码，由 ``_request``
+        转为 GopeedError。``files`` 直接喂
+        ``domain.share_unpack.unpack_shares``。
         """
         payload = self._request(
             "POST",
             "/api/v1/resolve",
             json_body={"req": {"url": str(url or "")}},
+            timeout=RESOLVE_TIMEOUT,
         )
         data = payload.get("data")
         if isinstance(data, dict):
+            res = data.get("res")
+            if isinstance(res, dict):
+                files = res.get("files") or []
+                return {
+                    "id": str(data.get("id") or ""),
+                    "name": str(res.get("name") or ""),
+                    "size": _safe_int(res.get("size")),
+                    "files": [
+                        _normalize_resolved_file(item)
+                        for item in files
+                        if isinstance(item, dict)
+                    ],
+                }
+            if "res" in data:
+                # res 为空（扩展未返回结果）：空 dict，调用方当 transient 处理。
+                return {}
             return data
         if isinstance(data, list):
             return {"files": data}

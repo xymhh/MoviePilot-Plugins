@@ -1,0 +1,898 @@
+"""Gopeed 专属下载策略（第 3 步）：多分享拆包选集 → Gopeed 下载 → 落盘校验。
+
+编排层在服务内：resolve 各分享 → ``domain.share_unpack`` 拆包选集 →
+按分享回推 ``selectFiles``（R1.1：建任务前按新鲜解析复核、建任务后按
+任务 meta 再复核名称 + 大小 + fid，失配立即删任务 fail fast）→ 建任务
+→ 轮询到 done → 逐个校验落盘（大小校验）→ 返回本机路径。
+
+- 下载只用 Gopeed：扩展失败 → 直链 Gopeed（resolve 出来的 ``req.url``），
+  直链失败直接抛错，**不回落内置下载器**（Howard 2026-12-08 定）。
+- 失败分类（R3.1）：超时 / 连接失败 / 429 / 5xx / 空解析结果是
+  transient，可退避重试；401 鉴权 / 分享失效 / 无权限是 terminal，
+  不重试；任务 error 状态是单文件 terminal（可走直链回落一次）。
+- kill switch（R3.2）：连续 transient 不可用满 3 次、且首发 15 分钟
+  未恢复 → 跳闸，后续调用直接失败并通知一次；冷却 15 分钟后自动复位。
+- 幂等（R2.3）：每文件幂等键 = sha1(分享 | 名称 | 大小)，已落盘且大小
+  相符直接复用，不重复建任务；``task_id → 目标文件`` 台账记在内存，
+  失败 / 中断删 Gopeed 任务并清残留（半成品 / .bin）。
+- 并发（R3.3）：单账号，每账号并发闸门 = ``max_concurrent_tasks``
+  （默认 5，Howard 实测包络）。
+- 不碰 ``app.*``（模块级只 import 标准库 + domain 协议 / 纯函数 +
+  同包客户端异常）；日志懒加载 + try/兜底。
+- 安全约束：直链（``req.url``）、令牌绝不写日志、历史、通知或异常
+  消息；日志里只有分享链接、文件名、大小与任务 ID。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+from ...domain.gopeed import GopeedClientProtocol
+from ...domain.share_unpack import (
+    group_selected_by_share,
+    parse_episode,
+    unpack_shares,
+)
+from ..base import normalize_file_info
+from .client import GopeedError, GopeedStopped
+
+try:
+    from app.log import logger
+except Exception:  # noqa: BLE001 - 测试桩环境无 app.*，退回标准日志
+    import logging
+
+    logger = logging.getLogger(__name__)
+
+__all__ = ["GopeedDownloadService", "GopeedKillSwitch"]
+
+#: 瞬时失败的标志（出现在 GopeedError 消息里时可退避重试）。
+_TRANSIENT_MARKERS = (
+    "超时",
+    "连接 Gopeed 失败",
+    "HTTP 429",
+    "HTTP 502",
+    "HTTP 503",
+    "HTTP 504",
+    "解析结果为空",
+)
+
+#: 目录名里的季号标记，如 "21806-极恶老大 S2" 里的 S2。
+_SEASON_IN_DIR_RE = re.compile(r"[Ss](\d{1,2})\b")
+#: 目录名前导的数字编号前缀，如 "21806-极恶老大" 里的 "21806-"。
+_LEADING_NUM_PREFIX_RE = re.compile(r"^\d+\s*[-_]\s*")
+#: 纯数字文件名，如 "4.mp4" 的 stem "4"。
+_BARE_DIGITS_RE = re.compile(r"^(\d{1,3})$")
+
+
+def _safe_int(value: Any) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _classify_error(error: BaseException) -> str:
+    """把一次失败分成 transient / terminal / auth 三类。
+
+    transient 可退避重试；terminal（分享失效、无权限、任务 error 等）
+    不重试；auth（401 / 1001）是配置问题，不重试也不触发 kill switch。
+    """
+    text = str(error or "")
+    if "401" in text or "鉴权失败" in text or "1001" in text:
+        return "auth"
+    if "HTTP 5" in text:
+        return "transient"
+    if any(marker in text for marker in _TRANSIENT_MARKERS):
+        return "transient"
+    return "terminal"
+
+
+def _sanitize_name(name: str) -> str:
+    """落盘文件名消歧：去路径分隔符与首尾空白，空则返回空串。"""
+    return str(name or "").strip().replace("/", "_").replace("\\", "_")
+
+
+def _direct_link(req: Any) -> tuple[str, Dict[str, str]]:
+    """从 resolve 文件项的 ``req`` 里取直链 URL 与请求头（直链回落用）。
+
+    ``req`` 是 Gopeed 的不透明请求结构，只读 ``url`` 与
+    ``extra.header`` 两个字段；缺失时返回空串，调用方不再回落。
+    """
+    if not isinstance(req, dict):
+        return "", {}
+    url = str(req.get("url") or "").strip()
+    headers: Dict[str, str] = {}
+    extra = req.get("extra")
+    if isinstance(extra, dict):
+        raw_headers = extra.get("header")
+        if isinstance(raw_headers, dict):
+            headers = {str(k): str(v) for k, v in raw_headers.items()}
+    return url, headers
+
+
+def _file_matches(entry: Any, name: str, size: int, file_id: str) -> bool:
+    """R1.1 复核：名称 + 大小必须相等；fid 两边都有时也必须相等。"""
+    if not isinstance(entry, dict):
+        return False
+    if str(entry.get("name") or "") != str(name or ""):
+        return False
+    if _safe_int(entry.get("size")) != max(0, int(size or 0)):
+        return False
+    entry_fid = str(entry.get("file_id") or entry.get("id") or "")
+    if file_id and entry_fid and entry_fid != file_id:
+        return False
+    return True
+
+
+class GopeedKillSwitch(RuntimeError):
+    """Gopeed kill switch 已跳闸：连续不可用达到阈值，后续调用直接失败。"""
+
+
+class GopeedDownloadService:
+    """Gopeed 下载服务：多分享拆包选集 + 单文件下载（Downloader 协议）。
+
+    构造参数：
+
+    - ``client``：Gopeed 客户端（按 ``domain.gopeed`` 协议调用，
+      测试传假客户端，不走真实网络）。
+    - ``download_dir``：默认落盘目录（``gopeed_download_path``，默认
+      ``/downloads``）。
+    - ``connections``：任务级连接数（>0 才显式传，默认 0 = 沿用服务端全局）。
+    - ``max_concurrent_tasks``：每账号并发闸门（默认 5）。
+    - ``residue_cleanup``：失败时是否删 Gopeed 任务并清残留（默认开）。
+    - ``on_kill_switch``：跳闸时调一次的回调（接 MP 通知，默认只记日志）。
+    - ``retry_attempts`` / ``retry_backoff_base``：transient 重试次数
+      （默认 3）与退避基数（秒，默认 1.0，按 1/2/4 指数退避）。
+    - ``kill_switch_trips`` / ``kill_switch_window_seconds`` /
+      ``kill_switch_cooldown_seconds``：连续 transient 满 N 次、且首发
+      满 window 秒未恢复 → 跳闸；跳闸后 cooldown 秒自动复位
+      （默认 3 次 / 900 秒 / 900 秒，即 Copaw 建议值）。
+    - ``resolve_retries``：单次 resolve 的 transient 重试次数（默认 3）。
+    - ``time_fn`` / ``sleep_fn``：时钟与睡眠注入（默认单调时钟与
+      ``time.sleep``，测试可注入假时钟跳过等待）。
+    """
+
+    def __init__(
+        self,
+        client: GopeedClientProtocol,
+        download_dir: str = "/downloads",
+        connections: int = 0,
+        max_concurrent_tasks: int = 5,
+        residue_cleanup: bool = True,
+        on_kill_switch: Optional[Callable[[str], None]] = None,
+        retry_attempts: int = 3,
+        retry_backoff_base: float = 1.0,
+        kill_switch_trips: int = 3,
+        kill_switch_window_seconds: float = 900.0,
+        kill_switch_cooldown_seconds: float = 900.0,
+        resolve_retries: int = 3,
+        time_fn: Optional[Callable[[], float]] = None,
+        sleep_fn: Optional[Callable[[float], None]] = None,
+    ) -> None:
+        self._client = client
+        self._download_dir = str(download_dir or "/downloads").strip() or "/downloads"
+        self._connections = max(0, int(connections or 0))
+        self._max_concurrent_tasks = max(1, int(max_concurrent_tasks or 5))
+        self._residue_cleanup = bool(residue_cleanup)
+        self._on_kill_switch = on_kill_switch
+        self._retry_attempts = max(1, int(retry_attempts or 3))
+        self._retry_backoff_base = max(0.0, float(retry_backoff_base or 0.0))
+        self._kill_switch_trips = max(1, int(kill_switch_trips or 3))
+        self._kill_switch_window = max(0.0, float(kill_switch_window_seconds or 0.0))
+        self._kill_switch_cooldown = max(
+            0.0, float(kill_switch_cooldown_seconds or 0.0)
+        )
+        self._resolve_retries = max(1, int(resolve_retries or 3))
+        self._time = time_fn or time.monotonic
+        self._sleep = sleep_fn or time.sleep
+        self._lock = threading.Lock()
+        # 幂等台账：幂等键 → 已落盘路径（内存，进程内有效）。
+        self._ledger: Dict[str, str] = {}
+        # 任务台账：task_id → 目标文件（R2.3，失败时按它清理）。
+        self._task_ledger: Dict[str, str] = {}
+        # kill switch 状态：连续 transient 计数、首发时间、跳闸时间。
+        self._unavailable_count = 0
+        self._unavailable_since: Optional[float] = None
+        self._kill_tripped_at: Optional[float] = None
+
+    # -- kill switch --
+
+    def _check_kill_switch(self) -> None:
+        """跳闸时直接失败（冷却期过后自动复位）。"""
+        if self._kill_tripped_at is None:
+            return
+        now = self._time()
+        if now - self._kill_tripped_at >= self._kill_switch_cooldown:
+            self._kill_tripped_at = None
+            self._unavailable_count = 0
+            self._unavailable_since = None
+            logger.info("Gopeed kill switch 已自动复位（冷却期结束）")
+            return
+        raise GopeedKillSwitch(
+            "Gopeed 不可用已跳闸，"
+            f"{int(now - self._kill_tripped_at)} 秒前触发，"
+            "请稍后重试"
+        )
+
+    def _record_unavailable(self) -> None:
+        """记一次 transient 不可用；满阈值且跨满窗口即跳闸并通知一次。"""
+        now = self._time()
+        with self._lock:
+            if self._unavailable_since is None:
+                self._unavailable_since = now
+            self._unavailable_count += 1
+            count = self._unavailable_count
+            since = self._unavailable_since
+            tripped = self._kill_tripped_at is not None
+        if tripped or count < self._kill_switch_trips:
+            return
+        if since is None or now - since < self._kill_switch_window:
+            return
+        with self._lock:
+            if self._kill_tripped_at is not None:
+                return
+            self._kill_tripped_at = now
+        message = (
+            "Gopeed 连续不可用已跳闸："
+            f"{count} 次 transient 失败，首发 {int(now - since)} 秒前"
+        )
+        logger.error(message)
+        if self._on_kill_switch is not None:
+            try:
+                self._on_kill_switch(message)
+            except Exception:  # noqa: BLE001 - 通知失败不得影响下载主流程
+                logger.debug("Gopeed kill switch 通知回调失败", exc_info=True)
+
+    def _record_success(self) -> None:
+        """一次成功调用：清掉连续不可用计数（跳闸本身只按冷却复位）。"""
+        with self._lock:
+            self._unavailable_count = 0
+            self._unavailable_since = None
+
+    # -- 幂等与落盘校验 --
+
+    @staticmethod
+    def _idempotency_key(share_url: str, name: str, size: int) -> str:
+        """每文件幂等键：sha1(分享 | 名称 | 大小)，重试不重复下载。"""
+        raw = f"{share_url}\n{name}\n{max(0, int(size or 0))}".encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()[:16]
+
+    @staticmethod
+    def _size_matches(path: Any, expected_size: int) -> bool:
+        """目标文件存在且大小相符（期望大小 <=0 时只要求文件非空）。"""
+        try:
+            target = Path(str(path or ""))
+            if not target.is_file():
+                return False
+            actual = target.stat().st_size
+            if expected_size > 0:
+                return actual == expected_size
+            return actual > 0
+        except (OSError, ValueError):
+            return False
+
+    def _verify_landed(self, path: str, expected_size: int) -> str:
+        """落盘校验：文件存在、大小相符、非空（照 V2 _verify_landed）。"""
+        target = Path(str(path or ""))
+        if not target.is_file():
+            raise GopeedError(f"Gopeed 任务完成但本机未见文件：{path}")
+        actual = target.stat().st_size
+        if expected_size > 0 and actual != expected_size:
+            raise GopeedError(
+                f"Gopeed 下载文件大小不符：{path}，"
+                f"期望 {expected_size}，实际 {actual}"
+            )
+        if actual <= 0:
+            raise GopeedError(f"Gopeed 下载为空文件：{path}")
+        return str(target)
+
+    def cleanup_task(self, task_id: str, expected_path: str) -> None:
+        """清残留：删 Gopeed 任务记录（不删文件），删半成品 / .bin。
+
+        只在失败 / 中断路径调用；成功落盘后不经过这里。
+        """
+        if task_id:
+            try:
+                self._client.delete_task(task_id, force=False)
+            except Exception:  # noqa: BLE001 - 清理失败只记日志
+                logger.debug(
+                    f"清理 Gopeed 任务记录失败：task_id={task_id}",
+                    exc_info=True,
+                )
+        if not self._residue_cleanup or not expected_path:
+            return
+        for candidate in (
+            str(expected_path),
+            str(expected_path) + ".bin",
+            str(expected_path) + ".gopeed",
+        ):
+            try:
+                target = Path(candidate)
+                if target.is_file():
+                    target.unlink()
+                    logger.debug(f"已清理 Gopeed 残留文件：{candidate}")
+            except OSError:
+                logger.debug(
+                    f"清理 Gopeed 残留文件失败：{candidate}", exc_info=True
+                )
+
+    # -- 解析与选集 --
+
+    def _resolve_with_retry(self, share_url: str) -> Dict[str, Any]:
+        """解析一个分享：transient / 空结果退避重试，terminal 直接抛错。"""
+        last_error: Optional[BaseException] = None
+        for attempt in range(self._resolve_retries):
+            try:
+                result = self._client.resolve(share_url)
+            except GopeedStopped:
+                raise
+            except InterruptedError:
+                raise
+            except Exception as error:  # noqa: BLE001 - 分类后决定重试与否
+                if _classify_error(error) != "transient":
+                    raise
+                self._record_unavailable()
+                last_error = error
+                if attempt + 1 < self._resolve_retries:
+                    self._sleep(self._retry_backoff_base * (2**attempt))
+                    continue
+                raise
+            files = result.get("files") or [] if isinstance(result, dict) else []
+            if files:
+                self._record_success()
+                return result if isinstance(result, dict) else {"files": files}
+            # 空结果（扩展首次调用偶发）：当 transient 处理。
+            self._record_unavailable()
+            last_error = GopeedError("Gopeed 解析结果为空，稍后重试")
+            if attempt + 1 < self._resolve_retries:
+                self._sleep(self._retry_backoff_base * (2**attempt))
+        if last_error is not None:
+            raise last_error
+        raise GopeedError("Gopeed 解析结果为空，稍后重试")
+
+    @staticmethod
+    def _enrich_for_unpack(file: Dict[str, Any]) -> Dict[str, Any]:
+        """给拆包选集准备文件名：原名能解析就原样，否则借目录名补上下文。
+
+        夸克分享常见形态是目录名带剧名与季号（“21806-极恶老大 S2”）、
+        文件只有集号（“4.mp4”）：此时合成“极恶老大 S02E04.mp4”再喂
+        拆包；合成不出时原样返回，由拆包放进未识别清单。合成名只用于
+        选集分组与后续改名，下载与复核永远用原始文件名。
+        """
+        orig = dict(file) if isinstance(file, dict) else {}
+        name = str(orig.get("name") or "")
+        display = name
+        try:
+            if name and not parse_episode(name):
+                path = str(orig.get("path") or "")
+                dir_name = path.rsplit("/", 1)[-1].strip()
+                season_match = _SEASON_IN_DIR_RE.search(dir_name)
+                stem = os.path.splitext(name)[0].strip()
+                episode_match = _BARE_DIGITS_RE.match(stem)
+                if season_match and episode_match:
+                    season = int(season_match.group(1))
+                    title = dir_name[: season_match.start()].strip()
+                    title = _LEADING_NUM_PREFIX_RE.sub("", title).strip(" -_")
+                    episode = int(episode_match.group(1))
+                    ext = os.path.splitext(name)[1]
+                    if title and episode > 0:
+                        display = f"{title} S{season:02d}E{episode:02d}{ext}"
+        except Exception:  # noqa: BLE001 - 合成失败就原样返回
+            display = name
+        return {
+            "name": display,
+            "size": _safe_int(orig.get("size")),
+            "id": str(orig.get("file_id") or orig.get("id") or ""),
+            "file_id": str(orig.get("file_id") or orig.get("id") or ""),
+            "path": str(orig.get("path") or ""),
+        }
+
+    # -- 单文件下载 --
+
+    def _verify_task_meta(
+        self,
+        task_id: str,
+        index: Optional[int],
+        expected_name: str,
+        expected_size: int,
+    ) -> None:
+        """建任务后复核（R1.1 第二道）：按任务 meta 核对选中文件。
+
+        扩展在建任务时又解析一次，两次解析的顺序可能不同：以 meta 里
+        该序号的文件为准，名称或大小对不上就 fail fast（调用方删任务）。
+        meta 未带文件清单时无法复核，记 warning 后放行（e2e 再验形状）。
+        """
+        try:
+            task = self._client.get_task(task_id)
+        except Exception as error:  # noqa: BLE001 - meta 读不到时放行
+            logger.warning(
+                "Gopeed 任务 meta 读取失败，跳过建任务后复核："
+                f"task_id={task_id}（{type(error).__name__}）"
+            )
+            return
+        meta = task.get("meta") if isinstance(task.get("meta"), dict) else {}
+        res = meta.get("res") if isinstance(meta.get("res"), dict) else {}
+        files = res.get("files") if isinstance(res.get("files"), list) else None
+        if files is None:
+            if res.get("name") or res.get("size"):
+                # 直链任务：res 本身就是单文件资源。
+                if not _file_matches(res, expected_name, expected_size, ""):
+                    raise GopeedError(
+                        "Gopeed 选集失配（R1.1）：直链任务 meta 与期望不符："
+                        f"期望 {expected_name}（{expected_size}），"
+                        f"实际 {res.get('name')}（{res.get('size')}）"
+                    )
+                return
+            logger.warning(
+                "Gopeed 任务 meta 未带文件清单，跳过建任务后复核："
+                f"task_id={task_id}"
+            )
+            return
+        if index is None:
+            if len(files) == 1:
+                index = 0
+            else:
+                logger.warning(
+                    "Gopeed 任务 meta 文件清单多于 1 个且未给序号，"
+                    f"跳过建任务后复核：task_id={task_id}"
+                )
+                return
+        if index >= len(files):
+            raise GopeedError(
+                "Gopeed 选集失配（R1.1）：任务 meta 文件序号越界："
+                f"task_id={task_id}，序号 {index}，共 {len(files)} 个"
+            )
+        if not _file_matches(files[index], expected_name, expected_size, ""):
+            actual = files[index]
+            raise GopeedError(
+                "Gopeed 选集失配（R1.1）："
+                f"序号 {index} 期望 {expected_name}（{expected_size}），"
+                f"实际 {actual.get('name')}（{actual.get('size')}）"
+            )
+
+    def _run_task(
+        self,
+        *,
+        share_url: str,
+        index: Optional[int],
+        target: str,
+        dest_dir: str,
+        expected_name: str,
+        expected_size: int,
+        direct_url: str = "",
+        direct_headers: Optional[Dict[str, str]] = None,
+        progress_callback: Optional[Callable[[int, int], None]] = None,
+        stop_requested: Optional[Callable[[], bool]] = None,
+    ) -> str:
+        """建一个 Gopeed 任务并等到 done，返回校验后的落盘路径。
+
+        ``direct_url`` 为空时走扩展（按分享建任务，``selectFiles`` 只含
+        选中序号）；非空时走直链（``req.url``）。失败时删任务并清残留。
+        """
+        expected_path = str(Path(dest_dir) / target)
+        if direct_url:
+            task_id = self._client.create_task(
+                direct_url,
+                headers=direct_headers or {},
+                path=dest_dir,
+                name=target,
+                connections=self._connections,
+            )
+        else:
+            task_id = self._client.create_task_by_share(
+                share_url,
+                path=dest_dir,
+                name=target,
+                select_files=[index] if index is not None else [],
+                connections=self._connections,
+            )
+        with self._lock:
+            self._task_ledger[task_id] = expected_path
+        try:
+            self._verify_task_meta(task_id, index, expected_name, expected_size)
+            self._client.wait_until_done(
+                task_id,
+                poll_interval=1.0,
+                progress_callback=progress_callback,
+                stop_requested=stop_requested,
+            )
+            landed = self._verify_landed(expected_path, expected_size)
+        except BaseException:
+            self.cleanup_task(task_id, expected_path)
+            with self._lock:
+                self._task_ledger.pop(task_id, None)
+            raise
+        try:
+            self._client.delete_task(task_id, force=False)
+        except Exception:  # noqa: BLE001 - 成功后删记录失败不影响落盘
+            logger.debug(
+                f"Gopeed 任务记录删除失败（已落盘）：task_id={task_id}",
+                exc_info=True,
+            )
+        with self._lock:
+            self._task_ledger.pop(task_id, None)
+        return landed
+
+    def _attempt_download(
+        self,
+        *,
+        share_url: str,
+        index: int,
+        target: str,
+        dest_dir: str,
+        expected_name: str,
+        expected_size: int,
+        entry_req: Any,
+        progress_callback: Optional[Callable[[int, int], None]] = None,
+        stop_requested: Optional[Callable[[], bool]] = None,
+    ) -> str:
+        """一次下载尝试：扩展失败（terminal）→ 直链 Gopeed 一次。
+
+        transient / auth 错误不走直链（由重试循环或调用方处理）；
+        直链也失败时直接抛错，不回落内置下载器。
+        """
+        try:
+            return self._run_task(
+                share_url=share_url,
+                index=index,
+                target=target,
+                dest_dir=dest_dir,
+                expected_name=expected_name,
+                expected_size=expected_size,
+                progress_callback=progress_callback,
+                stop_requested=stop_requested,
+            )
+        except (GopeedStopped, InterruptedError):
+            raise
+        except Exception as error:  # noqa: BLE001 - terminal 才走直链
+            if _classify_error(error) != "terminal":
+                raise
+            direct_url, direct_headers = _direct_link(entry_req)
+            if not direct_url:
+                raise
+            logger.warning(
+                "Gopeed 扩展下载失败，回落直链："
+                f"{share_url} 序号 {index}（{type(error).__name__}）"
+            )
+            return self._run_task(
+                share_url=share_url,
+                index=None,
+                target=target,
+                dest_dir=dest_dir,
+                expected_name=expected_name,
+                expected_size=expected_size,
+                direct_url=direct_url,
+                direct_headers=direct_headers,
+                progress_callback=progress_callback,
+                stop_requested=stop_requested,
+            )
+
+    def _download_one(
+        self,
+        *,
+        share_url: str,
+        index: int,
+        expected_name: str,
+        expected_size: int,
+        expected_fid: str,
+        target_name: str,
+        dest_dir: str,
+        resolved_files: Optional[List[Dict[str, Any]]] = None,
+        progress_callback: Optional[Callable[[int, int], None]] = None,
+        stop_requested: Optional[Callable[[], bool]] = None,
+    ) -> str:
+        """下载一个选中文件：幂等复用 → 建任务前复核 → 下载 → 校验落盘。
+
+        ``resolved_files`` 为空时现解析一次并按新鲜解析复核（单文件
+        入口）；多分享入口传已解析好的清单，不重复解析。transient 失败
+        退避重试 ``retry_attempts`` 次；terminal / auth 直接抛错。
+        """
+        self._check_kill_switch()
+        if stop_requested and stop_requested():
+            raise GopeedStopped("下载已停止")
+        dest = Path(str(dest_dir or self._download_dir or "/downloads"))
+        dest.mkdir(parents=True, exist_ok=True)
+        target = _sanitize_name(target_name)
+        if not target:
+            raise GopeedError("Gopeed 下载失败：文件名为空")
+        expected_path = str(dest / target)
+        key = self._idempotency_key(share_url, expected_name, expected_size)
+        with self._lock:
+            hit = self._ledger.get(key)
+        if hit and self._size_matches(hit, expected_size):
+            logger.info(f"Gopeed 下载幂等复用（不再建任务）：{hit}")
+            return hit
+        if self._size_matches(expected_path, expected_size):
+            with self._lock:
+                self._ledger[key] = expected_path
+            logger.info(f"Gopeed 下载幂等复用（目标已存在）：{expected_path}")
+            return expected_path
+        files = resolved_files
+        if files is None:
+            resolved = self._resolve_with_retry(share_url)
+            files = resolved.get("files") or []
+        if index < 0 or index >= len(files):
+            raise GopeedError(
+                "Gopeed 选集失配（R1.1）：分享解析后文件序号越界："
+                f"{share_url} 序号 {index}，共 {len(files)} 个"
+            )
+        entry = files[index] if isinstance(files[index], dict) else {}
+        if not _file_matches(
+            entry, expected_name, expected_size, expected_fid
+        ):
+            raise GopeedError(
+                "Gopeed 选集失配（R1.1）："
+                f"{share_url} 序号 {index} 期望 {expected_name}"
+                f"（{expected_size}），实际 {entry.get('name')}"
+                f"（{entry.get('size')}）"
+            )
+        entry_req = entry.get("req")
+        last_error: Optional[BaseException] = None
+        for attempt in range(self._retry_attempts):
+            try:
+                landed = self._attempt_download(
+                    share_url=share_url,
+                    index=index,
+                    target=target,
+                    dest_dir=str(dest),
+                    expected_name=expected_name,
+                    expected_size=expected_size,
+                    entry_req=entry_req,
+                    progress_callback=progress_callback,
+                    stop_requested=stop_requested,
+                )
+                self._record_success()
+                with self._lock:
+                    self._ledger[key] = landed
+                return landed
+            except (GopeedStopped, InterruptedError):
+                raise
+            except Exception as error:  # noqa: BLE001 - 分类后决定重试与否
+                if _classify_error(error) != "transient":
+                    raise
+                self._record_unavailable()
+                last_error = error
+                if attempt + 1 < self._retry_attempts:
+                    self._sleep(self._retry_backoff_base * (2**attempt))
+                    continue
+                raise
+        if last_error is not None:
+            raise last_error
+        raise GopeedError("Gopeed 下载失败：未知错误")
+
+    # -- Downloader 协议（接 transfer_engine 的单文件任务） --
+
+    def resolve(self, share_url: str) -> Dict[str, Any]:
+        """解析夸克分享链接，返回第一个文件的文件信息。
+
+        返回 ``FileInfo``（``id`` / ``name`` / ``size`` / ``sha1`` /
+        ``md5``），另带 ``gopeed_share_url`` / ``gopeed_index`` /
+        ``gopeed_orig_name`` / ``gopeed_orig_size`` / ``gopeed_orig_fid``
+        供 ``download`` 复核与回推。``id`` 优先取 ``req.labels.fid``，
+        没有时按分享 + 名称 + 大小合成稳定 ID（transfer_engine 要求
+        ``id`` 非空）。
+        """
+        share_url = str(share_url or "").strip()
+        if not share_url:
+            raise GopeedError("Gopeed 解析失败：分享链接为空")
+        resolved = self._resolve_with_retry(share_url)
+        files = resolved.get("files") or []
+        if not files:
+            raise GopeedError(f"Gopeed 分享中没有可下载的文件：{share_url}")
+        first = files[0] if isinstance(files[0], dict) else {}
+        name = str(first.get("name") or "")
+        size = _safe_int(first.get("size"))
+        file_id = str(first.get("file_id") or first.get("id") or "")
+        if not file_id:
+            file_id = "gopeed-" + self._idempotency_key(share_url, name, size)
+        return {
+            "id": file_id,
+            "name": name,
+            "size": size,
+            "sha1": "",
+            "md5": "",
+            "gopeed_share_url": share_url,
+            "gopeed_index": 0,
+            "gopeed_orig_name": name,
+            "gopeed_orig_size": size,
+            "gopeed_orig_fid": file_id,
+        }
+
+    def download(
+        self,
+        file_info: Any,
+        dest_dir: str,
+        progress_callback: Optional[Callable[[int, int], None]] = None,
+    ) -> str:
+        """把 ``file_info`` 下载到 ``dest_dir``，返回本地完整路径。
+
+        只认经本下载器 ``resolve`` 拿到的 ``file_info``（带
+        ``gopeed_share_url`` / ``gopeed_index``）；落盘名用
+        ``file_info["name"]``（transfer_engine 已按任务算好消歧名），
+        下载前按新鲜解析复核原始文件（R1.1）。
+        """
+        info = normalize_file_info(file_info)
+        share_url = str(info.get("gopeed_share_url") or "").strip()
+        try:
+            index = int(info.get("gopeed_index"))
+        except (TypeError, ValueError):
+            index = -1
+        if not share_url or index < 0:
+            raise GopeedError(
+                "Gopeed 下载失败：文件信息缺少分享链接 / 序号"
+                "（须经本下载器 resolve）"
+            )
+        expected_name = str(info.get("gopeed_orig_name") or "").strip()
+        expected_size = _safe_int(info.get("gopeed_orig_size"))
+        expected_fid = str(info.get("gopeed_orig_fid") or "")
+        target_name = str(info.get("name") or "").strip()
+        if not expected_name:
+            raise GopeedError("Gopeed 下载失败：文件信息缺少原始文件名")
+        return self._download_one(
+            share_url=share_url,
+            index=index,
+            expected_name=expected_name,
+            expected_size=expected_size,
+            expected_fid=expected_fid,
+            target_name=target_name or expected_name,
+            dest_dir=dest_dir,
+            resolved_files=None,
+            progress_callback=progress_callback,
+        )
+
+    # -- 多分享入口：选集先行 + 按选中文件建现有单文件任务 --
+
+    def download_shares(
+        self,
+        share_urls: Any,
+        dest_dir: Optional[str] = None,
+        tmdbid: Any = None,
+        progress_callback: Optional[Callable[[int, int], None]] = None,
+        stop_requested: Optional[Callable[[], bool]] = None,
+    ) -> Dict[str, Any]:
+        """多分享拆包选集下载：resolve 各分享 → 选集 → 逐文件下载。
+
+        返回 ``{"landed": [...], "unrecognized": [...], "specials": [...]}``：
+        ``landed`` 是校验后的本机路径（原始文件名，第 4 步改名前返回）；
+        ``unrecognized`` / ``specials`` 是拆包未选中的清单（只含名称 /
+        分享 / 原因，不含直链，调用方人工处理）。
+        """
+        urls: List[str] = []
+        seen = set()
+        for raw in share_urls or []:
+            text = str(raw or "").strip()
+            if text and text not in seen:
+                seen.add(text)
+                urls.append(text)
+        if not urls:
+            raise GopeedError("Gopeed 下载失败：分享链接为空")
+        self._check_kill_switch()
+        dest = Path(str(dest_dir or self._download_dir or "/downloads"))
+        dest.mkdir(parents=True, exist_ok=True)
+        originals_by_share: Dict[str, List[Dict[str, Any]]] = {}
+        shares: List[Dict[str, Any]] = []
+        for url in urls:
+            if stop_requested and stop_requested():
+                raise GopeedStopped("下载已停止")
+            resolved = self._resolve_with_retry(url)
+            originals = [
+                item for item in (resolved.get("files") or [])
+                if isinstance(item, dict)
+            ]
+            originals_by_share[url] = originals
+            entry: Dict[str, Any] = {
+                "files": [self._enrich_for_unpack(item) for item in originals],
+                "share": url,
+            }
+            if tmdbid is not None and str(tmdbid).strip():
+                entry["tmdbid"] = str(tmdbid).strip()
+            shares.append(entry)
+        unpacked = unpack_shares(shares, tmdbid=tmdbid)
+        grouped = group_selected_by_share(unpacked)
+        total_size = sum(max(0, int(item.size or 0)) for item in unpacked.selected)
+        items: List[Dict[str, Any]] = []
+        for share_url, selected_list in grouped.items():
+            originals = originals_by_share.get(share_url) or []
+            enriched = next(
+                (entry["files"] for entry in shares if entry["share"] == share_url),
+                [],
+            )
+            index_of = {id(item): pos for pos, item in enumerate(enriched)}
+            for selected in selected_list:
+                index = index_of.get(id(selected.file))
+                if index is None or index >= len(originals):
+                    continue
+                orig = originals[index]
+                items.append(
+                    {
+                        "share_url": share_url,
+                        "index": index,
+                        "expected_name": str(orig.get("name") or ""),
+                        "expected_size": _safe_int(orig.get("size")),
+                        "expected_fid": str(
+                            orig.get("file_id") or orig.get("id") or ""
+                        ),
+                        "target_name": str(orig.get("name") or ""),
+                        "size": _safe_int(orig.get("size")),
+                    }
+                )
+        landed: List[str] = []
+        progress_lock = threading.Lock()
+        file_progress: Dict[str, int] = {}
+        done_bytes = 0
+        def _aggregate_progress(item_key: str) -> Callable[[int, int], None]:
+            def _report(done: int, _total: int) -> None:
+                nonlocal done_bytes
+                if progress_callback is None:
+                    return
+                with progress_lock:
+                    file_progress[item_key] = max(0, int(done or 0))
+                    current = done_bytes + sum(file_progress.values())
+                progress_callback(current, total_size)
+
+            return _report
+
+        def _run(item: Dict[str, Any]) -> str:
+            key = f"{item['share_url']}|{item['index']}"
+            return self._download_one(
+                share_url=item["share_url"],
+                index=item["index"],
+                expected_name=item["expected_name"],
+                expected_size=item["expected_size"],
+                expected_fid=item["expected_fid"],
+                target_name=item["target_name"],
+                dest_dir=str(dest),
+                resolved_files=originals_by_share.get(item["share_url"]),
+                progress_callback=_aggregate_progress(key),
+                stop_requested=stop_requested,
+            )
+
+        with ThreadPoolExecutor(max_workers=self._max_concurrent_tasks) as pool:
+            futures = {
+                pool.submit(_run, item): pos for pos, item in enumerate(items)
+            }
+            ordered: List[Optional[str]] = [None] * len(items)
+            try:
+                for future in as_completed(futures):
+                    pos = futures[future]
+                    ordered[pos] = future.result()
+                    with progress_lock:
+                        done_bytes += int(items[pos]["size"] or 0)
+                        file_progress.pop(
+                            f"{items[pos]['share_url']}|{items[pos]['index']}",
+                            None,
+                        )
+                    if progress_callback is not None:
+                        progress_callback(done_bytes, total_size)
+            except BaseException:
+                for future in futures:
+                    future.cancel()
+                raise
+        landed = [path for path in ordered if path]
+        return {
+            "landed": landed,
+            "unrecognized": [
+                {
+                    "name": item.name,
+                    "share": item.share,
+                    "reason": item.reason,
+                }
+                for item in unpacked.unrecognized
+            ],
+            "specials": [
+                {
+                    "name": item.name,
+                    "share": item.share,
+                    "season": item.season,
+                    "episode": item.episode,
+                }
+                for item in unpacked.specials
+            ],
+        }
