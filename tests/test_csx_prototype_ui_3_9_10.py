@@ -6,9 +6,9 @@ A/B/C 三 lane 的改动只做呈现，不改后端逻辑；本文件把 3.9.10 
 - 版本三处一致 3.9.14（3.9.13 升版时断言随版本翻到 3.9.14，类名/方法名
   保留历史名）：version.py 的 VERSION、package.v3.json 的 version 与
   history v3.9.14 键；__init__.py 的 plugin_version 引用 VERSION 而非硬编码。
-- 263 键零丢失：口径以 src/config/fields.js 与 src/config/fields/*.js
-  的字段定义为准——唯一键 259（每键恰定义一次），组装后总数 263
-  （259 + 4 跨组复用键，见 tests/test_config_regroup_1_29_5.py 的
+- 265 键零丢失：口径以 src/config/fields.js 与 src/config/fields/*.js
+  的字段定义为准——唯一键 261（每键恰定义一次），组装后总数 265
+  （261 + 4 跨组复用键，见 tests/test_config_regroup_1_29_5.py 的
   TASK_COUNTS 与 totalKeys/uniqueKeys 断言）；字段定义文件与 HEAD
   逐字节一致，即默认值无变化。
   （Gopeed 第 1 步 2026-12-08：+gopeed_enabled，262→263 / 258→259。）
@@ -75,8 +75,8 @@ PACKAGE_JSON_FE = os.path.join(FRONTEND, "package.json")
 EXPECTED_VERSION = "3.9.14"
 # 字段定义口径：唯一键 259，组装总数 263（259 + 4 跨组复用）。
 # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，258→259 / 262→263。
-EXPECTED_UNIQUE_KEYS = 259
-EXPECTED_TOTAL_KEYS = 263
+EXPECTED_UNIQUE_KEYS = 261
+EXPECTED_TOTAL_KEYS = 265
 
 # Vuetify 薄壳：只允许这 6 个。
 VUETIFY_SHELL = {
@@ -302,7 +302,7 @@ class TestVersion3910(unittest.TestCase):
 
 
 class TestConfigKeys3910(unittest.TestCase):
-    """263 键零丢失（字段定义口径）+ 与 HEAD 一致。"""
+    """265 键零丢失（字段定义口径）+ 与 HEAD 一致。"""
 
     def test_unique_keys_from_field_definitions(self):
         counts = _definition_keys()
@@ -337,7 +337,7 @@ class TestConfigKeys3910(unittest.TestCase):
 
 @unittest.skipIf(shutil.which("node") is None, "node 不可用")
 class TestAssemblyCounts3910(unittest.TestCase):
-    """组装口径交叉核对：总数 263 + 16 子页齐全。"""
+    """组装口径交叉核对：总数 265 + 16 子页齐全。"""
 
     def test_assembled_total_and_unique_keys(self):
         data = _run_node(

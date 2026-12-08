@@ -221,7 +221,7 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
                 # 的 TASK_COUNTS 注释）。
                 # Gopeed 第 1 步（2026-12-08）：订阅同步 139→140（+gopeed_enabled）。
                 "basic": 10,
-                "subscribe-sync": 140,
+                "subscribe-sync": 142,
                 "drive-mgmt": 39,
                 "strm-gen": 26,
                 "other": 26,
@@ -234,8 +234,8 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
         )
         self.assertEqual(data["otherSubtabs"], [])
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
-        self.assertEqual(data["totalKeys"], 263)
-        self.assertEqual(data["uniqueKeys"], 259)
+        self.assertEqual(data["totalKeys"], 265)
+        self.assertEqual(data["uniqueKeys"], 261)
         # 静态高级字段：organize 8（v1.30.0 阶段 4 删 organize_source_path）
         # + upgrade 11 + strm 9 + emby 4 + checkin 4 + 3.8.0 驱动静态 30。
         # 3.9.7 P1：67→71——账号凭证 2 键与直链与 STRM 2 键跨组复用

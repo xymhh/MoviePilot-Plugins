@@ -146,6 +146,8 @@ const DRIVE_BASIC_KEYS = [
 // drive_test，无对应页签）+ 媒体扩展名 2 键（P1-13 移回基础页，
 // 不再属于下载页签）。
 // Gopeed 第 1 步（2026-12-08）：+gopeed_enabled（转存开关只在设置弹窗，不进页签）。
+// Gopeed 地址/令牌（2026-12-09）：+gopeed_url、+gopeed_token，同进设置弹窗，不进页签——
+// 地址与令牌没有默认值可写死，开关单开时令牌为空则 Gopeed 根本不启用。
 export const TAB_CONFIG_ONLY_KEYS = [
   "notify",
   "notification_type",
@@ -164,6 +166,8 @@ export const TAB_CONFIG_ONLY_KEYS = [
   "video_extensions",
   "subtitle_extensions",
   "gopeed_enabled",
+  "gopeed_url",
+  "gopeed_token",
 ];
 
 export const TAB_LAYOUT = [

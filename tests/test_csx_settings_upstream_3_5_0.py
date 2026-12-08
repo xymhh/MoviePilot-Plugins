@@ -70,8 +70,8 @@ BASELINE_KEYS = [
     "cross_transfer_upload_proxy_username", "diagnostic_export", "direct_transfer_enabled", "doctor_run",
     "drive_test", "emby_mediainfo_enabled", "emby_proxy_allowed_clients", "emby_proxy_enabled",
     "emby_proxy_port", "emby_proxy_upstream", "enable_cloud_upgrade", "enable_pt_upgrade",
-    "enabled", "episode_dedup_enabled", "exclude_subscribes", "gopeed_enabled",
-    "image_scrape_enabled",
+    "enabled", "episode_dedup_enabled", "exclude_subscribes", "gopeed_enabled", "gopeed_token",
+    "gopeed_url", "image_scrape_enabled",
     "include_subscribes", "local_resource_path", "log_level", "magnet_metadata_url_template",
     "media_exists_guard_enabled", "media_library_webhook_help", "media_library_webhook_urls", "media_server_ignore_paths",
     "media_server_path_mappings", "media_server_refresh_delay", "media_server_refresh_enabled", "media_servers",
@@ -111,7 +111,7 @@ TASK_COUNTS = {
     # 系统 9→22（见 tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS 注释）。
     # Gopeed 第 1 步（2026-12-08）：订阅同步 139→140（+gopeed_enabled）。
     "basic": 10,
-    "subscribe-sync": 140,
+    "subscribe-sync": 142,
     "drive-mgmt": 39,
     "strm-gen": 26,
     "other": 26,
@@ -313,8 +313,8 @@ class TestSettingsZeroLoss(unittest.TestCase):
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
-        self.assertEqual(data["totalKeys"], 263)
-        self.assertEqual(data["uniqueKeys"], 259)
+        self.assertEqual(data["totalKeys"], 265)
+        self.assertEqual(data["uniqueKeys"], 261)
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
         # 3.8.0：36 + 驱动静态 30 = 66（见 settings_tidy 测试同口径）。
         # 3.9.7 P1：67→71——账号凭证 2 键与直链与 STRM 2 键跨组复用，

@@ -314,8 +314,8 @@ class TestSettingsZeroLoss(unittest.TestCase):
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
-        self.assertEqual(data["totalKeys"], 263)
-        self.assertEqual(data["uniqueKeys"], 259)
+        self.assertEqual(data["totalKeys"], 265)
+        self.assertEqual(data["uniqueKeys"], 261)
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
 
 

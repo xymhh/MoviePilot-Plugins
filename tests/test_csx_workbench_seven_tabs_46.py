@@ -78,7 +78,7 @@ TAB_COUNTS = {
 # Gopeed 第 1 步（2026-12-08）：订阅同步 139→140（+gopeed_enabled）。
 TASK_COUNTS = {
     "basic": 10,
-    "subscribe-sync": 140,
+    "subscribe-sync": 142,
     "drive-mgmt": 39,
     "strm-gen": 26,
     "other": 26,
@@ -107,6 +107,8 @@ CONFIG_ONLY_KEYS = [
     "video_extensions",
     "subtitle_extensions",
     "gopeed_enabled",
+    "gopeed_url",
+    "gopeed_token",
 ]
 
 

@@ -91,7 +91,7 @@ TASK_COUNTS = {
     # 见 tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS 注释。
     # Gopeed 第 1 步（2026-12-08）：订阅同步 139→140（+gopeed_enabled）。
     "basic": 10,
-    "subscribe-sync": 140,
+    "subscribe-sync": 142,
     "drive-mgmt": 39,
     "strm-gen": 26,
     "other": 26,
@@ -227,8 +227,8 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
         self.assertEqual(counts, TASK_COUNTS)
         # 3.9.7 P1：总数 253→262，去重 253→258（4 键跨组复用）。
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
-        self.assertEqual(len(all_keys), 263)
-        self.assertEqual(len(set(all_keys)), 259)
+        self.assertEqual(len(all_keys), 265)
+        self.assertEqual(len(set(all_keys)), 261)
 
     def test_dynamic_upload_keys_still_in_v3_p115_definition(self):
         path = os.path.join(
@@ -244,7 +244,7 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             self.assertIn(f'key="{key}"', source, f"动态上传字段丢失：{key}")
 
     def test_tabs_cover_same_static_keys(self):
-        # 七页签字段并集 + TAB_CONFIG_ONLY_KEYS（16 键，只留设置页）= 258
+        # 七页签字段并集 + TAB_CONFIG_ONLY_KEYS（19 键，只留设置页）= 261
         # 静态；页签本身不新增字段（见 tabFields.js 头注释）。
         # 3.9.7 P1：设置独占由 9 键增至 16 键（系统新增 5 键 + 媒体扩展名 2 键）。
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled（只进设置弹窗，
@@ -264,8 +264,8 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             for f in g["fields"]
             if f["key"]
         }
-        self.assertEqual(len(tab_keys | dialog_keys), 259)
-        self.assertEqual(len(tab_keys), 259 - 17)
+        self.assertEqual(len(tab_keys | dialog_keys), 261)
+        self.assertEqual(len(tab_keys), 261 - 19)
 
 
 class TestHintOneSentence(unittest.TestCase):

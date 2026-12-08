@@ -236,6 +236,22 @@ export function createTransferSection(options) {
             show: enabled("cross_transfer_enabled"),
           },
           {
+            key: "gopeed_url",
+            label: "Gopeed 地址",
+            type: "text",
+            hint: "Gopeed 的地址，如 http://gopeed:9999",
+            cols: 6,
+            show: (config) => Boolean(config["cross_transfer_enabled"]) && Boolean(config["gopeed_enabled"]),
+          },
+          {
+            key: "gopeed_token",
+            label: "Gopeed 令牌",
+            type: "password",
+            hint: "Gopeed 配置文件里设的 api.token",
+            cols: 6,
+            show: (config) => Boolean(config["cross_transfer_enabled"]) && Boolean(config["gopeed_enabled"]),
+          },
+          {
             key: "cross_transfer_aria2_connections",
             label: "aria2 每文件连接数",
             type: "number",
