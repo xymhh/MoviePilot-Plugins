@@ -211,7 +211,9 @@ _FAKE_SEARCH_DEFS = [
 ]
 
 register_module(
-    "cloudsubscribex.drive.scanner",
+    # P5-4：checkin/registry.py 已从 domain.driver_registry 取驱动定义，
+    # 假定义改挂新模块（drive.scanner 只剩兼容转接，不再被调用方 import）。
+    "cloudsubscribex.domain.driver_registry",
     get_driver_definitions=lambda: list(_FAKE_DRIVER_DEFS),
 )
 register_module(

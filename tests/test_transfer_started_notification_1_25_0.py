@@ -88,7 +88,7 @@ install_app_mocks(
     "cloudsubscribex",
     "cloudsubscribex.core",
     "cloudsubscribex.drive",
-    "cloudsubscribex.drive.common",
+    "cloudsubscribex.utils.format_helpers",
     "cloudsubscribex.handlers",
     "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.utils",
@@ -111,7 +111,7 @@ def _format_size(value):
     """确定性大小格式化：mock 环境的 StringUtils.format_size 不可断言。
 
     必须在加载 notify.py / transfer_ops.py 之前覆盖模块属性，否则两模块
-    ``from ...drive.common import format_size`` 绑走的是 MagicMock，
+    ``from ...utils.format_helpers import format_size`` 绑走的是 MagicMock，
     ``" · ".join(meta)`` 会抛 TypeError。
     """
     amount = float(value or 0)
@@ -122,7 +122,7 @@ def _format_size(value):
     return "0 B"
 
 
-sys.modules["cloudsubscribex.drive.common"].format_size = _format_size
+sys.modules["cloudsubscribex.utils.format_helpers"].format_size = _format_size
 
 if transfer_ops is None:
     transfer_ops = load_module(

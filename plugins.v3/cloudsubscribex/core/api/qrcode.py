@@ -11,7 +11,7 @@ from app.log import logger
 import qrcode
 from ..cloud import CloudDriveCapability
 from ..delegation import OwnerDelegator
-from ...drive.scanner import DriverRegistry
+from ...domain.driver_registry import DriverRegistry  # P5-4：注册表已搬 domain
 
 
 class QRCodeService(OwnerDelegator):

@@ -184,7 +184,7 @@ OrganizeEntry = organize_plan_module.OrganizeEntry
 PackagePlan = organize_plan_module.PackagePlan
 VideoCandidate = organize_plan_module.VideoCandidate
 
-# 真实 core/drive_manager.py：.cloud / drive/scanner / core/definitions
+# 真实 core/drive_manager.py：.cloud / domain.driver_registry / core/definitions
 # 均只依赖标准库 + app.log，真实加载。
 # 注意加载顺序：cloud 必须先于 drive_manager（drive_manager 从它 import
 # CloudDriveCapability 枚举，后加载会重建枚举类、== 比较失效）。

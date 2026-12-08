@@ -18,7 +18,8 @@
   每步随实测下调，不得上调）。旧口径 `len(sccs) <= 1` 已过期——
   任何一次真拆环都会分裂出第 2 个 SCC；边集只减不增由快照断言
   （test_dependency_matrix_matches_snapshot，边集精确相等）保证。
-  search、utils、search_core、emby 不得再回到环里（P5-3 起已脱离）。
+  search、utils、search_core、emby 不得再回到环里（P5-3 起已脱离）；
+  drive、strm、transfer_engine 不得再回到环里（P5-4 起已脱离）。
 
 注意：扫描只认静态 import（import / from import），不认字符串
 import_module 与懒加载里的动态导入；白名单是上限——删边不报错，
@@ -50,6 +51,13 @@ PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
 # 测试加载器在 core 包上装了自己的宽容版 OwnerDelegator，改指 domain 会
 # 让 test_transfer_started_notification_1_25_0 递归爆栈，故留待后步处理。
 # 另有 tests/allowed_edges.snapshot.txt 存实测边集快照，边集变化时同一提交更新。
+# P5-4（注册表反转 + 小助手搬家）：core/checkin/library/subscribe/
+# transfer_engine →drive 五条入边消失（注册表搬 domain.driver_registry，
+# format_size/positive_int/safe_int 搬 utils.format_helpers，调用方全改指）；
+# 新增 bootstrap→drive（bootstrap/service_init.py 显式 import 7 家 definition
+# 模块触发注册，是 DAG 边）；drive→core 只剩 p115/client.py 1 文件；
+# 白名单现为 83 条（与实测一致）；SCC 10 包 → 5 包 + 2 包（drive、strm、
+# transfer_engine 脱离，比计划预期的 6 包主环少 1 包——emby 已在 P5-3 脱离）。
 ALLOWED_EDGES = {
     ("__root__", "bootstrap"),
     ("__root__", "checkin"),
@@ -68,6 +76,7 @@ ALLOWED_EDGES = {
     ("bootstrap", "checkin"),
     ("bootstrap", "core"),
     ("bootstrap", "domain"),
+    ("bootstrap", "drive"),
     ("bootstrap", "downloader"),
     ("bootstrap", "driver"),
     ("bootstrap", "emby"),
@@ -80,13 +89,11 @@ ALLOWED_EDGES = {
     ("bootstrap", "utils"),
     ("checkin", "core"),
     ("checkin", "domain"),
-    ("checkin", "drive"),
     ("checkin", "notify"),
     ("checkin", "search_core"),
     ("core", "checkin"),
     ("core", "domain"),
     ("core", "downloader"),
-    ("core", "drive"),
     ("core", "emby"),
     ("core", "library"),
     ("core", "notify"),
@@ -112,7 +119,6 @@ ALLOWED_EDGES = {
     ("handlers", "subscribe"),
     ("library", "core"),
     ("library", "domain"),
-    ("library", "drive"),
     ("library", "utils"),
     ("search", "search_core"),
     ("search_core", "domain"),
@@ -121,7 +127,6 @@ ALLOWED_EDGES = {
     ("strm", "utils"),
     ("subscribe", "core"),
     ("subscribe", "domain"),
-    ("subscribe", "drive"),
     ("subscribe", "handlers"),
     ("subscribe", "library"),
     ("subscribe", "search_core"),
@@ -135,7 +140,6 @@ ALLOWED_EDGES = {
     ("transfer_engine", "core"),
     ("transfer_engine", "domain"),
     ("transfer_engine", "downloader"),
-    ("transfer_engine", "drive"),
     ("transfer_engine", "library"),
     ("utils", "domain"),
 }
@@ -328,10 +332,11 @@ def test_no_library_or_transfer_engine_to_subscribe():
 
 
 # P5 验收口径（P5-3 起）：终点是没有 >1 的 SCC；中间态最大 SCC 包数
-# 单调不增。P5-3 实测最大 SCC 为 10 包（utils、search_core、emby 脱离），
+# 单调不增。P5-4 实测最大 SCC 为 5 包（drive、strm、transfer_engine 脱离，
+# 剩 {checkin, core, downloader, library, tg} 5 包 + {handlers, subscribe} 2 包），
 # 下一步只许下调本常数，不得上调。旧断言 len(sccs) <= 1 已过期——
 # 任何一次真拆环都会分裂出第 2 个 SCC；边集只减不增由快照断言精确保证。
-P5_MAX_SCC_SIZE = 10
+P5_MAX_SCC_SIZE = 5
 
 
 def test_scc_does_not_grow():
@@ -349,6 +354,10 @@ def test_scc_does_not_grow():
             f"search_core 又回到强连通分量里：{sorted(biggest)}"
         )
         assert "emby" not in biggest, f"emby 又回到强连通分量里：{sorted(biggest)}"
+        for _name in ("drive", "strm", "transfer_engine"):
+            assert not any(_name in scc for scc in sccs), (
+                f"{_name} 又回到强连通分量里（P5-4 已脱离）：{sccs}"
+            )
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from .cloud import (
     CloudDriveProvider,
     CloudDriveRegistry,
 )
-from ..drive.scanner import DriverRegistry
+from ..domain.driver_registry import DriverRegistry  # P5-4：注册表已搬 domain
 from ..domain.types import normalize_resource_type
 
 

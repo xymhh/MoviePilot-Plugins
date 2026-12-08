@@ -595,7 +595,7 @@ class UIConfig:
 
         # 1. 扫描网盘驱动声明的字段默认值
         try:
-            from ..drive.scanner import DriverRegistry
+            from ..domain.driver_registry import DriverRegistry  # P5-4：注册表已搬 domain
             for driver_cls in DriverRegistry.get_definitions():
                 for group in driver_cls.get_config_groups():
                     for field in group.fields:

@@ -6,9 +6,11 @@ from typing import Any, Dict, List, Optional
 
 from .client import Yun139Client
 from .provider import Yun139Drive, create_yun139_provider
-from ...core.definitions import DriverDefinition, FieldSpec, GroupSpec
+from ...domain.definitions import DriverDefinition, FieldSpec, GroupSpec
+from ...domain.driver_registry import DriverRegistry
 
 
+@DriverRegistry.register
 class Yun139DriverDefinition(DriverDefinition):
     """移动云盘驱动规范。"""
 

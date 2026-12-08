@@ -29,7 +29,7 @@ from ..domain.cloud import CloudDriveCapability, CloudDriveProvider, CloudFile
 from ..domain.error_text import sanitize_error_text
 from ..domain.episode_parse import parse_episodes_from_names
 from ..domain.share_link import canonicalize_share_url
-from ..drive.scanner import get_driver_definitions
+from ..domain.driver_registry import get_driver_definitions  # P5-4：注册表已搬 domain
 
 
 

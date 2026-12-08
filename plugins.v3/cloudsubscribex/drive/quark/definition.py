@@ -6,15 +6,17 @@ from typing import Any, Dict, List, Optional
 
 from .client import QuarkClient
 from .provider import QuarkDrive, create_quark_provider
-from ...core.definitions import (
+from ...domain.definitions import (
     CheckinDefinition,
     DriverDefinition,
     FieldSpec,
     GroupSpec,
     build_checkin_definition,
 )
+from ...domain.driver_registry import DriverRegistry
 
 
+@DriverRegistry.register
 class QuarkDriverDefinition(DriverDefinition):
     """夸克网盘驱动规范。"""
 

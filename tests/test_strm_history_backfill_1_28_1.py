@@ -83,7 +83,7 @@ def _format_size(value):
     return "未知"
 
 
-ensure_package("cloudsubscribex.drive.common").format_size = _format_size
+ensure_package("cloudsubscribex.utils.format_helpers").format_size = _format_size
 
 # 真实模块：utils（format_episode_ranges）→ core.media
 # （media_identity）→ history_backfill → notify（替身）。

@@ -186,10 +186,13 @@ def _ensure_loaded():
         register_module(
             "cloudsubscribex.notify.templates", DEFAULT_TEMPLATES={}
         )
-        # get_default_config 的动态默认值收集会 import 驱动/搜索渠道扫描器
+        # get_default_config 的动态默认值收集会 import 驱动/搜索渠道注册表
         # 与签到契约——本次只验证字面默认值，全部桩成空，避免拉起重依赖。
+        # P5-4：驱动侧已改读 domain.driver_registry（真实模块只依赖标准库
+        # + app.log，未注册时返回 []，与这里的空桩等价）；drive.scanner 的
+        # 空桩保留，仅供仍 import 旧路径的模块使用。
         register_module(
-            "cloudsubscribex.drive.scanner",
+            "cloudsubscribex.domain.driver_registry",
             DriverRegistry=type(
                 "DriverRegistry", (), {"get_definitions": staticmethod(lambda: [])}
             ),

@@ -17,7 +17,7 @@ from ...core.state import (
     STATUS_PROCESSING,
     transition,
 )
-from ...drive.common import format_size
+from ...utils.format_helpers import format_size  # P5-4：小助手已搬 utils
 
 
 class MovieSyncProcessor(OwnerDelegator):

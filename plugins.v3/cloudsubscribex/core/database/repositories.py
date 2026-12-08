@@ -25,7 +25,7 @@ from .models import (
     SourceSha1Cache,
     SourceMissCache,
 )
-from ...drive.common import positive_int
+from ...utils.format_helpers import positive_int  # P5-4：小助手已搬 utils
 
 
 #: 重试索引留存（设计 §2）：失败行 90 天、待修复行 30 天；重试完成的行

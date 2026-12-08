@@ -131,8 +131,8 @@ _ensure("cloudsubscribex.core.history").history_group_key = MagicMock(
 )
 _ensure("cloudsubscribex.utils.cache").normalize_platform_cache_key = lambda key: key
 _ensure("cloudsubscribex.utils.cache").create_platform_ttl_cache = MagicMock()
-_ensure("cloudsubscribex.drive.common").format_size = lambda n: f"{n}B"
-_ensure("cloudsubscribex.drive.common").positive_int = lambda v: int(v or 0)
+_ensure("cloudsubscribex.utils.format_helpers").format_size = lambda n: f"{n}B"
+_ensure("cloudsubscribex.utils.format_helpers").positive_int = lambda v: int(v or 0)
 _ensure("cloudsubscribex.subscribe.engine.utils").normalize_season = lambda s: int(s or 1)
 _ensure("cloudsubscribex.search_core.types").normalize_resource_type = lambda v: str(v or "")
 _ensure("cloudsubscribex.search_core.types").resource_type_from_url = lambda url: "cloud"

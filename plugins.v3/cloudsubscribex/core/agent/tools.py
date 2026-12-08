@@ -8,7 +8,7 @@ from app.agent.tools.tags import ToolTag
 from app.core.plugin import PluginManager
 from pydantic import BaseModel
 
-from ...drive.common import format_size
+from ...utils.format_helpers import format_size  # P5-4：小助手已搬 utils
 
 from .schemas import (
     CloudSubscribeCacheClearInput,

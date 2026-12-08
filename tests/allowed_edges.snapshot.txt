@@ -18,6 +18,7 @@ bootstrap -> checkin
 bootstrap -> core
 bootstrap -> domain
 bootstrap -> downloader
+bootstrap -> drive
 bootstrap -> driver
 bootstrap -> emby
 bootstrap -> library
@@ -29,13 +30,11 @@ bootstrap -> transfer_engine
 bootstrap -> utils
 checkin -> core
 checkin -> domain
-checkin -> drive
 checkin -> notify
 checkin -> search_core
 core -> checkin
 core -> domain
 core -> downloader
-core -> drive
 core -> emby
 core -> library
 core -> notify
@@ -61,7 +60,6 @@ handlers -> search_core
 handlers -> subscribe
 library -> core
 library -> domain
-library -> drive
 library -> utils
 search -> search_core
 search_core -> domain
@@ -70,7 +68,6 @@ strm -> subscribe
 strm -> utils
 subscribe -> core
 subscribe -> domain
-subscribe -> drive
 subscribe -> handlers
 subscribe -> library
 subscribe -> search_core
@@ -84,6 +81,5 @@ tg -> search_core
 transfer_engine -> core
 transfer_engine -> domain
 transfer_engine -> downloader
-transfer_engine -> drive
 transfer_engine -> library
 utils -> domain

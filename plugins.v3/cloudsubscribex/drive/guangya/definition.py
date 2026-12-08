@@ -6,9 +6,11 @@ from typing import Any, Dict, List, Optional
 
 from .client import GuangyaClient
 from .provider import GuangyaDrive, create_guangya_provider
-from ...core.definitions import DriverDefinition, FieldSpec, GroupSpec
+from ...domain.definitions import DriverDefinition, FieldSpec, GroupSpec
+from ...domain.driver_registry import DriverRegistry
 
 
+@DriverRegistry.register
 class GuangyaDriverDefinition(DriverDefinition):
     """光鸭网盘驱动规范。"""
 

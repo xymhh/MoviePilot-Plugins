@@ -6,9 +6,11 @@ from typing import Any, Dict, List, Optional
 
 from .client import TianyiClient
 from .provider import TianyiDrive, create_tianyi_provider
-from ...core.definitions import DriverDefinition, FieldSpec, GroupSpec
+from ...domain.definitions import DriverDefinition, FieldSpec, GroupSpec
+from ...domain.driver_registry import DriverRegistry
 
 
+@DriverRegistry.register
 class TianyiDriverDefinition(DriverDefinition):
     """天翼云盘驱动规范。"""
 

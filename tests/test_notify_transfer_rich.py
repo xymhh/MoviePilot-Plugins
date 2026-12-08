@@ -15,7 +15,7 @@ from plugin_env import (
 install_app_mocks(
     "app", "app.log", "app.schemas", "app.schemas.types",
     "cloudsubscribex", "cloudsubscribex.core",
-    "cloudsubscribex.drive", "cloudsubscribex.drive.common",
+    "cloudsubscribex.drive", "cloudsubscribex.utils.format_helpers",
     "cloudsubscribex.handlers", "cloudsubscribex.subscribe.engine",
 )
 register_mock("app.log", logger=MagicMock())
@@ -34,7 +34,7 @@ _core.OwnerDelegator = OwnerDelegator
 _core.render_template = _tpl.render_template
 _core.resolve_template = _tpl.resolve_template
 
-_drive = sys.modules["cloudsubscribex.drive.common"]
+_drive = sys.modules["cloudsubscribex.utils.format_helpers"]
 
 
 def _format_size(value):

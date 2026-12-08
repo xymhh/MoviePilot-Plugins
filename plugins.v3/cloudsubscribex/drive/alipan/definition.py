@@ -6,9 +6,11 @@ from typing import Any, Dict, List, Optional
 
 from .client import AliPanClient
 from .provider import AliPanDrive, create_alipan_provider
-from ...core.definitions import DriverDefinition, FieldSpec, GroupSpec
+from ...domain.definitions import DriverDefinition, FieldSpec, GroupSpec
+from ...domain.driver_registry import DriverRegistry
 
 
+@DriverRegistry.register
 class AliPanDriverDefinition(DriverDefinition):
     """阿里云盘驱动规范。"""
 

@@ -13,7 +13,7 @@ from app.schemas.types import NotificationType
 from ..cloud import CloudDriveCapability
 from ..delegation import OwnerDelegator
 from ..config import UIConfig
-from ...drive.scanner import DriverRegistry
+from ...domain.driver_registry import DriverRegistry  # P5-4：注册表已搬 domain
 from ...search_core.scanner import SearchSourceRegistry
 from ...domain.types import (
     resource_type_aliases,

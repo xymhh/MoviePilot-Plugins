@@ -46,7 +46,7 @@ install_app_mocks(
     "cloudsubscribex",
     "cloudsubscribex.core",
     "cloudsubscribex.drive",
-    "cloudsubscribex.drive.common",
+    "cloudsubscribex.utils.format_helpers",
     "cloudsubscribex.handlers",
     "cloudsubscribex.subscribe.engine",
     "cloudsubscribex.utils",
@@ -74,7 +74,7 @@ def _format_size(value):
     return "0 B"
 
 
-sys.modules["cloudsubscribex.drive.common"].format_size = _format_size
+sys.modules["cloudsubscribex.utils.format_helpers"].format_size = _format_size
 
 notify_module = sys.modules.get("cloudsubscribex.subscribe.engine.notify")
 if notify_module is None:

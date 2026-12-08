@@ -6,15 +6,17 @@ from typing import Any, Dict, List, Optional
 
 from .client import P115CheckinError, P115ClientManager
 from .provider import create_p115_provider
-from ...core.definitions import (
+from ...domain.definitions import (
     CheckinDefinition,
     DriverDefinition,
     FieldSpec,
     GroupSpec,
     build_checkin_definition,
 )
+from ...domain.driver_registry import DriverRegistry
 
 
+@DriverRegistry.register
 class P115DriverDefinition(DriverDefinition):
     """115 网盘驱动规范。"""
 

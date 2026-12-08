@@ -66,7 +66,7 @@ MediaType = set_media_type()
 class _FakeStringUtils:
     """app.utils.string.StringUtils 的最小替身：只给 format_size 真实现。
 
-    drive/common.format_size 优先调它；MagicMock 会返回 Mock 对象，
+    utils/format_helpers.format_size 优先调它；MagicMock 会返回 Mock 对象，
     导致 decide_upgrade 的原因文案断言失真。
     """
 

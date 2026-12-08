@@ -46,7 +46,7 @@ v1.29.0 保留的判重角落仍在：判重包装传
 from dataclasses import dataclass
 from typing import Any, Optional, Sequence, Tuple
 
-from ...drive.common import format_size
+from ...utils.format_helpers import format_size  # P5-4：小助手已搬 utils
 from ...utils.quality_compare import compare_quality
 
 

@@ -123,7 +123,7 @@ load_module(
     "cloudsubscribex.utils.quality_compare",
     "plugins.v3/cloudsubscribex/utils/quality_compare.py",
 )
-_ensure("cloudsubscribex.drive.common").format_size = lambda n: f"{n}B"
+_ensure("cloudsubscribex.utils.format_helpers").format_size = lambda n: f"{n}B"
 _ensure("cloudsubscribex.subscribe.engine.utils").normalize_season = lambda s: int(s or 1)
 _ensure("cloudsubscribex.subscribe.engine.utils").extract_ed2k_filename = MagicMock()
 _ensure("cloudsubscribex.subscribe.engine.utils").format_episode_ranges = MagicMock(return_value="")

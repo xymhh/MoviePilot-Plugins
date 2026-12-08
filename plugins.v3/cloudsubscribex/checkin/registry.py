@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 from app.log import logger
 
 from ..domain.definitions import CheckinDefinition
-from ..drive.scanner import get_driver_definitions
+from ..domain.driver_registry import get_driver_definitions  # P5-4：注册表已搬 domain
 from ..search_core.scanner import get_search_source_definitions
 
 # 渠道定义与前端表单结构只依赖类级自描述，扫描一次后长期复用。

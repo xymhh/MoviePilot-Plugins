@@ -6,9 +6,11 @@ from typing import Any, Dict, List, Optional
 
 from .client import P123ClientManager
 from .provider import P123Drive, create_p123_provider
-from ...core.definitions import DriverDefinition, FieldSpec, GroupSpec
+from ...domain.definitions import DriverDefinition, FieldSpec, GroupSpec
+from ...domain.driver_registry import DriverRegistry
 
 
+@DriverRegistry.register
 class P123DriverDefinition(DriverDefinition):
     """123 网盘驱动自描述规范。"""
 

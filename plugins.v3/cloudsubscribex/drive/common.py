@@ -18,10 +18,12 @@ except ImportError:  # pragma: no cover - requests is a platform dependency
 
 from app.core.cache import TTLCache
 from app.log import logger
-from app.utils.string import StringUtils
 
 from ..domain.cloud import CloudFile, DirectoryListing, DirectoryLookup
 from ..utils.cache import create_platform_ttl_cache
+# P5-4：safe_int / positive_int / format_size 的实现已搬去 utils/format_helpers，
+# 本模块只留重导出（老调用方照常用；跨包调用方请直接从 utils.format_helpers import）。
+from ..utils.format_helpers import format_size, positive_int, safe_int  # noqa: F401 - 重导出（测试桩 drive_common.safe_int 等靠本模块属性）
 
 if requests is not None:
     DRIVE_RETRY_EXCEPTIONS = (
@@ -117,39 +119,6 @@ class DriveRateLimiter:
         重试循环，这里只需要在每次 PUT 前等够最小间隔、平滑突发。
         """
         self._before_request()
-
-
-def safe_int(value: Any) -> int:
-    """将外部接口值转换为整数，空值和非法值按 0 处理。"""
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
-
-
-def positive_int(value: Any) -> Optional[int]:
-    """将外部接口值转换为正整数，空值或非正值返回 None。"""
-    val = safe_int(value)
-    return val if val > 0 else None
-
-
-def format_size(value: Any, default: str = "") -> str:
-    """通过 MoviePilot 平台工具格式化外部字节值。"""
-    size = safe_int(value)
-    if size <= 0 and default:
-        return default
-    if StringUtils and hasattr(StringUtils, "format_size"):
-        try:
-            return StringUtils.format_size(max(0, size))
-        except Exception:
-            logger.debug("format_size 分支忽略异常", exc_info=True)
-    amount = float(size)
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if amount < 1024 or unit == "TB":
-            digits = 0 if amount >= 100 else 1
-            return f"{amount:.{digits}f} {unit}"
-        amount /= 1024
-    return default or "0 B"
 
 
 def extract_list(data: Any, keys: Sequence[str]) -> list:

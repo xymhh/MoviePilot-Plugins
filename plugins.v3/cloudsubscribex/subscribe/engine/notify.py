@@ -11,7 +11,7 @@ from app.schemas.types import ContentType, MessageType, NotificationType
 
 from ...core import render_template, resolve_template
 from ...domain.delegation import OwnerDelegator
-from ...drive.common import format_size
+from ...utils.format_helpers import format_size  # P5-4：小助手已搬 utils
 
 
 def _render_started_notification_template(
