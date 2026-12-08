@@ -28,11 +28,10 @@ bootstrap -> strm
 bootstrap -> tg
 bootstrap -> transfer_engine
 bootstrap -> utils
-checkin -> core
 checkin -> domain
 checkin -> notify
 checkin -> search_core
-core -> checkin
+checkin -> utils
 core -> domain
 core -> downloader
 core -> emby

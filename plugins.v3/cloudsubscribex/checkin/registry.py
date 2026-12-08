@@ -66,3 +66,11 @@ def get_checkin_schemas() -> Dict[str, Any]:
         }
     # 每次返回深拷贝，调用方（前端 schema 组装）可自由增删字段。
     return copy.deepcopy(_SCHEMA_CACHE)
+
+
+# P5-5：core 不再直接 import 本模块，改为读 domain/checkin_registry.py
+# 的端口；聚合逻辑与缓存仍在本模块，import 时把两个读取函数注册过去
+# （与 P5-4 的 DriverRegistry.register 同款“import 即注册”形态）。
+from ..domain.checkin_registry import register_checkin_provider  # noqa: E402
+
+register_checkin_provider(get_checkin_definitions, get_checkin_schemas)

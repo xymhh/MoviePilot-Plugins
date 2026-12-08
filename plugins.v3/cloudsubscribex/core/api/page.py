@@ -19,7 +19,12 @@ from ...domain.types import (
     resource_type_aliases,
     resource_type_catalog,
 )
-from ...utils.cache import create_platform_ttl_cache
+from ...utils.ui_options_cache import (  # P5-5：缓存已搬 utils
+    CLOUD_DIRECTORIES_CACHE as _CLOUD_DIRECTORIES_CACHE,
+    UI_OPTIONS_CACHE as _UI_OPTIONS_CACHE,
+    # 供 core/api/{account,config,qrcode,runtime} 经本模块取用（重导出）。
+    clear_ui_options_cache,  # noqa: F401
+)
 
 
 def _display_catalog() -> dict:
@@ -29,21 +34,6 @@ def _display_catalog() -> dict:
         "resource_type_aliases": resource_type_aliases(),
         "sources": SearchSourceRegistry.get_source_catalog(),
     }
-
-
-_UI_OPTIONS_CACHE = create_platform_ttl_cache(
-    "ui:options", maxsize=16, ttl=2 * 60
-)
-
-
-# 目录选择器结果缓存（对齐 115STRM browse_dir_api：按路径缓存 120 秒）。
-# 只缓存成功结果；refresh=true 绕过本缓存并刷新驱动层目录缓存。
-# 节流不另做：115 控制面调用已走 DriveRateLimiter（最小间隔 1.5 秒），
-# 连点选择器只会命中本缓存，不会把 115 接口打爆。
-_CLOUD_DIRECTORIES_CACHE = create_platform_ttl_cache(
-    "ui:cloud-directories", maxsize=256, ttl=2 * 60
-)
-
 
 
 def _platform_image_url(value: object, size: str = "w500") -> str:
@@ -213,7 +203,7 @@ class PageApi(OwnerDelegator):
             return copy.deepcopy(cached)
 
         if normalized_scope == "checkin":
-            from ...checkin.registry import get_checkin_schemas
+            from ...domain.checkin_registry import get_checkin_schemas  # P5-5：改读 domain 端口
             result = {
                 "success": True,
                 "data": {
@@ -293,7 +283,7 @@ class PageApi(OwnerDelegator):
                 if self._cloud_drive_registry else []
             )
             if normalized_scope == "base":
-                from ...checkin.registry import get_checkin_schemas
+                from ...domain.checkin_registry import get_checkin_schemas  # P5-5：改读 domain 端口
                 provider_map = {p.key: p for p in providers}
                 cloud_drives = []
                 for def_cls in DriverRegistry.get_definitions():
@@ -597,14 +587,3 @@ class PageApi(OwnerDelegator):
         except (PermissionError, OSError) as error:
             logger.error(f"创建本地目录失败：{target}，{error}")
             return {"success": False, "message": f"创建本地目录失败：{error}"}
-
-
-def clear_ui_options_cache() -> int:
-    caches = (
-        _UI_OPTIONS_CACHE,
-        _CLOUD_DIRECTORIES_CACHE,
-    )
-    count = sum(len(list(cache.items())) for cache in caches)
-    for cache in caches:
-        cache.clear()
-    return count

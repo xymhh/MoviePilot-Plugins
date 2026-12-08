@@ -209,7 +209,7 @@ class CheckinService(OwnerDelegator):
         if provider.drive_key:
             return
         try:
-            from ..core.api.page import clear_ui_options_cache
+            from ..utils.ui_options_cache import clear_ui_options_cache  # P5-5：缓存已搬 utils，不再经 core 取
         except Exception as error:  # pragma: no cover - 宿主环境缺失时降级
             logger.debug(f"加载 UI 选项缓存清理入口失败：{error}")
             return

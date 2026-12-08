@@ -19,7 +19,8 @@
   任何一次真拆环都会分裂出第 2 个 SCC；边集只减不增由快照断言
   （test_dependency_matrix_matches_snapshot，边集精确相等）保证。
   search、utils、search_core、emby 不得再回到环里（P5-3 起已脱离）；
-  drive、strm、transfer_engine 不得再回到环里（P5-4 起已脱离）。
+  drive、strm、transfer_engine 不得再回到环里（P5-4 起已脱离）；
+  checkin 不得再回到环里（P5-5 起已脱离）。
 
 注意：扫描只认静态 import（import / from import），不认字符串
 import_module 与懒加载里的动态导入；白名单是上限——删边不报错，
@@ -58,6 +59,13 @@ PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
 # 模块触发注册，是 DAG 边）；drive→core 只剩 p115/client.py 1 文件；
 # 白名单现为 83 条（与实测一致）；SCC 10 包 → 5 包 + 2 包（drive、strm、
 # transfer_engine 脱离，比计划预期的 6 包主环少 1 包——emby 已在 P5-3 脱离）。
+# P5-5（core→checkin 断开）：core/services 的 CheckinService 重导出删除、
+# core/api/page.py 与 core/config.py 改读 domain.checkin_registry 端口
+# （checkin 在 import 时注册聚合函数，聚合逻辑不动）、
+# clear_ui_options_cache 连同两份缓存搬 utils/ui_options_cache.py；
+# core→checkin 与 checkin→core 两条边消失，新增 checkin→utils；
+# 白名单现为 82 条（与实测一致）；SCC 5 包 → 4 包 + 2 包（checkin 脱离，
+# 剩 {core, downloader, library, tg} 4 包 + {handlers, subscribe} 2 包）。
 ALLOWED_EDGES = {
     ("__root__", "bootstrap"),
     ("__root__", "checkin"),
@@ -87,11 +95,10 @@ ALLOWED_EDGES = {
     ("bootstrap", "tg"),
     ("bootstrap", "transfer_engine"),
     ("bootstrap", "utils"),
-    ("checkin", "core"),
     ("checkin", "domain"),
     ("checkin", "notify"),
     ("checkin", "search_core"),
-    ("core", "checkin"),
+    ("checkin", "utils"),
     ("core", "domain"),
     ("core", "downloader"),
     ("core", "emby"),
@@ -332,11 +339,11 @@ def test_no_library_or_transfer_engine_to_subscribe():
 
 
 # P5 验收口径（P5-3 起）：终点是没有 >1 的 SCC；中间态最大 SCC 包数
-# 单调不增。P5-4 实测最大 SCC 为 5 包（drive、strm、transfer_engine 脱离，
-# 剩 {checkin, core, downloader, library, tg} 5 包 + {handlers, subscribe} 2 包），
+# 单调不增。P5-5 实测最大 SCC 为 4 包（checkin 脱离，
+# 剩 {core, downloader, library, tg} 4 包 + {handlers, subscribe} 2 包），
 # 下一步只许下调本常数，不得上调。旧断言 len(sccs) <= 1 已过期——
 # 任何一次真拆环都会分裂出第 2 个 SCC；边集只减不增由快照断言精确保证。
-P5_MAX_SCC_SIZE = 5
+P5_MAX_SCC_SIZE = 4
 
 
 def test_scc_does_not_grow():
@@ -354,9 +361,9 @@ def test_scc_does_not_grow():
             f"search_core 又回到强连通分量里：{sorted(biggest)}"
         )
         assert "emby" not in biggest, f"emby 又回到强连通分量里：{sorted(biggest)}"
-        for _name in ("drive", "strm", "transfer_engine"):
+        for _name in ("drive", "strm", "transfer_engine", "checkin"):
             assert not any(_name in scc for scc in sccs), (
-                f"{_name} 又回到强连通分量里（P5-4 已脱离）：{sccs}"
+                f"{_name} 又回到强连通分量里（P5-5 起 checkin 已脱离）：{sccs}"
             )
 
 

@@ -615,7 +615,7 @@ class UIConfig:
 
         # 3. 扫描签到提供方声明的契约与字段默认值
         try:
-            from ..checkin.registry import get_checkin_definitions
+            from ..domain.checkin_registry import get_checkin_definitions  # P5-5：改读 domain 端口
             for defn in get_checkin_definitions().values():
                 if defn.key:
                     # 产品文档 §4.10：115 / 夸克 / HDHive 默认开，其余 5 个默认关。
