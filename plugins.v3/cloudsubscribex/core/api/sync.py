@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 import threading
 import time
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from app.core.metainfo import MetaInfo
 from app.db import SessionFactory
@@ -40,6 +40,17 @@ _RECENT_MANUAL_SUBMITS = create_platform_ttl_cache(
 # _run finally）；TTL 缓存仍保留，拦短时间重复点击。
 _GOPEED_SHARES_IN_FLIGHT: set = set()
 _GOPEED_SHARES_IN_FLIGHT_LOCK = threading.Lock()
+
+
+def _is_quark_share_url(url: str) -> bool:
+    """是不是夸克分享链接：hostname 必须精确等于 pan.quark.cn。
+
+    子串判断会让 https://evil.example/pan.quark.cn 也通过。
+    """
+    try:
+        return urlparse(str(url or "")).hostname == "pan.quark.cn"
+    except Exception:
+        return False
 
 
 class SyncApi(OwnerDelegator):
@@ -1122,7 +1133,7 @@ class SyncApi(OwnerDelegator):
         for url in urls:
             if not (
                     url.startswith("http://") or url.startswith("https://")
-            ) or "pan.quark.cn" not in url:
+            ) or not _is_quark_share_url(url):
                 return {
                     "success": False,
                     "message": f"不是夸克分享链接：{url}",

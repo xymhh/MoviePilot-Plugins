@@ -254,6 +254,17 @@ class QuarkSharesEndpointTests(unittest.TestCase):
         self.assertFalse(result["success"])
         self.assertIn("不是夸克分享链接", result["message"])
 
+    def test_spoofed_quark_host_rejected(self):
+        """路径里夹带 pan.quark.cn 的外站链接必须拒绝（子串判断
+        会放过 https://evil.example/pan.quark.cn）。"""
+        for bad in [
+            "https://evil.example/pan.quark.cn/s/abc",
+            "https://pan.quark.cn.evil.example/s/abc",
+        ]:
+            result = self._call(share_urls=[bad])
+            self.assertFalse(result["success"], bad)
+            self.assertIn("不是夸克分享链接", result["message"])
+
     def test_gopeed_not_enabled(self):
         self.service = _FakeTransferService(_FakeBuiltinDownloader())
         self.plugin._transfer_service = self.service
