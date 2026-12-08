@@ -26,7 +26,8 @@ except ImportError:
     except ImportError:
         zhconv_convert = None
 
-from ...core import CloudDriveCapability, CloudFile, OwnerDelegator
+from ...core import CloudDriveCapability, CloudFile
+from ...domain.delegation import OwnerDelegator
 from ...core.file_hash import file_sha1
 from ...utils import MediaFileParser
 

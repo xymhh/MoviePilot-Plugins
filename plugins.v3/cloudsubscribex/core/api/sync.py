@@ -14,10 +14,10 @@ from app.schemas.types import MediaType
 
 from ..cloud import CloudDriveCapability
 from ..delegation import OwnerDelegator
-from ..search import SearchCapability
+from ..search import SearchCapability  # P5-1 回退：1.9.85 守卫逐字断言此行（防 core/__init__ 死锁）
 from ..media import media_identity, recognize_media, tmdb_id_of
-from ...search_core.matching import positive_ints
-from ...search_core.types import (
+from ...domain.matching import positive_ints
+from ...domain.types import (
     normalize_resource_type,
     resource_type_from_text,
     resource_type_from_url,

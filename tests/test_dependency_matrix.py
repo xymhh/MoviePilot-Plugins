@@ -30,6 +30,12 @@ PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
 
 # P2 第 3 步收尾（bd984588）实测的 81 条包级边。加边前必须先拆环、
 # 更新本文档与 docs/plan 里的 P2 架构文档，再改这张表。
+# P5-1（单行 domain 壳 retarget）：utils→search_core 消失，新增 4 条 →domain
+# 边（checkin/drive/emby/utils），白名单现为 84 条（与实测一致）。
+# transfer_engine 的 OwnerDelegator 未改指（见 transfer_ops.py 注释）：
+# 测试加载器在 core 包上装了自己的宽容版 OwnerDelegator，改指 domain 会
+# 让 test_transfer_started_notification_1_25_0 递归爆栈，故留待后步处理。
+# 另有 tests/allowed_edges.snapshot.txt 存实测边集快照，边集变化时同一提交更新。
 ALLOWED_EDGES = {
     ("__root__", "bootstrap"),
     ("__root__", "checkin"),
@@ -57,6 +63,7 @@ ALLOWED_EDGES = {
     ("bootstrap", "transfer_engine"),
     ("bootstrap", "utils"),
     ("checkin", "core"),
+    ("checkin", "domain"),
     ("checkin", "drive"),
     ("checkin", "notify"),
     ("checkin", "search_core"),
@@ -74,6 +81,7 @@ ALLOWED_EDGES = {
     ("core", "version"),
     ("downloader", "core"),
     ("drive", "core"),
+    ("drive", "domain"),
     ("drive", "downloader"),
     ("drive", "driver"),
     ("drive", "strm"),
@@ -82,6 +90,7 @@ ALLOWED_EDGES = {
     ("drive", "utils"),
     ("driver", "telemetry"),
     ("emby", "core"),
+    ("emby", "domain"),
     ("handlers", "notify"),
     ("handlers", "search_core"),
     ("handlers", "subscribe"),
@@ -111,7 +120,7 @@ ALLOWED_EDGES = {
     ("transfer_engine", "drive"),
     ("transfer_engine", "library"),
     ("utils", "core"),
-    ("utils", "search_core"),
+    ("utils", "domain"),
 }
 
 
@@ -237,6 +246,33 @@ def test_dependency_matrix_no_new_edges():
         + "\n".join(
             f"  {src} -> {dst}（{sorted(edges[(src, dst)])}）" for src, dst in new
         )
+    )
+
+
+# P5-1 起：实测边集快照。白名单是上限（删边不报错），快照是精确值——
+# 任何一条边的增减（包括静默删边）都会在这里失败，改边须同一提交更新快照。
+SNAPSHOT = ROOT / "tests" / "allowed_edges.snapshot.txt"
+
+
+def _load_snapshot() -> set[tuple[str, str]]:
+    edges: set[tuple[str, str]] = set()
+    for line in SNAPSHOT.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or " -> " not in line:
+            continue
+        src, dst = (part.strip() for part in line.split(" -> ", 1))
+        edges.add((src, dst))
+    return edges
+
+
+def test_dependency_matrix_matches_snapshot():
+    edges, _ = _scan()
+    actual = set(edges)
+    expected = _load_snapshot()
+    assert actual == expected, (
+        "实测边集与 tests/allowed_edges.snapshot.txt 不一致（边集变化须同一提交更新快照）：\n"
+        + "\n".join(f"  新增边：{src} -> {dst}" for src, dst in sorted(actual - expected))
+        + "\n".join(f"  消失边：{src} -> {dst}" for src, dst in sorted(expected - actual))
     )
 
 

@@ -5,7 +5,7 @@ from typing import Any, Dict
 from app.log import logger
 
 from .television_flow import TelevisionFlowMixin
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 
 
 class TelevisionSyncProcessor(OwnerDelegator, TelevisionFlowMixin):

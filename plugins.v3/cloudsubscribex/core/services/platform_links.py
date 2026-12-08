@@ -20,7 +20,7 @@ from app.schemas.types import MediaType
 from ...core.media import (
     tmdb_id_of,
 )
-from ...search_core.types import (
+from ...domain.types import (
     PREVIEW_PROVIDER_KEYS,
     resource_type_from_url,
     resource_type_name,

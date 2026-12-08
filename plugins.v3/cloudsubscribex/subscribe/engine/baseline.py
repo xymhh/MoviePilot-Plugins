@@ -9,7 +9,7 @@ from app.db import SessionFactory
 from app.schemas import MediaInfo
 from app.schemas.types import MediaType
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 from ...core.media import (
     get_transfer_history_by,
     media_identity,

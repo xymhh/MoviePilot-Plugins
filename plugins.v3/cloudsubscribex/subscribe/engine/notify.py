@@ -9,7 +9,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.log import logger
 from app.schemas.types import ContentType, MessageType, NotificationType
 
-from ...core import OwnerDelegator, render_template, resolve_template
+from ...core import render_template, resolve_template
+from ...domain.delegation import OwnerDelegator
 from ...drive.common import format_size
 
 

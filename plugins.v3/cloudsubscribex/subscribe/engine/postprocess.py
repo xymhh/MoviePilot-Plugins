@@ -16,7 +16,8 @@ from .postprocess_magnet import PostprocessMagnetMixin
 from .postprocess_organize import PostprocessOrganizeMixin
 from .postprocess_terminal import PostprocessTerminalMixin
 from .utils import extract_ed2k_filename
-from ...core import CloudDriveCapability, OwnerDelegator
+from ...core import CloudDriveCapability
+from ...domain.delegation import OwnerDelegator
 from ...utils import MediaFileParser
 from ...utils.strm_deletion_suppression import suppress_deleted_strm_path
 

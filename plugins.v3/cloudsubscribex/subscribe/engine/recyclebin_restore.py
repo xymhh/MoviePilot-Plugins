@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.log import logger
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 
 #: 事发窗口（Asia/Shanghai，留余量）：2026-11-23 16:27:32 至 16:49:27。
 _CST = timezone(timedelta(hours=8))

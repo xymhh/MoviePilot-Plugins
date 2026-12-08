@@ -18,7 +18,7 @@ from ..cloud import CloudDriveCapability
 from ..config import UIConfig
 from ..media import apply_media_identity, recognize_media, search_medias
 from ..services.subscription import is_cloud_upgrade_subscribe
-from ...search_core import SearchCapability
+from ...domain.search import SearchCapability
 from ...search_core.api_operations import (
     preview_error_message,
     preview_file,
@@ -29,7 +29,7 @@ from ...search_core.api_operations import (
 from ...search_core.service import SearchHandler
 from ...search_core.hdhive import HDHIVE_DETAIL_RESOURCE_TYPES
 from ...search_core.scanner import SearchSourceRegistry
-from ...search_core.types import (
+from ...domain.types import (
     PREVIEW_PROVIDER_KEYS,
     RESOURCE_TYPE_ORDER,
     RESOURCE_TYPE_PRIORITY,

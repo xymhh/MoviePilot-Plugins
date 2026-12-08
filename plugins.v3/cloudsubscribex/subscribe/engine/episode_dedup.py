@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.log import logger
 from app.schemas import MediaInfo
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 from ...core.episode_parse import parse_season_episode
 from ...utils.cache import normalize_platform_cache_key
 from ...utils.file_parser import MediaFileParser

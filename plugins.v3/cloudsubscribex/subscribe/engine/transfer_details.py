@@ -19,7 +19,8 @@ from app.db.subscribe_oper import SubscribeOper
 from app.log import logger
 from app.schemas.types import MediaType
 
-from ...core import CloudFile, OwnerDelegator
+from ...core import CloudFile
+from ...domain.delegation import OwnerDelegator
 from ...core.media import download_history_identity_payload, media_identity
 from .utils import normalize_season
 

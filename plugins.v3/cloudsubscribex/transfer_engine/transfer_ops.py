@@ -18,6 +18,12 @@ from ..core import (
     CloudDriveCapability,
     CloudDriveProvider,
     CloudFile,
+    # P5-1 例外：OwnerDelegator 故意不改指 domain.delegation。测试加载器
+    # （tests/plugin_env.py 的 install_core_delegation）在 core 包上装了
+    # 自己的宽容版 OwnerDelegator（__init__ owner 可缺省、无宿主时退化为
+    # 普通属性）；test_transfer_started_notification_1_25_0 的 _PipelineService
+    # 在 _owner 存在前就设属性，只认宽容版。改指 domain 会递归爆栈（P5-1 已验证）。
+    # transfer_engine→domain 边因此暂不产生，后步若动此处须先改测试构造。
     OwnerDelegator,
 )
 from ..core.error_text import sanitize_error_text

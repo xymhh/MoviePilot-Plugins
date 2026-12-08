@@ -22,8 +22,9 @@ except ImportError:
 from app.schemas.types import MediaType
 from sqlalchemy import func, or_
 
-from ..core import OwnerDelegator
-from ..core.media import media_server_tmdb_filters, tmdb_id_of
+from ..domain.delegation import OwnerDelegator
+from ..core.media import media_server_tmdb_filters
+from ..domain.media import tmdb_id_of
 from ..drive.common import positive_int
 from ..domain.matching import normalize_season
 

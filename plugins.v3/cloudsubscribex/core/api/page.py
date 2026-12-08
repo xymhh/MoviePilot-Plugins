@@ -15,7 +15,7 @@ from ..delegation import OwnerDelegator
 from ..config import UIConfig
 from ...drive.scanner import DriverRegistry
 from ...search_core.scanner import SearchSourceRegistry
-from ...search_core.types import (
+from ...domain.types import (
     resource_type_aliases,
     resource_type_catalog,
 )

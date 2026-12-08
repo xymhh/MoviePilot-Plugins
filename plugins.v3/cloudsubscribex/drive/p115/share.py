@@ -8,7 +8,7 @@ from app.log import logger
 
 from ..common import DRIVE_RETRY_EXCEPTIONS
 from ...core.cloud import ShareLinkStatus
-from ...core.delegation import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 
 try:
     from p115client.tool.iterdir import share_iterdir

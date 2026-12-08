@@ -10,7 +10,7 @@ from .cloud import (
     CloudDriveRegistry,
 )
 from ..drive.scanner import DriverRegistry
-from ..search_core.types import normalize_resource_type
+from ..domain.types import normalize_resource_type
 
 
 class CloudDriveManager:

@@ -75,7 +75,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from app.log import logger
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 from ...core.episode_parse import (
     CN_EPISODE_PATTERN,
     EPISODE_TAG_PATTERN,

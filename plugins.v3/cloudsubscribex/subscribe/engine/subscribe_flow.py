@@ -27,7 +27,7 @@ from app.core.context import MediaInfo
 from app.log import logger
 from app.schemas.types import MediaType
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 
 
 class SubscribeFlowService(OwnerDelegator):

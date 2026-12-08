@@ -7,7 +7,7 @@ from app.log import logger
 from app.schemas import MediaInfo
 from app.schemas.types import MediaType
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 
 
 #: 质量上限（MP 过滤规则的评分标尺）：MP v3.2.6

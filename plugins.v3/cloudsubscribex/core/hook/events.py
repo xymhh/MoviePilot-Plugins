@@ -15,7 +15,7 @@ from torf import Torrent, TorfError
 
 from ..media import list_subscribes_by_tmdb_id
 from ...core import OwnerDelegator
-from ...search_core.types import resource_type_from_url, resource_type_name
+from ...domain.types import resource_type_from_url, resource_type_name
 
 # 本插件 MP 搜索输出的合成种子接口路径：search_torrents 生成的 enclosure
 # 固定指向该路径；平台资源（PT/站点/RSS）的 enclosure 不会带它。

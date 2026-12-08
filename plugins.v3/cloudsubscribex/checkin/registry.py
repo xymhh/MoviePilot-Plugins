@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from app.log import logger
 
-from ..core.definitions import CheckinDefinition
+from ..domain.definitions import CheckinDefinition
 from ..drive.scanner import get_driver_definitions
 from ..search_core.scanner import get_search_source_definitions
 

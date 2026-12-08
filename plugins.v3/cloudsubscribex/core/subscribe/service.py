@@ -41,7 +41,7 @@ try:
 except (ImportError, AttributeError):  # 单测/精简环境没有媒体库过滤模块
     def movie_in_scope(mediainfo):
         return None
-from ...search_core.matching import is_anime_media
+from ...domain.matching import is_anime_media
 from ...utils.http_client import (
     build_proxy_url,
     normalize_proxies,

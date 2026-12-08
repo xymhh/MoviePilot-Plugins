@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 from app.log import logger
 from app.schemas.types import MediaType
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 from ...core.failure import apply_failure
 from ...core.media import tmdb_id_of
 from ...core.services.skip_stats import SkipStatsCollector

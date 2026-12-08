@@ -79,7 +79,7 @@ from typing import Any, Dict, Iterator, Optional, Tuple
 
 from app.log import logger
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 from ...core.media import media_identity
 from .utils import format_episode_ranges
 

@@ -10,7 +10,7 @@ from app.db.subscribe_oper import SubscribeOper
 from app.log import logger
 from app.schemas.types import MediaType
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 from ...core.file_hash import FileHashCancelled, file_sha1
 from ...core.media import list_subscribes_by_tmdb_id
 from ...utils import MediaFileParser

@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.log import logger
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 from ...utils.file_parser import MediaFileParser
 
 

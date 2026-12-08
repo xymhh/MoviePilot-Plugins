@@ -42,9 +42,10 @@ try:
 except Exception:
     CategoryHelper = None
 
-from ..core import CloudFile, OwnerDelegator
+from ..core import CloudFile
+from ..domain.delegation import OwnerDelegator
 from ..core.episode_parse import parse_season_episode
-from ..core.media import media_identity
+from ..domain.media import media_identity
 from ..utils import FileMatcher, MediaFileParser
 from ..utils.share_recognize import episode_from_name, rescue_tail_episodes_from_names
 from ..utils.cache import normalize_platform_cache_key

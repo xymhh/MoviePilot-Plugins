@@ -13,7 +13,7 @@ from app.log import logger
 from app.schemas.types import MediaType
 
 from .utils import normalize_season
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 from ...core.episode_parse import parse_season_episode
 from ...core.media import (
     apply_media_identity,

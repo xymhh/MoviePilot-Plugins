@@ -10,7 +10,7 @@ from app.schemas import MediaInfo
 from app.schemas.types import MediaType
 from app.utils.string import StringUtils
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 from ...core.media import apply_media_identity, tmdb_id_of
 from .upgrade_decision import UpgradeDecisionPolicy, decide_upgrade
 

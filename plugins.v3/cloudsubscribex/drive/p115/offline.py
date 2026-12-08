@@ -8,7 +8,7 @@ from urllib.parse import unquote
 
 from app.log import logger
 
-from ...core import OwnerDelegator
+from ...domain.delegation import OwnerDelegator
 from ...utils import parse_magnet_metadata
 
 try:
