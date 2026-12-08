@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from .client import TianyiClient
 from .files import TianyiFileService
 from .share import TianyiShareService
-from ...core.cloud import CloudDriveCapability, CloudDrivePolicy, CloudDriveProvider
+from ...domain.cloud import CloudDriveCapability, CloudDrivePolicy, CloudDriveProvider
 
 
 @dataclass

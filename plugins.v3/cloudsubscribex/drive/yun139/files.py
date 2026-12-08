@@ -11,7 +11,7 @@ from ..common import (
     create_directory_cache,
     create_directory_path_cache,
 )
-from ...core.cloud import CloudFile, DirectoryListing
+from ...domain.cloud import CloudFile, DirectoryListing
 from ...downloader.download import HttpFileDownloadService
 
 ROOT_ID = "/"

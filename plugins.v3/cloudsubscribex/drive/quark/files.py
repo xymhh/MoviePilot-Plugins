@@ -14,7 +14,7 @@ from ..common import (
     extract_list,
     safe_int,
 )
-from ...core.cloud import CloudFile
+from ...domain.cloud import CloudFile
 from ...downloader.download import HttpFileDownloadService
 
 

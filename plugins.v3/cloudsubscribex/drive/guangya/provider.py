@@ -9,7 +9,7 @@ from .client import GuangyaClient
 from .files import GuangyaFileService
 from .offline import GuangyaOfflineService
 from .share import GuangyaShareService
-from ...core.cloud import (
+from ...domain.cloud import (
     CloudDriveCapability,
     CloudDrivePolicy,
     CloudDriveProvider,

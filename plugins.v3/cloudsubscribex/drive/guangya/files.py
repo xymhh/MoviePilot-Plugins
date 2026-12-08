@@ -10,7 +10,7 @@ from app.core.cache import TTLCache
 from app.log import logger
 
 from ..common import CloudDriveFileServiceBase, create_directory_cache, safe_int
-from ...core.cloud import CloudFile
+from ...domain.cloud import CloudFile
 from ...downloader.download import HttpFileDownloadService
 
 

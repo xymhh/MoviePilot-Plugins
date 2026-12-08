@@ -13,7 +13,7 @@ from app.log import logger
 from fastapi import Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from ..core.cloud import CloudDriveCapability, CloudFile
+from ..domain.cloud import CloudDriveCapability, CloudFile
 from ..domain.delegation import OwnerDelegator
 
 #: pickcode 固定 17 位字母数字（115）

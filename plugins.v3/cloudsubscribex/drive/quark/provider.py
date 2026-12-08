@@ -8,7 +8,7 @@ from typing import Dict, FrozenSet
 from .client import QuarkClient
 from .files import QuarkFileService
 from .share import QuarkShareService
-from ...core.cloud import (
+from ...domain.cloud import (
     CloudDriveCapability,
     CloudDrivePolicy,
     CloudDriveProvider,

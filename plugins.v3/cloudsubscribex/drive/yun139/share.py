@@ -15,7 +15,7 @@ from app.log import logger
 
 from .client import Yun139ApiError
 from ..common import safe_int
-from ...core.cloud import CloudFile, ShareLinkStatus
+from ...domain.cloud import CloudFile, ShareLinkStatus
 
 SHARE_BASE_URL = "https://share-kd-njs.yun.139.com/yun-share"
 SHARE_LIST_PATH = "/richlifeApp/devapp/IOutLink/getOutLinkInfoV6"

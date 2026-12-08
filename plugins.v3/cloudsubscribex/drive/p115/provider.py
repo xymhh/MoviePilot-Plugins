@@ -13,7 +13,7 @@ from .files import (
 from .offline import OfflineDownloadService
 from .share import ShareService
 from ...upload import UploadService
-from ...core.cloud import (
+from ...domain.cloud import (
     CloudDriveCapability,
     CloudDrivePolicy,
     CloudDriveProvider,

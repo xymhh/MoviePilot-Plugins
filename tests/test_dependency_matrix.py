@@ -13,8 +13,12 @@
 - domain/ 只 import 标准库与 app.log：不碰 cloudsubscribex.*，
   不碰 app.* 的其他模块（app.log 只是日志，domain/search.py 在用）；
 - library/、transfer_engine/ 不得 import subscribe/（P2 第 3 步的成果）；
-- 强连通分量不得超过 13 个包，且 search 不得在环里（P2 第 3 步后
-  search 已脱离；其余 13 包的环见 docs/plan 里的 P2 文档）。
+- 强连通分量：终点是没有 >1 的 SCC（P5 验收口径）；中间态最大 SCC
+  包数单调不增，以常数 P5_MAX_SCC_SIZE 锁死（P5-3 实测 10 包，
+  每步随实测下调，不得上调）。旧口径 `len(sccs) <= 1` 已过期——
+  任何一次真拆环都会分裂出第 2 个 SCC；边集只减不增由快照断言
+  （test_dependency_matrix_matches_snapshot，边集精确相等）保证。
+  search、utils、search_core、emby 不得再回到环里（P5-3 起已脱离）。
 
 注意：扫描只认静态 import（import / from import），不认字符串
 import_module 与懒加载里的动态导入；白名单是上限——删边不报错，
@@ -37,6 +41,11 @@ PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
 # （与实测一致）；subscribe→core 36 文件 → 23 文件，library→core
 # 5 文件 → 4 文件，SCC 仍 13 包。media_scope 只搬了纯函数部分，
 # 宿主 DB 部分（season_episodes_in_scope/movie_in_scope）仍在 core。
+# P5-3（core/cloud.py 整文件搬 domain/cloud.py）：utils→core 与
+# emby→core 消失（utils 的 cloud 名、emby 两处 cloud 名改指 domain；
+# emby 侧本无 OwnerDelegator 行，整条边一次清掉），白名单现为 87 条
+# （与实测一致）；SCC 13 包 → 10 包（utils、search_core、emby 脱离，
+# 比计划预期的 11 包多脱 1 个）。
 # transfer_engine 的 OwnerDelegator 未改指（见 transfer_ops.py 注释）：
 # 测试加载器在 core 包上装了自己的宽容版 OwnerDelegator，改指 domain 会
 # 让 test_transfer_started_notification_1_25_0 递归爆栈，故留待后步处理。
@@ -97,7 +106,6 @@ ALLOWED_EDGES = {
     ("drive", "upload"),
     ("drive", "utils"),
     ("driver", "telemetry"),
-    ("emby", "core"),
     ("emby", "domain"),
     ("handlers", "notify"),
     ("handlers", "search_core"),
@@ -129,7 +137,6 @@ ALLOWED_EDGES = {
     ("transfer_engine", "downloader"),
     ("transfer_engine", "drive"),
     ("transfer_engine", "library"),
-    ("utils", "core"),
     ("utils", "domain"),
 }
 
@@ -320,14 +327,28 @@ def test_no_library_or_transfer_engine_to_subscribe():
     assert offenders == [], f"library/transfer_engine 不得 import subscribe/（P2 第 3 步已拆）：{offenders}"
 
 
+# P5 验收口径（P5-3 起）：终点是没有 >1 的 SCC；中间态最大 SCC 包数
+# 单调不增。P5-3 实测最大 SCC 为 10 包（utils、search_core、emby 脱离），
+# 下一步只许下调本常数，不得上调。旧断言 len(sccs) <= 1 已过期——
+# 任何一次真拆环都会分裂出第 2 个 SCC；边集只减不增由快照断言精确保证。
+P5_MAX_SCC_SIZE = 10
+
+
 def test_scc_does_not_grow():
     _, out = _scan()
     sccs = _sccs(out)
-    assert len(sccs) <= 1, f"强连通分量多于 1 个：{sccs}"
     if sccs:
         biggest = max(sccs, key=len)
-        assert len(biggest) <= 13, f"强连通分量扩大到 {len(biggest)} 个包：{sorted(biggest)}"
+        assert len(biggest) <= P5_MAX_SCC_SIZE, (
+            f"最大强连通分量扩大到 {len(biggest)} 个包"
+            f"（P5 上限 {P5_MAX_SCC_SIZE}，只许下调）：{sorted(biggest)}"
+        )
         assert "search" not in biggest, f"search 又回到强连通分量里：{sorted(biggest)}"
+        assert "utils" not in biggest, f"utils 又回到强连通分量里：{sorted(biggest)}"
+        assert "search_core" not in biggest, (
+            f"search_core 又回到强连通分量里：{sorted(biggest)}"
+        )
+        assert "emby" not in biggest, f"emby 又回到强连通分量里：{sorted(biggest)}"
 
 
 if __name__ == "__main__":

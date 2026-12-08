@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Tuple
 from app.log import logger
 
 from ..common import DRIVE_RETRY_EXCEPTIONS
-from ...core.cloud import ShareLinkStatus
+from ...domain.cloud import ShareLinkStatus
 from ...domain.delegation import OwnerDelegator
 
 try:

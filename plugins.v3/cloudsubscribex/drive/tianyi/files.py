@@ -13,7 +13,7 @@ from ..common import (
     create_directory_path_cache,
     resolve_directory_path,
 )
-from ...core.cloud import CloudFile, DirectoryListing, DirectoryLookup
+from ...domain.cloud import CloudFile, DirectoryListing, DirectoryLookup
 from ...downloader.download import HttpFileDownloadService
 
 

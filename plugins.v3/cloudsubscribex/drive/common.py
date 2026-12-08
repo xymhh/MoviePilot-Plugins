@@ -20,7 +20,7 @@ from app.core.cache import TTLCache
 from app.log import logger
 from app.utils.string import StringUtils
 
-from ..core.cloud import CloudFile, DirectoryListing, DirectoryLookup
+from ..domain.cloud import CloudFile, DirectoryListing, DirectoryLookup
 from ..utils.cache import create_platform_ttl_cache
 
 if requests is not None:

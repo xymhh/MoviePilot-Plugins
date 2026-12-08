@@ -11,7 +11,7 @@ from app.log import logger
 from .client import is_success
 from .files import cloud_file
 from ..common import iter_transfer_batches, safe_int
-from ...core.cloud import ShareLinkStatus
+from ...domain.cloud import ShareLinkStatus
 
 
 class P123ShareService:

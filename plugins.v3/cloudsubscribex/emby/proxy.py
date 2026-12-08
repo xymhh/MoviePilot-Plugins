@@ -320,7 +320,7 @@ class EmbyProxyService:
         if provider is None:
             return False
         try:
-            from ..core.cloud import CloudDriveCapability
+            from ..domain.cloud import CloudDriveCapability
 
             provider.require(CloudDriveCapability.FILE_DOWNLOAD)
             return True

@@ -11,7 +11,7 @@ from app.log import logger
 
 from .files import cloud_file
 from ..common import iter_transfer_batches, safe_int
-from ...core.cloud import ShareLinkStatus
+from ...domain.cloud import ShareLinkStatus
 from ...utils.cache import create_platform_ttl_cache
 
 

@@ -42,7 +42,7 @@ try:
 except Exception:
     CategoryHelper = None
 
-from ..core import CloudFile
+from ..domain.cloud import CloudFile
 from ..domain.delegation import OwnerDelegator
 from ..domain.episode_parse import parse_season_episode
 from ..domain.media import media_identity

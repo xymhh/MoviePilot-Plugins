@@ -7,7 +7,7 @@ from .client import P123ClientManager
 from .files import P123FileService
 from .offline import P123OfflineService
 from .share import P123ShareService
-from ...core.cloud import (
+from ...domain.cloud import (
     CloudDriveCapability,
     CloudDrivePolicy,
     CloudDriveProvider,

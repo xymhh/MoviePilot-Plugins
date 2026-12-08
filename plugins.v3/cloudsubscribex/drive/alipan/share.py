@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from app.log import logger
 
 from ..common import iter_transfer_batches
-from ...core.cloud import ShareLinkStatus
+from ...domain.cloud import ShareLinkStatus
 from ...utils.cache import create_platform_ttl_cache
 
 

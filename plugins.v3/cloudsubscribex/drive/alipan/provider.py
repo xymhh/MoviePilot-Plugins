@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from .client import AliPanClient
 from .files import AliPanFileService
 from .share import AliPanShareService
-from ...core.cloud import CloudDriveCapability, CloudDrivePolicy, CloudDriveProvider
+from ...domain.cloud import CloudDriveCapability, CloudDrivePolicy, CloudDriveProvider
 
 
 @dataclass

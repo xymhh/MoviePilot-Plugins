@@ -61,7 +61,7 @@ def _directory_ops(provider):
     ``list_directory``，必须用 ``require(DIRECTORY_READ)`` 拿到带 IO 限流的服务对象；
     直接传入服务对象（测试与内部直调）时原样返回。
     """
-    from ..core.cloud import CloudDriveCapability
+    from ..domain.cloud import CloudDriveCapability
 
     require = getattr(provider, "require", None)
     if callable(require) and hasattr(provider, "supports"):
@@ -202,7 +202,7 @@ def rebuild_strm_by_export_tree(
         "exported": 0,
         "orphans": 0,
     }
-    from ..core.cloud import CloudDriveCapability
+    from ..domain.cloud import CloudDriveCapability
 
     if not provider.supports(CloudDriveCapability.STRM_EXPORT):
         stats["errors"] += 1

@@ -10,7 +10,7 @@ from app.log import logger
 
 from .client import check_response, is_success
 from ..common import CloudDriveFileServiceBase, create_directory_cache, safe_int
-from ...core.cloud import CloudFile
+from ...domain.cloud import CloudFile
 from ...downloader.download import HttpFileDownloadService
 
 

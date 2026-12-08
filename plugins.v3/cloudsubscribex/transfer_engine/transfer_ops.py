@@ -15,9 +15,6 @@ from app.core.context import MediaInfo
 from app.log import logger
 
 from ..core import (
-    CloudDriveCapability,
-    CloudDriveProvider,
-    CloudFile,
     # P5-1 例外：OwnerDelegator 故意不改指 domain.delegation。测试加载器
     # （tests/plugin_env.py 的 install_core_delegation）在 core 包上装了
     # 自己的宽容版 OwnerDelegator（__init__ owner 可缺省、无宿主时退化为
@@ -27,6 +24,8 @@ from ..core import (
     # 三处改指产生；此处 OwnerDelegator 仍留 core，后步若动此处须先改测试构造。
     OwnerDelegator,
 )
+# P5-3：cloud 名改指 domain.cloud（core/cloud.py 已是重导出 shim）。
+from ..domain.cloud import CloudDriveCapability, CloudDriveProvider, CloudFile
 from ..domain.error_text import sanitize_error_text
 from ..domain.episode_parse import parse_episodes_from_names
 from ..domain.share_link import canonicalize_share_url

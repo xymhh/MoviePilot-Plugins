@@ -55,7 +55,6 @@ drive -> telemetry
 drive -> upload
 drive -> utils
 driver -> telemetry
-emby -> core
 emby -> domain
 handlers -> notify
 handlers -> search_core
@@ -87,5 +86,4 @@ transfer_engine -> domain
 transfer_engine -> downloader
 transfer_engine -> drive
 transfer_engine -> library
-utils -> core
 utils -> domain

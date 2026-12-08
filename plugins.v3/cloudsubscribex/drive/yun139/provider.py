@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from .client import Yun139Client
 from .files import Yun139FileService
 from .share import Yun139ShareService
-from ...core.cloud import CloudDriveCapability, CloudDrivePolicy, CloudDriveProvider
+from ...domain.cloud import CloudDriveCapability, CloudDrivePolicy, CloudDriveProvider
 
 
 @dataclass

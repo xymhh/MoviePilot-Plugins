@@ -20,7 +20,7 @@ import logging
 from pathlib import Path
 from typing import Any, Callable, List, Optional
 
-from ..core.cloud import CloudFile
+from ..domain.cloud import CloudFile
 from .base import FileInfo, normalize_file_info
 
 logger = logging.getLogger(__name__)

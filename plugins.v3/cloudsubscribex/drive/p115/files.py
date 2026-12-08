@@ -12,7 +12,7 @@ from app.log import logger
 
 from ..common import create_directory_cache, normalize_path, safe_int
 from ...domain.delegation import OwnerDelegator
-from ...core.cloud import CloudFile, DirectoryListing, DirectoryLookup, native_dict
+from ...domain.cloud import CloudFile, DirectoryListing, DirectoryLookup, native_dict
 from ...downloader.download import HttpFileDownloadService
 
 try:
