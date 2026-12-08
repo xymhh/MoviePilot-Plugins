@@ -85,10 +85,11 @@ def _share_files(names_sizes, path=""):
 class FakeGopeedClient:
     """假 Gopeed 客户端：按 2.0.0 形状返回数据；落盘写真实文件。"""
 
-    def __init__(self, shares, direct_sizes=None):
+    def __init__(self, shares, direct_sizes=None, share_names=None):
         # shares: {share_url: [file, ...]}（已归一化形态）
         self.shares = dict(shares or {})
         self.direct_sizes = dict(direct_sizes or {})
+        self.share_names = dict(share_names or {})
         self.resolve_calls = []
         self.create_share_calls = []
         self.create_direct_calls = []
@@ -118,7 +119,8 @@ class FakeGopeedClient:
             return {"files": []}
         files = self.shares.get(str(url or ""), [])
         total = sum(int(item.get("size") or 0) for item in files)
-        return {"name": "share-root", "size": total, "files": list(files)}
+        name = self.share_names.get(str(url or ""), "share-root")
+        return {"name": name, "size": total, "files": list(files)}
 
     def create_task_by_share(self, share_url, path="", name="",
                              select_files=None, connections=0):
@@ -539,7 +541,7 @@ class GopeedStrategyTests(unittest.TestCase):
         client = FakeGopeedClient({share: files})
         service = self._service(client)
         dest = self._dest()
-        with self.assertRaises(GopeedError):
+        with self.assertRaises(GopeedError) as context:
             service.download(
                 {
                     "id": "fid-9", "name": "测试剧 S01E09.mkv", "size": 900,
@@ -547,6 +549,36 @@ class GopeedStrategyTests(unittest.TestCase):
                 },
                 str(dest),
             )
+        self.assertIn("分享里找不到该文件", str(context.exception))
+        self.assertEqual(client.create_share_calls, [])
+
+    def test_download_production_mismatch_says_space_full_when_skipped(self):
+        """扩展因空间满跳过大文件时：分享名带“（因空间满已跳过1个大文件）”，
+        报错必须直接说空间不足、文件被跳过，而不是“分享里找不到该文件”
+        ——否则日志与用户在分享里看到的文件自相矛盾
+        （2026-12-09 丢失的圣诞礼物，17G 文件被跳过只剩 .nfo）。"""
+        share = "https://pan.quark.cn/s/316ad796423e"
+        files = _share_files([
+            ("The Man with the Bag (2026) - 2160p WEB-DL HDR10 H265 DDP 5.1 Atmos.nfo", 17098)
+        ])
+        client = FakeGopeedClient(
+            {share: files},
+            share_names={share: "丢失的圣诞礼物 (2026) (因空间满已跳过1个大文件)"},
+        )
+        service = self._service(client)
+        dest = self._dest()
+        with self.assertRaises(GopeedError) as context:
+            service.download(
+                {
+                    "id": "fid-1",
+                    "name": "The Man with the Bag (2026) - 2160p WEB-DL HDR10 H265 DDP 5.1 Atmos.mkv",
+                    "size": 17132917038,
+                    "url": share,
+                },
+                str(dest),
+            )
+        self.assertIn("空间不足", str(context.exception))
+        self.assertIn("跳过", str(context.exception))
         self.assertEqual(client.create_share_calls, [])
 
     def test_download_production_file_info_uses_orig_name(self):

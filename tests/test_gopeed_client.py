@@ -337,6 +337,26 @@ class GopeedClientTests(unittest.TestCase):
         self.assertIn("1001", str(context.exception))
         self._assert_token_never_leaked(context.exception)
 
+    def test_error_code_in_payload_includes_server_message(self):
+        """错误码之外带上 Gopeed 的 msg：code 1000 的 msg 里写着
+        “网盘空间不足”，只报错误码会让人误以为分享失效/链接不对。"""
+        client, _ = self._client(
+            lambda method, url, kwargs: FakeResponse(
+                200,
+                {
+                    "code": 1000,
+                    "msg": "提取失败，转存任务未生成有效直链。"
+                    "可能原因：网盘空间不足、分享链接已失效",
+                    "data": None,
+                },
+            )
+        )
+        with self.assertRaises(GopeedError) as context:
+            client.info()
+        self.assertIn("1000", str(context.exception))
+        self.assertIn("空间不足", str(context.exception))
+        self._assert_token_never_leaked(context.exception)
+
     def test_non_json_response_raises(self):
         client, _ = self._client(
             lambda method, url, kwargs: FakeResponse(200, bad_json=True)

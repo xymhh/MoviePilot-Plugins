@@ -161,7 +161,12 @@ class GopeedClient:
         except ValueError as error:
             raise GopeedError("Gopeed 返回了非 JSON 响应") from error
         if isinstance(payload, dict) and payload.get("code") not in (0, None):
-            raise GopeedError(f"Gopeed 返回错误码：{payload.get('code')}")
+            # 错误码之外把 Gopeed 的 msg 也带上：扩展常在 msg 里写真正原因
+            #（如 code 1000“网盘空间不足、分享已失效”，只报错误码会误导）。
+            code = payload.get("code")
+            msg = str(payload.get("msg") or "").strip().replace("\n", " ")
+            detail = f"：{msg[:200]}" if msg else ""
+            raise GopeedError(f"Gopeed 返回错误码：{code}{detail}")
         return payload if isinstance(payload, dict) else {}
 
     def info(self) -> Dict[str, Any]:

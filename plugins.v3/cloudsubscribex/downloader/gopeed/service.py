@@ -961,6 +961,17 @@ class GopeedDownloadService:
             and _safe_int(entry.get("size")) == expected_size
         ]
         if not candidates:
+            # 扩展转存时因空间不足跳过大文件，会在分享名后加
+            # “（因空间满已跳过 N 个大文件）”，此时“找不到”真正原因是
+            # 空间不足而非分享里没文件：直接说清，否则日志与用户在
+            # 分享里看到的文件自相矛盾（2026-12-09 丢失的圣诞礼物）。
+            share_name = str(resolved.get("name") or "").strip()
+            if "跳过" in share_name or "空间" in share_name:
+                raise GopeedError(
+                    "Gopeed 选集失配（R1.1）：夸克空间不足，"
+                    "扩展跳过了大文件："
+                    f"{expected_name}（{expected_size}），分享：{share_name}"
+                )
             raise GopeedError(
                 "Gopeed 选集失配（R1.1）：分享里找不到该文件："
                 f"{expected_name}（{expected_size}）"
