@@ -2,14 +2,17 @@
 
 识别链（本地解析 → TMDB → 隔离）里“本地解析”在 ``plan.py``（经
 ``utils/organize_plan.py`` 的成组），这里只收敛“TMDB 识别”一步：
-直接复用现有的 ``library/media_resolve.py``（
-``build_recognition_meta`` / ``recognize_once``），不复制代码、不自己
+直接复用 ``core/services/media_resolve.py`` 的
+``build_recognition_meta`` / ``recognize_once``，不复制代码、不自己
 重写 TMDB 识别。
 
 ``recognizer`` 是 ``SyncHandler`` 上的 ``_recognize_media_once``（带
 缓存 + 并发去重）；没有时 ``recognize_once`` 直调 ``core/media.py``
 的 ``recognize_media``（MP 的识别链 → TMDB），与旧
 ``OrganizeService._recognize_package`` 的兜底行为一致。
+识别收敛本体（``build_recognition_meta`` / ``recognize_once``）在
+``core/services/media_resolve.py``（P5-9 自 library 搬回 core，
+放 library 会让 core→library 成环）。
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ from typing import Any, Optional
 
 from app.schemas.types import MediaType
 
-from .media_resolve import build_recognition_meta, recognize_once
+from ..core.services.media_resolve import build_recognition_meta, recognize_once
 from ..utils.organize_plan import PackagePlan
 
 logger = logging.getLogger(__name__)

@@ -23,6 +23,7 @@
   checkin 不得再回到环里（P5-5 起已脱离）；
   downloader 不得再回到环里（P5-7 起已脱离）。
   tg 不得再回到环里（P5-8 起已脱离）。
+  library 不得再回到环里（P5-9 起已脱离）。
 
 注意：扫描只认静态 import（import / from import），不认字符串
 import_module 与懒加载里的动态导入；白名单是上限——删边不报错，
@@ -88,6 +89,15 @@ PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
 # 注册 get_definitions）；core→tg、subscribe→tg、tg→core、tg→search_core
 # 四条边消失，白名单现为 77 条（与实测一致）；SCC 3 包 → 2 包（tg 脱离，
 # 剩 {core, library} 2 包 + {handlers, subscribe} 2 包）。
+# P5-9（library 腿断开）：build_recognition_meta / recognize_once 自
+# library/media_resolve.py 搬回 core/services/media_resolve.py，
+# media_server_tmdb_filters 自 core/media.py 搬 domain/media.py
+# （core.media 留重导出），library/media_resolve.py 的 recognize_media
+# 导入随搬家消失（直调回落改走包内 ..media）；core→library 边消失，
+# library→core 只剩 mp_organize.py 的 OwnerDelegator（P5-1 回退留 core）
+# 与 recognize.py 取两 helper 两处，是 DAG 边；
+# 白名单现为 76 条（与实测一致）；SCC 只剩 {handlers, subscribe} 2 包
+# （library 脱离），P5_MAX_SCC_SIZE 保持 2。
 ALLOWED_EDGES = {
     ("__root__", "bootstrap"),
     ("__root__", "checkin"),
@@ -124,7 +134,6 @@ ALLOWED_EDGES = {
     ("checkin", "utils"),
     ("core", "domain"),
     ("core", "downloader"),
-    ("core", "library"),
     ("core", "notify"),
     ("core", "search_core"),
     ("core", "telemetry"),
@@ -356,10 +365,10 @@ def test_no_library_or_transfer_engine_to_subscribe():
 
 
 # P5 验收口径（P5-3 起）：终点是没有 >1 的 SCC；中间态最大 SCC 包数
-# 单调不增。P5-8 实测最大 SCC 为 2 包（tg 脱离，
-# 剩 {core, library} 2 包 + {handlers, subscribe} 2 包），
-# 下一步只许下调本常数，不得上调。旧断言 len(sccs) <= 1 已过期——
-# 任何一次真拆环都会分裂出第 2 个 SCC；边集只减不增由快照断言精确保证。
+# 单调不增。P5-9 实测最大 SCC 仍为 2 包（library 脱离，
+# 只剩 {handlers, subscribe} 2 包），本常数保持 2，不得上调。旧断言
+# len(sccs) <= 1 已过期——任何一次真拆环都会分裂出第 2 个 SCC；边集只减
+# 不增由快照断言精确保证。
 P5_MAX_SCC_SIZE = 2
 
 
@@ -378,9 +387,9 @@ def test_scc_does_not_grow():
             f"search_core 又回到强连通分量里：{sorted(biggest)}"
         )
         assert "emby" not in biggest, f"emby 又回到强连通分量里：{sorted(biggest)}"
-        for _name in ("drive", "strm", "transfer_engine", "checkin", "downloader", "tg"):
+        for _name in ("drive", "strm", "transfer_engine", "checkin", "downloader", "tg", "library"):
             assert not any(_name in scc for scc in sccs), (
-                f"{_name} 又回到强连通分量里（P5-8 起 tg 已脱离）：{sccs}"
+                f"{_name} 又回到强连通分量里（P5-9 起 library 已脱离）：{sccs}"
             )
 
 

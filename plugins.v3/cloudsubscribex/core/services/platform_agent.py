@@ -20,7 +20,7 @@ from ...core.media import (
     media_identity,
     recognize_media,
 )
-from ...library.media_resolve import build_recognition_meta, recognize_once
+from .media_resolve import build_recognition_meta, recognize_once
 
 
 class PlatformAgentMixin:

@@ -23,8 +23,7 @@ from app.schemas.types import MediaType
 from sqlalchemy import func, or_
 
 from ..domain.delegation import OwnerDelegator
-from ..core.media import media_server_tmdb_filters
-from ..domain.media import tmdb_id_of
+from ..domain.media import media_server_tmdb_filters, tmdb_id_of
 from ..utils.format_helpers import positive_int  # P5-4：小助手已搬 utils
 from ..domain.matching import normalize_season
 

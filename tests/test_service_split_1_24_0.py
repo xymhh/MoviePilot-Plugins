@@ -5,7 +5,8 @@
 1. 离线任务拆分：``SyncRuntimeService`` 的 10 个离线方法已搬到
    ``core/services/offline.py``（``OfflineTaskService``），
    ``RuntimeApi`` 的包装仍能调到新服务的方法；
-2. 媒体识别收敛：``library/media_resolve.py`` 的两个 helper；
+2. 媒体识别收敛：``core/services/media_resolve.py`` 的两个 helper
+   （P5-9 自 library/media_resolve.py 搬回 core）；
 3. 归一化收敛：年月钳制唯一实现 ``clamp_auto_subscribe_dates``、
    两处 ``_tmdb_id_of`` 合一到 ``core.media.tmdb_id_of``、
    hdhaven 待预览判定抽成 ``_is_pending_hdhaven``；
@@ -55,7 +56,7 @@ _REAL_MODULES = (
     ("cloudsubscribex.core.services.subscription", "plugins.v3/cloudsubscribex/core/services/subscription.py"),
     ("cloudsubscribex.core.services.runtime", "plugins.v3/cloudsubscribex/core/services/runtime.py"),
     ("cloudsubscribex.core.services.offline", "plugins.v3/cloudsubscribex/core/services/offline.py"),
-    ("cloudsubscribex.library.media_resolve", "plugins.v3/cloudsubscribex/library/media_resolve.py"),
+    ("cloudsubscribex.core.services.media_resolve", "plugins.v3/cloudsubscribex/core/services/media_resolve.py"),
     ("cloudsubscribex.core.services.platform", "plugins.v3/cloudsubscribex/core/services/platform.py"),
     ("cloudsubscribex.core.config", "plugins.v3/cloudsubscribex/core/config.py"),
     ("cloudsubscribex.core.api.source_filter", "plugins.v3/cloudsubscribex/core/api/source_filter.py"),
@@ -394,7 +395,7 @@ class TestServiceSplit1240(unittest.TestCase):
         _LOADED["config_normalize"] = sys.modules["cloudsubscribex.core.config_normalize"]
         _LOADED["config"] = sys.modules["cloudsubscribex.core.config"]
         _LOADED["media"] = sys.modules["cloudsubscribex.core.media"]
-        _LOADED["media_resolve"] = sys.modules["cloudsubscribex.library.media_resolve"]
+        _LOADED["media_resolve"] = sys.modules["cloudsubscribex.core.services.media_resolve"]
         _LOADED["services_pkg"] = sys.modules["cloudsubscribex.core.services"]
         _LOADED["sync_handler"] = sys.modules["cloudsubscribex.subscribe.engine.service"]
         _LOADED["search_handler"] = sys.modules["cloudsubscribex.search_core.service"]

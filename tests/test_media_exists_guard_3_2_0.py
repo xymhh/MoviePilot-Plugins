@@ -39,6 +39,7 @@ install_app_mocks(
     "cloudsubscribex.library", "cloudsubscribex.library.plan",
     "cloudsubscribex.library.recognize",
     "cloudsubscribex.core.services", "cloudsubscribex.library.media_resolve",
+    "cloudsubscribex.core.services.media_resolve",
 )
 install_core_delegation()
 

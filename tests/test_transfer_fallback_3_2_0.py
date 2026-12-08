@@ -71,6 +71,7 @@ install_app_mocks(
     "cloudsubscribex.library", "cloudsubscribex.library.plan",
     "cloudsubscribex.library.recognize",
     "cloudsubscribex.core.services", "cloudsubscribex.library.media_resolve",
+    "cloudsubscribex.core.services.media_resolve",
 )
 
 # install_app_mocks 会把 cloudsubscribex 包路径绑回 plugins.v3；
@@ -114,7 +115,8 @@ TransferOpsMixin = transfer_ops.TransferOpsMixin
 # organize.service 从 .plan 导入 safe_join / TargetFile 等：不能留
 # install_app_mocks 注册的占位包，否则 safe_join 是 MagicMock，
 # organize_one 返回的 target 字段就是 mock。先加载真实的 plan /
-# recognize（recognize 的 media_resolve 依赖仍用占位即可）。
+# recognize（recognize 的 media_resolve 依赖仍用占位即可，P5-9 起
+# 该依赖是 core.services.media_resolve，见上方占位列表）。
 load_module(
     "cloudsubscribex.library.plan",
     "plugins.v3/cloudsubscribex/library/plan.py",

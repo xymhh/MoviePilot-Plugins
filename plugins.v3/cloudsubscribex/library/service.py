@@ -14,7 +14,7 @@
   ``delete_files([id])``）；批量移动每批 100，批间 pacing 由驱动的
   限流器保证，本层不另做 sleep；只移动、不改名（3.2.0 Q6：CSX 只在
   下载时重命名，整理不再调 ``rename_files``，未改名文件留给 MP 整理）；
-- 识别走 ``recognize.py``（复用 ``library/media_resolve.py``），
+- 识别走 ``recognize.py``（复用 ``core/services/media_resolve.py``），
   目标路径走注入的命名服务 ``naming._platform_target``
   （``library/naming.py`` 的 ``SyncNamingService``），都不复制；
 - 增量扫描：``state_store`` 里有上次快照、且触发不是手动时，用目录

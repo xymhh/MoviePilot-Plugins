@@ -4,8 +4,11 @@
   成组 → 批量移动 → 隔离 → 清理空目录），plain 类、构造注入。
 - ``plan``：扫描 / 成组纯函数（复用 ``utils/organize_plan.py``）+
   增量扫描（目录 modify_time 快照跳过未变目录）。
-- ``recognize``：识别收敛（复用 ``media_resolve.py``）。
-- ``media_resolve``：媒体识别收敛（拼 MetaInfo + 调一次识别器）。
+- ``recognize``：识别收敛（复用 ``core/services/media_resolve.py``）。
+- ``media_resolve``：确定一次整理/命名用的有效 MediaInfo
+  （``resolve_effective_mediainfo``）；拼 MetaInfo + 调一次识别器的
+  两个 helper（``build_recognition_meta`` / ``recognize_once``）已在
+  P5-9 搬回 ``core/services/media_resolve.py``，包懒导出仍留壳指向新家。
 - ``naming`` / ``media_targets`` / ``mp_organize``：命名、媒体库目标、
   直存后触发 MP 整理。
 
@@ -43,8 +46,10 @@ _LAZY_EXPORTS = {
     "TargetFile": (".service", "TargetFile"),
     "QUARANTINE_DIR": (".plan", "QUARANTINE_DIR"),
     "recognize_package": (".recognize", "recognize_package"),
-    "build_recognition_meta": (".media_resolve", "build_recognition_meta"),
-    "recognize_once": (".media_resolve", "recognize_once"),
+    # P5-9：两 helper 已搬回 core/services/media_resolve.py，懒导出留壳
+    # 指向新家（字符串 import，不产生 AST 边；真实依赖在 recognize.py）。
+    "build_recognition_meta": ("..core.services.media_resolve", "build_recognition_meta"),
+    "recognize_once": ("..core.services.media_resolve", "recognize_once"),
     "SyncNamingService": (".naming", "SyncNamingService"),
     "MediaTargetsService": (".media_targets", "MediaTargetsService"),
     "MpOrganizeMixin": (".mp_organize", "MpOrganizeMixin"),

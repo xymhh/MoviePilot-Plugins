@@ -11,7 +11,7 @@ v2 以 ``tmdbid``、``doubanid`` 等独立字段传递媒体身份，v3 则统�
 
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, List, Optional
 from app.log import logger
 
 
@@ -23,13 +23,16 @@ from ..domain.media import (
     _present,
     normalize_media_source,
     media_identity,
-    # 以下 4 个是旧调用方从 core.media 转发的符号（本文件内不用，
+    # 以下 5 个是旧调用方从 core.media 转发的符号（本文件内不用，
     # 删掉会断 core/api/search.py、core/subscribe/service.py 等的 import）；
     # 写成冗余别名是刻意重导出，ruff 不计 F401。
     apply_media_identity as apply_media_identity,
     call_with_supported_kwargs as call_with_supported_kwargs,
     media_id_of as media_id_of,
     tmdb_identity_update as tmdb_identity_update,
+    # media_server_tmdb_filters：实现已搬 domain/media.py（P5-9），
+    # core 内 media_library.py / media_scope.py 与测试桩仍从 core.media 取它。
+    media_server_tmdb_filters as media_server_tmdb_filters,
     legacy_media_ids,
     tmdb_id_of,
     _parameters,
@@ -251,14 +254,3 @@ def get_transfer_history_by(
     elif _present(tmdb_id):
         kwargs["tmdbid"] = tmdb_id
     return list(method(**_accepted_kwargs(method, kwargs)) or [])
-
-
-def media_server_tmdb_filters(model: Any, tmdb_ids: Iterable[int]) -> List[Any]:
-    """按照当前 MediaServerItem 模型生成 TMDB 查询条件。"""
-    normalized = {int(item) for item in tmdb_ids if int(item) > 0}
-    if hasattr(model, "media_source") and not hasattr(model, "tmdbid"):
-        return [
-            model.media_source == TMDB_SOURCE,
-            model.media_id.in_({str(item) for item in normalized}),
-        ]
-    return [model.tmdbid.in_(normalized)]

@@ -86,9 +86,13 @@ def _load_organize_modules():
         "cloudsubscribex.utils.organize_plan",
         "plugins.v3/cloudsubscribex/utils/organize_plan.py",
     )
+    # P5-9：识别收敛两 helper 已搬回 core/services/media_resolve.py，
+    # library/media_resolve.py 只留 resolve_effective_mediainfo；
+    # recognize.py 自 core 取两 helper，这里先加载新家（在 core.media
+    # 之后，recognize 之前），mods 键名不变。
     mods["media_resolve"] = load_module(
-        "cloudsubscribex.library.media_resolve",
-        "plugins.v3/cloudsubscribex/library/media_resolve.py",
+        "cloudsubscribex.core.services.media_resolve",
+        "plugins.v3/cloudsubscribex/core/services/media_resolve.py",
     )
     # load_module 的 _ensure_parents 会把 cloudsubscribex.core 的
     # __path__ 绑回 plugins.v3；organize/service.py 自 3.8.0 起 import

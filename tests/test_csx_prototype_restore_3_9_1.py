@@ -156,7 +156,7 @@ UIConfig = _config_module.UIConfig
 is_plugin_config_key = _config_module.is_plugin_config_key
 
 # 真实 organize 模块：service 的 recognize 依赖重（app.schemas.types +
-# library.media_resolve），只打桩这一个兄弟模块；plan / service /
+# core.services.media_resolve），只打桩这一个兄弟模块；plan / service /
 # utils.organize_plan / core.config_normalize 全部真实加载。
 # 注意加载顺序：utils.organize_plan 必须先于 plan（plan 从它 import，
 # 后加载会重建模块、类 identity 与 service 持有的不一致）。

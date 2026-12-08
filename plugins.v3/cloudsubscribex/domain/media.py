@@ -13,7 +13,7 @@ v2 以 ``tmdbid``、``doubanid`` 等独立字段传递媒体身份，v3 则统�
 from __future__ import annotations
 
 import inspect
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 TMDB_SOURCE = "themoviedb"
 
@@ -173,5 +173,21 @@ def _accepted_kwargs(callable_obj: Any, kwargs: Dict[str, Any]) -> Dict[str, Any
 def call_with_supported_kwargs(callable_obj: Any, kwargs: Dict[str, Any]) -> Any:
     """只保留当前 v2/v3 方法声明的参数后再调用。"""
     return callable_obj(**_accepted_kwargs(callable_obj, kwargs))
+
+
+def media_server_tmdb_filters(model: Any, tmdb_ids: Iterable[int]) -> List[Any]:
+    """按照当前 MediaServerItem 模型生成 TMDB 查询条件。
+
+    纯逻辑（只读模型字段名、不调 chain/oper），P5-9 自 core/media.py
+    搬来：library/media_targets.py 与 core/api/media_library.py、
+    core/media_scope.py 共用，落 domain 后三处都不再跨包取它。
+    """
+    normalized = {int(item) for item in tmdb_ids if int(item) > 0}
+    if hasattr(model, "media_source") and not hasattr(model, "tmdbid"):
+        return [
+            model.media_source == TMDB_SOURCE,
+            model.media_id.in_({str(item) for item in normalized}),
+        ]
+    return [model.tmdbid.in_(normalized)]
 
 

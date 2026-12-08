@@ -66,6 +66,7 @@ install_app_mocks(
     "cloudsubscribex.library", "cloudsubscribex.library.plan",
     "cloudsubscribex.library.recognize",
     "cloudsubscribex.core.services", "cloudsubscribex.library.media_resolve",
+    "cloudsubscribex.core.services.media_resolve",
 )
 
 # install_app_mocks 会把 cloudsubscribex 包路径绑回 plugins.v3；
