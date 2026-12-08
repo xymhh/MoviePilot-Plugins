@@ -1,0 +1,46 @@
+# P5 测试环境基线（钉死）：P4 venv ~/workspace/moviepilot-plugins-p4/.venv，Python 3.12.3
+# 生成时间 2026-12-08（UTC 00:25）；P5 验收以同一环境无新增失败文件为准，不得跨环境比总数。
+# 用法：pip install -r docs/plan/p5-test-env-freeze.txt 可在新环境复现同一依赖集。
+alembic==1.20.1
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+APScheduler==3.11.3
+beautifulsoup4==4.15.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+cryptography==51.0.1
+curl_cffi==0.17.0
+fastapi==0.165.2
+greenlet==3.5.6
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.29.0
+idna==3.21
+iniconfig==2.3.1
+Jinja2==3.1.6
+Mako==1.4.3
+MarkupSafe==3.0.4
+numpy==2.5.5
+opentelemetry-api==1.46.1
+packaging==26.4
+pluggy==1.7.0
+pycparser==3.12
+pycryptodome==4.7.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+Pygments==2.21.0
+pytest==9.2.0
+pytz==2026.6
+qrcode==8.2
+requests==2.34.2
+ruff==0.17.3
+soupsieve==4.1.4
+SQLAlchemy==2.0.59
+starlette==1.10.0
+torf==4.3.1
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+tzlocal==5.4.5
+urllib3==2.8.0
