@@ -56,7 +56,7 @@ APP_PAGE_DASHBOARD = os.path.join(COMPONENTS, "AppPageDashboard.vue")
 # 高 = 100dvh - 48px；与 ConfigAutoSubscribeTestDialog /
 # ConfigSourceTestDialog 里既有的 calc(100dvh - 48px) 同一口径。
 DIALOG_MARGIN_PX = 24
-DIALOG_CHROME_PX = 96  # 2026-12-08 方案 A 第 2 步：上下 24px 边距 + 宿主标题栏约 48px；真机待验，改回须同步改代码
+DIALOG_CHROME_PX = 80  # 2026-12-08 dev.5 真机验后回调：96px 空隙过大（普通页 80–100px、短页约 235px），80px 以 Dock 贴底且 55px 完整可见为准
 
 
 def _read(path: str) -> str:
@@ -158,7 +158,7 @@ class TestDockFlexPreconditions(unittest.TestCase):
 
 
 class TestDialogModeRootHeight(unittest.TestCase):
-    """根因修复：弹窗根高度必须小于弹窗内容盒（100dvh - 96px），不是 100dvh。"""
+    """根因修复：弹窗根高度必须小于弹窗内容盒（100dvh - 80px），不是 100dvh。"""
 
     def test_app_page_dialog_root_is_viewport_minus_dialog_chrome(self):
         style = _style_text(_read(APP_PAGE))
@@ -197,7 +197,7 @@ class TestDialogModeRootHeight(unittest.TestCase):
         )
         self.assertIn(
             f"height:calc(100dvh - {DIALOG_CHROME_PX}px)", built,
-            "构建产物弹窗根高度应是 calc(100dvh - 96px)",
+            "构建产物弹窗根高度应是 calc(100dvh - 80px)",
         )
         self.assertNotRegex(built, r"app-page-root\.is-host-dialog-page\[[^\]]+\]\{height:100dvh")
 
@@ -208,7 +208,7 @@ class TestDialogModeRootHeight(unittest.TestCase):
         )
         self.assertIn(
             f"height:calc(100dvh - {DIALOG_CHROME_PX}px)", built,
-            "构建产物仪表盘入口弹窗根高度应是 calc(100dvh - 96px)",
+            "构建产物仪表盘入口弹窗根高度应是 calc(100dvh - 80px)",
         )
         self.assertNotRegex(built, r"app-page-dashboard-root\.is-host-dialog-page\[[^\]]+\]\{height:100dvh")
 
@@ -227,7 +227,7 @@ class TestDockGeometryInvariant(unittest.TestCase):
         self.assertIn("min-height: 34px", button)
         footer_height = 10 + 34 + 10 + 1
         self.assertEqual(footer_height, 55)
-        self.assertGreater(DIALOG_CHROME_PX, footer_height, "96px 预留 > 55px Dock，避免底边被宿主弹窗裁切")
+        self.assertGreater(DIALOG_CHROME_PX, footer_height, "80px 预留 > 55px Dock，避免底边被宿主弹窗裁切且空隙最小")
 
     def test_window_height_chain_has_no_other_100dvh_root(self):
         # 窗口本身 height:100% 取弹窗根的高度；弹窗根修好后，弹窗规则体里
