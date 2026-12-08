@@ -785,6 +785,14 @@ class TransferService:
 
     # -- 115 来源：115 内移动 / 分享转存，不传数据 --
 
+    @staticmethod
+    def _share_transfer_failure_message(share: Any) -> str:
+        """115 转存失败时的用户提示：分享已失效时明说，否则通用文案。"""
+        error = getattr(share, "last_transfer_error", None) or {}
+        if isinstance(error, dict) and error.get("expired"):
+            return "分享链接已失效，请重新搜索"
+        return "115 分享转存失败"
+
     def _run_115_source(
         self, task_id: str, task: dict, driver: Any, provider: Any,
         target_path: str, target_name: str, download_only: bool,
@@ -819,7 +827,9 @@ class TransferService:
                              message="正在从 115 分享转存", progress=5)
                 ok = share.transfer_file(share_url, file_id, target_path, name)
                 if not ok:
-                    raise RuntimeError("115 分享转存失败")
+                    raise RuntimeError(
+                        self._share_transfer_failure_message(share)
+                    )
                 method = "share"
             else:
                 # 文件已在 115 内：直接移动进转存目录（115 内操作，不传数据）。
@@ -843,7 +853,9 @@ class TransferService:
                          message="正在从 115 分享转存", progress=5)
             ok = share.transfer_share(share_url, target_path)
             if not ok:
-                raise RuntimeError("115 分享转存失败")
+                raise RuntimeError(
+                    self._share_transfer_failure_message(share)
+                )
             method = "share"
         if stop_event.is_set():
             raise InterruptedError
