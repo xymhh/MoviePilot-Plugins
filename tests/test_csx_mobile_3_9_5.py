@@ -391,15 +391,15 @@ class TestConfigDialogScroll(unittest.TestCase):
     def test_dialog_heights_unchanged(self):
         config = _read(CONFIG_VUE)
         self.assertIn(
-            "height: min(800px, calc(100dvh - 56px))",
+            "height: calc(100dvh - 80px)",
             config,
-            "设置弹窗定高不动",
+            "2026-12-08 dev.6 真机：去掉 800px 上限，设置壳填满宿主弹窗，Dock 贴底",
         )
         app_page = _read(APP_PAGE)
         self.assertIn(
-            "height: calc(100dvh - 48px)",
+            "height: calc(100dvh - 80px)",
             app_page,
-            "3.8.3 移动端全屏弹窗底部 48px 是已知取舍，不当 bug 修",
+            "2026-12-08 dev.5 真机回调：弹窗根预留 80px，Dock 贴底且空隙最小",
         )
 
     def test_all_dialog_pages_share_the_same_scroll_chain(self):

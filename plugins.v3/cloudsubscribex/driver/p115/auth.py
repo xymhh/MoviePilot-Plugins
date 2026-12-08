@@ -47,12 +47,14 @@ class P115AuthMixin:
             "harmony": "鸿蒙",
         }
 
+    @classmethod
     def normalize_qrcode_client_type(cls, client_type: Any) -> str:
             normalized = str(client_type or "").strip().lower()
             if normalized in cls.QR_CLIENT_TYPES and normalized in APP_TO_SSOENT:
                 return normalized
             return "alipaymini"
 
+    @classmethod
     def create_qrcode_login(cls, client_type: str = "alipaymini") -> Dict[str, Any]:
             """创建指定渠道的115扫码登录会话。"""
             if not PAVAILABLE:
@@ -85,6 +87,7 @@ class P115AuthMixin:
                 ),
             }
 
+    @classmethod
     def check_qrcode_login(
                 cls,
                 uid: str,
@@ -141,12 +144,14 @@ class P115AuthMixin:
                 "client_type": final_client_type,
             }
 
+    @staticmethod
     def _as_bool(value: Any) -> bool:
             """兼容 115 接口可能返回的布尔、数字和字符串标记。"""
             if isinstance(value, str):
                 return value.strip().lower() in {"1", "true", "yes", "on"}
             return bool(value)
 
+    @staticmethod
     def _http_status_code(error: Exception) -> Optional[int]:
             """尽力提取 HTTP 状态码；诊断代码自身不得遮蔽原始异常。"""
             response = getattr(error, "response", None)
@@ -173,6 +178,7 @@ class P115AuthMixin:
                     return str(value)
             return str(APP_TO_SSOENT.get("ios") or "ios") if PAVAILABLE else "unknown"
 
+    @staticmethod
     def _error_summary(error: Exception) -> str:
             """生成有界错误摘要，兼容 p115client 的字典型异常参数。"""
             try:

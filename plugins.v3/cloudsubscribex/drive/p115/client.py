@@ -71,12 +71,6 @@ class P115ClientManager(P115AuthMixin):
     def __getattr__(self, name):
         return resolve_component(self, _COMPONENT_TYPES, name, "_client_components")
 
-    @classmethod
-
-    @classmethod
-
-    @classmethod
-
     def __init__(
             self,
             cookies: str,

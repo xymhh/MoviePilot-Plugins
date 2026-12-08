@@ -212,8 +212,8 @@ class TestConfigDialogScrollChain3911(unittest.TestCase):
         style = _style_body(_read(CONFIG_VUE))
         root = _base_rule_body(style, ".cloud-subscribe-config")
         self.assertIsNotNone(root, "缺少行首的 .cloud-subscribe-config 基规则")
-        self.assertIn("height:min(800px", root.replace(" ", ""),
-                        "桌面端根节点定高须保留")
+        self.assertIn("height:calc(100dvh-80px)", root.replace(" ", ""),
+                        "桌面端根节点填满宿主弹窗（dev.6 真机：800px 上限会空 150px）")
         self.assertIn("overflow: hidden", root, "桌面端根节点 overflow:hidden 须保留")
         shell = _base_rule_body(style, ".config-shell")
         self.assertIsNotNone(shell, "缺少行首的 .config-shell 基规则")

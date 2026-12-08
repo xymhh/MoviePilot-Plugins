@@ -74,17 +74,23 @@
       /* ---------- window shell ---------- */
       .window{
         position:relative; width:min(1280px,100vw - 24px); height:85vh; max-height:100%;
-        border-radius:22px; overflow:hidden; display:flex; flex-direction:column;
-        background:var(--glass); backdrop-filter:blur(22px) saturate(170%); -webkit-backdrop-filter:blur(22px) saturate(170%);
+        border-radius:22px; display:flex; flex-direction:column;
+        background:transparent;
         border:1px solid var(--hair);
         box-shadow:0 24px 60px -24px rgba(3,105,161,.35), 0 2px 8px rgba(15,23,42,.08);
       }
       .window::before{
-        content:""; position:absolute; inset:0 0 auto 0; height:120px; pointer-events:none; z-index:0;
+        content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:0;
+        background:var(--glass); backdrop-filter:blur(22px) saturate(170%); -webkit-backdrop-filter:blur(22px) saturate(170%);
+      }
+      .window::after{
+        content:""; position:absolute; inset:0 0 auto 0; height:120px; border-radius:22px 22px 0 0; pointer-events:none; z-index:0;
         background:linear-gradient(180deg, rgba(91,207,250,.17) 0%, rgba(255,255,255,0) 55%, rgba(245,171,185,.17) 100%);
         mask-image:linear-gradient(180deg,#000 30%,transparent 100%);
         -webkit-mask-image:linear-gradient(180deg,#000 30%,transparent 100%);
       }
+      :is(.window > .topbar, .window > .csx-window-body, .window > .dock){ position:relative; z-index:1; }
+      :where(.window > .dock){ border-radius:0 0 22px 22px; }
       .view{ position:relative; z-index:1; display:flex; flex-direction:column; flex:1; min-height:0; }
       .hidden{ display:none !important; }
 
@@ -488,7 +494,7 @@
 
       /* ---------- sheet ---------- */
       .overlay{
-        position:fixed; inset:0; z-index:60; background:rgba(10,20,35,.42);
+        position:fixed; inset:0; z-index:3000; background:rgba(10,20,35,.42);
         display:flex; align-items:center; justify-content:center; padding:14px;
         backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
       }
@@ -503,7 +509,9 @@
         background:linear-gradient(90deg, rgba(91,207,250,.16), rgba(245,171,185,.16));
         border-bottom:1px solid var(--hair2);
       }
-      .sheet-head h3{ margin:0; font-size:.95rem; font-weight:640; flex:1; min-width:0; }
+      .sheet-head .sheet-sub{ flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .sheet-head .badge, .sheet-head button{ flex:none; }
+      .sheet-head h3{ margin:0; font-size:.95rem; font-weight:640; flex:0 1 auto; min-width:min-content; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:52%; }
       .sheet-body{ padding:16px 18px; overflow-y:auto; font-size:.85rem; line-height:1.6; }
       .sheet-foot{
         display:flex; align-items:center; gap:8px; padding:12px 18px;
