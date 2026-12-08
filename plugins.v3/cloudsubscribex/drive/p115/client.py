@@ -258,15 +258,6 @@ class P115ClientManager(P115AuthMixin):
             kwargs["app"] = "ios"
         return kwargs
 
-    @staticmethod
-
-    @staticmethod
-
-
-    @staticmethod
-
-
-
     def get_cache_stats(self) -> Dict[str, Any]:
         """返回各类115缓存的实时占用，不触发远端请求。"""
         with self._share_cache_lock:
