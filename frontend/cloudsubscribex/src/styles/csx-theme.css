@@ -330,14 +330,30 @@
   width: min(1280px, calc(100vw - 24px));
   min-width: 100%;
   max-width: 100%;
-  height: 85vh;
-  height: 85dvh;
+  /* 3.9.15：宿主挂载撑满挂载根（AppPage/AppPageDashboard 的
+     calc(100dvh-64px/48px)），顶栏贴顶、Dock 贴底、中间滚动；85vh
+     只是原型演示尺寸，宿主里会留 ~15% 死区、Dock 浮在视口底上方
+     （Howard 2026-12-08 截图反馈）。≤700px 媒体查询仍改回自然
+     高度走文档滚动，本规则不动手机。 */
+  height: 100%;
   min-height: 100%;
   max-height: 100%;
   padding: 10px;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+}
+
+/* 3.9.15：CsxWindow 用的原型 .window 也是 85vh，宿主挂载时同样
+   撑满挂载根（只限桌面 >700px；≤700px 走原型自己的 100dvh +
+   文档滚动，不动）。AppPage 与 AppPageDashboard 两个挂载根都有
+   确定高度（calc(100dvh-64px/48px)），height:100% 有据可依。 */
+@media (min-width: 701px) {
+  .app-page-root .window,
+  .app-page-dashboard-root .window {
+    height: 100%;
+    max-height: 100%;
+  }
 }
 
 .csx-window {
