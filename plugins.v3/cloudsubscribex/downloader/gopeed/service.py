@@ -998,11 +998,16 @@ class GopeedDownloadService:
     ) -> Dict[str, Any]:
         """多分享拆包选集下载：resolve 各分享 → 选集 → 逐文件下载 → 改名。
 
-        返回 ``{"landed": [...], "unrecognized": [...], "specials": [...]}``：
+        返回 ``{"landed": [...], "unrecognized": [...], "specials": [...],
+        "media_type": "tv" | "movie"}``：
         ``landed`` 是校验后、改名后的本机路径（标准名；取不到媒体信息
         或算不出标准名时回落原名，MP 整理再认）；
         ``unrecognized`` / ``specials`` 是拆包未选中的清单（只含名称 /
         分享 / 原因，不含直链，调用方人工处理）。
+        ``media_type`` 是整批媒体类型（选中有季/集按剧，否则按电影，
+        与改名取 TMDB 信息同款口径）：调用方把它传给 MP 整理链，
+        ``trigger_mp_organize`` 拼最小 MediaInfo 必须有 media_type，
+        否则目标目录解析不到（no_target_dir）。
         """
         urls: List[str] = []
         seen = set()
@@ -1036,6 +1041,15 @@ class GopeedDownloadService:
             shares.append(entry)
         unpacked = unpack_shares(shares, tmdbid=tmdbid)
         grouped = group_selected_by_share(unpacked)
+        # 整批媒体类型：选中有季/集按剧，否则按电影（与改名取 TMDB
+        # 信息同款口径）；返回给调用方作 MP 整理的 media_type。
+        media_type = (
+            "tv"
+            if any(
+                item.season or item.episode for item in unpacked.selected
+            )
+            else "movie"
+        )
         # 第 4 步改名：媒体信息只取一次（选中有季/集按剧取，否则按电影取）；
         # 取不到就原名落盘，MP 整理再认。
         mediainfo = None
@@ -1044,15 +1058,8 @@ class GopeedDownloadService:
         except (TypeError, ValueError):
             tmdb_key = 0
         if tmdb_key > 0:
-            hint = (
-                "tv"
-                if any(
-                    item.season or item.episode for item in unpacked.selected
-                )
-                else "movie"
-            )
             try:
-                mediainfo = self._mediainfo_resolver(tmdb_key, hint)
+                mediainfo = self._mediainfo_resolver(tmdb_key, media_type)
             except Exception as error:  # noqa: BLE001 - 取不到媒体信息就原名落盘
                 logger.debug(
                     f"Gopeed 改名：取 TMDB 信息失败（tmdbid={tmdb_key}）：{error}",
@@ -1163,6 +1170,7 @@ class GopeedDownloadService:
         landed = [path for path in ordered if path]
         return {
             "landed": landed,
+            "media_type": media_type,
             "unrecognized": [
                 {
                     "name": item.name,

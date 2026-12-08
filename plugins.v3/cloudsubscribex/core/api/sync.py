@@ -1184,6 +1184,7 @@ class SyncApi(OwnerDelegator):
                 "landed": [], "organized": [],
                 "unrecognized": [], "specials": [],
             }
+            batch_media_type = None
             try:
                 result = downloader.download_shares(
                     list(share_urls), tmdbid=tmdbid or None,
@@ -1201,8 +1202,10 @@ class SyncApi(OwnerDelegator):
                     result.get("unrecognized") or []
                 )
                 outcome["specials"] = list(result.get("specials") or [])
+                batch_media_type = result.get("media_type")
             outcome["organized"] = self._organize_quark_shares(
                 plugin, outcome["landed"], tmdbid,
+                media_type=batch_media_type,
             )
             holder["outcome"] = outcome
             holder["done"].set()
@@ -1273,13 +1276,20 @@ class SyncApi(OwnerDelegator):
         }
 
     def _organize_quark_shares(
-            self, plugin: Any, landed: List[str], tmdbid: int
+            self, plugin: Any, landed: List[str], tmdbid: int,
+            media_type: Any = None,
     ) -> List[Dict[str, Any]]:
         """把 download_shares 的落盘路径逐个交给现有 MP 整理链。
 
         复用 ``trigger_mp_organize``（与 ``_transfer_file_impl`` 的
         download_only 交接同款）；``already_in_library`` 按其约定当
         成功处理。整理触发不可用时记 skipped，文件留在下载目录。
+
+        媒体身份：``media_type`` 优先用 download_shares 带回的整批
+        判定（选集口径，与改名取 TMDB 信息同款）；没带回时按落盘
+        文件名解析季集——有集号按剧、无集号按电影。``_build_minimal_
+        mediainfo`` 必须有 media_type 才能拼出有效 MediaInfo，只传
+        tmdb_id 会走到 no_target_dir（2026-12-08 复审阻断）。
         """
         handler = getattr(plugin, "_sync_handler", None)
         mp_organize = getattr(handler, "mp_organize", None) if handler else None
@@ -1305,7 +1315,14 @@ class SyncApi(OwnerDelegator):
                     "error": "MP 整理触发不可用：文件留在下载目录，请手动整理",
                 })
                 continue
-            media = {"tmdb_id": tmdbid} if tmdbid else None
+            mtype, season = self._quark_share_media_type(
+                name, media_type
+            )
+            media: Dict[str, Any] = {"media_type": mtype}
+            if tmdbid:
+                media["tmdb_id"] = tmdbid
+            if mtype == "tv" and season is not None:
+                media["season"] = season
             try:
                 accepted, info = trigger(parent, name, media=media)
             except Exception as error:  # noqa: BLE001 - 单文件整理失败不拦其余
@@ -1322,6 +1339,63 @@ class SyncApi(OwnerDelegator):
                 "message": str(info.get("message") or ""),
             })
         return organized
+
+    def _quark_share_media_type(
+            self, file_name: Any, batch_media_type: Any = None
+    ) -> tuple:
+        """定一个落盘文件的媒体类型与季号。
+
+        整批判定（download_shares 带回）优先；没有时按文件名解析
+        季集：有集号是剧（带季号），无集号是电影。类型总能定出来——
+        没类型整理一定走 no_target_dir，宁可按电影兜底也不传空。
+        """
+        batch = str(batch_media_type or "").strip().lower()
+        if batch in ("tv", "电视剧", "电视剧集"):
+            batch_type = "tv"
+        elif batch in ("movie", "电影"):
+            batch_type = "movie"
+        else:
+            batch_type = None
+        season, episodes = self._parse_landed_season_episodes(file_name)
+        if batch_type is not None:
+            return batch_type, season if batch_type == "tv" else None
+        if episodes:
+            return "tv", season
+        return "movie", None
+
+    def _parse_landed_season_episodes(
+            self, file_name: Any
+    ) -> tuple:
+        """解析落盘文件名的季集（与 mp_organize._parse_file_season_
+        episodes 同款注入：domain 唯一入口 + 宿主 MetaInfo + 单文件
+        兜底；任一环节不可用就退回空结果，不抛错）。"""
+        try:
+            from ...domain.episode_parse import parse_season_episode
+        except Exception:
+            return None, []
+        try:
+            from app.core.metainfo import MetaInfo
+
+            meta_factory = lambda value, words: MetaInfo(  # noqa: E731
+                value, custom_words=words
+            )
+        except Exception:
+            meta_factory = None
+        try:
+            from ...utils.share_recognize import episode_from_name
+
+            episode_fallback = episode_from_name
+        except Exception:
+            episode_fallback = None
+        try:
+            stem = PurePosixPath(str(file_name or "")).stem
+            return parse_season_episode(
+                stem,
+                meta_factory=meta_factory,
+                episode_fallback=episode_fallback,
+            )
+        except Exception:
+            return None, []
 
     def _notify_quark_shares(
             self,

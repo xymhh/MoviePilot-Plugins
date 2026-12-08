@@ -8,6 +8,7 @@ TransferService / Gopeed 服务 / MP 整理全是替身，不碰真机、不碰 
 """
 
 import os
+import re
 import sys
 import time
 import unittest
@@ -21,6 +22,7 @@ from plugin_env import (  # noqa: E402
     load_module,
     register_mock,
     register_module,
+    set_media_type,
 )
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -76,19 +78,72 @@ sync_module = load_module(
     "plugins.v3/cloudsubscribex/core/api/sync.py",
 )
 
+
+class FakeMetaInfo:
+    """MetaInfo 桩：只认 SxxExx 与中文第 N 集（与
+    test_effective_mediainfo_1_15_0.py 同款口径）。
+
+    整理按文件名定类型时走它；生产用宿主真 MetaInfo。
+    """
+
+    def __init__(self, name, custom_words=None):
+        text = str(name or "")
+        match = re.search(r"[Ss](\d+)[Ee](\d+)", text)
+        if match:
+            self.begin_season = int(match.group(1))
+            self.begin_episode = int(match.group(2))
+            self.episode_list = [self.begin_episode]
+            return
+        cn_match = re.search(r"第\s*(\d{1,4})\s*[集话話]", text)
+        self.begin_season = None
+        self.begin_episode = (
+            int(cn_match.group(1)) if cn_match else None
+        )
+        self.episode_list = (
+            [self.begin_episode] if self.begin_episode else []
+        )
+
+
+class FakeMediaInfo:
+    """MediaInfo 桩：只存 kwargs（与
+    test_effective_mediainfo_1_15_0.py 同款）。"""
+
+    def __init__(self, **kwargs):
+        self.title = None
+        self.type = None
+        self.tmdb_id = None
+        self.year = None
+        self.season = None
+        self.category = ""
+        self.__dict__.update(kwargs)
+
+
+register_module("app.core.context", MediaInfo=FakeMediaInfo)
+
+# 真实 media_resolve：整理传的 media 字典必须经它拼出有效
+# MediaInfo，否则 no_target_dir。
+media_resolve_module = load_module(
+    "cloudsubscribex.library.media_resolve",
+    "plugins.v3/cloudsubscribex/library/media_resolve.py",
+)
+
 SHARE_4K = "https://pan.quark.cn/s/aaaa"
 SHARE_1080P = "https://pan.quark.cn/s/bbbb"
 
 
 class _FakeGopeedService:
-    """Gopeed 服务替身：download_shares 按剧本回落盘路径或抛错。"""
+    """Gopeed 服务替身：download_shares 按剧本回落盘路径或抛错。
+
+    ``media_type`` 设定时按真服务那样带回整批媒体类型。
+    """
 
     def __init__(self, landed=None, unrecognized=None, specials=None,
-                 error=None):
+                 error=None, media_type=None):
         self.landed = list(landed or [])
         self.unrecognized = list(unrecognized or [])
         self.specials = list(specials or [])
         self.error = error
+        self.media_type = media_type
         self.calls = []
 
     def download_shares(self, share_urls, tmdbid=None, **kwargs):
@@ -97,11 +152,14 @@ class _FakeGopeedService:
         })
         if self.error is not None:
             raise self.error
-        return {
+        result = {
             "landed": list(self.landed),
             "unrecognized": list(self.unrecognized),
             "specials": list(self.specials),
         }
+        if self.media_type is not None:
+            result["media_type"] = self.media_type
+        return result
 
 
 class _FakeBuiltinDownloader:
@@ -140,6 +198,10 @@ class _FakeTransferService:
 class QuarkSharesEndpointTests(unittest.TestCase):
     def setUp(self):
         _CACHE.clear()
+        # 整理按文件名定类型时惰性 import MetaInfo：这里换成
+        # FakeMetaInfo，否则 AutoMock 的 MetaInfo 会把所有名字都
+        # 认成一集（MagicMock 的 begin_episode 恒真）。
+        register_module("app.core.metainfo", MetaInfo=FakeMetaInfo)
         self.gopeed = _FakeGopeedService(landed=[
             "/downloads/测试剧 S01E01.mkv",
             "/downloads/测试剧 S01E02.mkv",
@@ -204,10 +266,13 @@ class QuarkSharesEndpointTests(unittest.TestCase):
         self.assertEqual(self.gopeed.calls[0]["tmdbid"], 123)
         # 落盘路径逐个交 trigger_mp_organize（父目录 + 文件名 + 媒体身份）。
         self.assertEqual(len(self.mp_organize.calls), 2)
+        # 媒体身份必须带 media_type 与季号：只传 tmdb_id 会在
+        # _build_minimal_mediainfo 里拼不出有效 MediaInfo，走
+        # no_target_dir（2026-12-08 复审阻断）。
         self.assertEqual(self.mp_organize.calls[0], {
             "save_dir": "/downloads",
             "file_name": "测试剧 S01E01.mkv",
-            "media": {"tmdb_id": 123},
+            "media": {"tmdb_id": 123, "media_type": "tv", "season": 1},
         })
         self.assertEqual(
             [row["status"] for row in data["organized"]],
@@ -215,6 +280,63 @@ class QuarkSharesEndpointTests(unittest.TestCase):
         )
         self.assertEqual(len(self.notifications), 1)
         self.assertIn("下载完成", self.notifications[0]["title"])
+
+    def test_organize_media_dict_resolves_to_effective_mediainfo(self):
+        """整理传的 media 字典必须经真实 _build_minimal_mediainfo
+        拼出有效 MediaInfo——这正是 no_target_dir 的根因。"""
+        MediaType = set_media_type()
+        result = self._call(
+            share_urls=[SHARE_4K, SHARE_1080P], tmdbid=123, wait=True,
+        )
+        self.assertTrue(result["success"], result)
+        self.assertEqual(len(self.mp_organize.calls), 2)
+        for call in self.mp_organize.calls:
+            effective = media_resolve_module._build_minimal_mediainfo(
+                call["media"]
+            )
+            self.assertIsNotNone(effective, call["media"])
+            self.assertEqual(effective.type, MediaType.TV)
+            self.assertEqual(effective.tmdb_id, 123)
+            self.assertEqual(effective.season, 1)
+        # 对照：旧形状（只有 tmdb_id）拼不出有效 MediaInfo。
+        self.assertIsNone(
+            media_resolve_module._build_minimal_mediainfo(
+                {"tmdb_id": 123}
+            )
+        )
+
+    def test_movie_fallback_without_tmdbid(self):
+        """没给 tmdbid 时按文件名定类型：电影名无集号按电影，
+        media 里没有 tmdb_id，但 media_type 必须有。"""
+        self.gopeed = _FakeGopeedService(landed=[
+            "/downloads/测试电影 2024.mkv",
+        ])
+        self.plugin._transfer_service = _FakeTransferService(self.gopeed)
+        MediaType = set_media_type()
+        result = self._call(share_urls=[SHARE_4K], wait=True)
+        self.assertTrue(result["success"], result)
+        self.assertEqual(len(self.mp_organize.calls), 1)
+        self.assertEqual(self.mp_organize.calls[0]["media"], {
+            "media_type": "movie",
+        })
+        effective = media_resolve_module._build_minimal_mediainfo(
+            self.mp_organize.calls[0]["media"]
+        )
+        self.assertIsNotNone(effective)
+        self.assertEqual(effective.type, MediaType.MOVIE)
+
+    def test_batch_media_type_wins_over_filename(self):
+        """download_shares 带回 media_type 时以它为准，文件名
+        解析不出集号也不影响。"""
+        self.gopeed = _FakeGopeedService(
+            landed=["/downloads/未命名视频.mkv"], media_type="tv",
+        )
+        self.plugin._transfer_service = _FakeTransferService(self.gopeed)
+        result = self._call(share_urls=[SHARE_4K], tmdbid=123, wait=True)
+        self.assertTrue(result["success"], result)
+        self.assertEqual(self.mp_organize.calls[0]["media"], {
+            "tmdb_id": 123, "media_type": "tv",
+        })
 
     def test_no_wait_returns_started_and_organizes_in_background(self):
         result = self._call(share_urls=[SHARE_4K])
