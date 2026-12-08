@@ -121,11 +121,32 @@ class MpOrganizeMixin(OwnerDelegator):
 
         唯一入口 ``parse_season_episode`` 不可导入时（精简测试环境）
         退回 MetaInfo 直解析；生产环境一定走唯一入口。
+        P5-2：唯一入口已搬到 domain，MetaInfo 与单文件兜底改为调用方
+        显式注入（domain 版不再默认拉取）。
         """
         try:
-            from ..core.episode_parse import parse_season_episode
+            from ..domain.episode_parse import parse_season_episode
 
-            return parse_season_episode(stem, season=season)
+            try:
+                from app.core.metainfo import MetaInfo
+
+                meta_factory = lambda value, words: MetaInfo(  # noqa: E731
+                    value, custom_words=words
+                )
+            except Exception:
+                meta_factory = None
+            try:
+                from ..utils.share_recognize import episode_from_name
+
+                episode_fallback = episode_from_name
+            except Exception:
+                episode_fallback = None
+            return parse_season_episode(
+                stem,
+                season=season,
+                meta_factory=meta_factory,
+                episode_fallback=episode_fallback,
+            )
         except Exception as error:  # noqa: BLE001 - 唯一入口不可用时退回 MetaInfo 直解析
             logger.debug(f"季集解析唯一入口不可用，退回 MetaInfo：{error}", exc_info=True)
         try:

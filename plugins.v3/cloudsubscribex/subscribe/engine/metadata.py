@@ -14,7 +14,8 @@ from app.schemas.types import MediaType
 
 from .utils import normalize_season
 from ...domain.delegation import OwnerDelegator
-from ...core.episode_parse import parse_season_episode
+from ...domain.episode_parse import parse_season_episode
+from ...utils.share_recognize import episode_from_name
 from ...core.media import (
     apply_media_identity,
     legacy_media_ids,
@@ -148,8 +149,12 @@ class SyncMetadataService(OwnerDelegator):
         )
         expected_year = str(getattr(subscribe, "year", "") or "").strip()
         # 订阅名里是否自带季标记（如“XX 第二季”/“XX S02”）：季集解析唯一入口。
+        # P5-2：MetaInfo 与单文件兜底改为调用方显式注入（domain 版解析函数
+        # 不再默认拉取宿主/ utils 依赖）。
         subscribe_season, _ = parse_season_episode(
-            str(getattr(subscribe, "name", "") or "")
+            str(getattr(subscribe, "name", "") or ""),
+            meta_factory=lambda stem, words: MetaInfo(stem, custom_words=words),
+            episode_fallback=episode_from_name,
         )
         season_specific_tv = (
                 media_type == MediaType.TV

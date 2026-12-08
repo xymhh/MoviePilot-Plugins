@@ -12,7 +12,7 @@
 
 from typing import Any, Dict, Iterable, Mapping, Tuple
 
-from .error_text import describe_upload_error
+from ..domain.error_text import describe_upload_error
 
 #: 分享链接失效 / 已取消 / 已删除 / 提取码错误。
 KIND_SHARE_INVALID = "share_invalid"

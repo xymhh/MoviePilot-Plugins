@@ -34,7 +34,7 @@ from ..core.config import (
     DRIVER_429_AND_RATE_LIMIT_DEFAULTS,
     UIConfig,
 )
-from ..core.config_normalize import normalize_plugin_config
+from ..domain.config_normalize import normalize_plugin_config
 from ..notify.templates import DEFAULT_TEMPLATES
 
 

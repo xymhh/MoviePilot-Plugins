@@ -14,7 +14,7 @@ from app.schemas.types import NotificationType
 from .media_server import MediaServerNotifier, MediaServerResolver
 from ...core import OwnerDelegator  # P5-1 回退：OwnerDelegator 留在 core（测试加载器在 core 包上装了宽容版；
 # 改指 domain.delegation 会让相关测试递归爆栈/委托取不到 None，见提交说明）。
-from ...core.bypass_guard import bypass_guard
+from ...domain.bypass_guard import bypass_guard
 
 
 class MediaRefreshMixin(OwnerDelegator):

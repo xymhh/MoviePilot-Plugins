@@ -14,11 +14,21 @@ from plugin_env import ensure_package, load_module
 
 ensure_package("cloudsubscribex")
 ensure_package("cloudsubscribex.core")
+ensure_package("cloudsubscribex.domain")
 ensure_package("cloudsubscribex.search")
 share_link = load_module(
     "cloudsubscribex.core.share_link",
     "plugins.v3/cloudsubscribex/core/share_link.py",
 )
+# P5-2：实现已搬到 domain.share_link；SHORT_LINK_HOSTS 是实现模块的
+# 模块级全局，测试改值须落在 domain 模块上（只改 core 壳的属性，
+# domain 里的函数读不到）。_cache 与 _cache_lock 是同一份对象，
+# 经 core 壳清缓存仍生效。注意不能再 load_module 一遍 domain 模块——
+# 那会造出第二个模块对象，壳里函数的全局仍指向第一个；直接取壳导入时
+# 已在 sys.modules 里的那一份。
+import sys as _sys
+
+domain_share_link = _sys.modules["cloudsubscribex.domain.share_link"]
 search_types = load_module(
     "cloudsubscribex.search_core.types",
     "plugins.v3/cloudsubscribex/search_core/types.py",
@@ -73,11 +83,11 @@ class ShareLinkTests(unittest.TestCase):
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
         cls.port = cls.server.server_address[1]
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
-        cls._hosts = share_link.SHORT_LINK_HOSTS
+        cls._hosts = domain_share_link.SHORT_LINK_HOSTS
 
     @classmethod
     def tearDownClass(cls) -> None:
-        share_link.SHORT_LINK_HOSTS = cls._hosts
+        domain_share_link.SHORT_LINK_HOSTS = cls._hosts
         cls.server.shutdown()
         cls.server.server_close()
 
@@ -86,7 +96,7 @@ class ShareLinkTests(unittest.TestCase):
         STATE.target = f"http://localhost:{self.port}/s/5eef7f324c9d"
         STATE.status = 302
         STATE.fail = False
-        share_link.SHORT_LINK_HOSTS = frozenset({"qoark.cn", "127.0.0.1"})
+        domain_share_link.SHORT_LINK_HOSTS = frozenset({"qoark.cn", "127.0.0.1"})
         share_link._cache.clear()
         self.base = f"http://127.0.0.1:{self.port}"
 

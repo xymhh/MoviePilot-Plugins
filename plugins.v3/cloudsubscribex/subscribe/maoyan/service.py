@@ -3,7 +3,7 @@ import re
 from datetime import date, timedelta
 from typing import Any, Iterator
 
-from ...core.subscribe import MediaCandidate
+from ...domain.subscribe import MediaCandidate
 
 
 class MaoyanService:

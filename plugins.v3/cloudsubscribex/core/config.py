@@ -13,7 +13,7 @@ except ImportError:
 from app.log import logger
 from app.schemas.types import MediaType
 
-from .config_normalize import (
+from ..domain.config_normalize import (
     clamp_auto_subscribe_dates,
     clamp_organize_schedule_interval_hours,
 )

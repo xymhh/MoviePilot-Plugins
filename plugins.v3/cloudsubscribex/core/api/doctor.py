@@ -12,7 +12,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from app.log import logger
 
 from ..delegation import OwnerDelegator
-from ..bypass_guard import bypass_guard
+from ...domain.bypass_guard import bypass_guard
 from ...utils.cache import cache_stats
 
 #: 转存历史超过这么多小时没有成功记录 → 黄灯

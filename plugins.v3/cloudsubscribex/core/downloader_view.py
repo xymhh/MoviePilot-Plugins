@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Union
 from urllib.parse import quote
 
-from .episode_parse import EPISODE_TAG_PATTERN, parse_episodes_from_names
+from ..domain.episode_parse import EPISODE_TAG_PATTERN, parse_episodes_from_names
 
 # 下载管理页的标签名与下载器配置里的 type（插件类名）。
 DOWNLOADER_NAME = "网盘订阅助手"

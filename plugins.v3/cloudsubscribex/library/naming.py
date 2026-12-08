@@ -44,7 +44,7 @@ except Exception:
 
 from ..core import CloudFile
 from ..domain.delegation import OwnerDelegator
-from ..core.episode_parse import parse_season_episode
+from ..domain.episode_parse import parse_season_episode
 from ..domain.media import media_identity
 from ..utils import FileMatcher, MediaFileParser
 from ..utils.share_recognize import episode_from_name, rescue_tail_episodes_from_names
@@ -547,11 +547,16 @@ class SyncNamingService(OwnerDelegator):
 
         for file_name in file_names:
             # 季集解析唯一入口：MetaInfo 口径 + 单文件兜底（见
-            # core/episode_parse.parse_season_episode）。
+            # domain/episode_parse.parse_season_episode；P5-2 起 MetaInfo
+            # 与单文件兜底改为调用方显式注入，不再由解析函数默认拉取）。
             file_season, episodes = parse_season_episode(
                 Path(str(file_name)).stem,
                 custom_words_list,
                 season=season,
+                meta_factory=lambda stem, words: MetaInfo(
+                    stem, custom_words=words
+                ),
+                episode_fallback=episode_from_name,
             )
             if file_season != season:
                 continue

@@ -80,14 +80,14 @@ from .core.api.share_cleanup import ShareCleanupApi
 from .emby.redirect import RedirectApi
 from .checkin.service import CheckinService
 from .tg.channels import ChannelStore
-from .core.config_normalize import (
+from .domain.config_normalize import (
     clamp_organize_schedule_interval_hours as clamp_organize_schedule_interval_hours,
     normalize_plugin_config as normalize_plugin_config,
 )
 from .core.scheduler import SchedulerRegistry
 from .core.hook import MessageRoutingHook, PluginEventHandler, SubscriptionSearchHook
 from .core.legacy_migration import LegacyIdMigrator
-from .core.media_scope import configure_media_path_ignores as configure_media_path_ignores
+from .domain.media_scope import configure_media_path_ignores as configure_media_path_ignores
 from .core.services import (
     SubscriptionControlService,
     CacheWatchService,

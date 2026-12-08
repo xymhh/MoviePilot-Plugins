@@ -7,9 +7,9 @@ from typing import Iterator
 
 from .client import NetflixClient
 from .service import NetflixService
-from ...core.subscribe import MediaCandidate, SubscribeContext, SubscribeProvider
-from ...core.subscribe.provider import ranking_scan_limit
-from ...core.subscribe.registry import register
+from ...domain.subscribe import MediaCandidate, SubscribeContext, SubscribeProvider
+from ...domain.subscribe.provider import ranking_scan_limit
+from ...domain.subscribe.registry import register
 
 GLOBAL_CATEGORIES = (
     "Films (English)", "Films (Non-English)", "TV (English)", "TV (Non-English)"

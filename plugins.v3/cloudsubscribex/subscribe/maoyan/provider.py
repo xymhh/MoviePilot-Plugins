@@ -3,9 +3,9 @@ from typing import Iterator
 
 from .client import MaoyanClient
 from .service import MaoyanService
-from ...core.subscribe import MediaCandidate, SubscribeContext, SubscribeProvider
-from ...core.subscribe.provider import ranking_scan_limit
-from ...core.subscribe.registry import register
+from ...domain.subscribe import MediaCandidate, SubscribeContext, SubscribeProvider
+from ...domain.subscribe.provider import ranking_scan_limit
+from ...domain.subscribe.registry import register
 
 @register
 class MaoyanSubscribeProvider(SubscribeProvider):

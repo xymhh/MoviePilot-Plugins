@@ -28,8 +28,8 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from app.log import logger
 
 from ..search_core.types import TYPE_HOSTS
-from ..core.tg_match import match_item, parse_message_episode_scope
-from ..core.tg_quality import normalize_quality_preferences, parse_quality
+from ..domain.tg_match import match_item, parse_message_episode_scope
+from ..domain.tg_quality import normalize_quality_preferences, parse_quality
 
 try:  # Telethon 是可选的：未安装时插件其余功能照常工作
     from telethon import TelegramClient

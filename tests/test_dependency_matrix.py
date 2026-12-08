@@ -32,6 +32,11 @@ PLUGIN = ROOT / "plugins.v3" / "cloudsubscribex"
 # 更新本文档与 docs/plan 里的 P2 架构文档，再改这张表。
 # P5-1（单行 domain 壳 retarget）：utils→search_core 消失，新增 4 条 →domain
 # 边（checkin/drive/emby/utils），白名单现为 84 条（与实测一致）。
+# P5-2（纯标准库 core 助手搬 domain）：新增 5 条 →domain 边
+# （__root__/bootstrap/downloader/tg/transfer_engine），白名单现为 89 条
+# （与实测一致）；subscribe→core 36 文件 → 23 文件，library→core
+# 5 文件 → 4 文件，SCC 仍 13 包。media_scope 只搬了纯函数部分，
+# 宿主 DB 部分（season_episodes_in_scope/movie_in_scope）仍在 core。
 # transfer_engine 的 OwnerDelegator 未改指（见 transfer_ops.py 注释）：
 # 测试加载器在 core 包上装了自己的宽容版 OwnerDelegator，改指 domain 会
 # 让 test_transfer_started_notification_1_25_0 递归爆栈，故留待后步处理。
@@ -40,6 +45,7 @@ ALLOWED_EDGES = {
     ("__root__", "bootstrap"),
     ("__root__", "checkin"),
     ("__root__", "core"),
+    ("__root__", "domain"),
     ("__root__", "driver"),
     ("__root__", "emby"),
     ("__root__", "handlers"),
@@ -52,6 +58,7 @@ ALLOWED_EDGES = {
     ("__root__", "version"),
     ("bootstrap", "checkin"),
     ("bootstrap", "core"),
+    ("bootstrap", "domain"),
     ("bootstrap", "downloader"),
     ("bootstrap", "driver"),
     ("bootstrap", "emby"),
@@ -80,6 +87,7 @@ ALLOWED_EDGES = {
     ("core", "utils"),
     ("core", "version"),
     ("downloader", "core"),
+    ("downloader", "domain"),
     ("drive", "core"),
     ("drive", "domain"),
     ("drive", "downloader"),
@@ -114,8 +122,10 @@ ALLOWED_EDGES = {
     ("subscribe", "transfer_engine"),
     ("subscribe", "utils"),
     ("tg", "core"),
+    ("tg", "domain"),
     ("tg", "search_core"),
     ("transfer_engine", "core"),
+    ("transfer_engine", "domain"),
     ("transfer_engine", "downloader"),
     ("transfer_engine", "drive"),
     ("transfer_engine", "library"),

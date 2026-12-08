@@ -12,9 +12,10 @@ from app.log import logger
 from app.schemas import MediaInfo
 
 from ...domain.delegation import OwnerDelegator
-from ...core.episode_parse import parse_season_episode
+from ...domain.episode_parse import parse_season_episode
 from ...utils.cache import normalize_platform_cache_key
 from ...utils.file_parser import MediaFileParser
+from ...utils.share_recognize import episode_from_name
 from .upgrade_decision import UpgradeDecisionPolicy, decide_upgrade
 
 
@@ -145,12 +146,14 @@ class EpisodeDedupService(OwnerDelegator):
         for item in files:
             name = str(item.get("file_name") or "")
             # 季集解析唯一入口：MetaInfo 口径 + 单文件兜底（见
-            # core/episode_parse.parse_season_episode）。
+            # domain/episode_parse.parse_season_episode；P5-2 起 MetaInfo
+            # 与单文件兜底改为调用方显式注入，不再由解析函数默认拉取）。
             file_season, episodes = parse_season_episode(
                 Path(name).stem,
                 custom_words,
                 season=season,
                 meta_factory=self._dedup_meta_info,
+                episode_fallback=episode_from_name,
             )
             if file_season != season:
                 continue

@@ -53,13 +53,13 @@ from plugin_env import (  # noqa: E402
 import plugin_env  # noqa: E402
 
 # Lite 模式三串：源码里一个都不能剩。唯一例外是
-# core/config_normalize.py 里的废弃键登记（阶段 D 集成收尾所加）：
+# domain/config_normalize.py 里的废弃键登记（阶段 D 集成收尾所加）：
 # 旧用户配置里残留的 cs_lite_mode 要在 normalize 里静默丢弃，否则会
 # 走白名单循环记一条忽略警告。该登记不是 Lite 模式行为，只是一行
 # 迁移墓碑，因此零残留断言把它排除在外。
 LITE_STRINGS = ("cs_lite_mode", "_cs_lite_mode", "_apply_lite_mode")
 LITE_TOMBSTONE_ALLOWLIST = {
-    ("plugins.v3/cloudsubscribex/core/config_normalize.py", "cs_lite_mode"),
+    ("plugins.v3/cloudsubscribex/domain/config_normalize.py", "cs_lite_mode"),
 }
 
 # 原来被 _apply_lite_mode 压掉的 11 个标志（去掉 _ 前缀即配置键）与它们

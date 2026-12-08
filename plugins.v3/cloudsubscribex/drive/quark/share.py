@@ -12,7 +12,7 @@ from app.log import logger
 from .files import cloud_file, list_data
 from ..common import safe_int
 from ...core.cloud import ShareLinkStatus
-from ...core.share_link import canonicalize_share_url
+from ...domain.share_link import canonicalize_share_url
 from ...utils.cache import create_platform_ttl_cache
 
 

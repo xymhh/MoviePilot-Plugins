@@ -76,7 +76,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from app.log import logger
 
 from ...domain.delegation import OwnerDelegator
-from ...core.episode_parse import (
+from ...domain.episode_parse import (
     CN_EPISODE_PATTERN,
     EPISODE_TAG_PATTERN,
     parse_season_episode,
@@ -173,12 +173,31 @@ def strm_group_key(
 ) -> Optional[Tuple[str, str, Optional[int], Optional[int]]]:
     """算一份 .strm 的分组键（父目录、去标签剧名、季、集）。
 
-    集号解析复用 ``core/episode_parse.parse_season_episode``（唯一入口）；
+    集号解析复用 ``domain/episode_parse.parse_season_episode``（唯一入口）；
     父目录季号只作缺省（文件名无季号时兜底）。电影无集号，键的季、集
     均为 None，按整主干标题分组。解析不出剧名或集号不定（多集）时
     返回 None，调用方跳过该文件（宁可漏报，不可错并）。
     ``meta_factory`` / ``episode_fallback`` 只为单测打桩，生产不传。
+    生产不传时按旧默认补齐：懒加载宿主 MetaInfo 与
+    ``utils.share_recognize.episode_from_name`` 单文件兜底（P5-2 起
+    domain 版解析函数不再默认拉取，默认解析收进本函数）。
     """
+    if meta_factory is None:
+        try:
+            from app.core.metainfo import MetaInfo
+
+            meta_factory = lambda value, words: MetaInfo(  # noqa: E731
+                value, custom_words=words
+            )
+        except Exception:
+            meta_factory = None
+    if episode_fallback is None:
+        try:
+            from ...utils.share_recognize import episode_from_name
+
+            episode_fallback = episode_from_name
+        except Exception:
+            episode_fallback = None
     path = Path(str(strm_path or ""))
     if not path.name:
         return None

@@ -8,7 +8,7 @@
 ``upload.UploadService`` 接管。
 
 本模块只依赖标准库 + ``requests`` + 插件内 ``core.aria2`` /
-``core.bypass_guard`` / ``core.cloud``，不依赖任何业务模块。
+``domain.bypass_guard`` / ``core.cloud``，不依赖任何业务模块。
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from requests.adapters import HTTPAdapter
 from app.log import logger
 
 from ..core.aria2 import Aria2FileDownloadService, aria2_settings
-from ..core.bypass_guard import bypass_guard
+from ..domain.bypass_guard import bypass_guard
 from ..core.cloud import CloudFile
 
 __all__ = ["HttpFileDownloadService", "file_checksum"]

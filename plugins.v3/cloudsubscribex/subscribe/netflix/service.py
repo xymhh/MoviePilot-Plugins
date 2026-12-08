@@ -3,7 +3,7 @@ import json
 import re
 from typing import Iterator
 
-from ...core.subscribe import MediaCandidate
+from ...domain.subscribe import MediaCandidate
 
 
 class NetflixService:

@@ -26,11 +26,11 @@ from concurrent.futures import ThreadPoolExecutor
 import pytz
 
 from ..core.config import is_plugin_config_key
-from ..core.config_normalize import (
+from ..domain.config_normalize import (
     clamp_organize_schedule_interval_hours,
     normalize_plugin_config,
 )
-from ..core.media_scope import configure_media_path_ignores
+from ..domain.media_scope import configure_media_path_ignores
 from ..notify.templates import DEFAULT_TEMPLATES
 
 class ConfigApplyMixin:

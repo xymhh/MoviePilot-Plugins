@@ -16,7 +16,7 @@ from app.log import logger
 
 from ..domain.delegation import OwnerDelegator
 from ..notify.templates import render_template, resolve_template
-from ..core.bypass_guard import bypass_guard
+from ..domain.bypass_guard import bypass_guard
 from .registry import get_checkin_definitions
 from ..domain.definitions import CheckinDefinition
 from ..domain.search import SearchCapability

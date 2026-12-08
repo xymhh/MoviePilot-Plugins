@@ -6,9 +6,9 @@ from typing import Iterator, Optional
 from app.chain.recommend import RecommendChain
 from app.log import logger
 
-from ...core.subscribe import MediaCandidate, SubscribeContext
-from ...core.subscribe.provider import RankingProvider, ranking_scan_limit
-from ...core.subscribe.registry import register
+from ...domain.subscribe import MediaCandidate, SubscribeContext
+from ...domain.subscribe.provider import RankingProvider, ranking_scan_limit
+from ...domain.subscribe.registry import register
 
 TMDB_METHODS: dict[str, tuple[str, str, str]] = {
     "trending": ("tmdb_trending", "TMDB流行趋势", "movie"),

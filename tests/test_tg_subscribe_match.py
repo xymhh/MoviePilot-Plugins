@@ -6,7 +6,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MATCHER_PATH = os.path.join(
-    ROOT, "plugins.v3", "cloudsubscribex", "core", "tg_match.py",
+    ROOT, "plugins.v3", "cloudsubscribex", "domain", "tg_match.py",
 )
 spec = importlib.util.spec_from_file_location("tg_match_under_test", MATCHER_PATH)
 matcher = importlib.util.module_from_spec(spec)

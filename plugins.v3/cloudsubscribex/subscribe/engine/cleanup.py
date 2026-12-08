@@ -11,7 +11,7 @@ from app.log import logger
 from app.schemas.types import MediaType
 
 from ...domain.delegation import OwnerDelegator
-from ...core.episode_parse import VIDEO_SUFFIXES
+from ...domain.episode_parse import VIDEO_SUFFIXES
 from ...core.media import list_subscribes_by_tmdb_id
 from ...utils.strm_deletion_suppression import suppress_deleted_strm_path
 

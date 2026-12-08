@@ -4,7 +4,7 @@ from typing import Iterator
 
 from bs4 import BeautifulSoup
 
-from ...core.subscribe import MediaCandidate
+from ...domain.subscribe import MediaCandidate
 
 
 class MikanService:

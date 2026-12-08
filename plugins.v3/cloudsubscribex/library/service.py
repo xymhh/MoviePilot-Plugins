@@ -56,7 +56,7 @@ from .plan import (
     suffix_name,
 )
 from .recognize import recognize_package
-from ..core.config_normalize import clamp_organize_schedule_interval_hours
+from ..domain.config_normalize import clamp_organize_schedule_interval_hours
 
 logger = logging.getLogger(__name__)
 

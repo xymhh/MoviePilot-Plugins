@@ -18,7 +18,7 @@ from ...core import (
     SearchCapability,
 )
 from ...core.services.skip_stats import SkipStatsCollector
-from ...core.share_link import canonicalize_share_url
+from ...domain.share_link import canonicalize_share_url
 from ...core.state import (
     STATUS_DOWNLOADING,
     STATUS_FAILED,

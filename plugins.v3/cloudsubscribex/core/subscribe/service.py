@@ -18,15 +18,15 @@ from app.db.subscribe_oper import SubscribeOper
 from app.log import logger
 from app.schemas.types import MediaType, NotificationType
 
-from .models import (
+from ...domain.subscribe.models import (
     MediaCandidate,
     MediaIdentity,
     SubscribeOutcome,
     SubscribeStatus,
     media_identity,
 )
-from .provider import SubscribeContext
-from .registry import SubscribeProviderRegistry, registry
+from ...domain.subscribe.provider import SubscribeContext
+from ...domain.subscribe.registry import SubscribeProviderRegistry, registry
 from ..config import DEFAULT_AUTO_SUBSCRIBE_USERNAME
 from ..media import (
     apply_media_identity,

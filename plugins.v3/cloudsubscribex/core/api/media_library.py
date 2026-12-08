@@ -22,7 +22,7 @@ from ...utils.deep_delete_dedupe import DeepDeleteDeduplicator
 from ...utils.deep_delete_match import media_display_name
 from ..media import media_server_tmdb_filters, tmdb_id_of
 try:
-    from ..media_scope import filter_media_rows
+    from ...domain.media_scope import filter_media_rows
 except (ImportError, AttributeError):  # 单测/精简环境没有媒体库过滤模块
     def filter_media_rows(rows):
         return list(rows)

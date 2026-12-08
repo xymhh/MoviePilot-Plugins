@@ -29,7 +29,7 @@ from ..drive.common import positive_int
 from ..domain.matching import normalize_season
 
 try:
-    from ..core.media_scope import is_ignored_media_path
+    from ..domain.media_scope import is_ignored_media_path
 except (ImportError, AttributeError):  # 单测/精简环境没有媒体库过滤模块
     def is_ignored_media_path(path):
         return False

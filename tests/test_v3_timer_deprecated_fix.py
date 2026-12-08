@@ -45,7 +45,7 @@ class TestTimerTimezone(unittest.TestCase):
 
 class TestDeprecatedConfigWarning(unittest.TestCase):
     def test_migration_map_and_warn_once(self):
-        src = (PKG / "core/config_normalize.py").read_text(encoding="utf-8")
+        src = (PKG / "domain/config_normalize.py").read_text(encoding="utf-8")
         self.assertIn("DEPRECATED_KEY_MIGRATIONS: dict[str, str | None]", src)
         self.assertIn("_WARNED_DEPRECATED_KEYS: set", src)
         self.assertIn("def _warn_deprecated_key", src)

@@ -30,7 +30,7 @@ from ..agent import (
     CloudSubscribeSyncTool,
 )
 from ..config import UIConfig
-from ..config_normalize import clamp_organize_schedule_interval_hours
+from ...domain.config_normalize import clamp_organize_schedule_interval_hours
 from ...emby.proxy import emby_proxy_status, restart_emby_proxy
 from ...telemetry import get_telemetry_status
 

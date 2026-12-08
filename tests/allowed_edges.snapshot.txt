@@ -3,6 +3,7 @@
 __root__ -> bootstrap
 __root__ -> checkin
 __root__ -> core
+__root__ -> domain
 __root__ -> driver
 __root__ -> emby
 __root__ -> handlers
@@ -15,6 +16,7 @@ __root__ -> utils
 __root__ -> version
 bootstrap -> checkin
 bootstrap -> core
+bootstrap -> domain
 bootstrap -> downloader
 bootstrap -> driver
 bootstrap -> emby
@@ -43,6 +45,7 @@ core -> tg
 core -> utils
 core -> version
 downloader -> core
+downloader -> domain
 drive -> core
 drive -> domain
 drive -> downloader
@@ -77,8 +80,10 @@ subscribe -> tg
 subscribe -> transfer_engine
 subscribe -> utils
 tg -> core
+tg -> domain
 tg -> search_core
 transfer_engine -> core
+transfer_engine -> domain
 transfer_engine -> downloader
 transfer_engine -> drive
 transfer_engine -> library

@@ -27,7 +27,7 @@ from app.log import logger
 
 from ..config import UIConfig
 from ..delegation import OwnerDelegator
-from ..error_text import sanitize_error_text
+from ...domain.error_text import sanitize_error_text
 from ...version import VERSION
 
 #: 配置快照里必须打码的键名（子串匹配，不区分大小写）。api_id 不在
