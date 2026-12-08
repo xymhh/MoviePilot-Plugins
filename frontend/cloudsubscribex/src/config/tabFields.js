@@ -67,6 +67,9 @@ const DOWNLOAD_TRANSFER_CONTROL_KEYS = [
   "cross_transfer_download_threads",
   "cross_transfer_max_concurrent",
   "cross_transfer_aria2_enabled",
+  "gopeed_enabled",
+  "gopeed_url",
+  "gopeed_token",
   "cross_transfer_aria2_connections",
   "cross_transfer_aria2_max_concurrent",
   "cross_transfer_aria2_min_split_size",
@@ -148,6 +151,9 @@ const DRIVE_BASIC_KEYS = [
 // Gopeed 第 1 步（2026-12-08）：+gopeed_enabled（转存开关只在设置弹窗，不进页签）。
 // Gopeed 地址/令牌（2026-12-09）：+gopeed_url、+gopeed_token，同进设置弹窗，不进页签——
 // 地址与令牌没有默认值可写死，开关单开时令牌为空则 Gopeed 根本不启用。
+// Gopeed 进下载页签（2026-12-09）：三键同时进下载页签的转存控制组
+// （DOWNLOAD_TRANSFER_CONTROL_KEYS），不再是“只留设置页”——用户按
+// 订阅同步 > 下载转存找 Gopeed 时，设置弹窗里才有是不够的。
 export const TAB_CONFIG_ONLY_KEYS = [
   "notify",
   "notification_type",
@@ -165,9 +171,6 @@ export const TAB_CONFIG_ONLY_KEYS = [
   "drive_test",
   "video_extensions",
   "subtitle_extensions",
-  "gopeed_enabled",
-  "gopeed_url",
-  "gopeed_token",
 ];
 
 export const TAB_LAYOUT = [

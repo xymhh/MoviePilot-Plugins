@@ -72,7 +72,7 @@ TAB_COUNTS_386 = {
     # channels 15→26）；媒体扩展名 2 键下载→基础页（download 34→32）。
     "search": 12,
     "subscribe": 102,
-    "download": 32,
+    "download": 35,
     "organize": 15,
     "strm": 26,
     "drive": 34,
@@ -401,8 +401,8 @@ class TestTabSectionsPrototypeGroups(unittest.TestCase):
         # 各新进 1 键，总数 247 → 249，去重后 242 → 244。
         # 3.9.7 P1：洗版 11 键订阅→渠道管理、媒体扩展名 2 键下载→基础页，
         # 总数 249 → 247，去重后 244 → 242。
-        self.assertEqual(data["tabTotal"], 247)
-        self.assertEqual(data["tabUnique"], 242)
+        self.assertEqual(data["tabTotal"], 250)
+        self.assertEqual(data["tabUnique"], 245)
 
     def test_group_titles_match_prototype(self):
         data = _run_node(

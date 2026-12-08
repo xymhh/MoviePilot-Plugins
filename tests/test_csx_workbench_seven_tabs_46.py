@@ -66,7 +66,7 @@ TAB_COUNTS = {
     # 本就在整理/STRM 页，复用进下载页签，下载 29→34，总数 242→247，
     # 去重后仍 242（见 test_counts_union_and_zero_loss）。
     # 3.9.7 P1-13：媒体扩展名 2 键移回基础页，下载 34→32。
-    "download": 32,
+    "download": 35,
     "organize": 15,
     "strm": 26,
     "drive": 34,
@@ -106,9 +106,6 @@ CONFIG_ONLY_KEYS = [
     "drive_test",
     "video_extensions",
     "subtitle_extensions",
-    "gopeed_enabled",
-    "gopeed_url",
-    "gopeed_token",
 ]
 
 
@@ -407,8 +404,8 @@ class TestTabFieldUnion(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TAB_COUNTS)
-        self.assertEqual(data["tabTotal"], 247)
-        self.assertEqual(data["tabUnique"], 242)
+        self.assertEqual(data["tabTotal"], 250)
+        self.assertEqual(data["tabUnique"], 245)
         self.assertEqual(data["configOnly"], sorted(CONFIG_ONLY_KEYS))
         # 设置弹窗 6 组计数未动（TASK_LAYOUT 是注册表，页签只是第二种呈现）。
         self.assertEqual(data["configCounts"], TASK_COUNTS)
