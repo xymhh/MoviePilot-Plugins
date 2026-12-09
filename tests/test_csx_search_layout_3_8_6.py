@@ -411,8 +411,8 @@ class TestTabSectionsPrototypeGroups(unittest.TestCase):
         # 3.9.7 P1：洗版 11 键订阅→渠道管理、媒体扩展名 2 键下载→基础页，
         # 总数 249 → 247，去重后 244 → 242。
         # dev.19：页签总数 250→263，去重 245→258（+13 个 STRM 键）。
-        self.assertEqual(data["tabTotal"], 267)
-        self.assertEqual(data["tabUnique"], 258)
+        self.assertEqual(data["tabTotal"], 271)
+        self.assertEqual(data["tabUnique"], 262)
 
     def test_group_titles_match_prototype(self):
         data = _run_node(
