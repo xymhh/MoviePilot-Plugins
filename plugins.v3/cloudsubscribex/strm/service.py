@@ -34,7 +34,7 @@ from ..utils.strm_export import (
     sweep_orphan_strms,
 )
 from .duplicates import cleanup_sibling_strms, note_strm_deleted
-from .export_tree import rebuild_incremental_tree, verify_strm_tree
+from .export_tree import rebuild_incremental_tree, unwrap_p115_client, verify_strm_tree
 from .sync_paths import (
     format_sync_pair,
     is_blacklisted_filename,
@@ -271,23 +271,30 @@ class StrmService:
         return driver
 
     def _client(self) -> Any:
-        """取 115 客户端（供导出目录树用；壳注入的 ``client_getter`` 优先）。"""
+        """取 115 客户端（供导出目录树用；壳注入的 ``client_getter`` 优先）。
+
+        dev.22 修复 A：``client_getter`` 给的可能是旧驱动的
+        ``P115ClientManager``（``.client`` 才是原始 client），先解包；
+        解包后为 None（manager 建时无 Cookie，原始 client 不存在）时
+        继续走驱动 / provider 回落，不直接返回 None。
+        """
         if self._client_getter is not None:
             try:
                 client = self._client_getter()
             except Exception as error:  # noqa: BLE001
                 logger.debug(f"STRM：取 115 客户端失败：{error}")
                 client = None
+            client = unwrap_p115_client(client)
             if client is not None:
                 return client
         driver = self._resolve_driver()
         if driver is not None:
-            client = getattr(driver, "client", None)
+            client = unwrap_p115_client(getattr(driver, "client", None))
             if client is not None:
                 return client
         provider = self._provider()
         if provider is not None:
-            return getattr(provider, "client", None)
+            return unwrap_p115_client(getattr(provider, "client", None))
         return None
 
     def _rate_limiter(self) -> Any:

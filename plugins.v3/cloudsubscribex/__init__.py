@@ -417,6 +417,9 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
     _organize_increment_enabled: bool = True
     _organize_generate_strm: bool = True
     _strm_scan_lock: Optional[Any] = None
+    #: dev.22 修复 B：当前占着 ``_strm_scan_lock`` 的是哪一路扫描
+    #: （"全量" / "增量"），锁空闲时为 None；供被占锁时日志与返回文案点名。
+    _strm_scan_holder: Optional[str] = None
     _subscribe_search_recent: Dict[str, Any] = {}
 
     # 洗版配置
@@ -1265,7 +1268,25 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             lock = Lock()
             self._strm_scan_lock = lock
         if not lock.acquire(blocking=False):
-            return {"success": False, "message": "已有 STRM 全量校准在运行"}
+            # dev.22 修复 B：旧代码这里直接 return、不记任何日志——Howard 点
+            # “立即全量校准”时若锁正被增量占着，按钮没反应、日志里也看不到。
+            # 现在记一条 WARNING，文案按 _strm_scan_holder 点名是谁占着锁。
+            holder = getattr(self, "_strm_scan_holder", None)
+            if holder == "增量":
+                detail = "已有 STRM 增量补齐在运行"
+            elif holder == "全量":
+                detail = "已有 STRM 全量校准在运行"
+            else:
+                detail = "已有 STRM 扫描在运行"
+            logger.warning(
+                f"STRM 全量校准（{reason}）：{detail}，"
+                f"本次手动全量已跳过，请稍后再试"
+            )
+            return {
+                "success": False,
+                "message": f"{detail}，本次手动全量已跳过，请稍后再试",
+            }
+        self._strm_scan_holder = "全量"
 
         overwrite = bool(self._strm_full_scan_overwrite)
         budget = self._strm_scan_time_budget()
@@ -1309,6 +1330,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             except Exception as error:  # noqa: BLE001
                 logger.error(f"STRM 全量校准失败（{reason}）：{error}")
             finally:
+                self._strm_scan_holder = None
                 lock.release()
 
         Thread(target=_run, daemon=True).start()
@@ -1330,8 +1352,19 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             lock = Lock()
             self._strm_scan_lock = lock
         if not lock.acquire(blocking=False):
-            logger.debug(f"STRM 增量补齐（{reason}）：全量校准正在运行，本次跳过")
+            # dev.22 修复 B：旧 debug 文案一律写“全量校准正在运行”，增量占锁
+            # 时也是这句（错的）；现在按 _strm_scan_holder 点名实际占锁方。
+            # 只改文案：仍是 debug 级别、仍返回失败，不改行为。
+            holder = getattr(self, "_strm_scan_holder", None)
+            if holder == "全量":
+                detail = "全量校准正在运行"
+            elif holder == "增量":
+                detail = "增量补齐正在运行"
+            else:
+                detail = "STRM 扫描正在运行"
+            logger.debug(f"STRM 增量补齐（{reason}）：{detail}，本次跳过")
             return {"success": False, "message": "全量校准运行中，本次跳过"}
+        self._strm_scan_holder = "增量"
 
         budget = max(30, int(getattr(self, "_strm_increment_budget", 180) or 180))
 
@@ -1356,6 +1389,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             except Exception as error:  # noqa: BLE001
                 logger.error(f"STRM 增量补齐（{reason}）异常：{error}")
             finally:
+                self._strm_scan_holder = None
                 lock.release()
 
         Thread(target=_run, daemon=True).start()

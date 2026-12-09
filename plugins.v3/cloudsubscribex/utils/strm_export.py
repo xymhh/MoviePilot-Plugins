@@ -161,6 +161,11 @@ def remove_unless_strms(
     - ``rp <= max_threshold`` 时直接删，并清空历史计数。
     - 前置条件（照抄）：本轮有失败（``has_failures``）、本地 .strm 数为 0、
       期望数为 0 时一律跳过（防导出/遍历不完整时误删）。
+    - dev.22 修复 C（CSX 偏离 115STRM）：期望数不到本地数一半时永不删，
+      即使 3 个数据点都稳定；历史计数按“不稳定”重置为 [本次待删数]，
+      不留可删授权。真机 2026-12-09：期望 406、本地 12951——遍历本身
+      只走到了 406 个视频，3 次稳定后会真删 12545 个 .strm。全量与
+      增量共用本函数，一处修两处生效。
     - 删时附带项（照抄 ``__apply_remove_unless_strm_path``）：
       ``delete_related_files`` 开时删同主干 .nfo/.jpg；
       ``delete_empty_dirs`` 开时删删空后的父目录（只删到本地根为止）。
@@ -250,6 +255,23 @@ def remove_unless_strms(
             history_store.save(history_key, list(counts))
         except Exception as error:  # noqa: BLE001 - 写失败只记日志
             logger.debug(f"无效 STRM 清理：历史计数保存失败（{error}）", exc_info=True)
+
+    # dev.22 修复 C：期望集合不到本地一半时永不删——遍历一定不完整
+    # （真机 2026-12-09：期望 406、本地 12951，占比 96.9%；只靠 3 点
+    # CV 稳定性，3 次稳定后会真删 12545 个 .strm）。即使 3 个数据点都
+    # 稳定也不删；历史计数按“不稳定”重置为 [本次待删数]，不留可删授权。
+    # 放在阈值分支之前：占比超阈值走 CV、阈值内直接删，两条路都被拦住。
+    # 全量与增量共用本函数，一处修两处生效。
+    if expected_count * 2 < local_count:
+        logger.warning(
+            "无效 STRM 清理已跳过：期望集合过小（期望 "
+            f"{expected_count} 个，不到本地 {local_count} 个的一半），"
+            "疑似遍历不完整，永不删除"
+        )
+        _save_counts([remove_count])
+        result["deferred"] = True
+        result["skipped"] = "expected_too_small"
+        return result
 
     if ratio > float(max_threshold):
         logger.warning(
