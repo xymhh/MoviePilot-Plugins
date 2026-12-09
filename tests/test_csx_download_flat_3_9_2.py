@@ -337,8 +337,9 @@ class TestDownloadCountsWithSharedKeys(unittest.TestCase):
         data = _tab_data()
         download_total = sum(len(g["keys"]) for g in data["groups"])
         self.assertEqual(download_total, 35, "下载页签应为 35 键（25 + 8 + 2）")
-        self.assertEqual(data["tabTotal"], 250)
-        self.assertEqual(data["tabUnique"], 245)
+        # dev.19：页签总数 250→263，去重 245→258（+13 个 STRM 键）。
+        self.assertEqual(data["tabTotal"], 263)
+        self.assertEqual(data["tabUnique"], 258)
         for key, homes in DUPLICATED_KEYS.items():
             self.assertEqual(data["homes"][key], homes, f"{key} 应同时在 {homes}")
 

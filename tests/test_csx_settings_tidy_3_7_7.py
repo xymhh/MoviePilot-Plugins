@@ -93,7 +93,7 @@ TASK_COUNTS = {
     "basic": 10,
     "subscribe-sync": 142,
     "drive-mgmt": 39,
-    "strm-gen": 26,
+    "strm-gen": 39,  # dev.19：+13（目录对 3 + 清理 10）
     "other": 26,
     "system": 22,
 }
@@ -227,8 +227,9 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
         self.assertEqual(counts, TASK_COUNTS)
         # 3.9.7 P1：总数 253→262，去重 253→258（4 键跨组复用）。
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
-        self.assertEqual(len(all_keys), 265)
-        self.assertEqual(len(set(all_keys)), 261)
+        # dev.19：+13（目录对 3 + 清理 10），总数 265→278，去重 261→274。
+        self.assertEqual(len(all_keys), 278)
+        self.assertEqual(len(set(all_keys)), 274)
 
     def test_dynamic_upload_keys_still_in_v3_p115_definition(self):
         path = os.path.join(
@@ -244,8 +245,9 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             self.assertIn(f'key="{key}"', source, f"动态上传字段丢失：{key}")
 
     def test_tabs_cover_same_static_keys(self):
-        # 七页签字段并集 + TAB_CONFIG_ONLY_KEYS（16 键，只留设置页）= 261
+        # 七页签字段并集 + TAB_CONFIG_ONLY_KEYS（16 键，只留设置页）= 274
         # 静态；页签本身不新增字段（见 tabFields.js 头注释）。
+        # dev.19：并集 261→274（+13 个 STRM 键，页签与弹窗都进）。
         # 3.9.7 P1：设置独占由 9 键增至 16 键（系统新增 5 键 + 媒体扩展名 2 键）。
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled（只进设置弹窗，
         # 不进页签），并集 258→259；设置独占 16→17（16 + gopeed_enabled）。
@@ -264,8 +266,8 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             for f in g["fields"]
             if f["key"]
         }
-        self.assertEqual(len(tab_keys | dialog_keys), 261)
-        self.assertEqual(len(tab_keys), 261 - 16)
+        self.assertEqual(len(tab_keys | dialog_keys), 274)
+        self.assertEqual(len(tab_keys), 274 - 16)
 
 
 class TestHintOneSentence(unittest.TestCase):
@@ -413,6 +415,7 @@ class TestAdvancedGroupsRestored(unittest.TestCase):
         # 划分口径不变：36 个高级字段（organize 8 + upgrade 11 +
         # strm 9 + emby 4 + checkin 4）+ 3.8.0 驱动静态 30 项（115账号
         # 4 + 请求超时 9 + 网盘驱动 17），只改呈现，不改判定。
+        # dev.19：strm 高级字段 9→22，去重后高级字段 67→80。
         data = _assembly_data()
         advanced = {
             f["key"]
@@ -421,7 +424,7 @@ class TestAdvancedGroupsRestored(unittest.TestCase):
             for f in g["fields"]
             if f["advanced"]
         }
-        self.assertEqual(len(advanced), 67)
+        self.assertEqual(len(advanced), 80)
 
     def test_core_keys_stay_visible_outside(self):
         data = _assembly_data()

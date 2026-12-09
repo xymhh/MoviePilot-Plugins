@@ -68,7 +68,8 @@ TAB_COUNTS = {
     # 3.9.7 P1-13：媒体扩展名 2 键移回基础页，下载 34→32。
     "download": 35,
     "organize": 15,
-    "strm": 26,
+    # dev.19：STRM 页签 26→39（目录对 3 + 清理 10）。
+    "strm": 39,
     "drive": 34,
     "channels": 26,
 }
@@ -80,7 +81,7 @@ TASK_COUNTS = {
     "basic": 10,
     "subscribe-sync": 142,
     "drive-mgmt": 39,
-    "strm-gen": 26,
+    "strm-gen": 39,  # dev.19：+13（目录对 3 + 清理 10）
     "other": 26,
     "system": 22,
 }
@@ -404,8 +405,9 @@ class TestTabFieldUnion(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TAB_COUNTS)
-        self.assertEqual(data["tabTotal"], 250)
-        self.assertEqual(data["tabUnique"], 245)
+        # dev.19：页签总数 250→263，去重 245→258（+13 个 STRM 键）。
+        self.assertEqual(data["tabTotal"], 263)
+        self.assertEqual(data["tabUnique"], 258)
         self.assertEqual(data["configOnly"], sorted(CONFIG_ONLY_KEYS))
         # 设置弹窗 6 组计数未动（TASK_LAYOUT 是注册表，页签只是第二种呈现）。
         self.assertEqual(data["configCounts"], TASK_COUNTS)

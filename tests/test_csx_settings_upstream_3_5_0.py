@@ -88,8 +88,12 @@ BASELINE_KEYS = [
     "search_concurrency", "search_proxy", "search_proxy_password", "search_proxy_username",
     "search_source_timeout", "self_heal_interval", "show_sidebar_nav", "skip_other_season_dirs",
     "storage_module", "strm_base_url", "strm_full_scan_enabled", "strm_full_scan_now",
-    "strm_full_scan_overwrite", "strm_generate_enabled", "strm_increment_budget", "strm_increment_enabled",
-    "strm_increment_minutes", "strm_url_template", "subscribe_all_missing_seasons", "subscribe_filter_mode",
+    "strm_full_scan_overwrite", "strm_full_sync_paths", "strm_full_sync_remove_unless_dir", "strm_full_sync_remove_unless_file",
+    "strm_full_sync_remove_unless_max_threshold", "strm_full_sync_remove_unless_stable_threshold", "strm_full_sync_remove_unless_strm", "strm_generate_blacklist",
+    "strm_generate_enabled", "strm_increment_budget", "strm_increment_enabled", "strm_increment_minutes",
+    "strm_increment_sync_paths", "strm_increment_sync_remove_unless_dir", "strm_increment_sync_remove_unless_file", "strm_increment_sync_remove_unless_max_threshold",
+    "strm_increment_sync_remove_unless_stable_threshold", "strm_increment_sync_remove_unless_strm", "strm_url_template", "subscribe_all_missing_seasons",
+    "subscribe_filter_mode",
     "subscribe_season_limit", "subscribe_skip_season_zero", "subscription_concurrency", "subtitle_extensions",
     "subtitle_traditional_to_simplified", "takeover_new_subscribes", "tg_api_hash", "tg_api_id",
     "tg_monitor_enabled", "tg_monitor_interval_minutes", "tg_monitor_max_items", "tg_quality_codec_order",
@@ -113,7 +117,7 @@ TASK_COUNTS = {
     "basic": 10,
     "subscribe-sync": 142,
     "drive-mgmt": 39,
-    "strm-gen": 26,
+    "strm-gen": 39,  # dev.19：+13（目录对 3 + 清理 10）
     "other": 26,
     "system": 22,
 }
@@ -313,13 +317,15 @@ class TestSettingsZeroLoss(unittest.TestCase):
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
-        self.assertEqual(data["totalKeys"], 265)
-        self.assertEqual(data["uniqueKeys"], 261)
+        # dev.19：+13，总数 265→278，去重 261→274。
+        self.assertEqual(data["totalKeys"], 278)
+        self.assertEqual(data["uniqueKeys"], 274)
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
         # 3.8.0：36 + 驱动静态 30 = 66（见 settings_tidy 测试同口径）。
         # 3.9.7 P1：67→71——账号凭证 2 键与直链与 STRM 2 键跨组复用，
         # advanced 各多计一次。
-        self.assertEqual(data["advancedCount"], 71)
+        # dev.19：+13，strm 高级字段 9→22，71→84。
+        self.assertEqual(data["advancedCount"], 84)
 
 
 if __name__ == "__main__":

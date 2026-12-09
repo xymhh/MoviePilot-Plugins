@@ -749,6 +749,69 @@ class ConfigApplyMixin:
             self._anime_pack_preferred = bool(settings.anime_pack_preferred)
             self._offline_timeout = max(10, min(int(settings.offline_timeout or 30), 1440))
             self._strm_generate_enabled = bool(settings.strm_generate_enabled)
+            # dev.19：115STRM 式目录对（全量/增量各一组）与黑名单、remove_unless
+            # 清理开关——字符串按行切、列表逐项 strip（前端 textarea 保存后
+            # 可能是字符串；解析成对/关键词在 StrmService 里做）。
+            def _lines(value: Any):
+                if isinstance(value, str):
+                    return [
+                        line.strip()
+                        for line in value.splitlines() if line.strip()
+                    ]
+                if isinstance(value, (list, tuple)):
+                    return [
+                        str(item or "").strip()
+                        for item in value if str(item or "").strip()
+                    ]
+                return []
+
+            self._strm_full_sync_paths = _lines(settings.strm_full_sync_paths)
+            self._strm_increment_sync_paths = _lines(
+                settings.strm_increment_sync_paths
+            )
+            self._strm_generate_blacklist = _lines(settings.strm_generate_blacklist)
+            self._strm_full_sync_remove_unless_strm = bool(
+                settings.strm_full_sync_remove_unless_strm
+            )
+            self._strm_full_sync_remove_unless_dir = bool(
+                settings.strm_full_sync_remove_unless_dir
+            )
+            self._strm_full_sync_remove_unless_file = bool(
+                settings.strm_full_sync_remove_unless_file
+            )
+            try:
+                self._strm_full_sync_remove_unless_max_threshold = max(
+                    0, int(settings.strm_full_sync_remove_unless_max_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_full_sync_remove_unless_max_threshold = 10
+            try:
+                self._strm_full_sync_remove_unless_stable_threshold = max(
+                    0, int(settings.strm_full_sync_remove_unless_stable_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_full_sync_remove_unless_stable_threshold = 5
+            self._strm_increment_sync_remove_unless_strm = bool(
+                settings.strm_increment_sync_remove_unless_strm
+            )
+            self._strm_increment_sync_remove_unless_dir = bool(
+                settings.strm_increment_sync_remove_unless_dir
+            )
+            self._strm_increment_sync_remove_unless_file = bool(
+                settings.strm_increment_sync_remove_unless_file
+            )
+            try:
+                self._strm_increment_sync_remove_unless_max_threshold = max(
+                    0, int(settings.strm_increment_sync_remove_unless_max_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_increment_sync_remove_unless_max_threshold = 10
+            try:
+                self._strm_increment_sync_remove_unless_stable_threshold = max(
+                    0, int(settings.strm_increment_sync_remove_unless_stable_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_increment_sync_remove_unless_stable_threshold = 5
             self._strm_full_scan_enabled = bool(settings.strm_full_scan_enabled)
             self._strm_full_scan_overwrite = bool(settings.strm_full_scan_overwrite)
             self._strm_increment_enabled = bool(settings.strm_increment_enabled)

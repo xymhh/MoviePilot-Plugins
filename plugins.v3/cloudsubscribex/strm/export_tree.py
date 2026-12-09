@@ -244,6 +244,8 @@ def rebuild_incremental_tree(
         client_getter: Optional[Callable[[], Any]] = None,
         progress: Optional[Callable[[Dict[str, int]], None]] = None,
         on_strm_deleted: Optional[Callable[[Path], None]] = None,
+        generate_blacklist: Iterable[str] = (),
+        cleanup_orphans: bool = True,
 ) -> Dict[str, int]:
     """STRM 增量：导出目录树比对补缺失 + 孤儿清扫；失败时降级逐目录遍历。
 
@@ -251,6 +253,9 @@ def rebuild_incremental_tree(
     （directories/files/created/updated/skipped/errors/exported/orphans），
     走了降级时另含 ``fallback_to_scan=1``。``exporter`` 可直接注入
     （带 ``export_directory_tree`` 的对象，供测试与集成复用已建好的导出器）。
+    ``generate_blacklist``（dev.19）：命中黑名单的文件名不补齐、仍算期望。
+    ``cleanup_orphans=False`` 时跳过内部孤儿清扫（目录对模式下由服务层
+    按 115STRM remove_unless 统一清理）。
     """
     resolved_exporter = exporter
     if resolved_exporter is None:
@@ -269,6 +274,8 @@ def rebuild_incremental_tree(
             timeout_seconds=timeout_seconds,
             progress=progress,
             on_strm_deleted=on_strm_deleted,
+            generate_blacklist=generate_blacklist,
+            cleanup_orphans=cleanup_orphans,
         )
         # 导出失败（errors>0 且一个文件都没检查到）时降级为逐目录遍历，
         # 与旧壳 run_strm_increment 的降级语义一致。
@@ -291,6 +298,7 @@ def rebuild_incremental_tree(
         interval_seconds=0.0,
         time_budget_seconds=float(timeout_seconds or 0),
         state_store=None,
+        generate_blacklist=generate_blacklist,
     )
     fallback.setdefault("exported", 0)
     fallback.setdefault("orphans", 0)

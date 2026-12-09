@@ -307,10 +307,23 @@ class PluginSettings:
     strm_full_scan_cleanup_orphans: bool = False
     strm_full_scan_enabled: bool = False
     strm_full_scan_overwrite: bool = False
+    strm_full_sync_paths: List[Any] = field(default_factory=lambda: ['/strm/115网盘/电影#/Alist/影视/moviepilot/媒体库/电影', '/strm/115网盘/剧集#/Alist/影视/moviepilot/媒体库/剧集'])
+    strm_full_sync_remove_unless_dir: bool = True
+    strm_full_sync_remove_unless_file: bool = False
+    strm_full_sync_remove_unless_max_threshold: int = 10
+    strm_full_sync_remove_unless_stable_threshold: int = 5
+    strm_full_sync_remove_unless_strm: bool = True
+    strm_generate_blacklist: List[Any] = field(default_factory=lambda: [])
     strm_generate_enabled: bool = True
     strm_increment_budget: int = 180
     strm_increment_enabled: bool = True
     strm_increment_minutes: int = 10
+    strm_increment_sync_paths: List[Any] = field(default_factory=lambda: ['/strm/115网盘/电影#/Alist/影视/moviepilot/媒体库/电影', '/strm/115网盘/剧集#/Alist/影视/moviepilot/媒体库/剧集'])
+    strm_increment_sync_remove_unless_dir: bool = False
+    strm_increment_sync_remove_unless_file: bool = False
+    strm_increment_sync_remove_unless_max_threshold: int = 10
+    strm_increment_sync_remove_unless_stable_threshold: int = 5
+    strm_increment_sync_remove_unless_strm: bool = False
     strm_url_template: str = '{base_url}/api/v1/plugin/CloudSubscribeX/redirect?pickcode={pickcode}&file_name={file_name}'
 
     # --- TG 频道 ---

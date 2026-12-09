@@ -371,6 +371,61 @@ class ServiceInitMixin:
                     sweep_empty_dirs=bool(
                         getattr(self, "_strm_full_scan_cleanup_delete_empty_dirs", False)
                     ),
+                    # dev.19：115STRM 式目录对（全量/增量各一组）与黑名单、
+                    # remove_unless 清理（配置键 strm_full_sync_* /
+                    # strm_increment_sync_* / strm_generate_blacklist，
+                    # 默认值见 core/config.py；未配时 StrmService 走旧单根）。
+                    full_sync_paths=getattr(self, "_strm_full_sync_paths", None),
+                    increment_sync_paths=getattr(
+                        self, "_strm_increment_sync_paths", None
+                    ),
+                    generate_blacklist=getattr(
+                        self, "_strm_generate_blacklist", None
+                    ),
+                    full_remove_unless=bool(
+                        getattr(self, "_strm_full_sync_remove_unless_strm", False)
+                    ),
+                    full_remove_unless_dir=bool(
+                        getattr(self, "_strm_full_sync_remove_unless_dir", False)
+                    ),
+                    full_remove_unless_file=bool(
+                        getattr(self, "_strm_full_sync_remove_unless_file", False)
+                    ),
+                    full_remove_unless_max_threshold=int(
+                        getattr(
+                            self, "_strm_full_sync_remove_unless_max_threshold", 10
+                        ) or 0
+                    ),
+                    full_remove_unless_stable_threshold=int(
+                        getattr(
+                            self, "_strm_full_sync_remove_unless_stable_threshold", 5
+                        ) or 0
+                    ),
+                    increment_remove_unless=bool(
+                        getattr(self, "_strm_increment_sync_remove_unless_strm", False)
+                    ),
+                    increment_remove_unless_dir=bool(
+                        getattr(
+                            self, "_strm_increment_sync_remove_unless_dir", False
+                        )
+                    ),
+                    increment_remove_unless_file=bool(
+                        getattr(
+                            self, "_strm_increment_sync_remove_unless_file", False
+                        )
+                    ),
+                    increment_remove_unless_max_threshold=int(
+                        getattr(
+                            self,
+                            "_strm_increment_sync_remove_unless_max_threshold", 10,
+                        ) or 0
+                    ),
+                    increment_remove_unless_stable_threshold=int(
+                        getattr(
+                            self,
+                            "_strm_increment_sync_remove_unless_stable_threshold", 5,
+                        ) or 0
+                    ),
                 )
                 # #46 strm：STRM 服务重建后，失效清理器按新配置重建（删缓存）。
                 self.__dict__.pop("_share_strm_cleaner", None)

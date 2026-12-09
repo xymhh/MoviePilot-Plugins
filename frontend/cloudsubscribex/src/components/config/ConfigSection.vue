@@ -99,6 +99,22 @@ class="adv"
                 </option>
               </select>
               <textarea
+                v-else-if="field.type === 'textarea-list'"
+                :value="listLinesText(config[field.key])"
+                class="field"
+                :rows="field.rows || 2"
+                :placeholder="field.placeholder"
+                :disabled="Boolean(field.disabled?.(config))"
+                @input="config[field.key] = splitListLines($event.target.value)" />
+              <textarea
+                v-else-if="field.type === 'textarea-list'"
+                :value="listLinesText(config[field.key])"
+                class="field"
+                :rows="field.rows || 2"
+                :placeholder="field.placeholder"
+                :disabled="Boolean(field.disabled?.(config))"
+                @input="config[field.key] = splitListLines($event.target.value)" />
+              <textarea
                 v-else-if="field.type === 'textarea'"
                 v-model="config[field.key]"
                 class="field"
@@ -1185,6 +1201,18 @@ function addChip(field) {
     props.config[field.key] = [...comboValues(field), draft]
   }
   chipDraft.value[field.key] = ""
+}
+
+// dev.19：textarea-list——列表值用多行文本编辑（每行一项），显示时
+// join("\n")，输入时按行 split 回数组。输入时不 trim（正在输入的空格
+// 不能吃掉），空行由后端归一化丢弃。
+function listLinesText(value) {
+  if (Array.isArray(value)) return value.map((item) => String(item ?? "")).join("\n")
+  return String(value ?? "")
+}
+
+function splitListLines(text) {
+  return String(text ?? "").split("\n")
 }
 
 const activeSubtab = ref(props.section.subtabs?.[0]?.value || "")

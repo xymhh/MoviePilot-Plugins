@@ -151,12 +151,14 @@ def rebuild_full_tree(
         interval_seconds: float = 1.0,
         time_budget_seconds: float = 0.0,
         state_store: Any = None,
+        generate_blacklist: Iterable[str] = (),
 ) -> Dict[str, int]:
     """按目录 CID 全量遍历媒体库并补齐 STRM（旧 ``rebuild_strm_tree`` 的新驱动入口）。
 
     ``time_budget_seconds > 0`` 时到点即保存断点退出，返回
     ``interrupted=1`` + ``pending_directories``，下次运行从断点续扫；
     ``overwrite=False`` 时只补缺失；不清理孤儿 STRM。
+    ``generate_blacklist``（dev.19）：命中黑名单的文件名不生成、仍算期望。
     """
     return _rebuild_strm_tree(
         provider=DirectoryOpsAdapter(provider),
@@ -170,4 +172,5 @@ def rebuild_full_tree(
         interval_seconds=interval_seconds,
         time_budget_seconds=time_budget_seconds,
         state_store=state_store,
+        generate_blacklist=generate_blacklist,
     )

@@ -86,12 +86,16 @@ def rebuild_strm_tree(
         interval_seconds: float = 0.0,
         time_budget_seconds: float = 0.0,
         state_store: Any = None,
+        generate_blacklist: Iterable[str] = (),
 ) -> Dict[str, int]:
     """从 ``cloud_root`` 起按 cid 递归，为每个视频补齐 STRM。
 
     ``provider`` 需提供 ``resolve_directory(path)`` 与 ``list_directory(cid)``；
     目录项使用统一的 ``CloudFile``（``id``/``name``/``is_directory``）。
     不删除任何网盘文件；``overwrite=False`` 时只补缺失。
+    ``generate_blacklist``（dev.19，抄 115STRM）：文件名命中黑名单的视频
+    不生成，但仍算期望路径（115STRM 全量里期望登记在黑名单检查之前，
+    已有的 .strm 不会因此被清掉）；命中数计 ``stats["blacklisted"]``。
     """
     stats: Dict[str, int] = {
         "directories": 0,
@@ -100,7 +104,13 @@ def rebuild_strm_tree(
         "updated": 0,
         "skipped": 0,
         "errors": 0,
+        "blacklisted": 0,
     }
+    blacklist = [
+        str(item or "").strip()
+        for item in (generate_blacklist or ())
+        if str(item or "").strip()
+    ]
     directory_ops = _directory_ops(provider)
     lookup = directory_ops.resolve_directory(cloud_root)
     if not lookup.checked or lookup.directory_id is None:
@@ -171,6 +181,23 @@ def rebuild_strm_tree(
                 continue
 
             stats["files"] += 1
+            # dev.19：黑名单命中的文件仍算期望路径（调一次 local_path 让
+            # 记录型生成器记下），只不写盘、不渲染。
+            lowered_name = name.lower()
+            if any(word.lower() in lowered_name for word in blacklist):
+                stats["blacklisted"] += 1
+                try:
+                    generator.local_path(
+                        local_root=local_root,
+                        cloud_root=cloud_root,
+                        cloud_dir=dir_path,
+                        file_name=name,
+                    )
+                except StrmTemplateError as error:
+                    stats["errors"] += 1
+                    logger.debug(f"STRM 全量校准模板错误：{child_path}：{error}")
+                stats["skipped"] += 1
+                continue
             try:
                 values = reference_values(item) or {}
                 if not values:
