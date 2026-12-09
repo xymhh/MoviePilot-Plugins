@@ -135,6 +135,7 @@ def remove_unless_strms(
         *,
         history_store: Any = None,
         history_key: str = "",
+        scope: str = "",
         max_threshold: float = 10,
         stable_threshold: float = 5,
         delete_related_files: bool = False,
@@ -178,6 +179,12 @@ def remove_unless_strms(
     ``history_store`` 需带 ``load(key, default)`` / ``save(key, value)``
     （CSX 里是 ``state_store.runtime_store("strm_remove_unless")``）；
     传 None 时计数不持久化（超阈值永远攒不满 3 点，即永远不删——安全侧）。
+    ``scope``（"full"/"increment"，调用方传）只进日志，用于复盘时
+    区分全量与增量。
+
+    dev.23：每次调用都在日志里留一行汇总（history_key、scope、
+    local/expected/remove_count、历史数组、skipped/deleted），
+    下次事故不用猜——17:12 复盘时就是缺这条。
 
     返回 ``{local_count, expected_count, remove_count, ratio_percent,
     deleted: [Path...], deferred: bool, skipped: str}``。
@@ -190,15 +197,27 @@ def remove_unless_strms(
         base = Path(str(local_root or "")).resolve()
     except OSError:
         result["skipped"] = "local_root_invalid"
+        logger.info(
+            "无效 STRM 清理调用：scope=%s history_key=%s skipped=%s",
+            scope or "-", history_key or "-", "local_root_invalid",
+        )
         return result
     if not base.is_dir():
         result["skipped"] = "local_root_missing"
+        logger.info(
+            "无效 STRM 清理调用：scope=%s history_key=%s skipped=%s",
+            scope or "-", history_key or "-", "local_root_missing",
+        )
         return result
     try:
         local_strms = [path for path in base.rglob("*.strm") if path.is_file()]
     except OSError as error:  # noqa: BLE001 - 列不出目录不删
         logger.debug(f"无效 STRM 清理：遍历失败（{error}）", exc_info=True)
         result["skipped"] = "local_scan_failed"
+        logger.info(
+            "无效 STRM 清理调用：scope=%s history_key=%s skipped=%s",
+            scope or "-", history_key or "-", "local_scan_failed",
+        )
         return result
     expected = set()
     for item in expected_local or ():
@@ -218,17 +237,6 @@ def remove_unless_strms(
     result["remove_count"] = remove_count
     ratio = (remove_count / local_count * 100) if local_count else 0.0
     result["ratio_percent"] = ratio
-    if has_failures:
-        result["skipped"] = "has_failures"
-        logger.warning("无效 STRM 清理已跳过：本轮存在生成失败")
-        return result
-    if local_count == 0:
-        result["skipped"] = "empty_local"
-        return result
-    if expected_count == 0:
-        result["skipped"] = "empty_expected"
-        logger.warning("无效 STRM 清理已跳过：期望集合为空（疑似遍历不完整）")
-        return result
 
     def _load_counts() -> List[int]:
         if history_store is None:
@@ -256,6 +264,40 @@ def remove_unless_strms(
         except Exception as error:  # noqa: BLE001 - 写失败只记日志
             logger.debug(f"无效 STRM 清理：历史计数保存失败（{error}）", exc_info=True)
 
+    def _log_call(skipped: str = "", deleted: int = 0) -> None:
+        """每次调用留一行汇总：复盘时只看这一行就能定性（dev.23）。
+
+        含 history_key、scope、local/expected/remove_count、历史数组、
+        skipped/deleted。历史数组取调用结束时的持久化值（本次写入后）。
+        """
+        try:
+            history = _load_counts()
+        except Exception:  # noqa: BLE001 - 日志不影响主流程
+            history = []
+        logger.info(
+            "无效 STRM 清理调用：scope=%s history_key=%s local=%d "
+            "expected=%d remove=%d ratio=%.1f%% history=%s "
+            "skipped=%s deleted=%d",
+            scope or "-", history_key or "-",
+            local_count, expected_count, remove_count, ratio,
+            history, skipped or "-", deleted,
+        )
+
+    if has_failures:
+        result["skipped"] = "has_failures"
+        logger.warning("无效 STRM 清理已跳过：本轮存在生成失败")
+        _log_call(skipped="has_failures")
+        return result
+    if local_count == 0:
+        result["skipped"] = "empty_local"
+        _log_call(skipped="empty_local")
+        return result
+    if expected_count == 0:
+        result["skipped"] = "empty_expected"
+        logger.warning("无效 STRM 清理已跳过：期望集合为空（疑似遍历不完整）")
+        _log_call(skipped="empty_expected")
+        return result
+
     # dev.22 修复 C：期望集合不到本地一半时永不删——遍历一定不完整
     # （真机 2026-12-09：期望 406、本地 12951，占比 96.9%；只靠 3 点
     # CV 稳定性，3 次稳定后会真删 12545 个 .strm）。即使 3 个数据点都
@@ -271,6 +313,7 @@ def remove_unless_strms(
         _save_counts([remove_count])
         result["deferred"] = True
         result["skipped"] = "expected_too_small"
+        _log_call(skipped="expected_too_small")
         return result
 
     if ratio > float(max_threshold):
@@ -288,6 +331,7 @@ def remove_unless_strms(
             _save_counts(counts)
             result["deferred"] = True
             result["skipped"] = "over_threshold_collecting"
+            _log_call(skipped="over_threshold_collecting")
             return result
         if len(counts) == 3 and is_stable_cv(counts, float(stable_threshold) / 100):
             logger.info(f"无效 STRM 清理：删除数据稳定性检查通过：{counts}")
@@ -299,6 +343,7 @@ def remove_unless_strms(
             _save_counts([remove_count])
             result["deferred"] = True
             result["skipped"] = "unstable"
+            _log_call(skipped="unstable")
             return result
     else:
         counts = _load_counts()
@@ -330,6 +375,7 @@ def remove_unless_strms(
             f"无效 STRM 清理完成：删除 {len(deleted)} 份"
             f"（检查本地 {local_count} 份，期望 {expected_count} 份）"
         )
+    _log_call(deleted=len(deleted))
     return result
 
 

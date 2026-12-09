@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .retry import guarded_call
+from .tools import get_ios_ua_app
 
 logger = logging.getLogger(__name__)
 
@@ -188,9 +189,15 @@ class P115Provider:
         max_attempts: int = FIND_NEW_ATTEMPTS,
     ) -> Optional[Dict[str, Any]]:
         """移动后轮询确认：最多 8 次、间隔 0.5 秒，按同名 / 同大小 /
-        唯一候选匹配。"""
+        唯一候选匹配。列目录失败即无法确认，直接返回 None（调用方按
+        “移动后未确认”记错；dev.23：``list_directory`` 失败改抛错，
+        这里是 best-effort 轮询，不把异常往上捅）。"""
         for attempt in range(max_attempts):
-            children = self.list_directory(target_dir_id)
+            try:
+                children = self.list_directory(target_dir_id)
+            except Exception as error:  # noqa: BLE001 - 列不出就无法确认
+                logger.debug(f"移动后确认列目录失败：{target_path}：{error}")
+                return None
             candidates = [
                 child for child in children
                 if str(child.get("id")) not in {str(i) for i in known_ids}
@@ -289,9 +296,16 @@ class P115Provider:
                     "error": str(error)}
 
     def list_directory(self, dir_id: Any) -> List[Dict[str, Any]]:
-        """列一个目录（dir_id 为 0 即根目录）→ dict 列表。"""
+        """列一个目录（dir_id 为 0 即根目录）→ dict 列表。
+
+        dev.23 修复 D(d)：回退路径原来单页 limit 1150、失败返回 []——
+        超大目录后一半悄悄丢了，失败与空目录无法区分，适配器只能包成
+        checked=True。现在分页拉全，失败抛错（上层
+        ``DirectoryOpsAdapter`` → checked=False → 全量计 errors）。
+        只有真正空的目录才返回 []。
+        """
         if self.client is None:
-            return []
+            raise RuntimeError("115 客户端未就绪，无法列目录")
         dir_id = int(dir_id or 0)
         if self.storage is not None:
             list_dir = getattr(self.storage, "_list_dir", None)
@@ -310,32 +324,71 @@ class P115Provider:
                 children = list_dir(parent_item)
                 if children is not None:
                     return [self._item_to_dict(c, parent_path) for c in children]
-        # 回退：直接调 fs_files 单页。
-        try:
-            resp = self._paced_call(
-                self.client.fs_files, {"cid": dir_id, "limit": 1150, "show_dir": 1}
-            )
-            self._check_response(resp)
-            data = resp.get("data") if isinstance(resp, dict) else None
-            if not isinstance(data, list):
-                return []
-            result = []
-            for raw in data:
-                if not isinstance(raw, dict):
-                    continue
-                result.append({
-                    "id": raw.get("fid") or raw.get("cid") or raw.get("id"),
-                    "fileid": raw.get("fid") or raw.get("cid") or raw.get("id"),
-                    "name": raw.get("n") or raw.get("name"),
-                    "is_dir": "cid" in raw and "fid" not in raw,
-                    "size": raw.get("s") or raw.get("size"),
-                    "modify_time": raw.get("pt") or raw.get("te"),
-                    "pickcode": raw.get("pc") or raw.get("pickcode"),
-                })
-            return result
-        except Exception as error:  # noqa: BLE001
-            logger.warning("列目录失败：cid=%s - %s", dir_id, error)
+        # 回退：直接调 fs_files（分页拉全）。
+        return self._list_dir_paged(dir_id)
+
+    @staticmethod
+    def _fs_files_page_to_dicts(page: Any) -> List[Dict[str, Any]]:
+        """一页 fs_files 响应 → 统一 dict 条目（非 dict 行跳过）。"""
+        data = page.get("data") if isinstance(page, dict) else None
+        if not isinstance(data, list):
             return []
+        result = []
+        for raw in data:
+            if not isinstance(raw, dict):
+                continue
+            result.append({
+                "id": raw.get("fid") or raw.get("cid") or raw.get("id"),
+                "fileid": raw.get("fid") or raw.get("cid") or raw.get("id"),
+                "name": raw.get("n") or raw.get("name"),
+                "is_dir": "cid" in raw and "fid" not in raw,
+                "size": raw.get("s") or raw.get("size"),
+                "modify_time": raw.get("pt") or raw.get("te"),
+                "pickcode": raw.get("pc") or raw.get("pickcode"),
+            })
+        return result
+
+    def _list_dir_paged(self, dir_id: int) -> List[Dict[str, Any]]:
+        """回退列目录（分页拉全；失败抛错，不返回 []）。
+
+        优先用 ``p115client.tool.fs_files.fs_files_iter``（storage 的
+        ``_list_dir_raw`` 同款，自带分页与冷却，带 iOS UA）；拿不到时
+        按 offset 手动翻页（单页 limit 1150，与旧值一致）。
+        """
+        try:
+            from p115client.tool.fs_files import fs_files_iter
+        except ImportError:
+            fs_files_iter = None
+        try:
+            if fs_files_iter is not None:
+                result: List[Dict[str, Any]] = []
+                for page in fs_files_iter(
+                    self.client, dir_id, cooldown=1.5,
+                    **get_ios_ua_app(app=False),
+                ):
+                    result.extend(self._fs_files_page_to_dicts(page))
+                return result
+            result = []
+            offset = 0
+            while True:
+                resp = self._paced_call(
+                    self.client.fs_files,
+                    {"cid": dir_id, "limit": 1150, "offset": offset, "show_dir": 1},
+                    **get_ios_ua_app(app=False),
+                )
+                self._check_response(resp)
+                data = resp.get("data") if isinstance(resp, dict) else None
+                if not isinstance(data, list):
+                    raise RuntimeError(
+                        f"列目录返回异常：cid={dir_id}（data 非列表）"
+                    )
+                result.extend(self._fs_files_page_to_dicts(resp))
+                if len(data) < 1150:
+                    return result
+                offset += len(data)
+        except Exception as error:  # noqa: BLE001 - 记日志后原样抛给上层
+            logger.warning("列目录失败：cid=%s - %s", dir_id, error)
+            raise
 
     def list_files_recursive(
         self, path: str, max_depth: int = RECURSIVE_MAX_DEPTH
@@ -364,12 +417,21 @@ class P115Provider:
         return result
 
     def find_file(self, path: str, name: str) -> Optional[Dict[str, Any]]:
-        """按路径 + 文件名查找（列父目录，按名匹配）。"""
+        """按路径 + 文件名查找（列父目录，按名匹配）。
+
+        dev.23：``list_directory`` 失败改抛错后这里接住按“没找到”
+        处理（本方法契约就是找不到返回 None，不改调用方）。
+        """
         path = _normalize_path(path)
         resolved = self.resolve_directory(path)
         if resolved.get("dir_id") is None:
             return None
-        for child in self.list_directory(resolved["dir_id"]):
+        try:
+            children = self.list_directory(resolved["dir_id"])
+        except Exception as error:  # noqa: BLE001 - 列目录失败按没找到走
+            logger.debug(f"查找文件失败：{path}/{name}：{error}")
+            return None
+        for child in children:
             if child.get("name") == name:
                 child = dict(child)
                 child["path"] = f"{path.rstrip('/')}/{name}"
@@ -488,7 +550,14 @@ class P115Provider:
                         )
                 known_ids: set = set()
                 if confirm:
-                    before = self.list_directory(target_pid)
+                    try:
+                        before = self.list_directory(target_pid)
+                    except Exception as error:  # noqa: BLE001
+                        # dev.23：确认前快照列不出时按空快照走（旧行为是
+                        # 返回 []），移动本身继续，后面轮询确认会兜底。
+                        logger.debug(
+                            f"移动前快照列目录失败：{target}：{error}")
+                        before = []
                     known_ids = {str(c.get("id")) for c in before}
                 for start in range(0, len(entries), BATCH_SIZE):
                     chunk = entries[start:start + BATCH_SIZE]

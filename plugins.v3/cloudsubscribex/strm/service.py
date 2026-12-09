@@ -628,7 +628,7 @@ class StrmService:
             cleanup_orphans: Optional[bool] = None,
             sweep_nfo: Optional[bool] = None,
             sweep_empty_dirs: Optional[bool] = None,
-    ) -> Dict[str, int]:
+    ) -> Dict[str, Any]:
         """STRM 全量重建：按目录 CID 遍历媒体库补齐（旧 ``rebuild_strm_files``）。
 
         ``time_budget_seconds > 0`` 时到点即保存断点退出（``interrupted=1``），
@@ -650,6 +650,12 @@ class StrmService:
         按本地总根扫、期望取各对并集——目录对之外的越界 .strm（如
         ``/strm/个人文件/``）才能进待删集合。``cleanup_orphans`` 等旧开关
         在目录对模式下不再生效（由新开关接管）。
+
+        dev.23：期望集合取遍历累计的（含断点里攒下的旧期望），且
+        remove_unless 只在“从头开始且未中断、全部对扫完”的轮次才跑；
+        续扫完成轮跳过（stats["remove_unless_skipped"]="resumed"，
+        并记一条明日志），中断轮同理（"interrupted"）。stats 里多
+        ``expected_count``（累计期望数）与 ``resumed``（是否续扫）。
         """
         if not self._is_enabled():
             return dict(_EMPTY_STATS)
@@ -662,11 +668,12 @@ class StrmService:
                 provider, overwrite, time_budget_seconds, state_store,
                 cleanup_orphans, sweep_nfo, sweep_empty_dirs,
             )
-        stats: Dict[str, int] = dict(_EMPTY_STATS)
+        stats: Dict[str, Any] = dict(_EMPTY_STATS)
         stats.update({"blacklisted": 0, "removed_unless": 0, "remove_unless_deferred": 0})
         expected_all: List[str] = []
         written_all: List[Path] = []
         interrupted = False
+        resumed = False
         for local_root, cloud_root in pairs:
             recorder = _RecordingGenerator(self._generator)
             pair_stats = rebuild_full_tree(
@@ -697,11 +704,22 @@ class StrmService:
                     stats["pending_directories"] = (
                         stats.get("pending_directories", 0) + int(value or 0)
                     )
+                elif key == "expected_paths":
+                    continue
                 elif isinstance(value, int):
                     stats[key] = stats.get(key, 0) + value
-            expected_all.extend(
-                str(path.resolve()) for path in recorder.expected_paths
-            )
+            if pair_stats.get("resumed"):
+                resumed = True
+            # dev.23：期望取遍历累计的（含断点里攒下的旧期望），不是
+            # 只取本轮记录器的——续扫轮本轮只扫了后半段，拿本轮期望
+            # 去比全量本地就是 17:12 的删法（448 比 12945）。
+            pair_expected = pair_stats.get("expected_paths")
+            if isinstance(pair_expected, list) and pair_expected:
+                expected_all.extend(str(item) for item in pair_expected)
+            else:
+                expected_all.extend(
+                    str(path.resolve()) for path in recorder.expected_paths
+                )
             written_all.extend(recorder.written_paths)
             logger.info(
                 f"STRM 全量校准完成一对 [{local_root} <- {cloud_root}]："
@@ -709,9 +727,22 @@ class StrmService:
                 f"视频 {pair_stats.get('files')}，"
                 f"新增 {pair_stats.get('created')}，"
                 f"更新 {pair_stats.get('updated')}，"
-                f"黑名单 {pair_stats.get('blacklisted', 0)}"
+                f"黑名单 {pair_stats.get('blacklisted', 0)}，"
+                f"续扫 {bool(pair_stats.get('resumed'))}，"
+                f"累计期望 {len(pair_expected) if isinstance(pair_expected, list) else len(recorder.expected_paths)}"
             )
-        if self._full_remove_unless and not interrupted:
+        stats["expected_count"] = len(set(expected_all))
+        stats["resumed"] = 1 if resumed else 0
+        # dev.23：remove_unless 只在“从头开始且未中断、全部对扫完”的
+        # 轮次才跑。续扫完成轮（resumed）期望集合只覆盖本轮续到的
+        # 部分（或上轮已扫完的对本轮重扫），拿去比全量本地会误删；
+        # 中断轮同理。本轮清理能力不丢：下次从头全量完成后再清理。
+        skip_reason = ""
+        if interrupted:
+            skip_reason = "interrupted"
+        elif resumed:
+            skip_reason = "resumed"
+        if self._full_remove_unless and not skip_reason:
             outcome = remove_unless_strms(
                 self._local_root,
                 expected_all,
@@ -720,6 +751,7 @@ class StrmService:
                     "full",
                     [format_sync_pair(local, cloud) for local, cloud in pairs],
                 ),
+                scope="full",
                 max_threshold=self._full_remove_unless_max_threshold,
                 stable_threshold=self._full_remove_unless_stable_threshold,
                 delete_related_files=self._full_remove_unless_file,
@@ -731,6 +763,22 @@ class StrmService:
                 stats["remove_unless_deferred"] = 1
             for path in outcome.get("deleted") or []:
                 note_strm_deleted(path, self._on_strm_deleted)
+        elif self._full_remove_unless and skip_reason:
+            # dev.23：本轮不跑 remove_unless 的原因记一条明日志，
+            # 下次复盘不用猜（17:12 就是缺这条）。
+            stats["remove_unless_skipped"] = skip_reason
+            if skip_reason == "resumed":
+                logger.warning(
+                    "STRM 全量校准：本轮为断点续扫（resumed），期望集合"
+                    f"只覆盖本轮续到的部分（累计 {stats['expected_count']} 个），"
+                    "跳过 remove_unless 清理；下次从头全量完成后再清理"
+                )
+            else:
+                logger.warning(
+                    "STRM 全量校准：本轮未完成（interrupted），期望集合"
+                    f"不完整（累计 {stats['expected_count']} 个），"
+                    "跳过 remove_unless 清理"
+                )
         if written_all:
             self._refresh_and_schedule_mediainfo(written_all, "Created")
         return stats
@@ -744,7 +792,7 @@ class StrmService:
             cleanup_orphans: Optional[bool],
             sweep_nfo: Optional[bool],
             sweep_empty_dirs: Optional[bool],
-    ) -> Dict[str, int]:
+    ) -> Dict[str, Any]:
         """旧单根全量（dev.18 行为原样保留：目录对未配时走这里）。"""
         recorder = _RecordingGenerator(self._generator)
         stats = rebuild_full_tree(
@@ -775,13 +823,20 @@ class StrmService:
             self._sweep_empty_dirs
             if sweep_empty_dirs is None else bool(sweep_empty_dirs)
         )
-        if do_cleanup and not stats.get("interrupted"):
+        # dev.23：续扫轮的期望只有本批（断点里攒下的旧期望在
+        # stats["expected_paths"] 里），清扫必须用累计期望、且只有
+        # 从头开始且未中断的轮次才跑——与目录对模式的 remove_unless
+        # 门禁同款（17:12 机制）。
+        if do_cleanup and not stats.get("interrupted") and not stats.get("resumed"):
             try:
+                accumulated = stats.get("expected_paths")
                 swept = sweep_orphan_strms(
                     self._generator,
                     self._local_root,
                     self._cloud_root,
-                    [str(path.resolve()) for path in recorder.expected_paths],
+                    [str(item) for item in accumulated]
+                    if isinstance(accumulated, list) and accumulated
+                    else [str(path.resolve()) for path in recorder.expected_paths],
                     delete_nfo=do_sweep_nfo,
                     delete_empty_dirs=do_sweep_empty,
                 )
@@ -792,6 +847,11 @@ class StrmService:
                 stats["orphans"] = len(swept)
                 for path in swept:
                     note_strm_deleted(path, self._on_strm_deleted)
+        elif do_cleanup and stats.get("resumed"):
+            logger.warning(
+                "STRM 全量校准：本轮为断点续扫（resumed），期望集合"
+                "只覆盖本轮续到的部分，跳过全量后孤儿清扫"
+            )
         if recorder.written_paths:
             self._refresh_and_schedule_mediainfo(recorder.written_paths, "Created")
         return stats
@@ -867,6 +927,7 @@ class StrmService:
                     history_key=self._remove_unless_history_key(
                         "increment", [format_sync_pair(local_root, cloud_root)],
                     ),
+                    scope="increment",
                     max_threshold=self._increment_remove_unless_max_threshold,
                     stable_threshold=self._increment_remove_unless_stable_threshold,
                     delete_related_files=self._increment_remove_unless_file,

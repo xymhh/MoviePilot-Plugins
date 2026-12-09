@@ -104,8 +104,10 @@ class DirectoryOpsAdapter:
 
     刻意不提供 ``require`` / ``supports`` 属性：旧工具的 ``_directory_ops``
     见到无这两个属性的对象会原样返回本适配器，不再走能力容器分发。
-    新驱动 ``list_directory`` 出错时返回空列表（无法区分空目录与失败），
-    这里按“空目录”处理（``checked=True``），与新驱动的契约一致。
+    dev.23 修复 D(c)：新驱动 ``list_directory`` 失败时抛错（见
+    ``driver/p115/provider.list_directory``），这里按失败处理
+    （``checked=False``）；只有真正返回空列表时才是空目录
+    （``checked=True``）。返回 None 也按失败处理，不是空目录。
     """
 
     def __init__(self, provider: Any) -> None:
@@ -126,8 +128,12 @@ class DirectoryOpsAdapter:
     def list_directory(self, dir_id: Any) -> _DirectoryListing:
         try:
             raw_items = self._provider.list_directory(dir_id)
-        except Exception as error:  # noqa: BLE001 - 列目录失败按空处理并记日志
+        except Exception as error:  # noqa: BLE001 - 列目录失败按失败处理并记日志
             logger.warning(f"STRM 全量校准：列目录失败 cid={dir_id}：{error}")
+            return _DirectoryListing(False, ())
+        if raw_items is None:
+            # dev.23 修复 D(c)：返回 None 不是空目录，是失败。
+            logger.warning(f"STRM 全量校准：列目录失败 cid={dir_id}：返回 None")
             return _DirectoryListing(False, ())
         if isinstance(raw_items, _DirectoryListing):
             return raw_items
@@ -152,13 +158,15 @@ def rebuild_full_tree(
         time_budget_seconds: float = 0.0,
         state_store: Any = None,
         generate_blacklist: Iterable[str] = (),
-) -> Dict[str, int]:
+) -> Dict[str, Any]:
     """按目录 CID 全量遍历媒体库并补齐 STRM（旧 ``rebuild_strm_tree`` 的新驱动入口）。
 
     ``time_budget_seconds > 0`` 时到点即保存断点退出，返回
     ``interrupted=1`` + ``pending_directories``，下次运行从断点续扫；
     ``overwrite=False`` 时只补缺失；不清理孤儿 STRM。
     ``generate_blacklist``（dev.19）：命中黑名单的文件名不生成、仍算期望。
+    dev.23：返回的 stats 里多 ``resumed``（本轮是否从断点续扫）与
+    ``expected_paths``（本对累计的期望集合：断点旧期望 + 本轮新扫）。
     """
     return _rebuild_strm_tree(
         provider=DirectoryOpsAdapter(provider),

@@ -307,7 +307,12 @@ class ScanningProvider:
             return SimpleNamespace(
                 checked=True, files=[_to_listing_item(item) for item in cached]
             )
-        raw = self._provider.list_directory(dir_id) or []
+        # dev.23：底层 list_directory 失败改抛错后这里接住，按未检出
+        # 处理（checked=False），不把异常往上捅、也不按空目录算。
+        try:
+            raw = self._provider.list_directory(dir_id) or []
+        except Exception:
+            return SimpleNamespace(checked=False, files=[])
         cleaned = _clean_listing(raw)
         self.scanned_dirs += 1
         if path:
