@@ -427,6 +427,11 @@ class="adv"
                 </button>
               </div>
             </div>
+            <SyncPathPairsField
+              v-else-if="field.type === 'sync-path-pairs'"
+              v-model="config[field.key]"
+              :field="field"
+              :disabled="Boolean(field.disabled?.(config))" />
           </template>
         </template>
 </div>
@@ -528,6 +533,14 @@ size="18" />
                   {{ opt.title }}
                 </option>
               </select>
+              <textarea
+                v-else-if="field.type === 'textarea-list'"
+                :value="listLinesText(config[field.key])"
+                class="field"
+                :rows="field.rows || 2"
+                :placeholder="field.placeholder"
+                :disabled="Boolean(field.disabled?.(config))"
+                @input="config[field.key] = splitListLines($event.target.value)" />
               <textarea
                 v-else-if="field.type === 'textarea'"
                 v-model="config[field.key]"
@@ -841,6 +854,11 @@ size="18" />
                 </button>
               </div>
             </div>
+            <SyncPathPairsField
+              v-else-if="field.type === 'sync-path-pairs'"
+              v-model="config[field.key]"
+              :field="field"
+              :disabled="Boolean(field.disabled?.(config))" />
           </template>
         </template>
 </div>
@@ -868,6 +886,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import AccountInfo from "./AccountInfo.vue";
 import CheckinTimeline from "./CheckinTimeline.vue";
 import RegionMediaMapField from "./RegionMediaMapField.vue";
+import SyncPathPairsField from "./SyncPathPairsField.vue";
 import MultiSelectDialogField from "./MultiSelectDialogField.vue";
 import CronPicker from "./CronPicker.vue";
 import ConfirmDialog from "../dialogs/ConfirmDialog.vue";
@@ -1127,7 +1146,7 @@ const ROW_EXCLUDED_FIELD_TYPES = new Set([
   "test-auto-subscribe", "hdhive-oauth", "cleanup-residue",
   "doctor", "diagnostic-export",
   "checkin-timeline", "region-media-map", "priority-order",
-  "online-documents",
+  "online-documents", "sync-path-pairs",
 ])
 
 function isRowField(field) {

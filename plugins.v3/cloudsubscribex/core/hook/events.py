@@ -2,7 +2,9 @@
 
 import io
 import re
+from pathlib import Path
 from threading import Thread
+from types import SimpleNamespace
 from typing import Any, Dict, Optional, Tuple
 
 from app.core.event import Event
@@ -20,6 +22,40 @@ from ...domain.types import resource_type_from_url, resource_type_name
 # 本插件 MP 搜索输出的合成种子接口路径：search_torrents 生成的 enclosure
 # 固定指向该路径；平台资源（PT/站点/RSS）的 enclosure 不会带它。
 _PLUGIN_TORRENT_PATH = "/plugin/CloudSubscribeX/torrent"
+
+#: 整理完成即生成 STRM 只处理这两个 115 存储（抄 p115strmhelper
+#: ``TransferStrmHelper.do_generate`` 的 allowed_storages）。
+_TRANSFER_STRM_STORAGES = frozenset({"u115", "115网盘Plus"})
+
+
+def _transfer_field(item: Any, name: str) -> Any:
+    """整理结果里的字段：对象与 dict 两种形态都读（事件重放后是 dict）。"""
+    if isinstance(item, dict):
+        return item.get(name)
+    return getattr(item, name, None)
+
+
+def _is_bluray_folder(target: Any) -> bool:
+    """蓝光原盘判定：抄 MP ``StorageChain.is_bluray_folder``。
+
+    目录下有 BDMV 或 CERTIFICATE 即原盘；非目录、StorageChain 不可用、
+    判定抛错时一律按非原盘处理（fail-open，不拦正常生成）。
+    """
+    try:
+        from app.chain.storage import StorageChain
+    except Exception:  # noqa: BLE001 - StorageChain 不可用时按非原盘处理
+        return False
+    if isinstance(target, dict):
+        target = SimpleNamespace(
+            type=target.get("type"),
+            storage=target.get("storage"),
+            path=target.get("path"),
+        )
+    try:
+        return bool(StorageChain().is_bluray_folder(target))
+    except Exception as error:  # noqa: BLE001 - 判定失败按非原盘处理
+        logger.debug(f"蓝光原盘判定失败，按非原盘处理：{error}")
+        return False
 
 
 def _is_own_plugin_torrent(torrent: Any) -> bool:
@@ -179,13 +215,15 @@ class PluginEventHandler(OwnerDelegator):
             logger.debug(f"新增订阅即时搜索未入队，保留定时重试：id={sid}")
 
     def on_transfer_complete(self, event: Event):
-        """PT 整理完成后异步进入网盘洗版上传。"""
-        if (
-                not event
-                or not self._enabled
-                or not self._enable_pt_upgrade
-                or not self._sync_handler
-        ):
+        """PT 整理完成后异步进入网盘洗版上传；同时整理完即生成 STRM。"""
+        if not event or not self._enabled:
+            return
+        # STRM 路与洗版路互不干扰：STRM 步骤异常自吞，绝不打断洗版。
+        try:
+            self._generate_strm_on_transfer_complete(event)
+        except Exception as error:  # noqa: BLE001 - STRM 旁路绝不抛错
+            logger.error(f"整理完成生成 STRM 失败：{error}", exc_info=True)
+        if not self._enable_pt_upgrade or not self._sync_handler:
             return
         event_data = event.event_data or {}
         if not event_data.get("downloader") or not event_data.get("download_hash"):
@@ -196,6 +234,57 @@ class PluginEventHandler(OwnerDelegator):
             daemon=True,
             name="cloudsubscribe-pt-upgrade",
         ).start()
+
+    def _generate_strm_on_transfer_complete(self, event: Event) -> None:
+        """整理完成事件 → 单文件 STRM 生成（抄 p115strmhelper 的判定）。
+
+        只处理 115 目标视频文件；蓝光原盘、非视频、目录对之外一律跳过。
+        总开关、目录对、黑名单、写盘后立刻通知 Emby 都由
+        ``StrmService.generate_strm``（dev.18）把关，本方法只做事件
+        解析与前置判定，不抛错。
+        """
+        service = getattr(self, "_strm_service", None)
+        if service is None:
+            return
+        event_data = getattr(event, "event_data", None) or {}
+        if not isinstance(event_data, dict):
+            return
+        transferinfo = event_data.get("transferinfo")
+        if transferinfo is None:
+            return
+        target = _transfer_field(transferinfo, "target_item")
+        if target is None:
+            return
+        storage = str(_transfer_field(target, "storage") or "")
+        if storage not in _TRANSFER_STRM_STORAGES:
+            logger.debug(f"整理完成 STRM 跳过：{storage} 不是 115 存储")
+            return
+        name = str(_transfer_field(target, "name") or "")
+        if not name:
+            return
+        # 蓝光原盘先判（p115strmhelper 同款顺序）：目录目标才调 StorageChain。
+        if str(_transfer_field(target, "type") or "") == "dir" and _is_bluray_folder(target):
+            logger.warning(f"整理完成 STRM 跳过：{name} 为蓝光原盘")
+            return
+        if not service.is_video_name(name):
+            # 字幕/音频事件（Subtitle/AudioTransferComplete）天然落在这里。
+            logger.debug(f"整理完成 STRM 跳过：{name} 非视频文件")
+            return
+        target_dir = _transfer_field(transferinfo, "target_diritem")
+        cloud_dir = (
+            str(_transfer_field(target_dir, "path") or "")
+            if target_dir is not None else ""
+        )
+        if not cloud_dir:
+            target_path = str(_transfer_field(target, "path") or "")
+            cloud_dir = str(Path(target_path).parent) if target_path else ""
+        if not cloud_dir:
+            logger.debug(f"整理完成 STRM 跳过：{name} 取不到目标目录")
+            return
+        try:
+            service.generate_strm(cloud_dir, name, target_file=target)
+        except Exception as error:  # noqa: BLE001 - 生成失败只记日志
+            logger.error(f"整理完成生成 STRM 失败：{name}，{error}", exc_info=True)
 
     @staticmethod
     def _event_userid(event_data: dict):

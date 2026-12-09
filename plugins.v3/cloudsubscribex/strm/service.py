@@ -500,6 +500,17 @@ class StrmService:
 
     # -- 单文件生成 --
 
+    def is_video_name(self, file_name: str) -> bool:
+        """文件名后缀是否在视频扩展名表里（整理完成事件的视频判定用）。
+
+        扩展名表与全量/增量扫描共用 ``video_extensions``（默认
+        ``.mkv/.mp4/.avi/.iso``，见构造器），不另起一份。
+        """
+        suffix = Path(str(file_name or "")).suffix.lower()
+        return bool(suffix) and suffix in {
+            str(ext).lower() for ext in self._video_extensions
+        }
+
     def generate_strm(
             self,
             cloud_dir: str,

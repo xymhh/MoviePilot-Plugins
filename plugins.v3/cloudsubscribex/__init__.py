@@ -668,7 +668,11 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             if isinstance(event_data, dict):
                 event_data["storage_oper"] = storage_oper
 
-    @eventmanager.register(EventType.TransferComplete)
+    @eventmanager.register([
+        EventType.TransferComplete,
+        EventType.AudioTransferComplete,
+        EventType.SubtitleTransferComplete,
+    ])
     def on_transfer_complete(self, event: Event):
         return self._get_component(PluginEventHandler).on_transfer_complete(event)
 
