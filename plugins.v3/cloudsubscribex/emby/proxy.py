@@ -299,14 +299,50 @@ class EmbyProxyService:
         server = self._server
         return bool(server is not None and getattr(server, "started", False))
 
+    def _self_check(self) -> Dict[str, Any]:
+        """配置自检：把“为什么不 302”说清楚，不靠猜。"""
+        checks: Dict[str, Any] = {}
+        enabled = self._enabled()
+        upstream = self._upstream_base()
+        mappings = self._path_mappings()
+        checks["enabled"] = enabled
+        checks["upstream_configured"] = bool(upstream)
+        checks["path_mappings_configured"] = bool(
+            str(mappings or "").strip()
+        )
+        checks["cloud_drive_available"] = self._link_available()
+        if not enabled:
+            checks["ready"] = False
+            checks["reason"] = "内置反代未启用"
+        elif not upstream:
+            checks["ready"] = False
+            checks["reason"] = "Emby 上游地址为空（填反代设置或基础设置媒体服务器）"
+        elif not checks["path_mappings_configured"]:
+            checks["ready"] = False
+            checks["reason"] = "未配置媒体服务器路径映射，无法把 Emby Path 定位到 .strm"
+        elif not checks["cloud_drive_available"]:
+            checks["ready"] = False
+            checks["reason"] = "115 网盘客户端不可用，pickcode 换直链会回落透传"
+        else:
+            checks["ready"] = True
+            checks["reason"] = ""
+        return checks
+
     def status(self) -> Dict[str, Any]:
-        return {
+        data: Dict[str, Any] = {
             "enabled": self._enabled(),
             "running": self.running(),
             "port": self._port(),
             "upstream": self._upstream_base(),
             "stats": self.stats.snapshot(),
         }
+        try:
+            data["self_check"] = self._self_check()
+        except Exception as error:  # noqa: BLE001 - 自检失败不能影响状态接口
+            data["self_check"] = {
+                "ready": False, "reason": f"自检异常：{error}",
+            }
+        return data
 
     def restart(self) -> Dict[str, Any]:
         self.stop()

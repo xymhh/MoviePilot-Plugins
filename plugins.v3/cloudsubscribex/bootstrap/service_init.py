@@ -274,14 +274,15 @@ class ServiceInitMixin:
                     share_transfer_115_getter=self._get_115_share_transfer,
                     # 上传背压（Q4，3.2.0）：阈值现读配置
                     # cross_transfer_backpressure_threshold（默认 2，门内钳制
-                    # 0–10）；开关现读 organize_after_upload，关时门恒关闭。
+                    # 0–10）；门随“转存后整理”启用，不再绑 CSX/MP 归属开关：
+                    # 只要整理链会接手，就必须给本地下载背压，避免盘满。
                     backpressure_threshold_getter=(
                         lambda: getattr(
                             self, "_cross_transfer_backpressure_threshold", 2
                         )
                     ),
                     backpressure_organize_enabled_getter=(
-                        lambda: bool(getattr(self, "_organize_after_upload", False))
+                        lambda: bool(getattr(self, "_organize_after_transfer", True))
                     ),
                 )
                 logger.info("跨盘转移服务已就绪（transfer.TransferService）")

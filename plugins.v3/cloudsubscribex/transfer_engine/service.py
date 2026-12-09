@@ -466,8 +466,16 @@ class TransferService:
         return sorted(tasks, key=lambda item: item["queued_at"], reverse=True)
 
     def wait(self, task_id: str, poll_seconds: float = 0.2,
-             cancel_check: Optional[Callable[[], bool]] = None) -> bool:
-        """等任务终态：成功返回 True，其余（失败/取消/跳过/不存在）返回 False。"""
+             cancel_check: Optional[Callable[[], bool]] = None,
+             timeout: Optional[float] = None) -> bool:
+        """等任务终态：成功返回 True，其余（失败/取消/跳过/不存在）返回 False。
+
+        timeout（秒）给出看门狗上限；到点仍未终态时记 failed 并请求取消，
+        避免一个卡死任务拖住整批整理。None 保留旧行为（无限等）。
+        """
+        deadline = None
+        if timeout is not None:
+            deadline = time.monotonic() + max(0.0, float(timeout))
         while True:
             with self._lock:
                 task = self._tasks.get(str(task_id or ""))
@@ -476,6 +484,15 @@ class TransferService:
                 status = task["status"]
             if status not in self.ACTIVE:
                 return status == "success"
+            if deadline is not None and time.monotonic() >= deadline:
+                self._update(
+                    task_id, status="failed", phase="failed",
+                    message="等待任务终态超时",
+                    error="等待任务终态超时：下载/上传未在限定时间内完成",
+                    finished_at=time.time(), speed_bytes_per_second=0.0,
+                )
+                self.cancel(task_id)
+                return False
             if cancel_check and cancel_check():
                 self.cancel(task_id)
             time.sleep(max(0.05, poll_seconds))

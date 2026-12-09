@@ -62,8 +62,7 @@ CONCURRENCY_AND_COOLDOWN_PARAMS: Dict[str, Dict[str, Any]] = {
         "kind": "risk",
         "note": (
             "上传背压阈值：同时在途的非秒传文件数达到该值时暂停新下载，"
-            "等上传完成再放行；0=关闭（老行为）；仅 organize_after_upload "
-            "开启时生效"
+            "等上传完成再放行；0=关闭（老行为）；转存后整理开启时生效"
         ),
     },
     "subscription_concurrency": {
