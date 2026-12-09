@@ -140,6 +140,10 @@ export default defineConfig({
         target: "esnext",
         minify: "esbuild",
         cssCodeSplit: true,
+        // dev.19 教训：outDir 在 Vite root 之外时 emptyOutDir: true 不生
+        // 效，旧哈希 chunk 永远不清，两次构建混代、remoteEntry 指回旧版；
+        // 构建前清 dist 靠 package.json 的 build 脚本（rm -rf），不要只
+        // 依赖这里。打包前另跑 scripts/check_remote_entry_consistency.py。
         emptyOutDir: true,
         outDir: outputDir,
         assetsDir: "",
