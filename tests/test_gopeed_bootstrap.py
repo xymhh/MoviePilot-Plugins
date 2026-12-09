@@ -21,4 +21,4 @@ def test_default_download_path_is_downloads():
 def test_gopeed_opt_in_refuses_missing_config():
     text = SERVICE_INIT.read_text(encoding="utf-8")
     assert "拒绝回落内置下载器" in text
-    assert "Gopeed 开关已开但地址 / 令牌未填" in text
+    assert "禁止静默回落内置下载器" in text

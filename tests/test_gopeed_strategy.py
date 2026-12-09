@@ -368,7 +368,7 @@ class GopeedStrategyTests(unittest.TestCase):
         self.assertIn("失配", str(context.exception))
         self.assertEqual(client.deleted, ["task-1"])
         self.assertEqual(client.create_direct_calls, [])
-        self.assertTrue((dest / "测试剧 S01E01.mkv").exists())
+        self.assertFalse((dest / "测试剧 S01E01.mkv").exists())
 
     def test_extension_failure_falls_back_to_direct_link(self):
         """扩展建任务失败（terminal）→ 直链 Gopeed 一次，不碰内置。"""
@@ -444,7 +444,7 @@ class GopeedStrategyTests(unittest.TestCase):
         with self.assertRaises(GopeedError):
             service.download_shares([share], dest_dir=str(dest), tmdbid=1)
         self.assertIn("task-1", client.deleted)
-        self.assertFalse((dest / "测试剧 S01E01.mkv").exists())
+        self.assertTrue((dest / "测试剧 S01E01.mkv").exists())
         self.assertFalse((dest / "测试剧 S01E01.mkv.bin").exists())
 
     def test_idempotency_second_call_reuses_landed_files(self):

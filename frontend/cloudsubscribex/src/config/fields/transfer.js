@@ -277,7 +277,7 @@ export function createTransferSection(options) {
             label: "Gopeed 失败清理残留",
             type: "switch",
             default: true,
-            hint: "失败时删除 Gopeed 半成片 .bin / .gopeed，不删除已落盘完整文件",
+            hint: '失败后清理 Gopeed 残留半成品',
             cols: 4,
             show: (config) => Boolean(config["cross_transfer_enabled"]) && Boolean(config["gopeed_enabled"]),
           },

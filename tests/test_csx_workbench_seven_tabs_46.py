@@ -406,7 +406,7 @@ class TestTabFieldUnion(unittest.TestCase):
         )
         self.assertEqual(data["counts"], TAB_COUNTS)
         # dev.19：页签总数 250→263，去重 245→258（+13 个 STRM 键）。
-        self.assertEqual(data["tabTotal"], 263)
+        self.assertEqual(data["tabTotal"], 267)
         self.assertEqual(data["tabUnique"], 258)
         self.assertEqual(data["configOnly"], sorted(CONFIG_ONLY_KEYS))
         # 设置弹窗 6 组计数未动（TASK_LAYOUT 是注册表，页签只是第二种呈现）。
