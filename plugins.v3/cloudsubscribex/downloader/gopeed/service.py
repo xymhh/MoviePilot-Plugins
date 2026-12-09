@@ -51,7 +51,7 @@ from ...domain.share_unpack import (
     unpack_shares,
 )
 from ..base import normalize_file_info
-from .client import GopeedError, GopeedStopped
+from .client import GopeedError, GopeedPaused, GopeedStopped
 
 try:
     from app.log import logger
@@ -512,6 +512,51 @@ class GopeedDownloadService:
             raise GopeedError(f"Gopeed 下载为空文件：{path}")
         return str(target)
 
+    def find_task_id_by_path(self, expected_path: str) -> str:
+        """按 MP 侧预期落盘路径反查进行中的 Gopeed 任务 id（暂停/恢复用）。
+
+        台账只记本服务建的任务；暂停时条目保留、成功/失败时才删，
+        所以暂停中的任务也能查到。找不到返回空串。
+        """
+        wanted = str(expected_path or "").strip()
+        if not wanted:
+            return ""
+        with self._lock:
+            for task_id, path in self._task_ledger.items():
+                if str(path or "").strip() == wanted:
+                    return str(task_id or "")
+        return ""
+
+    def pause_task(self, task_id: str) -> None:
+        """暂停一个 Gopeed 任务（保留任务与半成品，断点续传用）。"""
+        self._client.pause_task(task_id)
+
+    def continue_task(self, task_id: str) -> None:
+        """继续一个已暂停的 Gopeed 任务。"""
+        self._client.continue_task(task_id)
+
+    def _find_paused_task(self, expected_path: str) -> str:
+        """按落盘路径找已暂停的 Gopeed 任务 id；没有或状态不对返回空串。
+
+        只认 Gopeed 侧状态确实为 pause 的任务：台账里可能还留着已
+        完成/失败的残留条目（成功后删记录失败时），续错任务会把文件
+        下错。读不到任务快照时按没有处理（调用方走新建任务）。
+        """
+        task_id = self.find_task_id_by_path(expected_path)
+        if not task_id:
+            return ""
+        try:
+            task = self._client.get_task(task_id)
+        except Exception:  # noqa: BLE001 - 读不到快照就不续传
+            logger.debug(
+                f"Gopeed 暂停任务快照读取失败，不续传：task_id={task_id}",
+                exc_info=True,
+            )
+            return ""
+        if str((task or {}).get("status") or "").strip().lower() != "pause":
+            return ""
+        return task_id
+
     def cleanup_task(self, task_id: str, expected_path: str) -> None:
         """清残留：删 Gopeed 任务记录（不删文件），删半成品 / .bin。
 
@@ -721,7 +766,21 @@ class GopeedDownloadService:
         # 只在这里翻译：Gopeed 任务的 opts.path 必须用 Gopeed 侧路径；
         # expected_path / 校验 / 台账 / 返回值仍用 MP 侧路径。
         gopeed_dest = self._gopeed_path(dest_dir)
-        if direct_url:
+        # 断点续传：同一落盘路径已有已暂停的 Gopeed 任务时，直接继续
+        # 它（半成品保留），不再新建任务从 0 下；建任务时的 meta 复核
+        # 已做过，续传不再重复。continue 失败时直接抛错、不建新任务
+        #（同一路径两个任务会互相覆盖半成品）。
+        resumed_task_id = self._find_paused_task(expected_path)
+        if resumed_task_id:
+            try:
+                self._client.continue_task(resumed_task_id)
+            except Exception as error:  # noqa: BLE001 - 续传失败即本次失败
+                raise GopeedError(
+                    f"Gopeed 断点续传失败：task_id={resumed_task_id}，{error}"
+                ) from error
+            task_id = resumed_task_id
+            logger.info(f"Gopeed 断点续传：task_id={task_id}")
+        elif direct_url:
             task_id = self._client.create_task(
                 direct_url,
                 headers=direct_headers or {},
@@ -741,14 +800,15 @@ class GopeedDownloadService:
         with self._lock:
             self._task_ledger[task_id] = expected_path
         try:
-            # 直链任务的 meta.res.name 是 opts.name（目标/消歧名），不是
-            # 分享里的原名；按目标名校验大小即可（直链本身已指向该文件）。
-            self._verify_task_meta(
-                task_id,
-                None if direct_url else index,
-                target if direct_url else expected_name,
-                expected_size,
-            )
+            if not resumed_task_id:
+                # 直链任务的 meta.res.name 是 opts.name（目标/消歧名），不是
+                # 分享里的原名；按目标名校验大小即可（直链本身已指向该文件）。
+                self._verify_task_meta(
+                    task_id,
+                    None if direct_url else index,
+                    target if direct_url else expected_name,
+                    expected_size,
+                )
             self._client.wait_until_done(
                 task_id,
                 poll_interval=1.0,
@@ -756,6 +816,10 @@ class GopeedDownloadService:
                 stop_requested=stop_requested,
             )
             landed = self._verify_landed(expected_path, expected_size)
+        except GopeedPaused:
+            # 真暂停：Gopeed 任务与半成品都保留、台账保留（恢复时按落盘
+            # 路径反查），绝不走失败清理；原样上抛给转存层记 paused。
+            raise
         except BaseException:
             self.cleanup_task(task_id, expected_path)
             with self._lock:
@@ -917,6 +981,9 @@ class GopeedDownloadService:
                 with self._lock:
                     self._ledger[key] = landed
                 return landed
+            except GopeedPaused:
+                # 真暂停：原样上抛，不重试、不清理（半成品与任务都保留）。
+                raise
             except (GopeedStopped, InterruptedError):
                 raise
             except Exception as error:  # noqa: BLE001 - 分类后决定重试与否

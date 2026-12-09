@@ -59,6 +59,42 @@ _SEARCH_PHASE_STATUSES = {"queued", "running", "completed"}
 _PARENT_TASK_PREFIXES = ("subscribe:", "media:")
 
 
+# MP 核心的查询状态归一（app/modules/_base/downloader.py::
+# _normalize_query_status 同口径）：下载管理页传来的是
+# TorrentStatus.DOWNLOADING（值是中文“下载中”），不归一就匹配不到
+# 任何查询态，过滤失效、已完成/已暂停全漏进下载中列表。
+_QUERY_STATUS_ALIASES = {
+    "all": "all",
+    "全部": "all",
+    "transfer": "transfer",
+    "可转移": "transfer",
+    "downloading": "downloading",
+    "下载中": "downloading",
+    "completed": "completed",
+    "complete": "completed",
+    "seeding": "completed",
+    "完成": "completed",
+    "已完成": "completed",
+    "paused": "paused",
+    "pause": "paused",
+    "暂停": "paused",
+    "已暂停": "paused",
+    # MP 核心没有 stopped 查询态；插件内部调用沿用旧口径，仍按已暂停查。
+    "stopped": "paused",
+}
+
+
+def normalize_query_status(status: Any) -> str:
+    """把查询状态归一成 all / transfer / downloading / completed / paused。
+
+    接受 TorrentStatus / TorrentQueryStatus 枚举、中文、英文；空值或
+    未知值回退为 all（与 MP 核心 _normalize_query_status 一致）。
+    """
+    value = getattr(status, "value", status)
+    text = str(value or "").strip().lower()
+    return _QUERY_STATUS_ALIASES.get(text, "all")
+
+
 def _is_search_phase_parent(task: Dict[str, Any]) -> bool:
     """订阅父任务是否还在搜索阶段（没开始传任何文件）。"""
     task_id = str(task.get("id") or "")
@@ -865,7 +901,7 @@ def project_tasks(
     """
     if downloader and downloader != own_name:
         return []
-    query = str(getattr(status, "value", status) or "all").lower()
+    query = normalize_query_status(status)
     wanted = _as_hash_set(hashs)
     results = []
     for task in tasks:
@@ -882,6 +918,10 @@ def project_tasks(
         if _is_search_phase_parent(task):
             # 还在排队/搜索、或搜完无结果的订阅父任务：没传任何文件，
             # 不上下载页（搜索进度归插件主页的同步状态行）。
+            continue
+        if display_phase(task) == "organizing":
+            # 整理中的父任务不上下载页（Howard 2026-12-09 定：下载页只
+            # 显示真正正在下载的；整理进度改走仪表盘上传进度卡片）。
             continue
         if wanted is not None and task_hash(task_id) not in wanted:
             continue

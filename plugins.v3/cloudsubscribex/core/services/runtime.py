@@ -12,6 +12,7 @@ from ...core import CloudDriveCapability
 from ...core import OwnerDelegator
 from ...core.media import media_identity, tmdb_id_of
 from ..downloader_view import display_phase, display_progress
+from ..upload_sampler import build_upload_snapshot_entries
 
 sync_lock = Lock()
 
@@ -68,7 +69,20 @@ class SyncRuntimeService(OwnerDelegator):
             # 上传背压（Q4，3.2.0）：{paused, pending_nonrapid, threshold}，
             # 首页显示下载是否被背压暂停。转存服务未就绪时退回默认快照。
             "backpressure": self._backpressure_snapshot(),
+            # 真上传进度（3.9.15-dev.17）：只含无法秒传、正在传的文件，
+            # 每项 {key, file_name, media_title, tmdb_id, total,
+            # uploaded, speed, progress}；空时 []，卡片隐藏。读失败
+            # 不影响快照其余部分。
+            "uploads": self._upload_progress_snapshot(),
         }
+
+    def _upload_progress_snapshot(self) -> List[Dict[str, Any]]:
+        """仪表盘上传进度：从上传登记表拼 uploads 键。"""
+        try:
+            return build_upload_snapshot_entries()
+        except Exception as error:  # noqa: BLE001 - 上传进度失败不影响快照
+            logger.debug("读上传进度快照失败：%s", error)
+            return []
 
     def _backpressure_snapshot(self) -> Dict[str, Any]:
         """上传背压快照：优先读转存服务的门，否则退回默认（暂停态）。
@@ -328,20 +342,25 @@ class SyncRuntimeService(OwnerDelegator):
                 if status in {"completed", "failed", "stopped"}:
                     # 终态短暂保留：刚完成的任务能在下载页看到完成态；
                     # 超过保留期（或 finished_at 缺失无法判断）即丢弃。
-                    try:
-                        finished_at = float(
-                            task.get("finished_at")
-                            or task.get("started_at")
-                            or task.get("queued_at")
-                            or 0
-                        )
-                    except (TypeError, ValueError):
-                        finished_at = 0.0
-                    if (
-                            not finished_at
-                            or now - finished_at > _COMPLETED_TASK_RETENTION_SECONDS
-                    ):
-                        continue
+                    # 已暂停的任务不过 600 秒保留期：恢复入口在仪表盘上，
+                    # 丢了记录就没法恢复；下一轮同步登记时才清掉。
+                    if status == "stopped" and task.get("paused"):
+                        pass
+                    else:
+                        try:
+                            finished_at = float(
+                                task.get("finished_at")
+                                or task.get("started_at")
+                                or task.get("queued_at")
+                                or 0
+                            )
+                        except (TypeError, ValueError):
+                            finished_at = 0.0
+                        if (
+                                not finished_at
+                                or now - finished_at > _COMPLETED_TASK_RETENTION_SECONDS
+                        ):
+                            continue
                 elif status not in {
                     "queued", "running", "stopping", "downloading",
                     "transferring", "postprocessing"
@@ -573,7 +592,12 @@ class SyncRuntimeService(OwnerDelegator):
                     changed = True
             for task_id, group in groups.items():
                 task = self._sync_tasks.get(task_id)
-                if task and task.get("status") in {"queued", "running", "stopping"}:
+                # 完成态的父任务跳过：已结算的任务不再由后处理监控翻态。
+                # 已暂停的父任务也跳过：恢复前保持已暂停态，不翻回整理中。
+                if task and (
+                        task.get("status") in {"queued", "running", "stopping"}
+                        or task.get("paused")
+                ):
                     continue
                 pending_count = int(group["count"])
                 phase, message = self._postprocessing_text(group["items"])
@@ -1234,6 +1258,62 @@ class SyncRuntimeService(OwnerDelegator):
             }
         logger.info(f"收到单任务停止请求：{task.get('title')}（{task_id}）")
         return {"success": True, "message": f"已请求停止：{task.get('title')}"}
+
+    def api_resume_sync_task(self, task_id: str) -> dict:
+        """恢复一个已暂停的订阅任务：清停止事件与 paused 标记，翻回
+        downloading，并恢复其已暂停的跨盘子任务（Gopeed 断点续传）。
+
+        只针对本插件真暂停过的任务（status=stopped 且带 paused 标记）；
+        其它状态不猜，直接返回失败。恢复后文件下完、进入下一轮同步时
+        再走 MP 整理入库（本轮的整理触发已随暂停停下）。
+        """
+        with self._sync_tasks_lock:
+            task = self._sync_tasks.get(task_id)
+            if not task:
+                return {"success": False, "message": "订阅任务不存在"}
+            if str(task.get("status") or "") != "stopped" or not task.get("paused"):
+                return {"success": False, "message": "该任务未暂停，无需恢复"}
+            stop_event = task.get("stop_event")
+            if stop_event is not None:
+                stop_event.clear()
+            task["paused"] = False
+            task["status"] = "downloading"
+            task["phase"] = "继续下载"
+            task["finished_at"] = None
+            task["progress"] = task.get("progress") or 0
+        self._mark_runtime_changed()
+        resumed = 0
+        transfer_manager = getattr(self, "_transfer_service", None)
+        resume_child = (
+            getattr(transfer_manager, "resume_task", None)
+            if transfer_manager else None
+        )
+        if callable(resume_child):
+            try:
+                children = transfer_manager.list() or []
+            except Exception:  # noqa: BLE001 - 读不到子任务就不恢复子任务
+                children = []
+            for child in children:
+                if (
+                        str(child.get("parent_task_id") or "") == task_id
+                        and str(child.get("status") or "") == "paused"
+                ):
+                    try:
+                        if resume_child(str(child.get("id") or "")):
+                            resumed += 1
+                    except Exception as error:  # noqa: BLE001 - 单子任务恢复失败不影响其它
+                        logger.debug(
+                            f"恢复跨盘子任务失败：{child.get('id')}，{error}",
+                            exc_info=True,
+                        )
+        logger.info(
+            f"已恢复订阅任务：{task.get('title')}（{task_id}），"
+            f"恢复 {resumed} 个跨盘子任务"
+        )
+        return {
+            "success": True,
+            "message": f"已恢复：{task.get('title')}，继续下载 {resumed} 个文件",
+        }
 
     def _finish_postprocessing_stop(
             self,

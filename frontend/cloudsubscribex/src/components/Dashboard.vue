@@ -59,6 +59,10 @@
         </div>
       </div>
     </div>
+    <!-- 3.9.15-dev.17：上传进度卡（只显示无法秒传的真上传；数据走
+      /runtime + SSE 的 overview.runtime.uploads，无 uploads 时隐藏，
+      前端不新增轮询）。 -->
+    <UploadProgressCard :uploads="overview.runtime?.uploads || []" />
   </div>
 </template>
 
@@ -66,6 +70,7 @@
 import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import {connectRuntimeStream} from "../utils/runtimeStream.js";
 import CheckinDashboard from "./dashboard/CheckinDashboard.vue";
+import UploadProgressCard from "./dashboard/UploadProgressCard.vue";
 import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 
 // 原型 P 对象描边 SVG，路径一字未改；本 widget 只用 cloud / refresh。

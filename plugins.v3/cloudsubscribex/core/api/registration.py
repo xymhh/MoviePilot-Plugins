@@ -326,6 +326,13 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "停止单个订阅任务",
             },
             {
+                "path": "/sync/task/resume",
+                "endpoint": self.api_vue_resume_sync_task,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "恢复已暂停的订阅任务",
+            },
+            {
                 "path": "/runtime",
                 "endpoint": self.api_vue_runtime_status,
                 "methods": ["GET"],

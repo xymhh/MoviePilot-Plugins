@@ -47,6 +47,32 @@
       :loading="accountLoading || overviewLoading"
       @navigate="onSystemNavigate" />
 
+    <!-- 3.9.15-dev.17：已暂停的下载（下载页点暂停真暂停后，Gopeed
+      任务与半成品保留，点“继续下载”断点续传；MP 下载页默认只查
+      下载中，已暂停的卡在这里恢复）。无已暂停任务时整张卡隐藏。 -->
+    <div v-if="pausedTasks.length" class="span12 card">
+      <div class="card-in">
+        <div class="card-head">
+          <span class="ci" v-html="ico('pause')" />
+          <h2>已暂停的下载</h2>
+          <span class="badge amber nodot">{{ pausedTasks.length }} 个任务</span>
+        </div>
+        <div class="card-body">
+          <div v-for="task in pausedTasks" :key="task.id" class="paused-row">
+            <span class="paused-title">{{ task.title || "未命名订阅" }}</span>
+            <span class="spacer" />
+            <button
+              type="button"
+              class="btn tonal sm"
+              :disabled="resumingTaskId === task.id"
+              @click="resumePausedTask(task)">
+              继续下载
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 七模块导航：原型首页 ROW 2“功能配置概览”8 tile 的位置，
       状态行之后、拓扑之前。启用状态口径见 moduleNavItems 注释。 -->
     <ModuleNavCard :items="moduleNavItems" :enabled-count="enabledModuleCount" @navigate="navTo" />
@@ -195,6 +221,7 @@ const ICONS = {
   home: '<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/>',
   "arrow-r": '<path d="M4 12h15m0 0l-6-6m6 6l-6 6"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r="1.1" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M9 5v14"/><path d="M15 5v14"/>',
 }
 function ico(name) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`
@@ -422,6 +449,28 @@ const activeTaskCount = computed(
     ).length,
 )
 
+// 3.9.15-dev.17：已暂停任务（status stopped + paused 标记）恢复入口。
+// 暂停时 Gopeed 任务与半成品保留，恢复后断点续传。
+const pausedTasks = computed(() =>
+  runtimeTasks.value.filter((task) => task?.status === "stopped" && task?.paused),
+)
+const resumingTaskId = ref("")
+async function resumePausedTask(task) {
+  const taskId = String(task?.id || "").trim()
+  if (!taskId || resumingTaskId.value) return
+  resumingTaskId.value = taskId
+  try {
+    const result = await api.post(`plugin/${pluginId}/sync/task/resume`, { task_id: taskId })
+    if (!result?.success) throw new Error(result?.message || "恢复失败")
+    notify(result?.message || "已恢复，继续下载")
+    await loadOverview()
+  } catch (e) {
+    notify(e?.message || String(e), "error")
+  } finally {
+    resumingTaskId.value = ""
+  }
+}
+
 // 3.7.5：「已启用 n / 8」——模块算已启用当且仅当它的页签分组里
 // 至少有一个开关是开的（moduleSwitchCounts 由工作台按 Config.vue
 // sectionSwitchCounts 同一口径数出：type === "switch" 且当前配置值
@@ -460,3 +509,31 @@ onMounted(() => {
 const refreshing = computed(() => overviewLoading.value || accountLoading.value)
 defineExpose({ refreshAll, refreshing, navTo, navToConfig, fullStrm, fullStrmRunning, requestImmediateSearch })
 </script>
+
+<style scoped>
+/* 3.9.15-dev.17：已暂停任务行（一行一个任务 + 继续按钮）。 */
+.paused-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.paused-row + .paused-row {
+  border-top: 1px solid var(--hair2, rgba(var(--v-border-color), var(--v-border-opacity)));
+}
+
+.paused-title {
+  overflow: hidden;
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text, rgb(var(--v-theme-on-surface)));
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paused-row .spacer {
+  flex: 0 0 auto;
+}
+</style>

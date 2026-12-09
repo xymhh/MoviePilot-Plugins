@@ -52,6 +52,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from ..downloader.base import normalize_file_info
 from ..downloader.download import _SpeedSampler
+from ..downloader.gopeed.client import GopeedPaused
 from .backpressure import BackpressureGate
 from .hooks import DebouncedOrganizeTrigger
 
@@ -511,6 +512,86 @@ class TransferService:
             self._notify_change()
         return canceled
 
+    def pause_parent(self, parent_task_id: str) -> int:
+        """真暂停属于同一订阅任务的全部进行中 Gopeed 下载，返回暂停数。
+
+        只对 Gopeed 下载器子任务调 pause（Gopeed 任务与半成品都保留，
+        恢复时断点续传）；非 Gopeed 子任务不动（调用方走原有停止逻辑）。
+        本方法不置任何 stop_event、不删文件——Gopeed 任务先暂停，
+        调用方再置父任务停止事件，避免等待循环先看到停止信号把暂停
+        当取消清理掉。暂停成功的子任务记下 ``gopeed_task_id``（恢复
+        与仪表盘展示用）。
+        """
+        parent_task_id = str(parent_task_id or "")
+        if not parent_task_id:
+            return 0
+        with self._lock:
+            children = [
+                task for task in self._tasks.values()
+                if task.get("parent_task_id") == parent_task_id
+                and task.get("status") in self.ACTIVE
+            ]
+        paused = 0
+        for task in children:
+            downloader = self._downloaders.get(
+                str(task.get("source_provider") or "")
+            )
+            find_task_id = getattr(downloader, "find_task_id_by_path", None)
+            pause_task = getattr(downloader, "pause_task", None)
+            if not callable(find_task_id) or not callable(pause_task):
+                continue
+            local_path = str(task.get("local_path") or "").strip()
+            if not local_path:
+                continue
+            try:
+                gopeed_task_id = str(find_task_id(local_path) or "").strip()
+            except Exception:  # noqa: BLE001 - 查不到就当没在下
+                continue
+            if not gopeed_task_id:
+                continue
+            try:
+                pause_task(gopeed_task_id)
+            except Exception as error:  # noqa: BLE001 - 单任务暂停失败不影响其它
+                logger.debug(
+                    f"暂停 Gopeed 任务失败：{gopeed_task_id}，{error}",
+                    exc_info=True,
+                )
+                continue
+            with self._lock:
+                live = self._tasks.get(str(task.get("id") or ""))
+                if live is not None:
+                    live["gopeed_task_id"] = gopeed_task_id
+            paused += 1
+        if paused:
+            self._notify_change()
+        return paused
+
+    def resume_task(self, task_id: str) -> bool:
+        """恢复一个已暂停的跨盘子任务：清停止事件、重新起线程跑。
+
+        只有记了 ``gopeed_task_id`` 的 Gopeed 暂停任务可恢复——重跑时
+        ``_run_downloader_source`` 沿用原落盘路径，Gopeed 服务按路径
+        找到已暂停的任务断点续传；其余返回 False。
+        """
+        task_id = str(task_id or "")
+        if not task_id:
+            return False
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task or str(task.get("status") or "") != "paused":
+                return False
+            if not str(task.get("gopeed_task_id") or "").strip():
+                return False
+            task["stop_event"].clear()
+            task["status"] = "running"
+            task["phase"] = "downloading"
+            task["message"] = "正在恢复下载"
+            task["finished_at"] = None
+        self._notify_change()
+        Thread(target=self._run, args=(task_id,), daemon=True,
+               name="cloudsubscribe-transfer").start()
+        return True
+
     # -- 旧 manager 只读接口的最小等价物（无本地缓存，返回空结果） --
 
     def cache_info(
@@ -675,6 +756,14 @@ class TransferService:
                     task_id, task, provider, target_path, target_name,
                     source_key,
                 )
+        except GopeedPaused:
+            # 真暂停：子任务记 paused，本地半成品与落盘路径都保留，
+            # 恢复时按 gopeed_task_id 断点续传；不记 canceled、不删文件。
+            self._update(
+                task_id, status="paused", phase="paused",
+                message="已暂停，恢复后断点续传", speed_bytes_per_second=0.0,
+                finished_at=time.time(),
+            )
         except InterruptedError:
             self._update(
                 task_id, status="canceled", phase="canceled",
@@ -691,15 +780,16 @@ class TransferService:
         finally:
             # 下载成功时本地文件归 MP 整理所有：MP 整理会把它移出下载
             # 目录，任务结束不能删（否则 MP 整理读不到文件）；失败 / 取消
-            # 时本地文件随任务清理。115 来源任务没有本地文件（task_local
-            # 为空），这条对它无影响。
+            # 时本地文件随任务清理。暂停时半成品保留（恢复断点续传用），
+            # 落盘路径也保留（恢复时按原路径反查已暂停的 Gopeed 任务）。
+            # 115 来源任务没有本地文件（task_local 为空），这条对它无影响。
             with self._lock:
                 task = self._tasks.get(task_id) or {}
-                keep_local = (
-                    str(task.get("status") or "") == "success"
-                )
+                status = str(task.get("status") or "")
+                keep_local = status in {"success", "paused"}
                 task_local = str(task.get("local_path") or local_path or "")
-                task["local_path"] = ""
+                if status != "paused":
+                    task["local_path"] = ""
             if task_local and not keep_local:
                 try:
                     Path(task_local).unlink(missing_ok=True)
@@ -908,17 +998,25 @@ class TransferService:
             raise InterruptedError
         # 本地落盘：目标名直接作文件名（MP 整理靠文件名识别）；同名已存在
         # 时加任务 id 前 8 位区分，不覆盖别人的文件。
-        local_name = _sanitize_local_name(name) or _sanitize_local_name(
-            str(info.get("name") or "")
-        )
-        if not local_name:
-            raise RuntimeError("来源文件缺少可用文件名")
-        local_path = Path(self._download_dir) / local_name
-        if local_path.exists():
-            stem = local_path.stem
-            local_path = local_path.with_name(
-                f"{stem} ({task_id.split(':')[-1][:8]}){local_path.suffix}"
+        # 断点续传：任务被暂停过（记了 gopeed_task_id）时沿用暂停前记下的
+        # 原落盘路径，不重新算消歧名——半成品就在原路径，重新算会因文件
+        # 已存在加后缀，Gopeed 服务按路径就反查不到已暂停的任务了。
+        recorded_local = str(task.get("local_path") or "").strip()
+        if task.get("gopeed_task_id") and recorded_local:
+            local_path = Path(recorded_local)
+            local_name = local_path.name
+        else:
+            local_name = _sanitize_local_name(name) or _sanitize_local_name(
+                str(info.get("name") or "")
             )
+            if not local_name:
+                raise RuntimeError("来源文件缺少可用文件名")
+            local_path = Path(self._download_dir) / local_name
+            if local_path.exists():
+                stem = local_path.stem
+                local_path = local_path.with_name(
+                    f"{stem} ({task_id.split(':')[-1][:8]}){local_path.suffix}"
+                )
         with self._lock:
             live = self._tasks.get(task_id)
             if live is not None:

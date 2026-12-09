@@ -38,6 +38,7 @@ __all__ = [
     "DEFAULT_CONNECTIONS",
     "GopeedClient",
     "GopeedError",
+    "GopeedPaused",
     "GopeedStopped",
     "expected_landed_path",
 ]
@@ -87,6 +88,19 @@ class GopeedError(RuntimeError):
 
 class GopeedStopped(InterruptedError, RuntimeError):
     """调用方请求停止下载（兼容内置下载器的 InterruptedError 语义）。"""
+
+
+class GopeedPaused(GopeedError):
+    """Gopeed 任务被暂停（挂起态，不是失败）。
+
+    暂停与停止的区别：任务记录与半成品文件都保留在 Gopeed 侧，
+    调 ``continue`` 可断点续传。调用链必须把它与 GopeedError /
+    GopeedStopped 区分开——暂停绝不能走失败清理（删任务、删半成品）。
+    """
+
+    def __init__(self, task_id: str = ""):
+        super().__init__(f"Gopeed 任务已暂停：task_id={task_id}")
+        self.task_id = str(task_id or "")
 
 
 def expected_landed_path(path: str, name: str) -> str:
@@ -318,6 +332,10 @@ class GopeedClient:
     def pause_task(self, task_id: str) -> None:
         self._request("PUT", f"/api/v1/tasks/{task_id}/pause")
 
+    def continue_task(self, task_id: str) -> None:
+        """继续一个已暂停的 Gopeed 任务（断点续传，半成品保留）。"""
+        self._request("PUT", f"/api/v1/tasks/{task_id}/continue")
+
     def delete_task(self, task_id: str, force: bool = False) -> None:
         # force=True：Gopeed 连同已下载文件一起删（?force=true）。
         suffix = "?force=true" if force else ""
@@ -334,9 +352,14 @@ class GopeedClient:
         """轮询单个任务直到 done，返回最后一次任务快照。
 
         进度字段是 ``progress.downloaded``，总量回退到
-        ``meta.res.size``；任务进入 error / pause / removed 即抛错；
-        ``timeout``（秒，None = 不限）到时抛错；``stop_requested``
+        ``meta.res.size``；任务进入 error / removed 即抛错；
+        进入 pause 抛 ``GopeedPaused``（挂起态，调用方不得当失败
+        清理）；``timeout``（秒，None = 不限）到时抛错；``stop_requested``
         为真时按停止语义抛 ``GopeedStopped``。
+
+        终态判定在进度回调之前：暂停的任务一旦被外部（或本插件）
+        pause，下一轮先看到 pause 态抛 GopeedPaused，进度回调里
+        的停止检查（转存层 stop_event）才不会抢先把暂停当取消清理掉。
         """
         deadline = None
         if timeout is not None:
@@ -360,15 +383,22 @@ class GopeedClient:
                 total = 0
             if done > reported:
                 reported = done
-            if progress_callback and (reported or total):
-                progress_callback(reported, total)
             if status == "done":
+                # 完成时仍上报最终进度（调用方靠它把进度刷到 100%），
+                # 再返回；pause / error 时不回调——回调里的停止检查
+                # 会把挂起/失败误报成取消。
+                if progress_callback and (reported or total):
+                    progress_callback(reported, total)
                 logger.debug(f"Gopeed 任务完成：task_id={task_id}")
                 return task
-            if status in {"error", "pause", "removed"}:
+            if status == "pause":
+                raise GopeedPaused(task_id)
+            if status in {"error", "removed"}:
                 raise GopeedError(
                     f"Gopeed 任务未完成：status={status}，task_id={task_id}"
                 )
             if deadline is not None and time.monotonic() >= deadline:
                 raise GopeedError(f"Gopeed 任务轮询超时：task_id={task_id}")
+            if progress_callback and (reported or total):
+                progress_callback(reported, total)
             time.sleep(max(0.01, float(poll_interval or 1.0)))

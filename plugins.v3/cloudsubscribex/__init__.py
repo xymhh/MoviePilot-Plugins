@@ -7,6 +7,7 @@ import copy
 import datetime
 import json
 import re
+import time
 import traceback
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -764,6 +765,14 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             start_emby_proxy(self)
         except Exception as error:  # noqa: BLE001 - 反代失败不得影响插件主流程
             logger.error(f"Emby 302 反代初始化失败：{error}")
+        # 仪表盘上传进度采样：每 2 秒读 MP 核心 ProgressHelper 快照，
+        # 只显示无法秒传的真上传；采样失败不影响插件主流程。
+        try:
+            from .core.upload_sampler import start_upload_sampler
+
+            start_upload_sampler(self)
+        except Exception as error:  # noqa: BLE001 - 采样器失败不得影响插件主流程
+            logger.error(f"上传进度采样器启动失败：{error}")
         # 在下载管理页登记独立标签，任务进度改走下载页展示。
         self._ensure_downloader_entry()
 
@@ -2311,12 +2320,41 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
 
     def start_torrents(self, hashs: Optional[Union[list[str], str]] = None,
                        downloader: Optional[str] = None, **kwargs: Any) -> bool:
-        """同步任务不可续传：已停止的任务只能重新发起同步，不从下载页恢复。"""
-        return False
+        """恢复已暂停的订阅任务：按 hash 找到父任务，继续其 Gopeed
+        下载（断点续传）。只接本插件暂停过的任务；其它返回 False。"""
+        if isinstance(hashs, str):
+            wanted = [hashs]
+        elif hashs:
+            wanted = list(hashs)
+        else:
+            wanted = []
+        if not wanted:
+            return False
+        tasks = self._runtime_tasks_for_downloader()
+        changed = False
+        for hash_value in wanted:
+            task_id = resolve_task_id(tasks, str(hash_value))
+            if not task_id or task_id.startswith("upload:"):
+                continue
+            try:
+                result = self.api_resume_sync_task(task_id)
+            except Exception as error:  # noqa: BLE001 - 单任务恢复失败不影响其它
+                logger.debug(f"恢复任务失败：{task_id}，{type(error).__name__}")
+                continue
+            if isinstance(result, dict):
+                changed = bool(result.get("success")) or changed
+            else:
+                changed = bool(result) or changed
+        return changed
 
     def stop_torrents(self, hashs: Optional[Union[list[str], str]] = None,
                       downloader: Optional[str] = None, **kwargs: Any) -> bool:
-        """暂停任务：复用单任务停止逻辑（停止事件 + 跨盘子任务取消）。"""
+        """暂停任务：正在 Gopeed 下载的先真暂停（任务与半成品保留），
+        再置父任务停止事件让同步循环在下一资源边界停下。
+
+        Gopeed 子任务为 0（没在下、或非 Gopeed 来源）时回落到原有
+        单任务停止逻辑（停止事件 + 跨盘子任务取消）。
+        """
         if isinstance(hashs, str):
             wanted = [hashs]
         elif hashs:
@@ -2333,6 +2371,46 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
                 continue
             if task_id.startswith("upload:"):
                 # 合成上传卡：上传走 MP 整理链，没法从下载页停止。
+                continue
+            paused = 0
+            transfer_manager = getattr(self, "_transfer_service", None)
+            pause_parent = (
+                getattr(transfer_manager, "pause_parent", None)
+                if transfer_manager is not None else None
+            )
+            if callable(pause_parent):
+                try:
+                    paused = int(pause_parent(task_id) or 0)
+                except Exception as error:  # noqa: BLE001 - 真暂停失败即回落取消
+                    logger.debug(
+                        f"真暂停失败，回落取消：{task_id}，{type(error).__name__}"
+                    )
+                    paused = 0
+            if paused:
+                # 真暂停成功：置父任务停止事件（同步循环在下一资源边界
+                # 停下），记 stopped + paused + finished_at（否则记录立刻
+                # 被丢弃），不走 api_stop_sync_task（那条路是取消）。
+                sync_tasks = getattr(self, "_sync_tasks", None) or {}
+                lock = getattr(self, "_sync_tasks_lock", None)
+                if lock is not None:
+                    with lock:
+                        task = sync_tasks.get(task_id)
+                        if task:
+                            stop_event = task.get("stop_event")
+                            if stop_event is not None:
+                                stop_event.set()
+                            task["status"] = "stopped"
+                            task["paused"] = True
+                            task["phase"] = "已暂停"
+                            task["finished_at"] = time.time()
+                try:
+                    self._mark_runtime_changed()
+                except Exception:  # noqa: BLE001 - 通知失败不影响暂停
+                    logger.debug("真暂停后推运行态变化失败", exc_info=True)
+                logger.info(
+                    f"已暂停订阅任务：{task_id}，真暂停 {paused} 个跨盘子任务"
+                )
+                changed = True
                 continue
             try:
                 result = self.api_stop_sync_task(task_id)
@@ -2465,6 +2543,12 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
 
     def stop_service(self, preserve_subscribe_queue: bool = False):
         """停止服务"""
+        try:
+            from .core.upload_sampler import stop_upload_sampler
+
+            stop_upload_sampler(self)
+        except Exception as error:  # noqa: BLE001 - 采样器停止失败不得阻塞插件卸载
+            logger.warning(f"停止上传进度采样器失败：{error}")
         try:
             from .emby.proxy import stop_emby_proxy
 
