@@ -85,8 +85,9 @@ def _share_files(names_sizes, path=""):
 class FakeGopeedClient:
     """假 Gopeed 客户端：按 2.0.0 形状返回数据；落盘写真实文件。"""
 
-    def __init__(self, shares, direct_sizes=None, share_names=None,
-                 path_map=None):
+    def __init__(
+        self, shares, direct_sizes=None, share_names=None, path_map=None
+    ):
         # shares: {share_url: [file, ...]}（已归一化形态）
         self.shares = dict(shares or {})
         self.direct_sizes = dict(direct_sizes or {})
