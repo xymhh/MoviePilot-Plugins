@@ -179,6 +179,7 @@ class SyncHandlerInitMixin:
             )
 
     def _init_upgrade_rules(self, get_val):
+            from ...utils.strm import resolve_local_resource_path
             """Phase 5 第 3 项（v1.20.0）：洗版与判重规则：自愈间隔、洗版开关/订阅/模式、集数判重、画质偏好、本地路径与分类目录。原 __init__ 第 364-395 行原样搬移，行为不变。"""
             self._self_heal_interval = get_val("self_heal_interval", 10)
             self._enable_cloud_upgrade = bool(get_val("enable_cloud_upgrade", False))
@@ -204,7 +205,10 @@ class SyncHandlerInitMixin:
             )
             self._quality_min_gain_percent = int(get_val("quality_min_gain_percent", 10) or 0)
             self._quality_min_gain_mb = int(get_val("quality_min_gain_mb", 200) or 0)
-            self._local_resource_path = str(get_val("local_resource_path", "") or "").strip()
+            # dev.18：本地资源目录未填时运行时自愈为默认 /strm，不改存量配置。
+            self._local_resource_path = resolve_local_resource_path(
+                get_val("local_resource_path", "")
+            )
             # 媒体库一级目录：在网盘媒体库目录/本地媒体根路径下先建 电影/剧集 目录，再放二级分类
             self._type_folder_enabled = bool(get_val("type_folder_enabled", False))
             self._type_folder_movie = (
@@ -258,6 +262,7 @@ class SyncHandlerInitMixin:
     def _init_strm_media_server(self, get_val):
             from ...core.scraper import MediaScraper
             from ...utils import StrmGenerator, StrmTemplateError
+            from ...utils.strm import resolve_strm_base_url
             from .media_server import MediaServerNotifier, MediaServerResolver
             """Phase 5 第 3 项（v1.20.0）：STRM 与媒体服务器：STRM 生成器、媒体服务器通知器与解析器。原 __init__ 第 435-518 行原样搬移，行为不变。"""
             self._strm_generate_enabled = bool(get_val("strm_generate_enabled", True))
@@ -300,9 +305,11 @@ class SyncHandlerInitMixin:
                     )
                     self._strm_generate_enabled = False
                 else:
-                    s_base_url = str(
-                        get_val("strm_base_url", StrmGenerator.DEFAULT_BASE_URL) or ""
-                    ).strip()
+                    # dev.18：播放地址未填时运行时自愈为默认地址，不改存量配置；
+                    # 下面的 `if not s_base_url` 关停分支保留作兜底（自愈后实际不会触发）。
+                    s_base_url = resolve_strm_base_url(
+                        get_val("strm_base_url", "")
+                    )
                     s_template = str(
                         get_val("strm_url_template", StrmGenerator.DEFAULT_TEMPLATE) or ""
                     ).strip()
@@ -322,7 +329,8 @@ class SyncHandlerInitMixin:
                         except StrmTemplateError as error:
                             logger.error(f"STRM 生成配置无效，已停止直接生成：{error}")
 
-            media_server_refresh_enabled = bool(get_val("media_server_refresh_enabled", False))
+            # dev.18：媒体服务器刷新默认开（与 settings / core/config 默认值一致）。
+            media_server_refresh_enabled = bool(get_val("media_server_refresh_enabled", True))
             media_servers = get_val("media_servers", None)
             media_server_path_mappings = get_val("media_server_path_mappings", "")
             media_server_refresh_delay = get_val("media_server_refresh_delay", 0)

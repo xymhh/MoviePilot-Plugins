@@ -398,7 +398,7 @@ class UIConfig:
                 "{base_url}/api/v1/plugin/CloudSubscribeX/redirect"
                 "?pickcode={pickcode}&file_name={file_name}"
             ),
-            "media_server_refresh_enabled": False,
+            "media_server_refresh_enabled": True,
             "media_servers": [],
             "media_server_ignore_paths": "",
             "media_server_path_mappings": "",

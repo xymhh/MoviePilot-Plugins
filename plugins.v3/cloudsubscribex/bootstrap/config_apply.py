@@ -532,6 +532,10 @@ class ConfigApplyMixin:
     def _apply_sync_config(self, settings: PluginSettings) -> None:
             from ..utils.file_matcher import FileMatcher
             from ..utils.file_parser import MediaFileParser
+            from ..utils.strm import (
+                resolve_local_resource_path,
+                resolve_strm_base_url,
+            )
             self._transfer_task_batch_size = int(settings.transfer_task_batch_size or 50)
             self._cross_transfer_enabled = bool(settings.cross_transfer_enabled)
             # 3.9.1：下载转存页“下载与直存”组两开关（复刻原型形态补回）。
@@ -723,7 +727,13 @@ class ConfigApplyMixin:
                 0, int(settings.upgrade_episode_limit or 0)
             )
             self._quality_min_gain_mb = int(settings.quality_min_gain_mb or 0)
-            self._local_resource_path = str(settings.local_resource_path or "").strip()
+            # dev.18：本地资源目录未填时运行时自愈为默认 /strm，
+            # 不改存量配置本身；显式填了值时不记日志。
+            self._local_resource_path = resolve_local_resource_path(
+                settings.local_resource_path
+            )
+            if not str(settings.local_resource_path or "").strip():
+                logger.info("本地资源目录未填写，使用默认 /strm")
             self._type_folder_enabled = bool(settings.type_folder_enabled)
             self._type_folder_movie = (
                     str(settings.type_folder_movie or "").strip().strip("/") or "电影"
@@ -815,7 +825,13 @@ class ConfigApplyMixin:
             self._organize_generate_strm = bool(settings.organize_generate_strm)
             self._nfo_scrape_enabled = bool(settings.nfo_scrape_enabled)
             self._image_scrape_enabled = bool(settings.image_scrape_enabled)
-            self._strm_base_url = str(settings.strm_base_url).strip().rstrip("/")
+            # dev.18：播放地址未填时运行时自愈为默认地址，不改存量配置本身；
+            # 显式填了值时不记日志。
+            self._strm_base_url = resolve_strm_base_url(settings.strm_base_url)
+            if not str(settings.strm_base_url or "").strip():
+                logger.info(
+                    "播放地址未填写，使用默认 http://moviepilot-v3:3000"
+                )
             self._strm_url_template = str(settings.strm_url_template).strip()
 
             self._timeout_enabled = bool(settings.timeout_enabled)

@@ -74,6 +74,10 @@ class SyncRuntimeService(OwnerDelegator):
             # uploaded, speed, progress}；空时 []，卡片隐藏。读失败
             # 不影响快照其余部分。
             "uploads": self._upload_progress_snapshot(),
+            # STRM 健康（dev.18）：{ok, alerts, enabled, base_url,
+            # local_root, proxy}，仪表盘按此约定读告警。读失败不影响
+            # 快照其余部分。
+            "strm_health": self._strm_health_snapshot(),
         }
 
     def _upload_progress_snapshot(self) -> List[Dict[str, Any]]:
@@ -83,6 +87,172 @@ class SyncRuntimeService(OwnerDelegator):
         except Exception as error:  # noqa: BLE001 - 上传进度失败不影响快照
             logger.debug("读上传进度快照失败：%s", error)
             return []
+
+    def _strm_health_snapshot(self) -> Dict[str, Any]:
+        """仪表盘 STRM 健康快照：只读属性与反代状态，不做任何 I/O。
+
+        形状固定 ``{ok, alerts, enabled, base_url, local_root, proxy}``，
+        前端按此约定读：``ok`` 为 True 当且仅当无 error 级告警；
+        ``alerts`` 每项 ``{level, message}``。告警按顺序判断，error
+        只取首条适用项（插件开关 → 播放引用 → 服务就绪 → 生成器 →
+        本地目录），健康时再补默认地址/默认目录的 info，反代告警独立
+        判断。任何异常都不外抛，读失败时返回 error 级兜底快照。
+        """
+        try:
+            # 默认播放地址不 hardcode：另一组正在改这个常量的值。
+            from ...utils.strm import StrmGenerator
+
+            alerts: List[Dict[str, str]] = []
+            # 插件级总开关（读不到按开处理：开关状态不明不报“已关闭”，
+            # 服务未就绪那条 error 会兜底）。
+            enabled = bool(getattr(self, "_strm_generate_enabled", True))
+            service = getattr(self, "_strm_service", None)
+            generator = (
+                getattr(service, "_generator", None)
+                if service is not None else None
+            )
+            # 生效值优先取服务（生成器里的 base_url、服务里的本地根目录
+            # 就是 STRM 实际用的值）；服务/生成器不存在时退回插件上
+            # 自愈后的配置值，仪表盘仍能看到当前地址与目录。
+            if generator is not None:
+                base_url = str(getattr(generator, "base_url", "") or "")
+            else:
+                base_url = str(getattr(self, "_strm_base_url", "") or "")
+            if service is not None:
+                local_root = str(getattr(service, "_local_root", "") or "")
+            else:
+                local_root = str(getattr(self, "_local_resource_path", "") or "")
+
+            if not enabled:
+                alerts.append({
+                    "level": "error",
+                    "message": (
+                        "STRM 生成已关闭：转存后不会生成 STRM，已入库的片子在 "
+                        "Emby 里看不到，重新搜索会重复入库。到「STRM 与播放」"
+                        "打开「转存后生成 STRM」。"
+                    ),
+                })
+            else:
+                sync_handler = getattr(self, "_sync_handler", None)
+                if (
+                    sync_handler is not None
+                    and not bool(
+                        getattr(sync_handler, "_strm_generate_enabled", True)
+                    )
+                    and getattr(sync_handler, "_playback_reference", None)
+                    is None
+                ):
+                    alerts.append({
+                        "level": "error",
+                        "message": "当前网盘不支持播放引用，STRM 生成已停用。",
+                    })
+                elif service is None or not bool(
+                    getattr(service, "_enabled", False)
+                ):
+                    alerts.append({
+                        "level": "error",
+                        "message": (
+                            "STRM 服务未就绪：生成总开关、播放地址或本地资源目录"
+                            "有问题，STRM 无法生成。请检查「STRM 与播放」。"
+                        ),
+                    })
+                elif generator is None:
+                    alerts.append({
+                        "level": "error",
+                        "message": (
+                            "STRM 生成器初始化失败：播放地址或模板无效，STRM "
+                            "无法生成。请检查「STRM 与播放」里的播放地址。"
+                        ),
+                    })
+                elif not local_root:
+                    alerts.append({
+                        "level": "error",
+                        "message": (
+                            "本地资源目录未配置，STRM 无法生成。请到「STRM 与播放」"
+                            "填写本地资源目录。"
+                        ),
+                    })
+                else:
+                    if base_url == StrmGenerator.DEFAULT_BASE_URL:
+                        alerts.append({
+                            "level": "info",
+                            "message": (
+                                "播放地址未填写，当前使用默认地址 "
+                                f"{base_url}。"
+                            ),
+                        })
+                    if local_root == "/strm":
+                        alerts.append({
+                            "level": "info",
+                            "message": (
+                                "本地资源目录未填写，当前使用默认目录 /strm。"
+                            ),
+                        })
+
+            proxy = self._emby_proxy_snapshot()
+            if proxy["enabled"] and not proxy["running"]:
+                alerts.append({
+                    "level": "warning",
+                    "message": (
+                        "Emby 反代已开启但未运行（:"
+                        f"{proxy['port']}），播放走 Emby 直连；可到"
+                        "「STRM 与播放」重启反代。"
+                    ),
+                })
+            return {
+                "ok": not any(
+                    alert["level"] == "error" for alert in alerts
+                ),
+                "alerts": alerts,
+                "enabled": enabled,
+                "base_url": base_url,
+                "local_root": local_root,
+                "proxy": proxy,
+            }
+        except Exception as error:  # noqa: BLE001 - 快照失败不影响其余部分
+            logger.debug("读 STRM 健康快照失败：%s", error)
+            return {
+                "ok": False,
+                "alerts": [{"level": "error", "message": "STRM 状态读取失败"}],
+                "enabled": False,
+                "base_url": "",
+                "local_root": "",
+                "proxy": {"enabled": False, "running": False, "port": 0},
+            }
+
+    def _emby_proxy_snapshot(self) -> Dict[str, Any]:
+        """Emby 反代状态：只调 ``_enabled()`` / ``running()`` / ``_port()``。
+
+        绝不调 ``status()``：它经 ``_upstream_base()`` 在上游未填时读
+        MP 系统设置与 MediaServerHelper（DB/MP API，是 I/O），快照里
+        不能做。服务对象只读不建：``start_emby_proxy`` 在插件初始化/
+        配置应用时已创建（见 ``emby/proxy.py`` 的 ``get_emby_proxy``），
+        服务不存在即反代从未启动，按未开启处理——快照是纯读，不在这里
+        建服务（建服务会引入 core→emby 的包级依赖边，P5-6 已断开）。
+        """
+        default = {"enabled": False, "running": False, "port": 0}
+        try:
+            owner = self.__dict__.get("_owner")
+            if owner is None:
+                return dict(default)
+            service = owner.__dict__.get("_emby_proxy_service")
+            if service is None:
+                return dict(default)
+            enabled_fn = getattr(service, "_enabled", None)
+            running_fn = getattr(service, "running", None)
+            port_fn = getattr(service, "_port", None)
+            return {
+                "enabled": (
+                    bool(enabled_fn()) if callable(enabled_fn) else False
+                ),
+                "running": (
+                    bool(running_fn()) if callable(running_fn) else False
+                ),
+                "port": int(port_fn()) if callable(port_fn) else 0,
+            }
+        except Exception as error:  # noqa: BLE001 - 反代状态读失败不影响快照
+            logger.debug("读 Emby 反代状态失败：%s", error)
+            return dict(default)
 
     def _backpressure_snapshot(self) -> Dict[str, Any]:
         """上传背压快照：优先读转存服务的门，否则退回默认（暂停态）。

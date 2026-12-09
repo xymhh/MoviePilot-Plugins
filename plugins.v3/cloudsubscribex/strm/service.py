@@ -443,6 +443,15 @@ class StrmService:
                     note_strm_deleted(sibling, self._on_strm_deleted)
             except Exception as error:  # noqa: BLE001 - 清理失败不影响生成
                 logger.warning(f"清理同集旧 STRM 失败：{strm_path}，{error}")
+            # dev.18：单文件 STRM 写盘成功后立刻通知媒体服务器（Created），
+            # 让 Emby 马上知道新文件；best-effort，绝不能影响本次生成结论。
+            try:
+                self._refresh_and_schedule_mediainfo([strm_path], "Created")
+            except Exception as error:  # noqa: BLE001 - 通知失败不影响生成
+                logger.debug(
+                    f"STRM 生成后通知媒体服务器失败：{strm_path}，{error}",
+                    exc_info=True,
+                )
             return strm_path
         except (OSError, StrmTemplateError) as error:
             logger.error(f"生成 STRM 失败：{file_name}，原因：{error}")

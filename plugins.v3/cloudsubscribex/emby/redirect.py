@@ -8,6 +8,7 @@ STRM 文件里只保存 ``pickcode``（115 直链约 12h 过期，不能落盘�
 import threading
 import time
 from typing import Any, Dict, Optional, Tuple
+from urllib.parse import parse_qs, urlparse
 
 from app.log import logger
 from fastapi import Request
@@ -26,6 +27,27 @@ _PICKCODE_LENGTH = 17
 _CACHE_TTL_SECONDS = 45 * 60
 #: 缓存条目上限
 _CACHE_MAX_ENTRIES = 512
+#: 直链 t 参数与缓存过期之间留的余量（秒）：t 是 115 直链的绝对过期
+#: unix 时间戳，提前 5 分钟失效，避免刚好卡在过期点上拿到 403。
+_T_PARAM_EXPIRY_MARGIN_SECONDS = 300
+
+
+def _direct_link_expires_at(url: str) -> float:
+    """直链缓存过期时间：优先从 URL 的 ``t`` 参数推导。
+
+    115 直链的 ``t`` 是绝对过期 unix 时间戳（与 115STRM 同款做法），
+    ``t`` 能解析为整数且 ``t > now + 300`` 时取 ``int(t) - 300``；
+    否则（无 ``t``、``t`` 已过期或非法）回落 ``now + _CACHE_TTL_SECONDS``。
+    """
+    now = time.time()
+    try:
+        raw = (parse_qs(urlparse(str(url or "")).query).get("t") or [""])[0]
+        expires = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return now + _CACHE_TTL_SECONDS
+    if expires <= now + _T_PARAM_EXPIRY_MARGIN_SECONDS:
+        return now + _CACHE_TTL_SECONDS
+    return float(expires - _T_PARAM_EXPIRY_MARGIN_SECONDS)
 
 
 class RedirectApi(OwnerDelegator):
@@ -59,7 +81,7 @@ class RedirectApi(OwnerDelegator):
                     cache.pop(item, None)
                 while len(cache) >= _CACHE_MAX_ENTRIES:
                     cache.pop(next(iter(cache)), None)
-            cache[key] = (url, time.time() + _CACHE_TTL_SECONDS)
+            cache[key] = (url, _direct_link_expires_at(url))
 
     # ------------------------------------------------------------------ 换链
     def _resolve_link(

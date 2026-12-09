@@ -73,6 +73,29 @@
       </div>
     </div>
 
+    <!-- 3.9.15-dev.18：STRM 可见告警（只读运行时快照
+      overview.runtime.strm_health，后端 _runtime_snapshot 下发；
+      alerts 为空时整张卡隐藏，不占位）。 -->
+    <div v-if="strmAlerts.length" class="span12 card">
+      <div class="card-in">
+        <div class="card-head">
+          <span class="ci" v-html="ico('info')" />
+          <h2>STRM 告警</h2>
+          <span :class="['badge nodot', strmAlerts.some((a) => a?.level === 'error') ? 'red' : 'amber']">
+            {{ strmAlerts.length }} 条提醒
+          </span>
+        </div>
+        <div class="card-body">
+          <div v-for="(alert, index) in strmAlerts" :key="index" class="strm-alert-row">
+            <span :class="['badge nodot', strmAlertBadge(alert?.level).cls]">
+              {{ strmAlertBadge(alert?.level).text }}
+            </span>
+            <span class="strm-alert-msg">{{ alert?.message || "" }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 七模块导航：原型首页 ROW 2“功能配置概览”8 tile 的位置，
       状态行之后、拓扑之前。启用状态口径见 moduleNavItems 注释。 -->
     <ModuleNavCard :items="moduleNavItems" :enabled-count="enabledModuleCount" @navigate="navTo" />
@@ -454,6 +477,19 @@ const activeTaskCount = computed(
 const pausedTasks = computed(() =>
   runtimeTasks.value.filter((task) => task?.status === "stopped" && task?.paused),
 )
+
+// 3.9.15-dev.18：STRM 可见告警（只读运行时快照
+// overview.runtime.strm_health，后端 _runtime_snapshot 下发；后端
+// 未合入时为 null，告警卡隐藏）。
+const strmHealth = computed(() => overview.value.runtime?.strm_health || null)
+const strmAlerts = computed(() => strmHealth.value?.alerts || [])
+// STRM 告警级别 → 现有 badge 颜色类 + 文案（复用原型
+// .badge.red/.amber/.blue，不发明新设计系统）。
+function strmAlertBadge(level) {
+  if (level === "error") return { cls: "red", text: "错误" }
+  if (level === "warning") return { cls: "amber", text: "警告" }
+  return { cls: "blue", text: "提示" }
+}
 const resumingTaskId = ref("")
 async function resumePausedTask(task) {
   const taskId = String(task?.id || "").trim()
@@ -535,5 +571,25 @@ defineExpose({ refreshAll, refreshing, navTo, navToConfig, fullStrm, fullStrmRun
 
 .paused-row .spacer {
   flex: 0 0 auto;
+}
+
+/* 3.9.15-dev.18：STRM 告警行（一行一个级别徽章 + 告警文案）。 */
+.strm-alert-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.strm-alert-row + .strm-alert-row {
+  border-top: 1px solid var(--hair2, rgba(var(--v-border-color), var(--v-border-opacity)));
+}
+
+.strm-alert-msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text, rgb(var(--v-theme-on-surface)));
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 </style>

@@ -340,7 +340,7 @@ class PluginSettings:
     media_server_ignore_paths: str = ''
     media_server_path_mappings: str = ''
     media_server_refresh_delay: int = 0
-    media_server_refresh_enabled: bool = False
+    media_server_refresh_enabled: bool = True
     media_servers: List[Any] = field(default_factory=lambda: [])
 
     # --- 通知 ---
