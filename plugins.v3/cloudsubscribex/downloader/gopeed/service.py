@@ -244,8 +244,15 @@ class GopeedDownloadService:
 
     - ``client``：Gopeed 客户端（按 ``domain.gopeed`` 协议调用，
       测试传假客户端，不走真实网络）。
-    - ``download_dir``：默认落盘目录（``gopeed_download_path``，默认
-      ``/downloads``）。
+    - ``download_dir``：默认落盘目录（MP 侧，``cross_transfer_download_path``，
+      默认 ``/downloads``）：校验、改名、台账、返回的 landed、MP 整理链
+      全程都用这个 MP 路径。
+    - ``gopeed_download_dir``：Gopeed 容器内下载目录（``gopeed_download_path``，
+      默认 ``/app/Downloads``）。Gopeed 与 MP 共用一个宿主下载目录，
+      只是容器里名字不同（Gopeed /app/Downloads，MP /downloads）：
+      建任务时 opts.path 必须用 Gopeed 路径，否则 Gopeed 白名单
+      （whiteDownloadDirs 只有 /app/Downloads）会拦下任务；为空时
+      不做翻译（向后兼容）。
     - ``connections``：任务级连接数（>0 才显式传，默认 0 = 沿用服务端全局）。
     - ``max_concurrent_tasks``：每账号并发闸门（默认 5）。
     - ``residue_cleanup``：失败时是否删 Gopeed 任务并清残留（默认开）。
@@ -271,6 +278,7 @@ class GopeedDownloadService:
         self,
         client: GopeedClientProtocol,
         download_dir: str = "/downloads",
+        gopeed_download_dir: str = "",
         connections: int = 0,
         max_concurrent_tasks: int = 5,
         residue_cleanup: bool = True,
@@ -290,6 +298,8 @@ class GopeedDownloadService:
     ) -> None:
         self._client = client
         self._download_dir = str(download_dir or "/downloads").strip() or "/downloads"
+        # Gopeed 侧根目录：空 = 不翻译（向后兼容）；与 MP 根相同时也不翻译。
+        self._gopeed_download_dir = str(gopeed_download_dir or "").strip()
         self._connections = max(0, int(connections or 0))
         self._max_concurrent_tasks = max(1, int(max_concurrent_tasks or 5))
         self._residue_cleanup = bool(residue_cleanup)
@@ -624,6 +634,25 @@ class GopeedDownloadService:
                 f"实际 {actual.get('name')}（{actual.get('size')}）"
             )
 
+    def _gopeed_path(self, mp_path: str) -> str:
+        """MP 侧路径 → Gopeed 侧路径（同一宿主目录，两边名字不同）。
+
+        只在建任务的 ``path=`` 实参上用；校验、落盘、改名、台账、
+        返回的 landed、MP 整理链全程仍用 MP 路径。``gopeed_download_dir``
+        为空、或与 MP 根相同时不翻译；``mp_path`` 不在 MP 根下时原样
+        返回（调用方配置问题，不猜）。
+        """
+        mp_root = str(self._download_dir or "").strip().rstrip("/")
+        gopeed_root = str(self._gopeed_download_dir or "").strip().rstrip("/")
+        path = str(mp_path or "").strip()
+        if not gopeed_root or not mp_root or mp_root == gopeed_root:
+            return path
+        if path == mp_root:
+            return gopeed_root
+        if path.startswith(mp_root + "/"):
+            return gopeed_root + path[len(mp_root):]
+        return path
+
     def _run_task(
         self,
         *,
@@ -644,18 +673,21 @@ class GopeedDownloadService:
         选中序号）；非空时走直链（``req.url``）。失败时删任务并清残留。
         """
         expected_path = str(Path(dest_dir) / target)
+        # 只在这里翻译：Gopeed 任务的 opts.path 必须用 Gopeed 侧路径；
+        # expected_path / 校验 / 台账 / 返回值仍用 MP 侧路径。
+        gopeed_dest = self._gopeed_path(dest_dir)
         if direct_url:
             task_id = self._client.create_task(
                 direct_url,
                 headers=direct_headers or {},
-                path=dest_dir,
+                path=gopeed_dest,
                 name=target,
                 connections=self._connections,
             )
         else:
             task_id = self._client.create_task_by_share(
                 share_url,
-                path=dest_dir,
+                path=gopeed_dest,
                 name=target,
                 select_files=[index] if index is not None else [],
                 connections=self._connections,

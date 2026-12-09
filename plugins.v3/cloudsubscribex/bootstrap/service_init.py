@@ -209,14 +209,9 @@ class ServiceInitMixin:
                         if gopeed_url and gopeed_token:
                             downloaders["quark"] = GopeedDownloadService(
                                 client=GopeedClient(gopeed_url, gopeed_token),
+                                # MP 侧：校验/落盘/整理用的目录。
                                 download_dir=(
                                     str(
-                                        getattr(
-                                            self, "_gopeed_download_path", ""
-                                        )
-                                        or ""
-                                    ).strip()
-                                    or str(
                                         getattr(
                                             self,
                                             "_cross_transfer_download_path",
@@ -226,6 +221,14 @@ class ServiceInitMixin:
                                     ).strip()
                                     or "/downloads"
                                 ),
+                                # Gopeed 侧：建任务的 opts.path 用的目录
+                                #（与 MP 侧同一宿主目录，容器里名字不同）。
+                                gopeed_download_dir=str(
+                                    getattr(
+                                        self, "_gopeed_download_path", ""
+                                    )
+                                    or ""
+                                ).strip(),
                                 connections=int(
                                     getattr(self, "_gopeed_connections", 0) or 0
                                 ),

@@ -240,7 +240,7 @@ class PluginSettings:
     cross_transfer_upload_proxy_username: str = ''
     download_non115_to_local: bool = True
     gopeed_connections: int = 0
-    gopeed_download_path: str = '/downloads'
+    gopeed_download_path: str = '/app/Downloads'
     gopeed_enabled: bool = False
     gopeed_max_concurrent_tasks: int = 5
     gopeed_residue_cleanup: bool = True

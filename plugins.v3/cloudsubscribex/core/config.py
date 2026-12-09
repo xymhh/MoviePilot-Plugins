@@ -492,15 +492,18 @@ class UIConfig:
             # 连接数默认 0 = 建任务时不显式传 opts.extra.connections，沿用
             # Gopeed 服务端全局设置——第 0 步实测值仍待定（令牌未到位），
             # 任何位置都不许写 256（V2 的 DEFAULT_CONNECTIONS = 256 是按
-            # Gopeed 1.9.3 写的，已过期）；落盘目录默认 /downloads（Howard
-            # 已定，已映射好），不能写死，见 gopeed_download_path。
+            # Gopeed 1.9.3 写的，已过期）；gopeed_download_path 是 Gopeed
+            # 容器内的下载目录（默认 /app/Downloads），MP 侧是
+            # cross_transfer_download_path（默认 /downloads）：两者是同一
+            # 宿主目录，只是容器里名字不同，服务层建任务时翻译（2026-12-09
+            # Copaw 评审：插件不该拿一个路径两边用），不能写死。
             "gopeed_enabled": False,
             "gopeed_url": "http://gopeed:9999",
             "gopeed_token": "",
             "gopeed_connections": 0,
             "gopeed_residue_cleanup": True,
             "gopeed_max_concurrent_tasks": 5,
-            "gopeed_download_path": "/downloads",
+            "gopeed_download_path": "/app/Downloads",
             "cross_transfer_direct_stream": True,
             "cross_transfer_upload_concurrency": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_concurrency"]["default"],
             "cross_transfer_upload_partsize_mb": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"],

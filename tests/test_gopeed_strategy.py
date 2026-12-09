@@ -85,11 +85,15 @@ def _share_files(names_sizes, path=""):
 class FakeGopeedClient:
     """假 Gopeed 客户端：按 2.0.0 形状返回数据；落盘写真实文件。"""
 
-    def __init__(self, shares, direct_sizes=None, share_names=None):
+    def __init__(self, shares, direct_sizes=None, share_names=None,
+                 path_map=None):
         # shares: {share_url: [file, ...]}（已归一化形态）
         self.shares = dict(shares or {})
         self.direct_sizes = dict(direct_sizes or {})
         self.share_names = dict(share_names or {})
+        # path_map: {Gopeed 侧根: MP 侧根}——模拟 bind mount：假客户端
+        # 收到 Gopeed 路径建任务，落盘时写到对应的 MP 路径。
+        self.path_map = dict(path_map or {})
         self.resolve_calls = []
         self.create_share_calls = []
         self.create_direct_calls = []
@@ -181,7 +185,18 @@ class FakeGopeedClient:
         else:
             size = int(self.direct_sizes.get(record.get("url"), 0))
         if self.land:
-            target = Path(record["path"]) / record["name"]
+            # bind mount 模拟：Gopeed 侧路径按映射写到 MP 侧路径。
+            raw_path = str(record.get("path") or "")
+            mapped = raw_path
+            for gopeed_root, mp_root in self.path_map.items():
+                g = str(gopeed_root).rstrip("/")
+                if mapped == g:
+                    mapped = str(mp_root)
+                    break
+                if mapped.startswith(g + "/"):
+                    mapped = str(mp_root) + mapped[len(g):]
+                    break
+            target = Path(mapped) / record["name"]
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b"\0" * size)
         if progress_callback is not None:
@@ -600,6 +615,153 @@ class GopeedStrategyTests(unittest.TestCase):
         self.assertIn("空间不足", str(context.exception))
         self.assertIn("跳过", str(context.exception))
         self.assertEqual(client.create_share_calls, [])
+
+    def test_gopeed_path_helper_translates_mp_root_to_gopeed_root(self):
+        """_gopeed_path：MP 根 → Gopeed 根，前缀替换一次；根外原样返回。"""
+        service = self._service(
+            FakeGopeedClient({}),
+            download_dir="/downloads",
+            gopeed_download_dir="/app/Downloads",
+        )
+        self.assertEqual(service._gopeed_path("/downloads"), "/app/Downloads")
+        self.assertEqual(
+            service._gopeed_path("/downloads/sub/dir"),
+            "/app/Downloads/sub/dir",
+        )
+        self.assertEqual(service._gopeed_path("/other/dir"), "/other/dir")
+
+    def test_gopeed_path_helper_no_translation_when_empty_or_same_root(self):
+        """gopeed_download_dir 为空或与 MP 根相同 → 不翻译（向后兼容）。"""
+        plain = self._service(FakeGopeedClient({}), download_dir="/downloads")
+        self.assertEqual(plain._gopeed_path("/downloads"), "/downloads")
+        same = self._service(
+            FakeGopeedClient({}),
+            download_dir="/downloads",
+            gopeed_download_dir="/downloads",
+        )
+        self.assertEqual(same._gopeed_path("/downloads/sub"), "/downloads/sub")
+
+    def test_download_translates_task_path_but_keeps_mp_landed_path(self):
+        """download()：建任务 path 用 Gopeed 路径，落盘/返回仍用 MP 路径。
+        假客户端的 path_map 模拟 bind mount：Gopeed 写 /app/Downloads，
+        文件出现在 MP 的 /downloads 下。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        mp_root = self._dest()
+        client = FakeGopeedClient(
+            {share: files},
+            path_map={"/app/Downloads": str(mp_root)},
+        )
+        service = self._service(
+            client,
+            download_dir=str(mp_root),
+            gopeed_download_dir="/app/Downloads",
+        )
+        landed = service.download(
+            {
+                "id": "fid-0", "name": "测试剧 S01E01.mkv", "size": 100,
+                "url": share,
+            },
+            str(mp_root),
+        )
+        self.assertEqual(len(client.create_share_calls), 1)
+        self.assertEqual(client.create_share_calls[0]["path"], "/app/Downloads")
+        self.assertEqual(landed, str(mp_root / "测试剧 S01E01.mkv"))
+        self.assertTrue(Path(landed).is_file())
+
+    def test_download_subdir_translated_by_prefix_once(self):
+        """子目录只替换一次前缀：MP 子目录 → Gopeed 子目录，落盘仍在 MP 侧。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        mp_root = self._dest()
+        mp_sub = mp_root / "sub"
+        client = FakeGopeedClient(
+            {share: files},
+            path_map={"/app/Downloads": str(mp_root)},
+        )
+        service = self._service(
+            client,
+            download_dir=str(mp_root),
+            gopeed_download_dir="/app/Downloads",
+        )
+        landed = service.download(
+            {
+                "id": "fid-0", "name": "测试剧 S01E01.mkv", "size": 100,
+                "url": share,
+            },
+            str(mp_sub),
+        )
+        self.assertEqual(
+            client.create_share_calls[0]["path"], "/app/Downloads/sub"
+        )
+        self.assertEqual(landed, str(mp_sub / "测试剧 S01E01.mkv"))
+        self.assertTrue(Path(landed).is_file())
+
+    def test_download_shares_translates_task_path_and_keeps_mp_landed(self):
+        """download_shares()：扩展分支建任务 path 用 Gopeed 路径，
+        landed 仍是 MP 路径。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        mp_root = self._dest()
+        client = FakeGopeedClient(
+            {share: files},
+            path_map={"/app/Downloads": str(mp_root)},
+        )
+        service = self._service(
+            client,
+            download_dir=str(mp_root),
+            gopeed_download_dir="/app/Downloads",
+        )
+        result = service.download_shares(
+            [share], dest_dir=str(mp_root), tmdbid=1
+        )
+        self.assertEqual(len(client.create_share_calls), 1)
+        self.assertEqual(client.create_share_calls[0]["path"], "/app/Downloads")
+        self.assertEqual(len(result["landed"]), 1)
+        self.assertTrue(str(result["landed"][0]).startswith(str(mp_root)))
+        self.assertTrue(Path(result["landed"][0]).is_file())
+
+    def test_direct_fallback_translates_task_path(self):
+        """直链回落分支：create_task 的 path 同样翻译，landed 仍是 MP 路径。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        direct_url = files[0]["req"]["url"]
+        mp_root = self._dest()
+        client = FakeGopeedClient(
+            {share: files},
+            direct_sizes={direct_url: 100},
+            path_map={"/app/Downloads": str(mp_root)},
+        )
+        client.create_share_raises = GopeedError("Gopeed 返回错误码：20001")
+        service = self._service(
+            client,
+            download_dir=str(mp_root),
+            gopeed_download_dir="/app/Downloads",
+        )
+        result = service.download_shares(
+            [share], dest_dir=str(mp_root), tmdbid=1
+        )
+        self.assertEqual(len(client.create_direct_calls), 1)
+        self.assertEqual(client.create_direct_calls[0]["path"], "/app/Downloads")
+        self.assertEqual(len(result["landed"]), 1)
+        self.assertTrue(str(result["landed"][0]).startswith(str(mp_root)))
+
+    def test_no_translation_when_gopeed_download_dir_empty(self):
+        """兼容分支：gopeed_download_dir 为空 → 任务 path 仍等于 MP 路径。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        mp_root = self._dest()
+        client = FakeGopeedClient({share: files})
+        service = self._service(client, download_dir=str(mp_root))
+        landed = service.download(
+            {
+                "id": "fid-0", "name": "测试剧 S01E01.mkv", "size": 100,
+                "url": share,
+            },
+            str(mp_root),
+        )
+        self.assertEqual(client.create_share_calls[0]["path"], str(mp_root))
+        self.assertEqual(landed, str(mp_root / "测试剧 S01E01.mkv"))
 
     def test_download_production_file_info_uses_orig_name(self):
         """本地消歧改名后：匹配用 orig_name，落盘用消歧后的 name。"""

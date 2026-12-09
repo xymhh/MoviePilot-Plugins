@@ -601,9 +601,11 @@ class ConfigApplyMixin:
             self._gopeed_max_concurrent_tasks = max(
                 1, min(gopeed_max_concurrent, 10)
             )
-            self._gopeed_download_path = (
-                str(settings.gopeed_download_path or "").strip() or "/downloads"
-            )
+            # gopeed_download_path 是 Gopeed 容器内下载目录：空 = 不做路径翻译
+            #（向后兼容），不要回落成 MP 侧路径，否则翻译被悄悄关掉。
+            self._gopeed_download_path = str(
+                settings.gopeed_download_path or ""
+            ).strip()
             self._cross_transfer_direct_stream = bool(settings.cross_transfer_direct_stream)
             try:
                 upload_concurrency = int(
