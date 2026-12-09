@@ -257,10 +257,15 @@ class TestSearchChannelsPagePrototypeShape(unittest.TestCase):
         self.assertIn("已启用", template)
         self.assertIn("已停用", template)
         self.assertIn("测试搜索", template)
-        self.assertIn(">保存<", template)
+        # 2026-12-09：SHEET 保存改成作用域内保存（saveSheetSource），
+        # 不再 emit('save') 触发插件全局保存；按钮文案随保存态切换。
+        self.assertIn("saveSheetSource", template)
+        self.assertIn('"保存中…"', template)
+        self.assertIn('"保存"', template)
         script = _script(_read(CHANNELS_PAGE))
         self.assertIn("openSourceRow", script)
         self.assertIn("sheetVisible", script)
+        self.assertIn("async function saveSheetSource()", script)
 
     def test_tg_channel_toast_and_monitor_link(self):
         source = _read(CHANNELS_PAGE)
