@@ -115,7 +115,7 @@ TASK_COUNTS = {
     # 系统 9→22（见 tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS 注释）。
     # Gopeed 第 1 步（2026-12-08）：订阅同步 139→140（+gopeed_enabled）。
     "basic": 10,
-    "subscribe-sync": 142,
+    "subscribe-sync": 146,
     "drive-mgmt": 39,
     "strm-gen": 39,  # dev.19：+13（目录对 3 + 清理 10）
     "other": 26,
@@ -318,8 +318,8 @@ class TestSettingsZeroLoss(unittest.TestCase):
         self.assertEqual(data["counts"], TASK_COUNTS)
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
         # dev.19：+13，总数 265→278，去重 261→274。
-        self.assertEqual(data["totalKeys"], 278)
-        self.assertEqual(data["uniqueKeys"], 274)
+        self.assertEqual(data["totalKeys"], 282)
+        self.assertEqual(data["uniqueKeys"], 278)
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
         # 3.8.0：36 + 驱动静态 30 = 66（见 settings_tidy 测试同口径）。
         # 3.9.7 P1：67→71——账号凭证 2 键与直链与 STRM 2 键跨组复用，

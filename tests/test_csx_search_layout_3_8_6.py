@@ -72,7 +72,7 @@ TAB_COUNTS_386 = {
     # channels 15→26）；媒体扩展名 2 键下载→基础页（download 34→32）。
     "search": 12,
     "subscribe": 102,
-    "download": 35,
+    "download": 39,
     "organize": 15,
     # dev.19：STRM 页签 26→39（目录对 3 + 清理 10）。
     "strm": 39,

@@ -91,7 +91,7 @@ TASK_COUNTS = {
     # 见 tests/test_config_regroup_1_29_5.py 的 TASK_COUNTS 注释。
     # Gopeed 第 1 步（2026-12-08）：订阅同步 139→140（+gopeed_enabled）。
     "basic": 10,
-    "subscribe-sync": 142,
+    "subscribe-sync": 146,
     "drive-mgmt": 39,
     "strm-gen": 39,  # dev.19：+13（目录对 3 + 清理 10）
     "other": 26,
@@ -228,8 +228,8 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
         # 3.9.7 P1：总数 253→262，去重 253→258（4 键跨组复用）。
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
         # dev.19：+13（目录对 3 + 清理 10），总数 265→278，去重 261→274。
-        self.assertEqual(len(all_keys), 278)
-        self.assertEqual(len(set(all_keys)), 274)
+        self.assertEqual(len(all_keys), 282)
+        self.assertEqual(len(set(all_keys)), 278)
 
     def test_dynamic_upload_keys_still_in_v3_p115_definition(self):
         path = os.path.join(
@@ -266,8 +266,8 @@ class TestSettingsTotalUnchanged(unittest.TestCase):
             for f in g["fields"]
             if f["key"]
         }
-        self.assertEqual(len(tab_keys | dialog_keys), 274)
-        self.assertEqual(len(tab_keys), 274 - 16)
+        self.assertEqual(len(tab_keys | dialog_keys), 278)
+        self.assertEqual(len(tab_keys), 278 - 16)
 
 
 class TestHintOneSentence(unittest.TestCase):

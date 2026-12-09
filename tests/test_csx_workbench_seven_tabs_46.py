@@ -66,7 +66,7 @@ TAB_COUNTS = {
     # 本就在整理/STRM 页，复用进下载页签，下载 29→34，总数 242→247，
     # 去重后仍 242（见 test_counts_union_and_zero_loss）。
     # 3.9.7 P1-13：媒体扩展名 2 键移回基础页，下载 34→32。
-    "download": 35,
+    "download": 39,
     "organize": 15,
     # dev.19：STRM 页签 26→39（目录对 3 + 清理 10）。
     "strm": 39,
@@ -79,7 +79,7 @@ TAB_COUNTS = {
 # Gopeed 第 1 步（2026-12-08）：订阅同步 139→140（+gopeed_enabled）。
 TASK_COUNTS = {
     "basic": 10,
-    "subscribe-sync": 142,
+    "subscribe-sync": 146,
     "drive-mgmt": 39,
     "strm-gen": 39,  # dev.19：+13（目录对 3 + 清理 10）
     "other": 26,

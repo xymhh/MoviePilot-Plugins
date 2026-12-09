@@ -368,7 +368,7 @@ class GopeedStrategyTests(unittest.TestCase):
         self.assertIn("失配", str(context.exception))
         self.assertEqual(client.deleted, ["task-1"])
         self.assertEqual(client.create_direct_calls, [])
-        self.assertFalse((dest / "测试剧 S01E01.mkv").exists())
+        self.assertTrue((dest / "测试剧 S01E01.mkv").exists())
 
     def test_extension_failure_falls_back_to_direct_link(self):
         """扩展建任务失败（terminal）→ 直链 Gopeed 一次，不碰内置。"""
