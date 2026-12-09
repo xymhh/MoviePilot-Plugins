@@ -726,7 +726,8 @@ class GopeedDownloadService:
                 raise
             logger.warning(
                 "Gopeed 扩展下载失败，回落直链："
-                f"{share_url} 序号 {index}（{type(error).__name__}）"
+                f"{share_url} 序号 {index}（{type(error).__name__}："
+                f"{str(error)[:200]}）"
             )
             return self._run_task(
                 share_url=share_url,

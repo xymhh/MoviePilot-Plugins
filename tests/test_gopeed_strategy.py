@@ -361,6 +361,26 @@ class GopeedStrategyTests(unittest.TestCase):
         self.assertEqual(len(client.create_direct_calls), 1)
         self.assertEqual(client.create_direct_calls[0]["url"], direct_url)
 
+    def test_extension_failure_fallback_warning_carries_reason(self):
+        """回落直链的 warning 必须带上扩展失败的原话，只写异常类名
+        （GopeedError）等于没说原因——2026-12-09 07:55 丢失的圣诞礼物
+        就是这么丢的：日志只剩类名，查不出扩展任务为什么失败。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        direct_url = files[0]["req"]["url"]
+        client = FakeGopeedClient(
+            {share: files}, direct_sizes={direct_url: 100},
+        )
+        client.create_share_raises = GopeedError("Gopeed 返回错误码：20001")
+        service = self._service(client)
+        dest = self._dest()
+        service.download_shares([share], dest_dir=str(dest), tmdbid=1)
+        warnings = [str(call) for call in MOCK_LOGGER.warning.call_args_list]
+        self.assertTrue(
+            any("20001" in text for text in warnings),
+            f"回落 warning 应带上失败原因，实际：{warnings}",
+        )
+
     def test_direct_failure_raises_without_builtin_fallback(self):
         """直链也失败 → 直接抛错，不再回落、不重试（terminal）。"""
         share = "https://pan.quark.cn/s/aaaa"
