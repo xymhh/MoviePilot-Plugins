@@ -1,0 +1,5 @@
+# 已知环境失败（允许存在，不算新增）
+# test_checkin_days.py
+# test_p115_upload_oss2_1_12_9.py
+# test_p115diskx_port_3_7_8.py
+# test_search_captcha_model_1_21_0.py

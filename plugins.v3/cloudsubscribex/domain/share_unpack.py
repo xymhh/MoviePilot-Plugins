@@ -47,7 +47,7 @@ from .episode_parse import CN_EPISODE_PATTERN, EPISODE_TAG_PATTERN
 from .matching import normalize_title
 
 # SxxExx 之后才试的兜底：裸 E02（无季号时按第 1 季算，照 V2）。
-_BARE_EPISODE_PATTERN = re.compile(r"[Ee](\d{1,3})")
+_BARE_EPISODE_PATTERN = re.compile(r"(?:^|[\s._-])[Ee](\d{1,3})(?=\D|$)", re.I)
 # 文件名里嵌的 tmdbid 标签，如 {tmdb-223911}。
 _TMDB_TAG_PATTERN = re.compile(r"\{tmdb-(\d+)\}", re.I)
 

@@ -551,7 +551,7 @@ PluginSettings() 时的兜底：参数表键与模板键直接引用表/模板�
 
 以下 3 处声明默认值与旧调用点兜底不一致，以声明默认值为准：
 - notify：声明 True，旧调用点兜底 False
-- cross_transfer_download_path：声明 '/tmp'，旧调用点兜底 ''
+- cross_transfer_download_path：声明 '/downloads'，旧调用点兜底 ''
 - search_source_order：声明 ['pansou']，旧调用点兜底 []
 （宿主存量配置里这三键早已有值，兜底本就走不到；只影响全新安装缺键的边缘情形。）
 

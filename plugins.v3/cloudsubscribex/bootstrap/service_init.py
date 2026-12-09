@@ -194,76 +194,63 @@ class ServiceInitMixin:
                 # 单文件任务）；否则继续用内置夸克下载器。Gopeed 未就绪
                 # 时只记日志，不阻塞插件主流程、不改 TransferService 构造。
                 if bool(getattr(self, "_gopeed_enabled", False)):
-                    try:
-                        from ..downloader.gopeed.client import GopeedClient
-                        from ..downloader.gopeed.service import (
-                            GopeedDownloadService,
-                            resolve_gopeed_download_dir,
-                        )
+                    # 显式 opt-in 后禁止静默回落内置下载器：配置缺失或
+                    # 初始化失败都必须 fail fast，否则速度与选集验证失真。
+                    from ..downloader.gopeed.client import GopeedClient
+                    from ..downloader.gopeed.service import (
+                        GopeedDownloadService,
+                        resolve_gopeed_download_dir,
+                    )
 
-                        gopeed_url = str(
-                            getattr(self, "_gopeed_url", "") or ""
-                        ).strip()
-                        gopeed_token = str(
-                            getattr(self, "_gopeed_token", "") or ""
-                        ).strip()
-                        if gopeed_url and gopeed_token:
-                            gopeed_client = GopeedClient(
-                                gopeed_url, gopeed_token,
-                            )
-                            downloaders["quark"] = GopeedDownloadService(
-                                client=gopeed_client,
-                                # MP 侧：校验/落盘/整理用的目录。
-                                download_dir=(
-                                    str(
-                                        getattr(
-                                            self,
-                                            "_cross_transfer_download_path",
-                                            "",
-                                        )
-                                        or ""
-                                    ).strip()
-                                    or "/downloads"
-                                ),
-                                # Gopeed 侧：建任务的 opts.path 用的目录
-                                #（与 MP 侧同一宿主目录，容器里名字不同）。
-                                gopeed_download_dir=resolve_gopeed_download_dir(
-                                    getattr(
-                                        self, "_gopeed_download_path", ""
-                                    ),
-                                    gopeed_client,
-                                ),
-                                connections=int(
-                                    getattr(self, "_gopeed_connections", 0) or 0
-                                ),
-                                max_concurrent_tasks=int(
-                                    getattr(
-                                        self,
-                                        "_gopeed_max_concurrent_tasks",
-                                        5,
-                                    )
-                                    or 5
-                                ),
-                                residue_cleanup=bool(
-                                    getattr(
-                                        self, "_gopeed_residue_cleanup", True
-                                    )
-                                ),
-                                on_kill_switch=self._notify_gopeed_kill_switch,
-                            )
-                            logger.info(
-                                "夸克下载器已切换到 Gopeed（gopeed_enabled 开）"
-                            )
-                        else:
-                            logger.warning(
-                                "Gopeed 开关已开但地址 / 令牌未填，"
-                                "继续用内置夸克下载器"
-                            )
-                    except Exception as error:  # noqa: BLE001 - Gopeed 未就绪时跳过
-                        logger.warning(
-                            "Gopeed 下载器未就绪，继续用内置夸克下载器："
-                            f"{error}"
+                    gopeed_url = str(
+                        getattr(self, "_gopeed_url", "") or ""
+                    ).strip()
+                    gopeed_token = str(
+                        getattr(self, "_gopeed_token", "") or ""
+                    ).strip()
+                    if not gopeed_url or not gopeed_token:
+                        raise RuntimeError(
+                            "Gopeed 已启用但地址或令牌未配置，拒绝回落内置下载器"
                         )
+                    gopeed_client = GopeedClient(
+                        gopeed_url, gopeed_token,
+                    )
+                    downloaders["quark"] = GopeedDownloadService(
+                        client=gopeed_client,
+                        download_dir=(
+                            str(
+                                getattr(
+                                    self,
+                                    "_cross_transfer_download_path",
+                                    "",
+                                )
+                                or ""
+                            ).strip()
+                            or "/downloads"
+                        ),
+                        gopeed_download_dir=resolve_gopeed_download_dir(
+                            getattr(self, "_gopeed_download_path", ""),
+                            gopeed_client,
+                        ),
+                        connections=int(
+                            getattr(self, "_gopeed_connections", 0) or 0
+                        ),
+                        max_concurrent_tasks=int(
+                            getattr(
+                                self,
+                                "_gopeed_max_concurrent_tasks",
+                                5,
+                            )
+                            or 5
+                        ),
+                        residue_cleanup=bool(
+                            getattr(self, "_gopeed_residue_cleanup", True)
+                        ),
+                        on_kill_switch=self._notify_gopeed_kill_switch,
+                    )
+                    logger.info(
+                        "夸克下载器已切换到 Gopeed（gopeed_enabled 开）"
+                    )
                 self._transfer_service = TransferService(
                     driver_getter=lambda: getattr(self, "_driver_p115", None),
                     downloaders=downloaders,

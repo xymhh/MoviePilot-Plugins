@@ -25,7 +25,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 MANIFEST = TESTS / "v3_quarantine.txt"
+BASELINE = TESTS / "v3_baseline.txt"
 PER_FILE_TIMEOUT = 120
+
+
+def load_baseline() -> set[str]:
+    if not BASELINE.is_file():
+        return set()
+    return {
+        line.split("#", 1)[0].strip()
+        for line in BASELINE.read_text(encoding="utf-8").splitlines()
+        if line.split("#", 1)[0].strip()
+    }
 
 
 def load_quarantine() -> set[str]:
@@ -46,6 +57,7 @@ def main() -> int:
     args = parser.parse_args()
 
     quarantine = load_quarantine()
+    baseline = load_baseline()
     files = sorted(TESTS.glob("test_*.py"))
     selected = [f for f in files if f.name not in quarantine and args.k in f.name]
     skipped = len(files) - len(selected)
@@ -83,7 +95,7 @@ def main() -> int:
 
     if failures:
         print("\n失败详情：")
-        for name, output in failures:
+        for name, output in new_failures:
             print(f"\n===== {name} =====")
             print(output[-4000:])
         return 1

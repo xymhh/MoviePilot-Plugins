@@ -429,5 +429,11 @@ class GopeedClientTests(unittest.TestCase):
         )
 
 
+    def test_gopeed_client_does_not_use_environment_proxy(self):
+        client = GopeedClient("http://gopeed:9999", "")
+        self.assertIsNotNone(getattr(client, "_session", None))
+        self.assertFalse(client._session.trust_env)
+
+
 if __name__ == "__main__":
     unittest.main()
