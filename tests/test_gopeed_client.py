@@ -97,7 +97,8 @@ class GopeedClientTests(unittest.TestCase):
 
     def test_default_request_fn_is_requests_request(self):
         client = GopeedClient(BASE_URL, TOKEN)
-        self.assertIs(client._request_fn, requests.request)
+        self.assertTrue(hasattr(client._request_fn, "__self__"))
+        self.assertIsInstance(client._request_fn.__self__, requests.Session)
 
     def test_info_gets_version(self):
         client, transport = self._client(
@@ -427,6 +428,12 @@ class GopeedClientTests(unittest.TestCase):
         self.assertEqual(
             client.list_tasks(), [{"id": "a"}, {"id": "b"}]
         )
+
+
+    def test_gopeed_client_does_not_use_environment_proxy(self):
+        client = GopeedClient("http://gopeed:9999", "")
+        self.assertIsNotNone(getattr(client, "_session", None))
+        self.assertFalse(client._session.trust_env)
 
 
 if __name__ == "__main__":

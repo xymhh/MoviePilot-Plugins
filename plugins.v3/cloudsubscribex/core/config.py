@@ -513,7 +513,7 @@ class UIConfig:
             "download_non115_to_local": True,
             "share_direct_to_staging": True,
             "cross_transfer_media_types": ["movie", "tv"],
-            "cross_transfer_download_path": "/tmp",
+            "cross_transfer_download_path": "/downloads",
             "cross_transfer_download_threads": 16,
             "cross_transfer_max_concurrent": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_max_concurrent"]["default"],
             "cross_transfer_backpressure_threshold": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_backpressure_threshold"]["default"],
@@ -822,7 +822,7 @@ class UIConfig:
             target["animegarden_exclude_re"] = default_exclude_re
 
         if not str(target.get("cross_transfer_download_path") or "").strip():
-            target["cross_transfer_download_path"] = "/tmp"
+            target["cross_transfer_download_path"] = "/downloads"
 
         # 1.35.0：待整理目录统一成 /a/b 形式（去尾斜杠），空串表示回退。
         target["organize_staging_path"] = str(

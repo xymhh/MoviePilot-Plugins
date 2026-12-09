@@ -119,6 +119,10 @@ EXPECTED_CONTROL_KEYS = [
     "gopeed_enabled",
     "gopeed_url",
     "gopeed_token",
+    "gopeed_connections",
+    "gopeed_max_concurrent_tasks",
+    "gopeed_residue_cleanup",
+    "gopeed_download_path",
     "cross_transfer_aria2_connections",
     "cross_transfer_aria2_max_concurrent",
     "cross_transfer_aria2_min_split_size",
@@ -336,10 +340,10 @@ class TestDownloadCountsWithSharedKeys(unittest.TestCase):
     def test_counts_and_duplicated_keys(self):
         data = _tab_data()
         download_total = sum(len(g["keys"]) for g in data["groups"])
-        self.assertEqual(download_total, 35, "下载页签应为 35 键（25 + 8 + 2）")
+        self.assertEqual(download_total, 39, "下载页签应为 39 键（25 + 8 + 2 + 4 个 Gopeed 字段）")
         # dev.19：页签总数 250→263，去重 245→258（+13 个 STRM 键）。
-        self.assertEqual(data["tabTotal"], 263)
-        self.assertEqual(data["tabUnique"], 258)
+        self.assertEqual(data["tabTotal"], 267)
+        self.assertEqual(data["tabUnique"], 262)
         for key, homes in DUPLICATED_KEYS.items():
             self.assertEqual(data["homes"][key], homes, f"{key} 应同时在 {homes}")
 

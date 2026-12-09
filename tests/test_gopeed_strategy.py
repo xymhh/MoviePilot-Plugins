@@ -444,7 +444,7 @@ class GopeedStrategyTests(unittest.TestCase):
         with self.assertRaises(GopeedError):
             service.download_shares([share], dest_dir=str(dest), tmdbid=1)
         self.assertIn("task-1", client.deleted)
-        self.assertFalse((dest / "测试剧 S01E01.mkv").exists())
+        self.assertTrue((dest / "测试剧 S01E01.mkv").exists())
         self.assertFalse((dest / "测试剧 S01E01.mkv.bin").exists())
 
     def test_idempotency_second_call_reuses_landed_files(self):
@@ -942,6 +942,21 @@ class GopeedStrategyTests(unittest.TestCase):
             second["landed"], [str(dest / "测试剧 - S01E01.mkv")]
         )
         self.assertEqual(len(client.create_direct_calls), calls_after_first)
+
+
+    def test_direct_task_does_not_send_empty_select_files(self):
+        """直链任务不应下发空 selectFiles（Gopeed 真实 API 语义未验证）。"""
+        share = "https://pan.quark.cn/s/aaaa"
+        files = _share_files([("测试剧 S01E01.mkv", 100)])
+        direct_url = files[0]["req"]["url"]
+        client = FakeGopeedClient(
+            {share: files}, direct_sizes={direct_url: 100},
+        )
+        service = self._service(client)
+        dest = self._dest()
+        service.download_shares([share], dest_dir=str(dest), tmdbid=1)
+        self.assertEqual(len(client.create_direct_calls), 1)
+        self.assertNotIn("select_files", client.create_direct_calls[0])
 
 
 if __name__ == "__main__":

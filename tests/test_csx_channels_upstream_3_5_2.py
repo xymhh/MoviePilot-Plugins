@@ -385,7 +385,7 @@ class TestChannelBehaviourKept(unittest.TestCase):
         )
         self.assertEqual(data["counts"], TASK_COUNTS, "6 个任务组设置数变了")
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
-        self.assertEqual(data["totalKeys"], 278)  # 3.9.7 P1：4 键跨组复用；dev.19：+13，总数 265→278，去重后 274
+        self.assertEqual(data["totalKeys"], 282)  # 3.9.7 P1：4 键跨组复用；dev.19：+13，总数 265→278，去重后 274
         self.assertEqual(data["uniqueKeys"], len(BASELINE_KEYS))
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
 

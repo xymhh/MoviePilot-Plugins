@@ -75,8 +75,8 @@ PACKAGE_JSON_FE = os.path.join(FRONTEND, "package.json")
 EXPECTED_VERSION = "3.9.14"
 # 字段定义口径：唯一键 259，组装总数 263（259 + 4 跨组复用）。
 # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，258→259 / 262→263。
-EXPECTED_UNIQUE_KEYS = 274  # dev.19：+13（目录对 3 + 清理 10）
-EXPECTED_TOTAL_KEYS = 278  # dev.19：+13（目录对 3 + 清理 10）
+EXPECTED_UNIQUE_KEYS = 278  # dev.19：+13（目录对 3 + 清理 10）
+EXPECTED_TOTAL_KEYS = 282  # dev.19：+13（目录对 3 + 清理 10）
 
 # Vuetify 薄壳：只允许这 6 个。
 VUETIFY_SHELL = {

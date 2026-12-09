@@ -21,8 +21,10 @@ A+B 轮模块级硬 import 曾一次炸掉 9 个测试文件），不调 TMDB、
 
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
+from urllib.parse import quote
 from typing import Any, Callable, Dict, List, Optional
 
 import requests
@@ -52,6 +54,14 @@ DEFAULT_CONNECTIONS = 0
 #: ``resolve`` 单次调用超时（秒）：实测 Gopeed 扩展解析真实分享耗时
 #: 21–30 秒，默认 15 秒不够；只放宽 resolve，其余调用仍用实例超时。
 RESOLVE_TIMEOUT = 120.0
+
+
+def _redact_message(value: Any) -> str:
+    """脱敏 Gopeed 外部 msg：URL、token、cookie 等不得进日志/通知。"""
+    text = str(value or "").strip().replace("\n", " ")
+    text = re.sub(r"https?://\S+", "<url>", text, flags=re.I)
+    text = re.sub(r"(?i)(token|cookie|authorization|secret|password)([^=:\s]*)\s*[:=]\s*\S+", r"\1\2=<redacted>", text)
+    return text[:200]
 
 
 def _safe_int(value: Any) -> int:
@@ -123,9 +133,10 @@ class GopeedClient:
         self._base_url = str(base_url or "").strip().rstrip("/")
         self._token = str(token or "").strip()
         self._timeout = max(1.0, float(timeout or 15.0))
-        # 可注入的 HTTP 调用（默认 requests.request）：测试传假 transport，
-        # 不走真实网络；生产保持 requests 行为一字不差。
-        self._request_fn = request_fn or requests.request
+        # 可注入的 HTTP 调用（测试传假 transport）；生产 Session 不走环境代理。
+        self._session = requests.Session()
+        self._session.trust_env = False
+        self._request_fn = request_fn or self._session.request
 
     @property
     def base_url(self) -> str:
@@ -178,7 +189,7 @@ class GopeedClient:
             # 错误码之外把 Gopeed 的 msg 也带上：扩展常在 msg 里写真正原因
             #（如 code 1000“网盘空间不足、分享已失效”，只报错误码会误导）。
             code = payload.get("code")
-            msg = str(payload.get("msg") or "").strip().replace("\n", " ")
+            msg = _redact_message(payload.get("msg"))
             detail = f"：{msg[:200]}" if msg else ""
             raise GopeedError(f"Gopeed 返回错误码：{code}{detail}")
         return payload if isinstance(payload, dict) else {}
@@ -266,9 +277,10 @@ class GopeedClient:
             "opts": {
                 "name": str(name or ""),
                 "path": str(path or ""),
-                "selectFiles": [int(index) for index in (select_files or [])],
             },
         }
+        if select_files is not None:
+            body["opts"]["selectFiles"] = [int(index) for index in select_files]
         if int(connections or 0) > 0:
             body["opts"]["extra"] = {"connections": int(connections)}
         payload = self._request("POST", "/api/v1/tasks", json_body=body)
@@ -301,9 +313,10 @@ class GopeedClient:
             "opts": {
                 "name": str(name or ""),
                 "path": str(path or ""),
-                "selectFiles": [int(index) for index in (select_files or [])],
             },
         }
+        if select_files is not None:
+            body["opts"]["selectFiles"] = [int(index) for index in select_files]
         if int(connections or 0) > 0:
             body["opts"]["extra"] = {"connections": int(connections)}
         payload = self._request("POST", "/api/v1/tasks", json_body=body)
@@ -325,21 +338,21 @@ class GopeedClient:
 
     def get_task(self, task_id: str) -> Dict[str, Any]:
         """取单个任务快照（``GET /api/v1/tasks/{id}`` 的 ``data``）。"""
-        payload = self._request("GET", f"/api/v1/tasks/{task_id}")
+        payload = self._request("GET", f"/api/v1/tasks/{quote(str(task_id), safe='')}")
         data = payload.get("data")
         return data if isinstance(data, dict) else {}
 
     def pause_task(self, task_id: str) -> None:
-        self._request("PUT", f"/api/v1/tasks/{task_id}/pause")
+        self._request("PUT", f"/api/v1/tasks/{quote(str(task_id), safe='')}/pause")
 
     def continue_task(self, task_id: str) -> None:
         """继续一个已暂停的 Gopeed 任务（断点续传，半成品保留）。"""
-        self._request("PUT", f"/api/v1/tasks/{task_id}/continue")
+        self._request("PUT", f"/api/v1/tasks/{quote(str(task_id), safe='')}/continue")
 
     def delete_task(self, task_id: str, force: bool = False) -> None:
         # force=True：Gopeed 连同已下载文件一起删（?force=true）。
         suffix = "?force=true" if force else ""
-        self._request("DELETE", f"/api/v1/tasks/{task_id}{suffix}")
+        self._request("DELETE", f"/api/v1/tasks/{quote(str(task_id), safe='')}{suffix}")
 
     def wait_until_done(
         self,

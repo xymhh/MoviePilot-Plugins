@@ -56,7 +56,7 @@ TASK_COUNTS = {
     # +日志级别 1、+体检 1、+诊断导出 1）。
     # Gopeed 第 1 步（2026-12-08）：订阅同步 139→140（+gopeed_enabled 开关）。
     "basic": 10,
-    "subscribe-sync": 142,
+    "subscribe-sync": 146,
     "drive-mgmt": 39,
     "strm-gen": 39,  # dev.19：+13（目录对 3 + 清理 10）
     "other": 26,
@@ -355,8 +355,8 @@ class TestAssemblyRuntime(unittest.TestCase):
         self.assertEqual(data["counts"], TASK_COUNTS)
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
         # dev.19：+13（目录对 3 + 清理 10），总数 265→278，去重 261→274。
-        self.assertEqual(data["totalKeys"], 278)
-        self.assertEqual(data["uniqueKeys"], 274)
+        self.assertEqual(data["totalKeys"], 282)
+        self.assertEqual(data["uniqueKeys"], 278)
         # 3.8.0：advanced 36→66——驱动静态兜底 30 项（drive 来源）与
         # 整理/签到/STRM/洗版组随重排进新分组，advanced 口径不变。
         # 3.9.7 P1：67→71——账号凭证 2 键与直链与 STRM 2 键跨组复用

@@ -116,6 +116,14 @@ _LEADING_NUM_PREFIX_RE = re.compile(r"^\d+\s*[-_]\s*")
 _BARE_DIGITS_RE = re.compile(r"^(\d{1,3})$")
 
 
+def _redact_text(value: Any, limit: int = 200) -> str:
+    """外部错误文本脱敏，避免 token/cookie/直链进日志或通知。"""
+    text = str(value or "").strip().replace("\n", " ")
+    text = re.sub(r"https?://\S+", "<url>", text, flags=re.I)
+    text = re.sub(r"(?i)(token|cookie|authorization|secret|password)([^=:\s]*)\s*[:=]\s*\S+", r"\1\2=<redacted>", text)
+    return text[:limit]
+
+
 def _safe_int(value: Any) -> int:
     try:
         return max(0, int(value or 0))
@@ -331,6 +339,7 @@ class GopeedDownloadService:
         kill_switch_window_seconds: float = 900.0,
         kill_switch_cooldown_seconds: float = 900.0,
         resolve_retries: int = 3,
+        task_timeout_seconds: float = 3600.0,
         mediainfo_resolver: Optional[Callable[[int, str], Any]] = None,
         namer: Optional[
             Callable[[str, Optional[int], Optional[int], Any], Optional[str]]
@@ -354,6 +363,7 @@ class GopeedDownloadService:
             0.0, float(kill_switch_cooldown_seconds or 0.0)
         )
         self._resolve_retries = max(1, int(resolve_retries or 3))
+        self._task_timeout = max(60.0, float(task_timeout_seconds or 3600.0))
         self._mediainfo_resolver = (
             mediainfo_resolver or _default_mediainfo_resolver
         )
@@ -361,6 +371,8 @@ class GopeedDownloadService:
         self._time = time_fn or time.monotonic
         self._sleep = sleep_fn or time.sleep
         self._lock = threading.Lock()
+        self._download_sem = threading.BoundedSemaphore(self._max_concurrent_tasks)
+        self._rename_locks: Dict[str, threading.Lock] = {}
         # 幂等台账：幂等键 → 已落盘路径（内存，进程内有效）。
         self._ledger: Dict[str, str] = {}
         # 任务台账：task_id → 目标文件（R2.3，失败时按它清理）。
@@ -460,18 +472,19 @@ class GopeedDownloadService:
         if current.name == target_name:
             return landed
         target = current.with_name(target_name)
-        if target.exists():
-            logger.warning(
-                f"Gopeed 改名跳过（目标已存在）：{current.name} -> {target_name}"
+        with self._rename_locks.setdefault(str(target), threading.Lock()):
+            if target.exists():
+                logger.warning(
+                    f"Gopeed 改名跳过（目标已存在）：{current.name} -> {target_name}"
             )
-            return landed
-        try:
-            os.replace(current, target)
-        except OSError as error:
-            logger.warning(
-                f"Gopeed 改名失败，回落原名：{current.name}：{error}"
+                return landed
+            try:
+                os.replace(current, target)
+            except OSError as error:
+                logger.warning(
+                    f"Gopeed 改名失败，回落原名：{current.name}：{_redact_text(error)}"
             )
-            return landed
+                return landed
         logger.info(f"Gopeed 下载后改名：{current.name} -> {target_name}")
         return str(target)
 
@@ -573,7 +586,6 @@ class GopeedDownloadService:
         if not self._residue_cleanup or not expected_path:
             return
         for candidate in (
-            str(expected_path),
             str(expected_path) + ".bin",
             str(expected_path) + ".gopeed",
         ):
@@ -776,7 +788,7 @@ class GopeedDownloadService:
                 self._client.continue_task(resumed_task_id)
             except Exception as error:  # noqa: BLE001 - 续传失败即本次失败
                 raise GopeedError(
-                    f"Gopeed 断点续传失败：task_id={resumed_task_id}，{error}"
+                    f"Gopeed 断点续传失败：task_id={resumed_task_id}，{_redact_text(error)}"
                 ) from error
             task_id = resumed_task_id
             logger.info(f"Gopeed 断点续传：task_id={task_id}")
@@ -812,6 +824,7 @@ class GopeedDownloadService:
             self._client.wait_until_done(
                 task_id,
                 poll_interval=1.0,
+                timeout=self._task_timeout,
                 progress_callback=progress_callback,
                 stop_requested=stop_requested,
             )
@@ -916,88 +929,89 @@ class GopeedDownloadService:
         self._check_kill_switch()
         if stop_requested and stop_requested():
             raise GopeedStopped("下载已停止")
-        dest = Path(str(dest_dir or self._download_dir or "/downloads"))
-        dest.mkdir(parents=True, exist_ok=True)
-        target = _sanitize_name(target_name)
-        if not target:
-            raise GopeedError("Gopeed 下载失败：文件名为空")
-        expected_path = str(dest / target)
-        renamed_name = _sanitize_name(rename_to or "")
-        renamed_path = str(dest / renamed_name) if renamed_name else ""
-        key = self._idempotency_key(share_url, expected_name, expected_size)
-        with self._lock:
-            hit = self._ledger.get(key)
-        if hit and self._size_matches(hit, expected_size):
-            logger.info(f"Gopeed 下载幂等复用（不再建任务）：{hit}")
-            return hit
-        if renamed_path and self._size_matches(renamed_path, expected_size):
+        with self._download_sem:
+            dest = Path(str(dest_dir or self._download_dir or "/downloads"))
+            dest.mkdir(parents=True, exist_ok=True)
+            target = _sanitize_name(target_name)
+            if not target:
+                raise GopeedError("Gopeed 下载失败：文件名为空")
+            expected_path = str(dest / target)
+            renamed_name = _sanitize_name(rename_to or "")
+            renamed_path = str(dest / renamed_name) if renamed_name else ""
+            key = self._idempotency_key(share_url, expected_name, expected_size)
             with self._lock:
-                self._ledger[key] = renamed_path
-            logger.info(
-                f"Gopeed 下载幂等复用（已改名目标已存在）：{renamed_path}"
-            )
-            return renamed_path
-        if self._size_matches(expected_path, expected_size):
-            with self._lock:
-                self._ledger[key] = expected_path
-            logger.info(f"Gopeed 下载幂等复用（目标已存在）：{expected_path}")
-            return expected_path
-        files = resolved_files
-        if files is None:
-            resolved = self._resolve_with_retry(share_url)
-            files = resolved.get("files") or []
-        if index < 0 or index >= len(files):
-            raise GopeedError(
-                "Gopeed 选集失配（R1.1）：分享解析后文件序号越界："
-                f"{share_url} 序号 {index}，共 {len(files)} 个"
-            )
-        entry = files[index] if isinstance(files[index], dict) else {}
-        if not _file_matches(
-            entry, expected_name, expected_size, expected_fid
-        ):
-            raise GopeedError(
-                "Gopeed 选集失配（R1.1）："
-                f"{share_url} 序号 {index} 期望 {expected_name}"
-                f"（{expected_size}），实际 {entry.get('name')}"
-                f"（{entry.get('size')}）"
-            )
-        entry_req = entry.get("req")
-        last_error: Optional[BaseException] = None
-        for attempt in range(self._retry_attempts):
-            try:
-                landed = self._attempt_download(
-                    share_url=share_url,
-                    index=index,
-                    target=target,
-                    dest_dir=str(dest),
-                    expected_name=expected_name,
-                    expected_size=expected_size,
-                    entry_req=entry_req,
-                    progress_callback=progress_callback,
-                    stop_requested=stop_requested,
-                )
-                self._record_success()
-                landed = self._rename_landed(landed, renamed_name)
+                hit = self._ledger.get(key)
+            if hit and Path(hit).name == target and self._size_matches(hit, expected_size):
+                logger.info(f"Gopeed 下载幂等复用（不再建任务）：{hit}")
+                return hit
+            if renamed_path and self._size_matches(renamed_path, expected_size):
                 with self._lock:
-                    self._ledger[key] = landed
-                return landed
-            except GopeedPaused:
-                # 真暂停：原样上抛，不重试、不清理（半成品与任务都保留）。
-                raise
-            except (GopeedStopped, InterruptedError):
-                raise
-            except Exception as error:  # noqa: BLE001 - 分类后决定重试与否
-                if _classify_error(error) != "transient":
+                    self._ledger[key] = renamed_path
+                logger.info(
+                    f"Gopeed 下载幂等复用（已改名目标已存在）：{renamed_path}"
+                )
+                return renamed_path
+            if self._size_matches(expected_path, expected_size):
+                with self._lock:
+                    self._ledger[key] = expected_path
+                logger.info(f"Gopeed 下载幂等复用（目标已存在）：{expected_path}")
+                return expected_path
+            files = resolved_files
+            if files is None:
+                resolved = self._resolve_with_retry(share_url)
+                files = resolved.get("files") or []
+            if index < 0 or index >= len(files):
+                raise GopeedError(
+                    "Gopeed 选集失配（R1.1）：分享解析后文件序号越界："
+                    f"{share_url} 序号 {index}，共 {len(files)} 个"
+                )
+            entry = files[index] if isinstance(files[index], dict) else {}
+            if not _file_matches(
+                entry, expected_name, expected_size, expected_fid
+            ):
+                raise GopeedError(
+                    "Gopeed 选集失配（R1.1）："
+                    f"{share_url} 序号 {index} 期望 {expected_name}"
+                    f"（{expected_size}），实际 {entry.get('name')}"
+                    f"（{entry.get('size')}）"
+                )
+            entry_req = entry.get("req")
+            last_error: Optional[BaseException] = None
+            for attempt in range(self._retry_attempts):
+                try:
+                    landed = self._attempt_download(
+                        share_url=share_url,
+                        index=index,
+                        target=target,
+                        dest_dir=str(dest),
+                        expected_name=expected_name,
+                        expected_size=expected_size,
+                        entry_req=entry_req,
+                        progress_callback=progress_callback,
+                        stop_requested=stop_requested,
+                    )
+                    self._record_success()
+                    landed = self._rename_landed(landed, renamed_name)
+                    with self._lock:
+                        self._ledger[key] = landed
+                    return landed
+                except GopeedPaused:
+                    # 真暂停：原样上抛，不重试、不清理（半成品与任务都保留）。
                     raise
-                self._record_unavailable()
-                last_error = error
-                if attempt + 1 < self._retry_attempts:
-                    self._sleep(self._retry_backoff_base * (2**attempt))
-                    continue
-                raise
-        if last_error is not None:
-            raise last_error
-        raise GopeedError("Gopeed 下载失败：未知错误")
+                except (GopeedStopped, InterruptedError):
+                    raise
+                except Exception as error:  # noqa: BLE001 - 分类后决定重试与否
+                    if _classify_error(error) != "transient":
+                        raise
+                    self._record_unavailable()
+                    last_error = error
+                    if attempt + 1 < self._retry_attempts:
+                        self._sleep(self._retry_backoff_base * (2**attempt))
+                        continue
+                    raise
+            if last_error is not None:
+                raise last_error
+            raise GopeedError("Gopeed 下载失败：未知错误")
 
     # -- Downloader 协议（接 transfer_engine 的单文件任务） --
 

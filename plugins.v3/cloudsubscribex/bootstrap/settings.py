@@ -13,7 +13,7 @@ PluginSettings() 时的兜底：参数表键与模板键直接引用表/模板�
 
 以下 3 处声明默认值与旧调用点兜底不一致，以声明默认值为准：
 - notify：声明 True，旧调用点兜底 False
-- cross_transfer_download_path：声明 '/tmp'，旧调用点兜底 ''
+- cross_transfer_download_path：声明 '/downloads'，旧调用点兜底 ''
 - search_source_order：声明 ['pansou']，旧调用点兜底 []
 （宿主存量配置里这三键早已有值，兜底本就走不到；只影响全新安装缺键的边缘情形。）
 
@@ -223,7 +223,7 @@ class PluginSettings:
     cross_transfer_backpressure_threshold: int = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_backpressure_threshold"]["default"]
     cross_transfer_daily_upload_limit_gb: int = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_daily_upload_limit_gb"]["default"]
     cross_transfer_direct_stream: bool = True
-    cross_transfer_download_path: str = '/tmp'
+    cross_transfer_download_path: str = '/downloads'
     cross_transfer_download_threads: int = 16
     cross_transfer_enabled: bool = False
     cross_transfer_max_concurrent: int = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_max_concurrent"]["default"]
