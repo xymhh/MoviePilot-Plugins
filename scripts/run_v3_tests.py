@@ -90,11 +90,14 @@ def main() -> int:
             print(f"[{index}/{len(selected)}] ok   {path.name} ({elapsed:.1f}s)")
 
     total = time.time() - started
+    baseline_hits = [name for name, _ in failures if name in baseline]
+    new_failures = [(name, out) for name, out in failures if name not in baseline]
     print(f"\n完成：{len(selected) - len(failures)} 通过，{len(failures)} 失败，"
+          f"基线失败 {len(baseline_hits)}，新增失败 {len(new_failures)}，"
           f"{skipped} 个文件已隔离，用时 {total:.0f}s")
 
-    if failures:
-        print("\n失败详情：")
+    if new_failures:
+        print("\n新增失败详情：")
         for name, output in new_failures:
             print(f"\n===== {name} =====")
             print(output[-4000:])

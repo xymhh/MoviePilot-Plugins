@@ -25,7 +25,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 
@@ -33,7 +32,6 @@ import plugin_env  # noqa: E402
 from plugin_env import (  # noqa: E402
     install_app_mocks,
     load_module,
-    register_module,
     register_package,
 )
 

@@ -38,7 +38,6 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
