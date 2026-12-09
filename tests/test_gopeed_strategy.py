@@ -91,6 +91,13 @@ class FakeGopeedClient:
         # shares: {share_url: [file, ...]}（已归一化形态）
         self.shares = dict(shares or {})
         self.direct_sizes = dict(direct_sizes or {})
+        # 直链任务（生产路径）用 resolve 出的 req.url；测试未显式给
+        # direct_sizes 时，从分享文件清单补上真实大小。
+        for _files in self.shares.values():
+            for _item in _files:
+                _url = ((_item.get("req") or {}).get("url") or "")
+                if _url and _url not in self.direct_sizes:
+                    self.direct_sizes[_url] = int(_item.get("size") or 0)
         self.share_names = dict(share_names or {})
         # path_map: {Gopeed 侧根: MP 侧根}——模拟 bind mount：假客户端
         # 收到 Gopeed 路径建任务，落盘时写到对应的 MP 路径。
@@ -144,16 +151,18 @@ class FakeGopeedClient:
         return task_id
 
     def create_task(self, url, headers=None, path="", name="",
-                    select_files=None, connections=0):
+                    select_files=None, connections=0, labels=None):
         task_id = self._next_task_id()
         self.create_direct_calls.append({
             "task_id": task_id, "url": url, "headers": dict(headers or {}),
             "path": path, "name": name, "connections": connections,
+            "labels": dict(labels or {}),
         })
         if self.create_direct_raises is not None:
             raise self.create_direct_raises
         self._tasks[task_id] = {
             "kind": "direct", "url": url, "path": path, "name": name,
+            "labels": dict(labels or {}),
         }
         return task_id
 
@@ -271,18 +280,19 @@ class GopeedStrategyTests(unittest.TestCase):
             self.assertIn(f"测试剧 S01E{ep:02d} 1080p WEB-DL.mkv", landed_names)
         self.assertEqual(result["unrecognized"], [])
         self.assertEqual(result["specials"], [])
-        pairs = {
-            (call["share_url"], index)
-            for call in client.create_share_calls
-            for index in call["select_files"]
+        # 2026-12-09：扩展任务改为“resolve 直链 + create_task”，
+        # selectFiles 不再进 Gopeed；每个选中文件一个直链任务。
+        expected_urls = {
+            files_4k[idx]["req"]["url"] for idx in range(8)
+        } | {
+            files_1080p[idx]["req"]["url"] for idx in range(8, 12)
         }
         self.assertEqual(
-            pairs,
-            {(share_4k, idx) for idx in range(8)}
-            | {(share_1080p, idx) for idx in range(8, 12)},
+            {call["url"] for call in client.create_direct_calls},
+            expected_urls,
         )
-        # 每个选中文件恰好一个单文件任务。
-        self.assertEqual(len(client.create_share_calls), 12)
+        self.assertEqual(len(client.create_direct_calls), 12)
+        self.assertEqual(client.create_share_calls, [])
 
     def test_real_share_shape_dir_context(self):
         """真实分享形态：目录带剧名季号、文件只有集号 → 7 集全选中。"""
@@ -377,25 +387,25 @@ class GopeedStrategyTests(unittest.TestCase):
         self.assertEqual(len(client.create_direct_calls), 1)
         self.assertEqual(client.create_direct_calls[0]["url"], direct_url)
 
-    def test_extension_failure_fallback_warning_carries_reason(self):
-        """回落直链的 warning 必须带上扩展失败的原话，只写异常类名
-        （GopeedError）等于没说原因——2026-12-09 07:55 丢失的圣诞礼物
-        就是这么丢的：日志只剩类名，查不出扩展任务为什么失败。"""
+    def test_direct_task_is_primary_and_carries_labels(self):
+        """2026-12-09 真机定性：Gopeed 2.0 建分享任务只会下分享页 HTML
+        （.ehtml 11861B），扩展的 onResolve 不会作用于任务。改为用
+        resolve 出的直链建任务，并把 labels（含 fid）带过去，扩展
+        onStart 才能在直链过期时刷新。"""
         share = "https://pan.quark.cn/s/aaaa"
         files = _share_files([("测试剧 S01E01.mkv", 100)])
         direct_url = files[0]["req"]["url"]
+        labels = dict(files[0]["req"]["labels"])
         client = FakeGopeedClient(
             {share: files}, direct_sizes={direct_url: 100},
         )
-        client.create_share_raises = GopeedError("Gopeed 返回错误码：20001")
         service = self._service(client)
         dest = self._dest()
         service.download_shares([share], dest_dir=str(dest), tmdbid=1)
-        warnings = [str(call) for call in MOCK_LOGGER.warning.call_args_list]
-        self.assertTrue(
-            any("20001" in text for text in warnings),
-            f"回落 warning 应带上失败原因，实际：{warnings}",
-        )
+        self.assertEqual(client.create_share_calls, [])
+        self.assertEqual(len(client.create_direct_calls), 1)
+        self.assertEqual(client.create_direct_calls[0]["url"], direct_url)
+        self.assertEqual(client.create_direct_calls[0]["labels"], labels)
 
     def test_direct_failure_raises_without_builtin_fallback(self):
         """直链也失败 → 直接抛错，不再回落、不重试（terminal）。"""
@@ -408,7 +418,7 @@ class GopeedStrategyTests(unittest.TestCase):
         dest = self._dest()
         with self.assertRaises(GopeedError):
             service.download_shares([share], dest_dir=str(dest), tmdbid=1)
-        self.assertEqual(len(client.create_share_calls), 1)
+        self.assertEqual(len(client.create_direct_calls), 1)
         self.assertEqual(len(client.create_direct_calls), 1)
         self.assertFalse((dest / "测试剧 S01E01.mkv").exists())
 
@@ -445,10 +455,10 @@ class GopeedStrategyTests(unittest.TestCase):
         service = self._service(client)
         dest = self._dest()
         first = service.download_shares([share], dest_dir=str(dest), tmdbid=1)
-        created_after_first = len(client.create_share_calls)
+        created_after_first = len(client.create_direct_calls)
         self.assertEqual(created_after_first, 1)
         second = service.download_shares([share], dest_dir=str(dest), tmdbid=1)
-        self.assertEqual(len(client.create_share_calls), created_after_first)
+        self.assertEqual(len(client.create_direct_calls), created_after_first)
         self.assertEqual(first["landed"], second["landed"])
 
     def test_kill_switch_trips_after_transient_failures(self):
@@ -544,7 +554,7 @@ class GopeedStrategyTests(unittest.TestCase):
             service.download(
                 {"name": "x.mkv", "id": "abc", "size": 100}, str(dest)
             )
-        self.assertEqual(client.create_share_calls, [])
+        self.assertEqual(client.create_direct_calls, [])
 
     def test_download_accepts_production_file_info(self):
         """生产 file_info（订阅流 CloudFile）：带分享链接时按名 + 大小匹配下载。
@@ -586,7 +596,7 @@ class GopeedStrategyTests(unittest.TestCase):
                 str(dest),
             )
         self.assertIn("分享里找不到该文件", str(context.exception))
-        self.assertEqual(client.create_share_calls, [])
+        self.assertEqual(client.create_direct_calls, [])
 
     def test_download_production_mismatch_says_space_full_when_skipped(self):
         """扩展因空间满跳过大文件时：分享名带“（因空间满已跳过1个大文件）”，
@@ -615,7 +625,7 @@ class GopeedStrategyTests(unittest.TestCase):
             )
         self.assertIn("空间不足", str(context.exception))
         self.assertIn("跳过", str(context.exception))
-        self.assertEqual(client.create_share_calls, [])
+        self.assertEqual(client.create_direct_calls, [])
 
     def test_gopeed_path_helper_translates_mp_root_to_gopeed_root(self):
         """_gopeed_path：MP 根 → Gopeed 根，前缀替换一次；根外原样返回。"""
@@ -665,8 +675,8 @@ class GopeedStrategyTests(unittest.TestCase):
             },
             str(mp_root),
         )
-        self.assertEqual(len(client.create_share_calls), 1)
-        self.assertEqual(client.create_share_calls[0]["path"], "/app/Downloads")
+        self.assertEqual(len(client.create_direct_calls), 1)
+        self.assertEqual(client.create_direct_calls[0]["path"], "/app/Downloads")
         self.assertEqual(landed, str(mp_root / "测试剧 S01E01.mkv"))
         self.assertTrue(Path(landed).is_file())
 
@@ -693,7 +703,7 @@ class GopeedStrategyTests(unittest.TestCase):
             str(mp_sub),
         )
         self.assertEqual(
-            client.create_share_calls[0]["path"], "/app/Downloads/sub"
+            client.create_direct_calls[0]["path"], "/app/Downloads/sub"
         )
         self.assertEqual(landed, str(mp_sub / "测试剧 S01E01.mkv"))
         self.assertTrue(Path(landed).is_file())
@@ -716,8 +726,8 @@ class GopeedStrategyTests(unittest.TestCase):
         result = service.download_shares(
             [share], dest_dir=str(mp_root), tmdbid=1
         )
-        self.assertEqual(len(client.create_share_calls), 1)
-        self.assertEqual(client.create_share_calls[0]["path"], "/app/Downloads")
+        self.assertEqual(len(client.create_direct_calls), 1)
+        self.assertEqual(client.create_direct_calls[0]["path"], "/app/Downloads")
         self.assertEqual(len(result["landed"]), 1)
         self.assertTrue(str(result["landed"][0]).startswith(str(mp_root)))
         self.assertTrue(Path(result["landed"][0]).is_file())
@@ -761,7 +771,7 @@ class GopeedStrategyTests(unittest.TestCase):
             },
             str(mp_root),
         )
-        self.assertEqual(client.create_share_calls[0]["path"], str(mp_root))
+        self.assertEqual(client.create_direct_calls[0]["path"], str(mp_root))
         self.assertEqual(landed, str(mp_root / "测试剧 S01E01.mkv"))
 
     def test_download_production_file_info_uses_orig_name(self):
@@ -796,7 +806,7 @@ class GopeedStrategyTests(unittest.TestCase):
                 [share], dest_dir=str(dest), tmdbid=1,
                 stop_requested=lambda: True,
             )
-        self.assertEqual(client.create_share_calls, [])
+        self.assertEqual(client.create_direct_calls, [])
 
     def test_progress_callback_reports_aggregate(self):
         """进度回调汇总：最终 (total, total)，done 单调不减。"""
@@ -830,7 +840,7 @@ class GopeedStrategyTests(unittest.TestCase):
         dest = self._dest()
         result = service.download_shares([share], dest_dir=str(dest), tmdbid=999)
         self.assertEqual(len(result["landed"]), 1)
-        self.assertEqual(len(client.create_share_calls), 1)
+        self.assertEqual(len(client.create_direct_calls), 1)
         self.assertEqual(len(result["unrecognized"]), 1)
         self.assertEqual(result["unrecognized"][0]["name"], "花絮.mp4")
         self.assertEqual(result["unrecognized"][0]["reason"], "no-episode")
@@ -925,13 +935,13 @@ class GopeedStrategyTests(unittest.TestCase):
         service, _ = self._renaming_service(client)
         dest = self._dest()
         first = service.download_shares([share], dest_dir=str(dest), tmdbid=1)
-        calls_after_first = len(client.create_share_calls)
+        calls_after_first = len(client.create_direct_calls)
         second = service.download_shares([share], dest_dir=str(dest), tmdbid=1)
         self.assertEqual(first["landed"], second["landed"])
         self.assertEqual(
             second["landed"], [str(dest / "测试剧 - S01E01.mkv")]
         )
-        self.assertEqual(len(client.create_share_calls), calls_after_first)
+        self.assertEqual(len(client.create_direct_calls), calls_after_first)
 
 
 if __name__ == "__main__":

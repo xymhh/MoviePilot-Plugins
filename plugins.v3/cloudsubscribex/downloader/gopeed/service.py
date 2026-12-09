@@ -144,14 +144,19 @@ def _sanitize_name(name: str) -> str:
     return str(name or "").strip().replace("/", "_").replace("\\", "_")
 
 
-def _direct_link(req: Any) -> tuple[str, Dict[str, str]]:
-    """从 resolve 文件项的 ``req`` 里取直链 URL 与请求头（直链回落用）。
+def _direct_link(
+    req: Any,
+) -> tuple[str, Dict[str, str], Dict[str, Any]]:
+    """从 resolve 文件项的 ``req`` 里取直链 URL、请求头与 labels。
 
-    ``req`` 是 Gopeed 的不透明请求结构，只读 ``url`` 与
-    ``extra.header`` 两个字段；缺失时返回空串，调用方不再回落。
+    ``req`` 是 Gopeed 的不透明请求结构，只读 ``url`` /
+    ``extra.header`` / ``labels``；缺失时返回空串/空字典。``labels``
+    会原样带进 Gopeed 任务，扩展 ``onStart`` 靠 ``labels.fid`` 在直链
+    过期时刷新（2026-12-09：Gopeed 2.0 建分享任务会把分享页 HTML
+    当成文件下完，改为用 resolve 出的直链建任务）。
     """
     if not isinstance(req, dict):
-        return "", {}
+        return "", {}, {}
     url = str(req.get("url") or "").strip()
     headers: Dict[str, str] = {}
     extra = req.get("extra")
@@ -159,7 +164,9 @@ def _direct_link(req: Any) -> tuple[str, Dict[str, str]]:
         raw_headers = extra.get("header")
         if isinstance(raw_headers, dict):
             headers = {str(k): str(v) for k, v in raw_headers.items()}
-    return url, headers
+    raw_labels = req.get("labels")
+    labels = dict(raw_labels) if isinstance(raw_labels, dict) else {}
+    return url, headers, labels
 
 
 def _file_matches(entry: Any, name: str, size: int, file_id: str) -> bool:
@@ -699,13 +706,16 @@ class GopeedDownloadService:
         expected_size: int,
         direct_url: str = "",
         direct_headers: Optional[Dict[str, str]] = None,
+        direct_labels: Optional[Dict[str, Any]] = None,
         progress_callback: Optional[Callable[[int, int], None]] = None,
         stop_requested: Optional[Callable[[], bool]] = None,
     ) -> str:
         """建一个 Gopeed 任务并等到 done，返回校验后的落盘路径。
 
-        ``direct_url`` 为空时走扩展（按分享建任务，``selectFiles`` 只含
-        选中序号）；非空时走直链（``req.url``）。失败时删任务并清残留。
+        ``direct_url`` 为空时走扩展分享任务（仅兼容旧调用；Gopeed 2.0
+        会把分享页 HTML 当文件下完，生产改用 resolve 出的直链）；
+        非空时走直链（``req.url``），并带上 resolve 的 labels/headers。
+        失败时删任务并清残留。
         """
         expected_path = str(Path(dest_dir) / target)
         # 只在这里翻译：Gopeed 任务的 opts.path 必须用 Gopeed 侧路径；
@@ -718,6 +728,7 @@ class GopeedDownloadService:
                 path=gopeed_dest,
                 name=target,
                 connections=self._connections,
+                labels=direct_labels,
             )
         else:
             task_id = self._client.create_task_by_share(
@@ -730,7 +741,14 @@ class GopeedDownloadService:
         with self._lock:
             self._task_ledger[task_id] = expected_path
         try:
-            self._verify_task_meta(task_id, index, expected_name, expected_size)
+            # 直链任务的 meta.res.name 是 opts.name（目标/消歧名），不是
+            # 分享里的原名；按目标名校验大小即可（直链本身已指向该文件）。
+            self._verify_task_meta(
+                task_id,
+                None if direct_url else index,
+                target if direct_url else expected_name,
+                expected_size,
+            )
             self._client.wait_until_done(
                 task_id,
                 poll_interval=1.0,
@@ -767,35 +785,19 @@ class GopeedDownloadService:
         progress_callback: Optional[Callable[[int, int], None]] = None,
         stop_requested: Optional[Callable[[], bool]] = None,
     ) -> str:
-        """一次下载尝试：扩展失败（terminal）→ 直链 Gopeed 一次。
+        """一次下载尝试：优先用 resolve 出的直链建 Gopeed 任务。
 
-        transient / auth 错误不走直链（由重试循环或调用方处理）；
-        直链也失败时直接抛错，不回落内置下载器。
+        2026-12-09 真机定性：Gopeed 2.0 对 ``create_task_by_share`` 不会
+        走扩展的 ``onResolve``，会把分享页 HTML（``<share>.ehtml``，
+        约 11KB）当文件下完并标 done；插件随后按 17GB 校验，报“大小
+        不符”并回落。扩展实际在 ``/api/v1/resolve`` 阶段已把直链算好，
+        所以这里直接用该直链建任务，并带 ``labels``（扩展 ``onStart``
+        靠 ``labels.fid`` 在链接过期时刷新）与请求头。
+        直链缺失时才退回分享任务（兼容旧行为）；直链失败直接抛错，
+        不回落内置下载器。
         """
-        try:
-            return self._run_task(
-                share_url=share_url,
-                index=index,
-                target=target,
-                dest_dir=dest_dir,
-                expected_name=expected_name,
-                expected_size=expected_size,
-                progress_callback=progress_callback,
-                stop_requested=stop_requested,
-            )
-        except (GopeedStopped, InterruptedError):
-            raise
-        except Exception as error:  # noqa: BLE001 - terminal 才走直链
-            if _classify_error(error) != "terminal":
-                raise
-            direct_url, direct_headers = _direct_link(entry_req)
-            if not direct_url:
-                raise
-            logger.warning(
-                "Gopeed 扩展下载失败，回落直链："
-                f"{share_url} 序号 {index}（{type(error).__name__}："
-                f"{str(error)[:200]}）"
-            )
+        direct_url, direct_headers, direct_labels = _direct_link(entry_req)
+        if direct_url:
             return self._run_task(
                 share_url=share_url,
                 index=None,
@@ -805,9 +807,24 @@ class GopeedDownloadService:
                 expected_size=expected_size,
                 direct_url=direct_url,
                 direct_headers=direct_headers,
+                direct_labels=direct_labels,
                 progress_callback=progress_callback,
                 stop_requested=stop_requested,
             )
+        logger.warning(
+            "Gopeed 解析结果缺少直链，退回分享任务："
+            f"{share_url} 序号 {index}"
+        )
+        return self._run_task(
+            share_url=share_url,
+            index=index,
+            target=target,
+            dest_dir=dest_dir,
+            expected_name=expected_name,
+            expected_size=expected_size,
+            progress_callback=progress_callback,
+            stop_requested=stop_requested,
+        )
 
     def _download_one(
         self,

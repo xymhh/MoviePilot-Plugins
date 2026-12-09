@@ -234,6 +234,7 @@ class GopeedClient:
         name: str = "",
         select_files: Optional[List[int]] = None,
         connections: int = DEFAULT_CONNECTIONS,
+        labels: Optional[Dict[str, Any]] = None,
     ) -> str:
         """按直链建任务，返回任务 ID。
 
@@ -245,7 +246,7 @@ class GopeedClient:
         body = {
             "req": {
                 "url": str(url or ""),
-                "labels": {},
+                "labels": dict(labels or {}),
                 "extra": {"header": dict(headers or {})},
             },
             "opts": {
