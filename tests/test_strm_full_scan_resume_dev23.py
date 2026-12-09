@@ -309,7 +309,6 @@ class ResumeExpectedTests(unittest.TestCase):
                     full_remove_unless_dir=True,
                     remove_unless_history_store=history)
                 second = service.rebuild_full(time_budget_seconds=0)
-                logs = None
             self.assertEqual(second["files"], 448, f"{second}")
             self.assertEqual(
                 second.get("expected_count"), 1009,
