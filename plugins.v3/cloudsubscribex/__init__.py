@@ -660,10 +660,16 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
         storage = getattr(event_data, "storage", None)
         if storage is None and isinstance(event_data, dict):
             storage = event_data.get("storage")
-        if str(storage or "") != str(getattr(driver, "disk_name", "") or ""):
-            return
         storage_oper = getattr(driver, "storage", None)
         if storage_oper is None:
+            return
+        # 存储名与实例编号都认：MP 有时拿 storage-<32位hex> 索要操作对象，
+        # 只比 disk_name 会让那一路报“不支持的存储类型”，整理直接失败。
+        is_mine = getattr(storage_oper, "_is_mine", None)
+        if callable(is_mine):
+            if not is_mine(storage):
+                return
+        elif str(storage or "") != str(getattr(driver, "disk_name", "") or ""):
             return
         try:
             event_data.storage_oper = storage_oper

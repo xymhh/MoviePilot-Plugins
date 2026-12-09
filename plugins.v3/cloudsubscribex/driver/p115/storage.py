@@ -40,8 +40,58 @@ logger = logging.getLogger(__name__)
 
 #: MP 存储名（沿用 P115DiskX，便于 MP 整理链复用）。
 DISK_NAME = "115网盘Plus"
+
+
+def _resolve_storage_ids(disk_name: str) -> set:
+    """MP 里登记在本存储名下的存储实例编号集合。
+
+    MP 整理链有时拿存储实例编号（形如 ``storage-<32位hex>``）而不是
+    存储名来索要操作对象；只认名会让那一路报“不支持的存储类型”。
+    编号存在 MP 的 Storages 系统配置里（live v3.3.0 的配置项带
+    ``id`` 键），按 ``type`` 或 ``name`` 等于存储名来认。任何一步
+    读不到都返回空集合，只退回按名匹配，不影响现有通路。
+    """
+    ids: set = set()
+    try:
+        from app.application.configuration import get_configured_system_config
+        from app.schemas.types import SystemConfigKey
+
+        entries = get_configured_system_config().get(SystemConfigKey.Storages)
+        if isinstance(entries, list):
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                if str(entry.get("type") or "") != disk_name and str(
+                    entry.get("name") or ""
+                ) != disk_name:
+                    continue
+                sid = entry.get("id")
+                if sid:
+                    ids.add(str(sid))
+    except Exception:  # noqa: BLE001 - 配置不可读时只按名匹配
+        pass
+    if ids:
+        return ids
+    try:
+        from app.application.storage import StorageHelper
+
+        for conf in StorageHelper.get_storagies():
+            if str(getattr(conf, "type", "") or "") != disk_name and str(
+                getattr(conf, "name", "") or ""
+            ) != disk_name:
+                continue
+            sid = getattr(conf, "id", None)
+            if sid:
+                ids.add(str(sid))
+    except Exception:  # noqa: BLE001 - 兜底也读不到时只按名匹配
+        pass
+    return ids
+
+
 #: 快照最大递归深度。
 SNAPSHOT_MAX_DEPTH = 5
+#: 存储实例编号缓存有效期（秒）：编号基本不变，过期再读一次配置。
+_STORAGE_IDS_TTL = 300.0
 #: 移动/复制后轮询确认：最多次数与间隔（秒）。
 FIND_NEW_ATTEMPTS = 8
 FIND_NEW_INTERVAL = 0.5
@@ -325,8 +375,31 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         """
         return guarded_call(self.breaker, self._paced_call, func, *args, **kwargs)
 
+    def _storage_ids(self) -> set:
+        """本存储名下登记的存储实例编号集合（300 秒缓存）。
+
+        编号基本不变；缓存过期或上次读到空时重新读配置，避免每次
+        整理都读系统配置。
+        """
+        now = time.monotonic()
+        cached = getattr(self, "_storage_ids_cache", None)
+        cached_at = getattr(self, "_storage_ids_cached_at", 0.0)
+        if cached is not None and now - cached_at < _STORAGE_IDS_TTL:
+            return cached
+        resolved = _resolve_storage_ids(self.disk_name)
+        self._storage_ids_cache = resolved
+        self._storage_ids_cached_at = now
+        return resolved
+
     def _is_mine(self, storage: Any) -> bool:
-        return str(storage or "") == self.disk_name
+        """本存储的请求：存储名或它名下的存储实例编号都认。
+
+        MP 整理链有时拿实例编号（``storage-<32位hex>``）索要操作对象；
+        只认名会让那一路报“不支持的存储类型：storage-…”，整理直接失败。
+        """
+        if str(storage or "") == self.disk_name:
+            return True
+        return str(storage or "") in self._storage_ids()
 
     def _check_storage(self, storage: Any) -> bool:
         if not self._is_mine(storage):
