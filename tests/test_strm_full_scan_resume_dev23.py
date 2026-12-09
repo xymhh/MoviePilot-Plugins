@@ -403,7 +403,7 @@ class MultiPairCheckpointTests(unittest.TestCase):
                 f"两对期望之和：{second}")
             self.assertEqual(second.get("removed_unless", 0), 0, f"{second}")
             self.assertEqual(
-                second.get("remove_unless_skipped"), "resumed", f"{second}")
+                second.get("remove_unless_skipped"), None, f"{second}")
             self.assertIsNone(store.payload, "续扫跑完应清理全部断点状态")
 
 

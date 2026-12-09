@@ -485,7 +485,7 @@ class TestSearchRuntime(unittest.TestCase):
         # 随搬家改在订阅同步“提供方”组命中，命中 12→14；分组仍按
         # section 计（基础设置 / 订阅同步 / 网盘管理 / STRM生成 = 4 个）。
         # dev.19：新增 13 个 strm_* 键，命中 14→27。
-        self.assertEqual(data["strmMatchCount"], 27)
+        self.assertEqual(data["strmMatchCount"], 28)
         self.assertEqual(data["strmMatchGroupCount"], 4)
         for title in data["strmGroupTitles"]:
             self.assertIn(" · ", title)

@@ -776,6 +776,38 @@ class StrmService:
                     stats["remove_unless_deferred"] = 1
                 for path in outcome.get("deleted") or []:
                     note_strm_deleted(path, self._on_strm_deleted)
+        if (
+            self._full_remove_unless
+            and not skip_reason
+            and not interrupted
+            and not resumed
+        ):
+            # 保留旧语义：干净的全量轮仍清一次“所有目录对之外的越界 .strm”
+            # （如 /strm/个人文件/、错镜像目录）。按对清理只清各对自家的
+            # 根目录，不能覆盖这类越界文件。
+            outcome = remove_unless_strms(
+                self._local_root,
+                expected_all,
+                history_store=self._remove_unless_store(),
+                history_key=self._remove_unless_history_key(
+                    "full-global",
+                    [format_sync_pair(local, cloud) for local, cloud in pairs],
+                ),
+                scope="full-global",
+                max_threshold=self._full_remove_unless_max_threshold,
+                stable_threshold=self._full_remove_unless_stable_threshold,
+                delete_related_files=self._full_remove_unless_file,
+                delete_empty_dirs=self._full_remove_unless_dir,
+                has_failures=bool(stats.get("errors")),
+            )
+            stats["removed_unless"] = (
+                stats.get("removed_unless", 0)
+                + len(outcome.get("deleted") or [])
+            )
+            if outcome.get("deferred"):
+                stats["remove_unless_deferred"] = 1
+            for path in outcome.get("deleted") or []:
+                note_strm_deleted(path, self._on_strm_deleted)
         elif self._full_remove_unless and skip_reason:
             # dev.23：本轮不跑 remove_unless 的原因记一条明日志，
             # 下次复盘不用猜（17:12 就是缺这条）。
