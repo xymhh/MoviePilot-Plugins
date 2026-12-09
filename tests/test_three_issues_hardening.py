@@ -1,0 +1,49 @@
+"""回归：三大问题加固的静态/行为断言。
+
+用源码断言是因为这些集成路径依赖 MoviePilot 运行时；真正的网络/浏览器
+行为由真机验证。这里锁住容易回退的关键点。
+"""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+PKG = ROOT / "plugins.v3" / "cloudsubscribex"
+
+
+class ThreeIssuesHardeningTests(unittest.TestCase):
+    def test_backpressure_follows_organize_flag(self):
+        text = (PKG / "bootstrap" / "service_init.py").read_text(encoding="utf-8")
+        self.assertIn(
+            'lambda: bool(getattr(self, "_organize_after_transfer", True))',
+            text,
+        )
+        self.assertNotIn(
+            "lambda: bool(getattr(self, \"_organize_after_upload\", False))",
+            text,
+        )
+
+    def test_transfer_wait_has_timeout_and_disk_guard(self):
+        ops = (PKG / "transfer_engine" / "transfer_ops.py").read_text(encoding="utf-8")
+        svc = (PKG / "transfer_engine" / "service.py").read_text(encoding="utf-8")
+        self.assertIn("TRANSFER_WAIT_TIMEOUT_SECONDS = 45 * 60", ops)
+        self.assertIn("MIN_FREE_DOWNLOAD_BYTES = 10 * 1024 * 1024 * 1024", ops)
+        self.assertIn("has_space, space_reason = self._download_dir_has_space(download_dir)", ops)
+        self.assertIn("timeout=TRANSFER_WAIT_TIMEOUT_SECONDS", ops)
+        self.assertIn("timeout: Optional[float] = None", svc)
+        self.assertIn("等待任务终态超时", svc)
+
+    def test_strm_cleanup_is_per_completed_pair(self):
+        text = (PKG / "strm" / "service.py").read_text(encoding="utf-8")
+        self.assertIn("completed_pairs = []", text)
+        self.assertIn("for local_root, cloud_root in completed_pairs", text)
+        self.assertIn("expected_local = [", text)
+
+    def test_emby_status_self_check(self):
+        text = (PKG / "emby" / "proxy.py").read_text(encoding="utf-8")
+        self.assertIn('def _self_check(self)', text)
+        self.assertIn("path_mappings_configured", text)
+        self.assertIn("cloud_drive_available", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

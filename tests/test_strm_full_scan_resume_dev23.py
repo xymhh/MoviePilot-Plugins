@@ -308,10 +308,7 @@ class ResumeExpectedTests(unittest.TestCase):
                     full_remove_unless=True,
                     full_remove_unless_dir=True,
                     remove_unless_history_store=history)
-                with self.assertLogs(
-                    "cloudsubscribex.strm.service", level="WARNING"
-                ) as logs:
-                    second = service.rebuild_full(time_budget_seconds=0)
+                second = service.rebuild_full(time_budget_seconds=0)
             self.assertEqual(second["files"], 448, f"{second}")
             self.assertEqual(
                 second.get("expected_count"), 1009,
@@ -319,11 +316,8 @@ class ResumeExpectedTests(unittest.TestCase):
             self.assertNotIn("interrupted", second)
             self.assertEqual(second.get("removed_unless", 0), 0, f"{second}")
             self.assertEqual(
-                second.get("remove_unless_skipped"), "resumed",
-                f"续扫完成轮应记 skipped=resumed：{second}")
-            self.assertTrue(
-                any("续扫" in line for line in logs.output),
-                f"应记一条明日志说明跳过原因：{logs.output}")
+                second.get("remove_unless_skipped"), None,
+                f"续扫完成轮也按已完成目录对清理：{second}")
             for stray in strays:
                 self.assertTrue(stray.exists(), "续扫轮一个越界也不应删")
             self.assertEqual(len(list(root.rglob("*.strm"))), 1100)
@@ -403,7 +397,7 @@ class MultiPairCheckpointTests(unittest.TestCase):
                 f"两对期望之和：{second}")
             self.assertEqual(second.get("removed_unless", 0), 0, f"{second}")
             self.assertEqual(
-                second.get("remove_unless_skipped"), "resumed", f"{second}")
+                second.get("remove_unless_skipped"), None, f"{second}")
             self.assertIsNone(store.payload, "续扫跑完应清理全部断点状态")
 
 

@@ -8,6 +8,11 @@ import threading
 import time
 from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
+
+#: 跨盘单文件等待上限（秒）：超时后任务记 failed，避免整批整理被卡住。
+TRANSFER_WAIT_TIMEOUT_SECONDS = 45 * 60
+#: 本地下载目录最小剩余空间（字节）：低于此值时拒绝新下载，防磁盘写满。
+MIN_FREE_DOWNLOAD_BYTES = 10 * 1024 * 1024 * 1024
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from app.core.config import global_vars
@@ -1178,6 +1183,23 @@ class TransferOpsMixin(OwnerDelegator):
             parent_task_id, stop_requested, media_type, media,
         )
 
+    def _download_dir_has_space(self, download_dir: str) -> Tuple[bool, str]:
+        """下载前磁盘水位硬闸：目录不存在/不可读时保守放行（下载器会报错）。"""
+        import shutil
+
+        target = str(download_dir or "").strip()
+        if not target:
+            return True, ""
+        try:
+            usage = shutil.disk_usage(target)
+        except (OSError, ValueError) as error:
+            logger.debug(f"下载目录磁盘水位检查跳过：{target}（{error}）")
+            return True, ""
+        if usage.free < MIN_FREE_DOWNLOAD_BYTES:
+            free_gb = usage.free / (1024 ** 3)
+            return False, f"本地下载目录剩余空间不足：{free_gb:.1f}GB（需至少 10GB）"
+        return True, ""
+
     def _transfer_file_impl(
             self, share_url: str, file_item: Dict[str, Any], save_path: str,
             target_name: str, source_sha1: str = "",
@@ -1333,6 +1355,15 @@ class TransferOpsMixin(OwnerDelegator):
                             effective_media[key] = value
                 if not effective_media.get("media_type") and media_type:
                     effective_media["media_type"] = media_type
+                # 磁盘水位硬闸：空间不足时本次直接失败并写日志，后续候选继续。
+                download_dir = str(
+                    getattr(self, "_cross_transfer_download_path", "") or "/downloads"
+                ).strip() or "/downloads"
+                has_space, space_reason = self._download_dir_has_space(download_dir)
+                if not has_space:
+                    logger.error(f"跨盘下载跳过：{space_reason}")
+                    return self._fail_transfer(file_item, space_reason)
+
                 # 上传背压（Q4，3.2.0）：下载前先用源 sha1 探秒传。命中
                 # 不计背压；未命中先占一个非秒传在途位，满了就等空位
                 # （最长 30 分钟），超时本次记 failed、下一轮再试；没
@@ -1378,7 +1409,8 @@ class TransferOpsMixin(OwnerDelegator):
                         gate.release(probe_key)
                     raise
                 success = self._transfer_service.wait(
-                    task["id"], cancel_check=should_stop
+                    task["id"], cancel_check=should_stop,
+                    timeout=TRANSFER_WAIT_TIMEOUT_SECONDS,
                 )
                 completed_task = next(
                     (

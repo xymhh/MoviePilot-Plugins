@@ -355,7 +355,7 @@ class _FakeTransferService:
         })
         return {"id": "task-1"}
 
-    def wait(self, task_id, cancel_check=None):
+    def wait(self, task_id, cancel_check=None, timeout=None):
         self.waited.append(task_id)
         return True
 

@@ -674,6 +674,7 @@ class StrmService:
         written_all: List[Path] = []
         interrupted = False
         resumed = False
+        completed_pairs = []
         for local_root, cloud_root in pairs:
             recorder = _RecordingGenerator(self._generator)
             pair_stats = rebuild_full_tree(
@@ -721,6 +722,7 @@ class StrmService:
                     str(path.resolve()) for path in recorder.expected_paths
                 )
             written_all.extend(recorder.written_paths)
+            completed_pairs.append((local_root, cloud_root))
             logger.info(
                 f"STRM 全量校准完成一对 [{local_root} <- {cloud_root}]："
                 f"目录 {pair_stats.get('directories')}，"
@@ -733,32 +735,75 @@ class StrmService:
             )
         stats["expected_count"] = len(set(expected_all))
         stats["resumed"] = 1 if resumed else 0
-        # dev.23：remove_unless 只在“从头开始且未中断、全部对扫完”的
-        # 轮次才跑。续扫完成轮（resumed）期望集合只覆盖本轮续到的
-        # 部分（或上轮已扫完的对本轮重扫），拿去比全量本地会误删；
-        # 中断轮同理。本轮清理能力不丢：下次从头全量完成后再清理。
+        # 旧 strm 清理改为“按目录对独立判定”：只清理本轮完整扫完的目录对，
+        # 不用整轮 resumed/interrupted 一刀切跳过；未扫完的对留给下一轮。
+        # 这样单个目录对异常/续扫不会让其它已完成目录对的旧指针永久残留。
         skip_reason = ""
-        if interrupted:
+        if interrupted and not completed_pairs:
             skip_reason = "interrupted"
-        elif resumed:
+        elif resumed and not completed_pairs:
             skip_reason = "resumed"
-        if self._full_remove_unless and not skip_reason:
+        if self._full_remove_unless and completed_pairs:
+            expected_resolved = {str(item) for item in expected_all}
+            for local_root, cloud_root in completed_pairs:
+                pair_local = str(Path(str(local_root)).resolve())
+                if not Path(pair_local).is_dir():
+                    continue
+                prefix = pair_local.rstrip("/") + "/"
+                expected_local = [
+                    item for item in expected_resolved
+                    if item == pair_local or item.startswith(prefix)
+                ]
+                outcome = remove_unless_strms(
+                    pair_local,
+                    expected_local,
+                    history_store=self._remove_unless_store(),
+                    history_key=self._remove_unless_history_key(
+                        "full", [format_sync_pair(local_root, cloud_root)],
+                    ),
+                    scope="full",
+                    max_threshold=self._full_remove_unless_max_threshold,
+                    stable_threshold=self._full_remove_unless_stable_threshold,
+                    delete_related_files=self._full_remove_unless_file,
+                    delete_empty_dirs=self._full_remove_unless_dir,
+                    has_failures=bool(stats.get("errors")) or interrupted or resumed,
+                )
+                stats["removed_unless"] = (
+                    stats.get("removed_unless", 0)
+                    + len(outcome.get("deleted") or [])
+                )
+                if outcome.get("deferred"):
+                    stats["remove_unless_deferred"] = 1
+                for path in outcome.get("deleted") or []:
+                    note_strm_deleted(path, self._on_strm_deleted)
+        if (
+            self._full_remove_unless
+            and not skip_reason
+            and not interrupted
+            and not resumed
+        ):
+            # 保留旧语义：干净的全量轮仍清一次“所有目录对之外的越界 .strm”
+            # （如 /strm/个人文件/、错镜像目录）。按对清理只清各对自家的
+            # 根目录，不能覆盖这类越界文件。
             outcome = remove_unless_strms(
                 self._local_root,
                 expected_all,
                 history_store=self._remove_unless_store(),
                 history_key=self._remove_unless_history_key(
-                    "full",
+                    "full-global",
                     [format_sync_pair(local, cloud) for local, cloud in pairs],
                 ),
-                scope="full",
+                scope="full-global",
                 max_threshold=self._full_remove_unless_max_threshold,
                 stable_threshold=self._full_remove_unless_stable_threshold,
                 delete_related_files=self._full_remove_unless_file,
                 delete_empty_dirs=self._full_remove_unless_dir,
                 has_failures=bool(stats.get("errors")),
             )
-            stats["removed_unless"] = len(outcome.get("deleted") or [])
+            stats["removed_unless"] = (
+                stats.get("removed_unless", 0)
+                + len(outcome.get("deleted") or [])
+            )
             if outcome.get("deferred"):
                 stats["remove_unless_deferred"] = 1
             for path in outcome.get("deleted") or []:
