@@ -92,5 +92,10 @@ class GopeedPathWiringTests(unittest.TestCase):
         )
         self.assertNotIn("_gopeed_download_path", keywords["download_dir"])
         self.assertIn(
+            "resolve_gopeed_download_dir", keywords["gopeed_download_dir"]
+        )
+        # 存量配置自愈：解析器读 Gopeed 实际 downloadDir；已是新值不请求。
+        self.assertIn(
             "_gopeed_download_path", keywords["gopeed_download_dir"]
         )
+        self.assertIn("gopeed_client", keywords["gopeed_download_dir"])

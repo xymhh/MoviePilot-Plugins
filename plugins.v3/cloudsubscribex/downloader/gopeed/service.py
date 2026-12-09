@@ -60,7 +60,42 @@ except Exception:  # noqa: BLE001 - 测试桩环境无 app.*，退回标准日�
 
     logger = logging.getLogger(__name__)
 
-__all__ = ["GopeedDownloadService", "GopeedKillSwitch"]
+__all__ = [
+    "GopeedDownloadService",
+    "GopeedKillSwitch",
+    "resolve_gopeed_download_dir",
+]
+
+
+def resolve_gopeed_download_dir(configured: Any, client: Any) -> str:
+    """解析 Gopeed 侧实际下载目录（存量配置自愈）。
+
+    ``gopeed_download_path`` 为空或仍是旧默认 ``/downloads`` 时，读一次
+    Gopeed ``/api/v1/config`` 的 ``downloadDir`` 作为实际值；Gopeed
+    离线、无 token、接口报错或返回空都保留原值。已是其它值（含
+    ``/app/Downloads``）不发起请求。
+    """
+    value = str(configured or "").strip()
+    if value and value != "/downloads":
+        return value
+    getter = getattr(client, "download_dir", None)
+    if not callable(getter):
+        return value
+    try:
+        detected = str(getter() or "").strip()
+    except Exception as error:  # noqa: BLE001 - 识别失败不阻塞插件
+        logger.warning(
+            f"Gopeed 下载目录自动识别失败，保留配置值 "
+            f"{value or '<空>'}：{error}"
+        )
+        return value
+    if detected:
+        logger.info(
+            f"Gopeed 下载目录自动识别：{detected}"
+            f"（配置值 {value or '<空>'}）"
+        )
+        return detected
+    return value
 
 #: 瞬时失败的标志（出现在 GopeedError 消息里时可退避重试）。
 _TRANSIENT_MARKERS = (

@@ -169,6 +169,16 @@ class GopeedClient:
             raise GopeedError(f"Gopeed 返回错误码：{code}{detail}")
         return payload if isinstance(payload, dict) else {}
 
+    def download_dir(self) -> str:
+        """读取 Gopeed 服务端实际下载目录（``/api/v1/config`` 的
+        ``downloadDir``）。只返回目录字符串，不记录/打印完整响应。
+        """
+        payload = self._request("GET", "/api/v1/config")
+        data = payload.get("data") if isinstance(payload, dict) else {}
+        if not isinstance(data, dict):
+            return ""
+        return str(data.get("downloadDir") or "").strip()
+
     def info(self) -> Dict[str, Any]:
         """连通性 / 版本探测（``GET /api/v1/info``）。"""
         return self._request("GET", "/api/v1/info")
