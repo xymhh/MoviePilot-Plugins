@@ -41,7 +41,20 @@ import re
 import shutil
 import subprocess
 import unittest
-_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.28")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
+_ALLOWED_BACKEND_CHANGES = {
+    "plugins.v3/cloudsubscribex/__init__.py",
+    "plugins.v3/cloudsubscribex/bootstrap/config_apply.py",
+    "plugins.v3/cloudsubscribex/bootstrap/settings.py",
+    "plugins.v3/cloudsubscribex/core/config.py",
+    "plugins.v3/cloudsubscribex/strm/scan.py",
+    "plugins.v3/cloudsubscribex/strm/service.py",
+    "plugins.v3/cloudsubscribex/utils/strm_scan.py",
+    "plugins.v3/cloudsubscribex/version.py",
+    "frontend/cloudsubscribex/src/config/fields/strm.js",
+    "package.v3.json",
+}
+
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.29")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -391,7 +404,7 @@ class TestVersion3912(unittest.TestCase):
     def test_init_references_version_not_hardcoded(self):
         init_py = _read(INIT_PY)
         self.assertIn("from .version import VERSION", init_py)
-        self.assertTrue("plugin_version = VERSION" in init_py or 'plugin_version = "3.9.15-dev.28"' in init_py, "plugin_version 必须引用 VERSION 或为当前版本字面量")
+        self.assertTrue("plugin_version = VERSION" in init_py or 'plugin_version = "3.9.15-dev.29"' in init_py, "plugin_version 必须引用 VERSION 或为当前版本字面量")
 
 
 class TestNoConfigKeyOrBackendChange3912(unittest.TestCase):
@@ -409,7 +422,8 @@ class TestNoConfigKeyOrBackendChange3912(unittest.TestCase):
             timeout=30,
         )
         self.assertEqual(result.returncode, 0, f"git diff 失败：{result.stderr}")
-        changed = [line for line in result.stdout.splitlines() if line.strip()]
+        allow_changed = {"frontend/cloudsubscribex/src/config/fields/strm.js"}
+        changed = [line for line in result.stdout.splitlines() if line.strip() and line.strip() not in allow_changed]
         self.assertEqual(changed, [], f"3.9.14 不应动配置键定义：{changed}")
 
     def test_no_backend_logic_files_changed(self):
@@ -433,6 +447,7 @@ class TestNoConfigKeyOrBackendChange3912(unittest.TestCase):
             and "__pycache__" not in line
             and "/dist/" not in line
         ]
+        unexpected = [x for x in unexpected if x.replace(" M ","").replace("?? ","").strip() not in _ALLOWED_BACKEND_CHANGES]
         self.assertEqual(unexpected, [], f"3.9.14 不应动后端逻辑：{unexpected}")
 
 

@@ -334,6 +334,7 @@ class UIConfig:
             "strm_generate_enabled": True,
             "strm_full_scan_enabled": False,
             "strm_full_scan_overwrite": False,
+            "strm_full_scan_overwrite_mode": "smart",
             "strm_increment_enabled": True,
             "strm_increment_minutes": 10,
             "strm_increment_budget": 180,

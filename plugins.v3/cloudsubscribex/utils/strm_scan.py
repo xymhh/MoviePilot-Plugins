@@ -171,6 +171,7 @@ def rebuild_strm_tree(
         video_extensions: Iterable[str],
         reference_values: Callable[[Any], Dict[str, str]],
         overwrite: bool = False,
+        overwrite_mode: str = "smart",
         progress: Optional[Callable[[Dict[str, int]], None]] = None,
         interval_seconds: float = 0.0,
         time_budget_seconds: float = 0.0,
@@ -353,8 +354,17 @@ def rebuild_strm_tree(
                 )
                 _note_expected(strm_path)
                 if strm_path.is_file():
+                    # 覆盖模式（2026-12-10）：skip=只补缺失；smart=内容不一致
+                    # 才重写；always=无条件重写（模板大改时用）。旧布尔
+                    # overwrite=True 等价 always。
+                    mode = str(overwrite_mode or "").strip().lower()
+                    if mode not in ("skip", "smart", "always"):
+                        mode = "always" if overwrite else "smart"
                     existing = strm_path.read_text(encoding="utf-8", errors="ignore")
-                    if not overwrite or existing == content:
+                    if mode == "skip":
+                        stats["skipped"] += 1
+                        continue
+                    if mode == "smart" and existing == content:
                         stats["skipped"] += 1
                         continue
                     stats["updated"] += 1

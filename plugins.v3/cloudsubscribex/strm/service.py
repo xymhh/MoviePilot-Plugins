@@ -669,6 +669,7 @@ class StrmService:
     def rebuild_full(
             self,
             overwrite: bool = False,
+            overwrite_mode: str = "smart",
             time_budget_seconds: float = 0.0,
             state_store: Any = None,
             cleanup_orphans: Optional[bool] = None,
@@ -731,6 +732,7 @@ class StrmService:
                 video_extensions=self._video_extensions,
                 reference_values=self._reference_values,
                 overwrite=overwrite,
+                overwrite_mode=overwrite_mode,
                 interval_seconds=self._full_scan_interval_seconds,
                 time_budget_seconds=time_budget_seconds,
                 state_store=state_store if state_store is not None else self._state_store,

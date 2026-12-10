@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.29")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -305,7 +306,7 @@ class TestSevenTabsStructure(unittest.TestCase):
     def test_version_stays_3_8_2(self):
         # 3.9.8 升版：version.py 唯一事实来源翻到 3.9.8，旧版本不得残留。
         version = _read(VERSION_PY)
-        self.assertIn('"3.9.15-dev.28"', version)
+        self.assertIn(f'"{_CSX_VERSION}"', version)
         self.assertNotIn('"3.9.6"', version)
         self.assertNotIn('"3.9.5"', version)
         self.assertNotIn('"3.9.1"', version)

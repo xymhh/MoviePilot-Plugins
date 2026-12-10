@@ -3,7 +3,7 @@
     "name": "网盘订阅助手",
     "description": "搜索网盘资源补齐订阅缺失影视，支持跨盘转存、洗版与整理。",
     "labels": "订阅,网盘,转存,搜索,通知,刮削,签到,ed2k,magnet",
-    "version": "3.9.15-dev.28",
+    "version": "3.9.15-dev.29",
     "icon": "https://raw.githubusercontent.com/xymhh/MoviePilot-Plugins/main/icons/cloud.png",
     "author": "xymhh",
     "level": 1,
@@ -68,7 +68,8 @@
       "v3.9.12": "3.9.12 配置页按 115STRM 结构重做：滚动体改回内层 .stage-scroll（唯一滚动体，根节点仍是定高窗口，手机 92dvh），移动端顺序改为顶栏→搜索→主页签→内容→Dock，主页签改用分段器，每子页顶部加信息卡，每组包进白卡，折叠工具条删除，切页与三级子页签回顶都改到内层滚动体；另补桌面端 .config-main-body 的 min-height:0（stage 顶出、Dock 出视口的真 bug）。262 项配置键零丢失，后端逻辑全部不动。",
       "v3.9.13": "3.9.13 首页超宽与配置页改页切换：首页三处实测缺陷修——长路径 .pv 改块级省略、账户名块补 min-width:0 加省略、系统状态行补 font:inherit 对齐图标；配置中心不再是 v-dialog 弹窗，工作台与独立仪表盘改与 CsxWindow 同级页切换，Config 以 pageMode 整页渲染、layout 上报只在齿轮链发；Config 补最小脏守卫，退出有未保存修改先确认，可保存后退出或放弃修改退出；262 项配置键零丢失，后端逻辑除版本号外全部不动。",
       "v3.9.14": "3.9.14 三处修复：分享清理页不再弹“Not Found”红 toast——进配置中心时调的宿主 GET plugin/history/{id} 对本地源安装的插件可能回 404，宿主 Api 拦截器会把任何失败请求弹成全局红 toast（本地 try/catch 拦不住），现详情直接走市场列表 GET plugin/?state=market（同一份字段），不再经过 history；第二轮补修：分享清理页挂载时仍弹 Not Found，根因是页模式 Config 没传 plugin-id（默认空串），清理卡片拼出 plugin//share_cleanup/... 回 404，现 Config 集中解析 pluginId（pluginId || sourcePluginId || CloudSubscribeX）再传给子组件，两处页模式挂载也显式传 id；首页顶栏“刷新状态”改纯图标按钮（btn subtle icon，无文字，跟 115STRM 顶栏同款排法：标题左、刷新/配置中心/关闭右一行）；首页系统状态三行 > 齐平贴右——原型 .irow 是 div（块级占满整行），这里是 button，Chrome 下 button 即使 display:flex 也按内容定宽，.rl{flex:1} 无剩余空间可吸，只给这三行补 width:100%。262 项配置键零丢失，后端逻辑除版本号外全部不动。",
-      "v3.9.15-dev.28": "3.9.15-dev.28 修复：STRM 内容模板历史形态迁移（旧 {base_url}/d/{pickcode} 不是播放端点，统一迁移到内置 /redirect，Emby 可探测出格式/码率）；新增「清理二次确认」UI 字段（none/plugin_ui，配合 /strm_cleanup API）；Emby 302 路径解析增加尾部对齐兜底。"
+      "v3.9.15-dev.28": "3.9.15-dev.28 修复：STRM 内容模板历史形态迁移（旧 {base_url}/d/{pickcode} 不是播放端点，统一迁移到内置 /redirect，Emby 可探测出格式/码率）；新增「清理二次确认」UI 字段（none/plugin_ui，配合 /strm_cleanup API）；Emby 302 路径解析增加尾部对齐兜底。",
+      "v3.9.15-dev.29": "3.9.15-dev.29 修复：全量校准新增三档覆盖模式（smart=只重写内容不一致的，默认；always=无条件重写；skip=只补缺失）。修复模板/播放地址变更后全量跳过存量导致 Emby 拿不到媒体信息的问题；旧布尔开关自动迁移。"
     }
   },
   "P115StrmHelperX": {

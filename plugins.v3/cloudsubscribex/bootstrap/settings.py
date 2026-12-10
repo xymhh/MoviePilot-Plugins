@@ -307,6 +307,7 @@ class PluginSettings:
     strm_full_scan_cleanup_orphans: bool = False
     strm_full_scan_enabled: bool = False
     strm_full_scan_overwrite: bool = False
+    strm_full_scan_overwrite_mode: str = 'smart'
     strm_full_sync_paths: List[Any] = field(default_factory=lambda: ['/strm/115网盘/电影#/Alist/影视/moviepilot/媒体库/电影', '/strm/115网盘/剧集#/Alist/影视/moviepilot/媒体库/剧集'])
     strm_full_sync_remove_unless_dir: bool = True
     strm_full_sync_remove_unless_file: bool = False

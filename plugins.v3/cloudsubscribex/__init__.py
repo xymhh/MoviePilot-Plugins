@@ -232,7 +232,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/xymhh/MoviePilot-Plugins/main/icons/cloud.png"
     # 插件版本
-    plugin_version = "3.9.15-dev.28"
+    plugin_version = "3.9.15-dev.29"
     # 插件作者
     plugin_author = "xymhh"
     # 作者主页
@@ -456,6 +456,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
     )
     _strm_full_scan_enabled: bool = False
     _strm_full_scan_overwrite: bool = False
+    _strm_full_scan_overwrite_mode: str = "smart"
     _strm_increment_enabled: bool = True
     _strm_increment_minutes: int = 10
     _strm_increment_budget: int = 180
@@ -1299,6 +1300,9 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
         self._strm_scan_holder = "全量"
 
         overwrite = bool(self._strm_full_scan_overwrite)
+        overwrite_mode = str(getattr(self, "_strm_full_scan_overwrite_mode", "") or "").strip().lower()
+        if overwrite_mode not in ("skip", "smart", "always"):
+            overwrite_mode = "always" if overwrite else "smart"
         budget = self._strm_scan_time_budget()
         try:
             state_store = self._get_data_store()
@@ -1309,6 +1313,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             try:
                 stats = service.rebuild_full(
                     overwrite=overwrite,
+                    overwrite_mode=overwrite_mode,
                     time_budget_seconds=budget,
                     state_store=state_store,
                     # #46 strm：全量后孤儿清扫开关（默认关）及附带选项。

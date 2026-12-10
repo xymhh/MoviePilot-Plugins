@@ -244,7 +244,7 @@ BASELINE_KEYS = [
     "strm_base_url",
     "strm_full_scan_enabled",
     "strm_full_scan_now",
-    "strm_full_scan_overwrite",
+    "strm_full_scan_overwrite_mode",
     "strm_full_sync_cleanup_confirm_mode",
     "strm_full_sync_paths",
     "strm_full_sync_remove_unless_dir",

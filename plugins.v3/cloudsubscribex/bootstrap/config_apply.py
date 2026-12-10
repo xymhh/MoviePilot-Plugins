@@ -814,6 +814,12 @@ class ConfigApplyMixin:
                 self._strm_increment_sync_remove_unless_stable_threshold = 5
             self._strm_full_scan_enabled = bool(settings.strm_full_scan_enabled)
             self._strm_full_scan_overwrite = bool(settings.strm_full_scan_overwrite)
+            # 覆盖模式：smart=只重写内容不一致（默认）；always=无条件重写；
+            # skip=只补缺失。旧布尔键 True 时迁移为 always 以保持旧行为。
+            raw_mode = str(getattr(settings, "strm_full_scan_overwrite_mode", "") or "").strip().lower()
+            if raw_mode not in ("skip", "smart", "always"):
+                raw_mode = "always" if self._strm_full_scan_overwrite else "smart"
+            self._strm_full_scan_overwrite_mode = raw_mode
             self._strm_increment_enabled = bool(settings.strm_increment_enabled)
             try:
                 self._strm_increment_minutes = max(
