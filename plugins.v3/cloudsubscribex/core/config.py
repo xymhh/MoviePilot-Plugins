@@ -212,7 +212,17 @@ PLUGIN_CONFIG_EXTRA_KEYS: frozenset[str] = frozenset({
 
 #: 签到动态键后缀：各渠道的 {provider}_checkin_enabled / {provider}_checkin_mode
 #: 由签到契约在运行期按渠道生成（见 checkin/registry.py），无法静态枚举。
-PLUGIN_CONFIG_KEY_SUFFIXES: tuple[str, ...] = ("_checkin_enabled", "_checkin_mode")
+# 网盘驱动的「转存路径 / 媒体库目录」由各驱动 definition 以 *_transfer_path /
+# *_media_path 字段声明（如 quark_transfer_path、p115_media_path）。这些键不在
+# static 默认配置里，靠 collect_definitions_defaults() 动态收集；但该收集在
+# core.config 导入时执行，若驱动 definition 尚未注册（或收集异常）就会漏掉，
+# 导致 _apply_plugin_config 的 setattr 白名单丢弃它们——表现为
+# plugin._quark_transfer_path 缺失、跨盘暂存路径回退成 "/"（dev.30 线上实测：
+# 夸克磁力转存后处理「在转存路径 / 未找到文件」）。按后缀兜底纳白名单。
+PLUGIN_CONFIG_KEY_SUFFIXES: tuple[str, ...] = (
+    "_checkin_enabled", "_checkin_mode",
+    "_transfer_path", "_media_path",
+)
 
 
 class UIConfig:
