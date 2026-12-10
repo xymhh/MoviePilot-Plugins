@@ -362,7 +362,7 @@ class TestVersionUntouched(unittest.TestCase):
     def test_version_3_8_0_consistent(self):
         # 3.8.6 升版：网盘搜索按复刻原型重做。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('_CSX_VERSION', version)
+        self.assertIn(f'"{_CSX_VERSION}"', version)
         self.assertNotIn('"3.8.5"', version)
 
     def test_no_package_or_version_file_change_markers(self):

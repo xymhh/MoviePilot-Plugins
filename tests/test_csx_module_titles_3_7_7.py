@@ -234,7 +234,7 @@ class TestSevenTitlesUnified(unittest.TestCase):
         self.assertIsNotNone(match, "version.py 应声明 VERSION")
         self.assertEqual(match.group(1), _CSX_VERSION, "当前版本应为 3.9.14")
         package_v3 = _read(PACKAGE_V3)
-        self.assertIn('"version": _CSX_VERSION', package_v3)
+        self.assertIn(f'"version": "{_CSX_VERSION}"', package_v3)
 
 
 if __name__ == "__main__":
