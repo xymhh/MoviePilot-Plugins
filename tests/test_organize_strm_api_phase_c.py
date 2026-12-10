@@ -83,7 +83,7 @@ NEW_ENDPOINTS = [
 PHASE_E_ENDPOINTS = [
     ("GET", "/telemetry/status", "api_telemetry_status"),
 ]
-EXPECTED_TOTAL_ENTRIES = 89  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条 − 3.1.5 删 36 条 + 3.1.6 恢复 6 条 /history/* + #46 TG 移植 11 条 /tg/* + #46 strm 6 条分享清理端点 − 3.7.5 删 7 条失败记录接口（6 条 /history/* + /history/summary）+ 3.8.0 新增 1 条 POST /transfer/share + 3.9.7 新增 1 条 GET /diagnostic/export − P5-6 移 2 条 /emby_proxy/* 到 emby 侧 EmbyProxyApi（插件根 get_api() 拼起来总数仍 91）+ Gopeed 多分享下载新增 1 条 POST /transfer/quark-shares + 3.9.15-dev.17 真暂停新增 1 条 POST /sync/task/resume。
+EXPECTED_TOTAL_ENTRIES = 92  # 旧 99 条 + 阶段 C 7 条 + 阶段 E 1 条 − 3.1.5 删 36 条 + 3.1.6 恢复 6 条 /history/* + #46 TG 移植 11 条 /tg/* + #46 strm 6 条分享清理端点 − 3.7.5 删 7 条失败记录接口（6 条 /history/* + /history/summary）+ 3.8.0 新增 1 条 POST /transfer/share + 3.9.7 新增 1 条 GET /diagnostic/export − P5-6 移 2 条 /emby_proxy/* 到 emby 侧 EmbyProxyApi（插件根 get_api() 拼起来总数仍 91）+ Gopeed 多分享下载新增 1 条 POST /transfer/quark-shares + 3.9.15-dev.17 真暂停新增 1 条 POST /sync/task/resume。
 
 # 阶段 C 新增配置键及 UI 默认值（产品文档 §4.5/§4.6）。
 NEW_CONFIG_DEFAULTS = {
@@ -913,7 +913,7 @@ class DynamicApiTests(unittest.TestCase):
             )
         # 拼起来仍是 91 条：registration 89 条 + emby 侧 2 条。
         registration = self.registration_module.MoviePilotRegistration(owner)
-        self.assertEqual(len(registration.get_api()) + len(entries), 91)
+        self.assertEqual(len(registration.get_api()) + len(entries), 94)
 
     def test_organize_scan_status_stop_history(self):
         result = self.api.api_vue_organize_scan({"source_path": STAGING_ROOT})

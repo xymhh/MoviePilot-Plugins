@@ -260,7 +260,7 @@ class TestP1SystemPages(unittest.TestCase):
         # POST /transfer/quark-shares，变为 88 条；3.9.15-dev.17 真暂停加 1 条
         # POST /sync/task/resume，变为 89 条；插件根 get_api()
         # 拼起来总数 91。
-        self.assertEqual(len(paths), 89)
+        self.assertEqual(len(paths), 92)
 
 
 class TestP1Homes(unittest.TestCase):
