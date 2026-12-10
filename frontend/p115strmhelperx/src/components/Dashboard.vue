@@ -37,6 +37,13 @@
       :config="config"
       :allow-refresh="allowRefresh"
     />
+    <DashboardDramaPanel
+      v-else-if="panelKey === 'drama_inspector'"
+      :api="api"
+      :config="config"
+      :allow-refresh="allowRefresh"
+      :refresh-interval="refreshInterval"
+    />
   </div>
 </template>
 
@@ -49,6 +56,7 @@ import DashboardStatusPanel from './dashboard/DashboardStatusPanel.vue';
 import DashboardSyncDelPanel from './dashboard/DashboardSyncDelPanel.vue';
 import DashboardManualTransferPanel from './dashboard/DashboardManualTransferPanel.vue';
 import DashboardFullSyncPanel from './dashboard/DashboardFullSyncPanel.vue';
+import DashboardDramaPanel from './dashboard/DashboardDramaPanel.vue';
 
 const props = defineProps({
   api: {
@@ -78,6 +86,7 @@ const panelKey = computed(() => {
   if (k === 'sync_del') return 'sync_del';
   if (k === 'manual_transfer') return 'manual_transfer';
   if (k === 'full_sync_actions') return 'full_sync_actions';
+  if (k === 'drama_inspector') return 'drama_inspector';
   return 'strm';
 });
 </script>

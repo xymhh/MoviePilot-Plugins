@@ -1,3 +1,11 @@
+from .drama_inspector import (
+    DramaDrama,
+    DramaDuplicate,
+    DramaEpisode,
+    DramaScan,
+    DramaSeason,
+    DramaUnrecognized,
+)
 from .file import File
 from .folder import Folder
 from .life_event import LifeEvent
@@ -6,4 +14,18 @@ from .open_folder import OpenFolder
 from .transfer_postprocess import TransferPostprocess, TransferResource
 
 
-__all__ = ["File", "Folder", "LifeEvent", "OpenFile", "OpenFolder", "TransferPostprocess", "TransferResource"]
+__all__ = [
+    "DramaDrama",
+    "DramaDuplicate",
+    "DramaEpisode",
+    "DramaScan",
+    "DramaSeason",
+    "DramaUnrecognized",
+    "File",
+    "Folder",
+    "LifeEvent",
+    "OpenFile",
+    "OpenFolder",
+    "TransferPostprocess",
+    "TransferResource",
+]
