@@ -176,7 +176,7 @@ class Strm2Service:
         return {
             "running": bool(self.running),
             "last_stats": dict(self.last_stats),
-            "checkpoint": self.full.resume_state(),
+            "checkpoint": (self.full.current_state() if hasattr(self.full, "current_state") else {}),
             "mirror_root": str(getattr(self.generator, "mirror_root", "") or ""),
             "pan_media_root": str(getattr(self.generator, "pan_media_root", "/") or "/"),
         }

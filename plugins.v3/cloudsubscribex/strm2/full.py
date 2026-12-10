@@ -154,6 +154,10 @@ class FullSyncService:
             except Exception as error:  # noqa: BLE001 - 断点写入失败不阻断同步
                 logger.warning(f"STRM2 断点保存失败：{error}")
 
+    def current_state(self) -> Dict[str, Any]:
+        """当前断点状态（/strm2/status 用；无断点返回空 dict）。"""
+        state = self._load_state()
+        return dict(state) if isinstance(state, dict) else {}
     def _clear_state(self) -> None:
         clear = getattr(self.state_store, "clear", None)
         if callable(clear):
