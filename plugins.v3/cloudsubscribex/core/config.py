@@ -779,6 +779,18 @@ class UIConfig:
         # 自动追更起算年月钳制：唯一实现在 core/config_normalize.py
         #（clamp_auto_subscribe_dates），这里只调它。
         clamp_auto_subscribe_dates(target)
+        # 历史模板迁移（2026-12-10）：旧版把 STRM 内容模板写成
+        # {base_url}/d/{pickcode}?/{file_name}（/d/ 不是任何已注册的播放端点，
+        # 返回 MP 前端 HTML，Emby 探测不出媒体信息）。统一迁移到内置
+        # /redirect 端点。只迁移确认为历史形态的模板，不覆盖用户自定义。
+        legacy_template_prefix = "{base_url}/d/{pickcode}"
+        raw_template = str(target.get("strm_url_template") or "").strip()
+        if raw_template.startswith(legacy_template_prefix):
+            migrated = (
+                "{base_url}/api/v1/plugin/CloudSubscribeX/redirect"
+                "?pickcode={pickcode}&file_name={file_name}"
+            )
+            target["strm_url_template"] = migrated
 
         # 3.8.0：整理定时间隔钳制到 1–168 小时（唯一实现在
         # core/config_normalize.py，这里只调它）。
