@@ -3,7 +3,7 @@
     "name": "网盘订阅助手",
     "description": "搜索网盘资源补齐订阅缺失影视，支持跨盘转存、洗版与整理。",
     "labels": "订阅,网盘,转存,搜索,通知,刮削,签到,ed2k,magnet",
-    "version": "3.9.15-dev.31",
+    "version": "3.9.15-dev.32",
     "icon": "https://raw.githubusercontent.com/xymhh/MoviePilot-Plugins/main/icons/cloud.png",
     "author": "xymhh",
     "level": 1,
@@ -71,7 +71,8 @@
       "v3.9.15-dev.28": "3.9.15-dev.28 修复：STRM 内容模板历史形态迁移（旧 {base_url}/d/{pickcode} 不是播放端点，统一迁移到内置 /redirect，Emby 可探测出格式/码率）；新增「清理二次确认」UI 字段（none/plugin_ui，配合 /strm_cleanup API）；Emby 302 路径解析增加尾部对齐兜底。",
       "v3.9.15-dev.29": "3.9.15-dev.29 修复：全量校准新增三档覆盖模式（smart=只重写内容不一致的，默认；always=无条件重写；skip=只补缺失）。修复模板/播放地址变更后全量跳过存量导致 Emby 拿不到媒体信息的问题；旧布尔开关自动迁移。",
       "v3.9.15-dev.30": "修复搜索结果被标题守卫误过滤：资源标题明确匹配目标剧且包内有目标季集号时，emoji/异体/拆字根目录不再误判为剧名不符；保留真正其它剧的反证拦截。",
-      "v3.9.15-dev.31": "修复跨盘暂存路径回退 /：网盘转存路径/媒体库目录键(*_transfer_path/*_media_path)之前被配置白名单丢弃，导致夸克磁力转存后处理在转存路径 / 找不到文件；按后缀纳入白名单。"
+      "v3.9.15-dev.31": "修复跨盘暂存路径回退 /：网盘转存路径/媒体库目录键(*_transfer_path/*_media_path)之前被配置白名单丢弃，导致夸克磁力转存后处理在转存路径 / 找不到文件；按后缀纳入白名单。",
+      "v3.9.15-dev.32": "STRM 体系整体替换为 p115strmhelper 目录镜像架构（方案 A）：新增独立 strm2 模块（全量/增量递归镜像、添加专用 API、remove_unless 阈值与确认队列、Emby 刷新与媒体信息队列），episode_dedup 判重改为基于网盘树的 Season N 递归按集号归组，旧 STRM 端点保留薄壳转发；新增 19 项 strm2 配置键与前端字段并重建 dist。"
     }
   },
   "P115StrmHelperX": {

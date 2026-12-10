@@ -392,6 +392,29 @@ class UIConfig:
             "strm_increment_sync_remove_unless_file": False,
             "strm_increment_sync_remove_unless_max_threshold": 10,
             "strm_increment_sync_remove_unless_stable_threshold": 5,
+            # ===== dev.32 STRM2（目录镜像，方案 A）=====
+            # 旧键 strm_generate_enabled / strm_full_scan_overwrite_mode /
+            # strm_full_sync_cleanup_confirm_mode 保留读取兼容；新键在
+            # domain.config_normalize.normalize_plugin_config 中迁移。
+            "strm2_enabled": True,
+            "strm2_pan_media_root": "",
+            "strm2_mirror_root": "/strm/115网盘",
+            "strm2_overwrite_mode": "smart",
+            "strm2_remove_unless_strm": False,
+            "strm2_remove_unless_dir": False,
+            "strm2_remove_unless_file": False,
+            "strm2_remove_unless_max_threshold": 20,
+            "strm2_remove_unless_stable_threshold": 3,
+            "strm2_cleanup_confirm_mode": "none",
+            "strm2_increment_enabled": True,
+            "strm2_increment_cron": "",
+            "strm2_full_cron": "0 4 * * *",
+            "strm2_min_file_size": 0,
+            "strm2_media_server_refresh_enabled": True,
+            "strm2_media_server_refresh_delay": 0,
+            "strm2_emby_mediainfo_enabled": True,
+            "strm2_full_batch_num": 200,
+            "strm2_writer_buffer": 64,
             # 分享 STRM 生成：最小文件大小门槛（字节，0=不限，原版 CompareMinSize
             # 同款）；生成后入 MP 整理队列（默认关，纯本地逻辑）。
             "share_strm_min_file_size": 0,

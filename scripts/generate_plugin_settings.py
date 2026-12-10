@@ -299,6 +299,8 @@ GROUPS = [('搜索',
    'strm_full_scan_cleanup_orphans',
    'strm_full_scan_enabled',
    'strm_full_scan_overwrite',
+   'strm_full_scan_overwrite_mode',
+   'strm_full_sync_cleanup_confirm_mode',
    'strm_full_sync_paths',
    'strm_full_sync_remove_unless_dir',
    'strm_full_sync_remove_unless_file',
@@ -316,6 +318,25 @@ GROUPS = [('搜索',
    'strm_increment_sync_remove_unless_max_threshold',
    'strm_increment_sync_remove_unless_stable_threshold',
    'strm_increment_sync_remove_unless_strm',
+   'strm2_cleanup_confirm_mode',
+   'strm2_emby_mediainfo_enabled',
+   'strm2_enabled',
+   'strm2_full_batch_num',
+   'strm2_full_cron',
+   'strm2_increment_cron',
+   'strm2_increment_enabled',
+   'strm2_media_server_refresh_delay',
+   'strm2_media_server_refresh_enabled',
+   'strm2_mirror_root',
+   'strm2_min_file_size',
+   'strm2_overwrite_mode',
+   'strm2_pan_media_root',
+   'strm2_remove_unless_dir',
+   'strm2_remove_unless_file',
+   'strm2_remove_unless_max_threshold',
+   'strm2_remove_unless_stable_threshold',
+   'strm2_remove_unless_strm',
+   'strm2_writer_buffer',
    'strm_url_template']),
  ('TG 频道',
   ['tg_api_hash',
@@ -538,7 +559,7 @@ def _render_fields(defaults, *, params, driver, templates) -> str:
 
 HEADER = '''"""CSX 插件配置（P4：配置收敛）。
 
-一个 Settings dataclass 收拢全部插件配置键（316 个），启动时在
+一个 Settings dataclass 收拢全部插件配置键（335 个），启动时在
 _apply_plugin_config 里解析一次（PluginSettings.from_config），向下传对象；
 application 层禁止用字符串键访问配置。
 

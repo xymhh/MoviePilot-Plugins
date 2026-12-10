@@ -45,7 +45,7 @@ import re
 import subprocess
 import tempfile
 import unittest
-_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.31")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.32")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -76,7 +76,7 @@ TAB_COUNTS_386 = {
     "download": 39,
     "organize": 15,
     # dev.19：STRM 页签 26→39（目录对 3 + 清理 10）。
-    "strm": 40,
+    "strm": 59,
     "drive": 34,
     "channels": 26,
 }
@@ -110,6 +110,7 @@ EXPECTED_TAB_GROUPS = {
         "增量补齐",
         "全量校准",
         "清理无效 STRM",
+        "STRM2 目录镜像",
         "Emby反代",
         "反代设置",
         "媒体库",
@@ -412,8 +413,8 @@ class TestTabSectionsPrototypeGroups(unittest.TestCase):
         # 3.9.7 P1：洗版 11 键订阅→渠道管理、媒体扩展名 2 键下载→基础页，
         # 总数 249 → 247，去重后 244 → 242。
         # dev.19：页签总数 250→263，去重 245→258（+13 个 STRM 键）。
-        self.assertEqual(data["tabTotal"], 268)
-        self.assertEqual(data["tabUnique"], 263)
+        self.assertEqual(data["tabTotal"], 287)
+        self.assertEqual(data["tabUnique"], 282)
 
     def test_group_titles_match_prototype(self):
         data = _run_node(

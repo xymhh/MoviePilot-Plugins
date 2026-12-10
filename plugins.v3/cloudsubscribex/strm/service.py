@@ -666,6 +666,10 @@ class StrmService:
 
     # -- 全量 / 增量 / 校验 --
 
+    def _strm2_delegate(self) -> Any:
+        """dev.32：STRM2 服务由壳注入；旧 API 存在时优先薄壳转发。"""
+        return getattr(self, "strm2_service", None)
+
     def rebuild_full(
             self,
             overwrite: bool = False,
@@ -677,6 +681,8 @@ class StrmService:
             sweep_empty_dirs: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """STRM 全量重建：按目录 CID 遍历媒体库补齐（旧 ``rebuild_strm_files``）。
+
+        dev.32：注入 STRM2 时直接转发到目录镜像全量；否则保留旧语义。
 
         ``time_budget_seconds > 0`` 时到点即保存断点退出（``interrupted=1``），
         下次运行从断点续扫；``state_store`` 默认取构造注入的。全量不清理
@@ -704,6 +710,9 @@ class StrmService:
         并记一条明日志），中断轮同理（"interrupted"）。stats 里多
         ``expected_count``（累计期望数）与 ``resumed``（是否续扫）。
         """
+        delegate = self._strm2_delegate()
+        if delegate is not None:
+            return delegate.full_scan()
         if not self._is_enabled():
             return dict(_EMPTY_STATS)
         provider = self._provider()
@@ -970,6 +979,9 @@ class StrmService:
         增量同款：按对分键、阈值+CV，见 ``utils/strm_export``）。未配时
         走旧单根。
         """
+        delegate = self._strm2_delegate()
+        if delegate is not None:
+            return delegate.increment_scan()
         if not self._is_enabled():
             return dict(_EMPTY_INCREMENT_STATS)
         provider = self._provider()

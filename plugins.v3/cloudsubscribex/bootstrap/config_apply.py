@@ -430,6 +430,7 @@ class ConfigApplyMixin:
             # 阶段 C：STRM / 整理服务（每次应用配置时重建，与驱动/转移同款）；
             # organize 依赖 strm，strm 先建；建好后把整理触发绑到转移服务上。
             self._init_strm_service()
+            self._init_strm2_service()
             self._init_organize_service()
             self._bind_organize_trigger()
             if self._sync_handler:

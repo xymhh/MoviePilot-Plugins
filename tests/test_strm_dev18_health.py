@@ -361,6 +361,8 @@ class StrmHealthSnapshotTests(unittest.TestCase):
             "base_url": "",
             "local_root": "",
             "proxy": {"enabled": False, "running": False, "port": 0},
+            "mirror_root": "",
+            "pan_media_root": "",
         })
 
     def test_runtime_snapshot_includes_strm_health(self):

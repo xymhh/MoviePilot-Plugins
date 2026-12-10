@@ -135,6 +135,10 @@ ALLOWLIST = {
     ("/strm_cleanup/pending", "GET"): "STRM 清理待确认队列：后续接前端按钮，当前供 API/Telegram 调用",
     ("/strm_cleanup/execute", "POST"): "STRM 清理确认执行：后续接前端按钮，当前供 API/Telegram 调用",
     ("/strm_cleanup/cancel", "POST"): "STRM 清理取消：后续接前端按钮，当前供 API/Telegram 调用",
+    ("/strm2/status", "GET"): "dev.32 STRM2 状态端点：前端暂未接入，供诊断调用",
+    ("/strm2/full_scan", "POST"): "dev.32 STRM2 全量端点：前端暂未接入，旧 /strm/full_scan 仍可用",
+    ("/strm2/increment", "POST"): "dev.32 STRM2 增量端点：前端暂未接入，旧 /strm/increment 仍可用",
+    ("/strm2/dedup_scan", "POST"): "dev.32 STRM2 重复扫描端点：前端暂未接入，供诊断调用",
     # 匿名路由：MP 搜索页拉合成种子时不带登录态，安全靠 sid + HMAC 签名。
     ("/torrent", "GET"): "匿名端点：MP 搜索页拉合成种子（见 registration.py 注释），前端不调",
     # 匿名路由：STRM 文件内容指向它（后端生成播放地址），Emby/播放器直接
@@ -246,8 +250,8 @@ V3_ONLY_CALLED = {
 # 在 ALLOWLIST 里写明原因）。
 # 3.9.15-dev.17 真暂停加 1 条（/sync/task/resume POST，DashboardPage.vue
 # 的“继续下载”按钮调用，不进 ALLOWLIST）。
-EXPECTED_REGISTERED_ENTRIES = 94
-EXPECTED_REGISTERED_PAIRS = 95
+EXPECTED_REGISTERED_ENTRIES = 98
+EXPECTED_REGISTERED_PAIRS = 99
 
 # 第 5 项：7 个服务层方法的新签名（去掉 apikey 后的剩余参数名）。
 SERVICE_METHOD_PARAMS = {
