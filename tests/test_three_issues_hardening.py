@@ -59,6 +59,18 @@ class StrmCleanupHardeningTests(unittest.TestCase):
         self.assertIn("/strm_cleanup/execute", registration)
         self.assertIn("/strm_cleanup/cancel", registration)
 
+class CompanionAudioHardeningTests(unittest.TestCase):
+    def test_audio_companion_extensions_and_records(self):
+        parser = (PKG / "utils" / "file_parser.py").read_text(encoding="utf-8")
+        subtitles = (PKG / "subscribe" / "engine" / "subtitles.py").read_text(encoding="utf-8")
+        organize = (PKG / "subscribe" / "engine" / "postprocess_organize.py").read_text(encoding="utf-8")
+        self.assertIn("DEFAULT_AUDIO_EXTENSIONS", parser)
+        self.assertIn("def is_audio", parser)
+        self.assertIn("def _companion_media_files", subtitles)
+        self.assertIn('"companion_kind"', subtitles)
+        self.assertIn("外置音轨不需要下载内容识别语言", subtitles)
+        self.assertIn("companion_failures", organize)
+
 
 if __name__ == "__main__":
     unittest.main()
