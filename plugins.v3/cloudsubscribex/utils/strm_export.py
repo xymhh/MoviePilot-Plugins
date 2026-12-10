@@ -141,6 +141,7 @@ def remove_unless_strms(
         delete_related_files: bool = False,
         delete_empty_dirs: bool = False,
         has_failures: bool = False,
+        dry_run: bool = False,
 ) -> Dict[str, Any]:
     """清理无效 STRM（抄 115STRM remove_unless，见模块头注释）。
 
@@ -358,6 +359,10 @@ def remove_unless_strms(
     deleted: List[Path] = []
     for key, path in local_resolved.items():
         if key in expected:
+            continue
+        if dry_run:
+            deleted.append(path)
+            logger.info(f"无效 STRM 待确认（dry_run）：{path}")
             continue
         try:
             path.unlink()

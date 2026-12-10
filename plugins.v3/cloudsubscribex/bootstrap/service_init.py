@@ -414,6 +414,13 @@ class ServiceInitMixin:
                             "_strm_increment_sync_remove_unless_stable_threshold", 5,
                         ) or 0
                     ),
+                    cleanup_confirm_mode=str(
+                        getattr(
+                            self,
+                            "_strm_full_sync_cleanup_confirm_mode",
+                            "none",
+                        ) or "none"
+                    ).strip().lower(),
                 )
                 # #46 strm：STRM 服务重建后，失效清理器按新配置重建（删缓存）。
                 self.__dict__.pop("_share_strm_cleaner", None)

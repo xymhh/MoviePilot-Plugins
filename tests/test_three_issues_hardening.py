@@ -44,6 +44,21 @@ class ThreeIssuesHardeningTests(unittest.TestCase):
         self.assertIn("path_mappings_configured", text)
         self.assertIn("cloud_drive_available", text)
 
+class StrmCleanupHardeningTests(unittest.TestCase):
+    def test_cleanup_confirm_mode_exists(self):
+        settings = (PKG / "bootstrap" / "settings.py").read_text(encoding="utf-8")
+        config = (PKG / "core" / "config.py").read_text(encoding="utf-8")
+        service = (PKG / "strm" / "service.py").read_text(encoding="utf-8")
+        exporter = (ROOT / "plugins.v3/cloudsubscribex/utils/strm_export.py").read_text(encoding="utf-8")
+        registration = (PKG / "core" / "api" / "registration.py").read_text(encoding="utf-8")
+        self.assertIn("strm_full_sync_cleanup_confirm_mode", settings)
+        self.assertIn("strm_full_sync_cleanup_confirm_mode", config)
+        self.assertIn("cleanup_confirm_mode", service)
+        self.assertIn("dry_run: bool = False", exporter)
+        self.assertIn("/strm_cleanup/pending", registration)
+        self.assertIn("/strm_cleanup/execute", registration)
+        self.assertIn("/strm_cleanup/cancel", registration)
+
 
 if __name__ == "__main__":
     unittest.main()

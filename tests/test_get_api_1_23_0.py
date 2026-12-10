@@ -132,6 +132,9 @@ _ANY_PLUGIN_URL = re.compile(
 # （注册 path，方法）-> 保留原因。allowlist 条目是“允许例外”不是“必须
 # 成员”：某条路由日后又被前端调用也不会失败，只是不再需要这条例外。
 ALLOWLIST = {
+    ("/strm_cleanup/pending", "GET"): "STRM 清理待确认队列：后续接前端按钮，当前供 API/Telegram 调用",
+    ("/strm_cleanup/execute", "POST"): "STRM 清理确认执行：后续接前端按钮，当前供 API/Telegram 调用",
+    ("/strm_cleanup/cancel", "POST"): "STRM 清理取消：后续接前端按钮，当前供 API/Telegram 调用",
     # 匿名路由：MP 搜索页拉合成种子时不带登录态，安全靠 sid + HMAC 签名。
     ("/torrent", "GET"): "匿名端点：MP 搜索页拉合成种子（见 registration.py 注释），前端不调",
     # 匿名路由：STRM 文件内容指向它（后端生成播放地址），Emby/播放器直接
@@ -243,8 +246,8 @@ V3_ONLY_CALLED = {
 # 在 ALLOWLIST 里写明原因）。
 # 3.9.15-dev.17 真暂停加 1 条（/sync/task/resume POST，DashboardPage.vue
 # 的“继续下载”按钮调用，不进 ALLOWLIST）。
-EXPECTED_REGISTERED_ENTRIES = 91
-EXPECTED_REGISTERED_PAIRS = 92
+EXPECTED_REGISTERED_ENTRIES = 94
+EXPECTED_REGISTERED_PAIRS = 95
 
 # 第 5 项：7 个服务层方法的新签名（去掉 apikey 后的剩余参数名）。
 SERVICE_METHOD_PARAMS = {

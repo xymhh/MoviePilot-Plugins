@@ -313,6 +313,7 @@ class PluginSettings:
     strm_full_sync_remove_unless_max_threshold: int = 10
     strm_full_sync_remove_unless_stable_threshold: int = 5
     strm_full_sync_remove_unless_strm: bool = True
+    strm_full_sync_cleanup_confirm_mode: str = 'none'
     strm_generate_blacklist: List[Any] = field(default_factory=lambda: [])
     strm_generate_enabled: bool = True
     strm_increment_budget: int = 180
