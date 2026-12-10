@@ -224,7 +224,7 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
                 "basic": 10,
                 "subscribe-sync": 146,
                 "drive-mgmt": 39,
-                "strm-gen": 39,
+                "strm-gen": 40,
                 "other": 26,
                 "system": 22,
             },
@@ -236,14 +236,14 @@ class TestSectionAssemblyRuntime(unittest.TestCase):
         self.assertEqual(data["otherSubtabs"], [])
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
         # dev.19：+13（目录对 3 + 清理 10），总数 265→278，去重 261→274。
-        self.assertEqual(data["totalKeys"], 282)
-        self.assertEqual(data["uniqueKeys"], 278)
+        self.assertEqual(data["totalKeys"], 283)
+        self.assertEqual(data["uniqueKeys"], 279)
         # 静态高级字段：organize 8（v1.30.0 阶段 4 删 organize_source_path）
         # + upgrade 11 + strm 9 + emby 4 + checkin 4 + 3.8.0 驱动静态 30。
         # 3.9.7 P1：67→71——账号凭证 2 键与直链与 STRM 2 键跨组复用
         #（基础页 + 驱动/STRM 页各出现一次），advanced 各多计一次。
         # dev.19：+13——strm 来源的高级字段 9→22，71→84。
-        self.assertEqual(data["advancedKeys"], 84)
+        self.assertEqual(data["advancedKeys"], 85)
 
 
 class TestGroupFolding(unittest.TestCase):

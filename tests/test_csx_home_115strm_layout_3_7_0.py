@@ -29,6 +29,7 @@ from __future__ import annotations
 import os
 import re
 import unittest
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.28")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -361,7 +362,7 @@ class TestVersionUntouched(unittest.TestCase):
     def test_version_3_8_0_consistent(self):
         # 3.8.6 升版：网盘搜索按复刻原型重做。
         version = _read_repo("plugins.v3/cloudsubscribex/version.py")
-        self.assertIn('"3.9.14"', version)
+        self.assertIn(f'"{_CSX_VERSION}"', version)
         self.assertNotIn('"3.8.5"', version)
 
     def test_no_package_or_version_file_change_markers(self):

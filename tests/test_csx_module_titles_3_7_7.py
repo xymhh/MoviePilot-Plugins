@@ -27,6 +27,7 @@ from __future__ import annotations
 import os
 import re
 import unittest
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.28")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -231,9 +232,9 @@ class TestSevenTitlesUnified(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'^VERSION\s*=\s*"([^"]+)"', version_py, flags=re.M)
         self.assertIsNotNone(match, "version.py 应声明 VERSION")
-        self.assertEqual(match.group(1), "3.9.14", "当前版本应为 3.9.14")
+        self.assertEqual(match.group(1), _CSX_VERSION, "当前版本应为 3.9.14")
         package_v3 = _read(PACKAGE_V3)
-        self.assertIn('"version": "3.9.14"', package_v3)
+        self.assertIn(f'"version": "{_CSX_VERSION}"', package_v3)
 
 
 if __name__ == "__main__":

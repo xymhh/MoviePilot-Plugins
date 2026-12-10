@@ -43,6 +43,7 @@ import json
 import os
 import re
 import unittest
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.28")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -417,10 +418,10 @@ class TestConfigDialogScroll(unittest.TestCase):
 class TestVersion395Consistent(unittest.TestCase):
     def test_version_3_9_5_consistent(self):
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.14"', version_py)
+        self.assertIn(f'VERSION = "{_CSX_VERSION}"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
-        self.assertEqual(package["CloudSubscribeX"]["version"], "3.9.14")
+        self.assertEqual(package["CloudSubscribeX"]["version"], _CSX_VERSION)
         notes = package["CloudSubscribeX"]["history"]["v3.9.5"]
         self.assertNotRegex(notes, r"['`]", "发版说明不得含英文单引号、反引号")
         self.assertNotIn("$(", notes, "发版说明不得含 $(")

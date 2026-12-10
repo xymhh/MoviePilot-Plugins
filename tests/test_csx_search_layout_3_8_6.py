@@ -75,7 +75,7 @@ TAB_COUNTS_386 = {
     "download": 39,
     "organize": 15,
     # dev.19：STRM 页签 26→39（目录对 3 + 清理 10）。
-    "strm": 39,
+    "strm": 40,
     "drive": 34,
     "channels": 26,
 }
@@ -411,8 +411,8 @@ class TestTabSectionsPrototypeGroups(unittest.TestCase):
         # 3.9.7 P1：洗版 11 键订阅→渠道管理、媒体扩展名 2 键下载→基础页，
         # 总数 249 → 247，去重后 244 → 242。
         # dev.19：页签总数 250→263，去重 245→258（+13 个 STRM 键）。
-        self.assertEqual(data["tabTotal"], 267)
-        self.assertEqual(data["tabUnique"], 262)
+        self.assertEqual(data["tabTotal"], 268)
+        self.assertEqual(data["tabUnique"], 263)
 
     def test_group_titles_match_prototype(self):
         data = _run_node(
@@ -486,10 +486,10 @@ class TestVersion392(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'VERSION = "([^"]+)"', version_py)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "3.9.14")
+        self.assertEqual(match.group(1), "3.9.15-dev.28")
         package = json.loads(_read(PACKAGE_V3))
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.14")
+        self.assertEqual(entry["version"], "3.9.15-dev.28")
         note = entry["history"]["v3.9.2"]
         self.assertNotIn("'", note, "history notes 不得含英文单引号")
         self.assertNotIn("`", note, "history notes 不得含反引号")

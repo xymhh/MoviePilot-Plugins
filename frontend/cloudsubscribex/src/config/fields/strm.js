@@ -219,6 +219,22 @@ export function createStrmSection() {
               Boolean(config.strm_full_sync_remove_unless_strm),
           },
           {
+            key: "strm_full_sync_cleanup_confirm_mode",
+            label: "清理二次确认",
+            type: "select",
+            items: [
+              {title: "直接删除", value: "none"},
+              {title: "UI 确认后删除", value: "plugin_ui"},
+            ],
+            default: "none",
+            hint: "删除前是否先进入待确认队列",
+            detail: "UI 确认模式下，全量清理只登记待删清单，到「清理待确认」里执行；配合 /strm_cleanup/pending|execute|cancel API。",
+            cols: 4,
+            show: (config) =>
+              Boolean(config.strm_generate_enabled) &&
+              Boolean(config.strm_full_sync_remove_unless_strm),
+          },
+          {
             key: "strm_full_sync_remove_unless_stable_threshold",
             label: "全量稳定阈值（%）",
             type: "number",

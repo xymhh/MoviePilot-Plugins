@@ -11,7 +11,7 @@
    体检不在「更多」菜单里，挂在网盘驱动页（DoctorPanel 卡片）；
    离线任务不在菜单里，下载页常驻（OfflineTasksPanel）；
 4. 字段零丢失：七页签字段并集（242 项静态）+ 仅留设置页的通知 9 键
-   = 现有 251 项静态，无丢失 / 新增 / 改名（3.8.0：删 11 个漏斗键，
+   = 现有 252 项静态，无丢失 / 新增 / 改名（3.8.0：删 11 个漏斗键，
    驱动静态手填 30 项，232−11+30=251；背压字段是驱动方新增，
    不计入本基数；#46 驱动方删了 fields/transfer.js 里 8 个与
    drive/p115/definition.py 动态 schema 重复的上传字段，240−8=232，
@@ -69,7 +69,7 @@ TAB_COUNTS = {
     "download": 39,
     "organize": 15,
     # dev.19：STRM 页签 26→39（目录对 3 + 清理 10）。
-    "strm": 39,
+    "strm": 40,
     "drive": 34,
     "channels": 26,
 }
@@ -81,7 +81,7 @@ TASK_COUNTS = {
     "basic": 10,
     "subscribe-sync": 146,
     "drive-mgmt": 39,
-    "strm-gen": 39,  # dev.19：+13（目录对 3 + 清理 10）
+    "strm-gen": 40,  # dev.19：+13（目录对 3 + 清理 10）
     "other": 26,
     "system": 22,
 }
@@ -305,7 +305,7 @@ class TestSevenTabsStructure(unittest.TestCase):
     def test_version_stays_3_8_2(self):
         # 3.9.8 升版：version.py 唯一事实来源翻到 3.9.8，旧版本不得残留。
         version = _read(VERSION_PY)
-        self.assertIn('"3.9.14"', version)
+        self.assertIn('"3.9.15-dev.28"', version)
         self.assertNotIn('"3.9.6"', version)
         self.assertNotIn('"3.9.5"', version)
         self.assertNotIn('"3.9.1"', version)
@@ -406,8 +406,8 @@ class TestTabFieldUnion(unittest.TestCase):
         )
         self.assertEqual(data["counts"], TAB_COUNTS)
         # dev.19：页签总数 250→263，去重 245→258（+13 个 STRM 键）。
-        self.assertEqual(data["tabTotal"], 267)
-        self.assertEqual(data["tabUnique"], 262)
+        self.assertEqual(data["tabTotal"], 268)
+        self.assertEqual(data["tabUnique"], 263)
         self.assertEqual(data["configOnly"], sorted(CONFIG_ONLY_KEYS))
         # 设置弹窗 6 组计数未动（TASK_LAYOUT 是注册表，页签只是第二种呈现）。
         self.assertEqual(data["configCounts"], TASK_COUNTS)
