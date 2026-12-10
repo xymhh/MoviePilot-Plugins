@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite build --watch",
-    "build": "vite build",
+    "build": "rm -rf ../../plugins.v3/cloudsubscribex/dist && vite build",
     "format": "prettier --write src",
     "format:check": "prettier --check src"
   },
@@ -15,6 +15,7 @@
     "pnpm": "10.25.0"
   },
   "dependencies": {
+    "@vue-js-cron/vuetify": "5.0.9",
     "vue": "^3.3.4",
     "vuetify": "^3.4.0"
   },

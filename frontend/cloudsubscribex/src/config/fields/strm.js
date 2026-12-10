@@ -49,6 +49,50 @@ export function createStrmSection() {
         ],
       },
       {
+        // dev.19：115STRM 式同步范围——全量/增量目录对各一组，黑名单。
+        // 只生成目录对里的内容，目录对之外的绝不生成。
+        title: "同步目录范围",
+        icon: "mdi-folder-sync-outline",
+        fields: [
+          {
+            key: "strm_full_sync_paths",
+            label: "全量同步目录对",
+            type: "sync-path-pairs",
+            showEnabled: true,
+            localPlaceholder: "/strm/115网盘/电影",
+            remotePlaceholder: "/Alist/影视/moviepilot/媒体库/电影",
+            addLabel: "添加目录对",
+            hint: "每行一对：本地目录 → 网盘目录；全量校准只扫这些目录",
+            detail: "每行开关可停用某一对（存为行尾 #0）。留空则全量走旧单根（扫整个网盘根目录），也不再按范围清理。",
+            cols: 12,
+            show: enabled("strm_generate_enabled"),
+          },
+          {
+            key: "strm_increment_sync_paths",
+            label: "增量同步目录对",
+            type: "sync-path-pairs",
+            localPlaceholder: "/strm/115网盘/电影",
+            remotePlaceholder: "/Alist/影视/moviepilot/媒体库/电影",
+            addLabel: "添加目录对",
+            hint: "每行一对：本地目录 → 网盘目录；增量补齐只扫这些目录",
+            detail: "留空则增量走旧单根（扫整个网盘根目录）。",
+            cols: 12,
+            show: enabled("strm_generate_enabled"),
+          },
+          {
+            key: "strm_generate_blacklist",
+            label: "生成黑名单",
+            type: "textarea-list",
+            placeholder: "样片",
+            hint: "每行一个关键词，文件名含它（不分大小写）就不生成",
+            detail: "只拦新生成：已有的 .strm 不会因此被删。默认空，即不过滤。",
+            cols: 12,
+            rows: 1,
+            show: enabled("strm_generate_enabled"),
+          },
+        ],
+      },
+      {
         title: "增量补齐",
         icon: "mdi-timer-sand",
         fields: [
@@ -120,6 +164,130 @@ export function createStrmSection() {
             hint: "后台执行，进度与结果写入插件日志",
             cols: 4,
             show: enabled("strm_generate_enabled"),
+          },
+        ],
+      },
+      {
+        // dev.19：remove_unless 清理（抄 115STRM）——本地有、目录对范围里
+        // 无的 .strm 就删；占比超阈值先攒 3 个数据点看稳不稳定，稳定了才删。
+        title: "清理无效 STRM",
+        icon: "mdi-delete-sweep-outline",
+        fields: [
+          {
+            key: "strm_full_sync_remove_unless_strm",
+            label: "全量后清理无效 STRM",
+            type: "switch",
+            default: true,
+            hint: "全量校准后删掉本地有、网盘目录对里无的 .strm",
+            detail: "只删本地指针文件，不动网盘视频。占比超阈值时先攒 3 次数据、稳定了才删；本轮有生成失败或遍历中断时跳过。",
+            cols: 4,
+            show: enabled("strm_generate_enabled"),
+          },
+          {
+            key: "strm_full_sync_remove_unless_dir",
+            label: "顺带删空目录",
+            type: "switch",
+            default: true,
+            hint: "删 .strm 后被掏空的父目录一并删掉（只到本地根）",
+            cols: 4,
+            show: (config) =>
+              Boolean(config.strm_generate_enabled) &&
+              Boolean(config.strm_full_sync_remove_unless_strm),
+          },
+          {
+            key: "strm_full_sync_remove_unless_file",
+            label: "顺带删关联文件",
+            type: "switch",
+            default: false,
+            hint: "删 .strm 时顺带删同主干 .nfo/.jpg",
+            cols: 4,
+            show: (config) =>
+              Boolean(config.strm_generate_enabled) &&
+              Boolean(config.strm_full_sync_remove_unless_strm),
+          },
+          {
+            key: "strm_full_sync_remove_unless_max_threshold",
+            label: "全量删除占比阈值（%）",
+            type: "number",
+            min: 0,
+            max: 100,
+            default: 10,
+            hint: "待删占比超它就先不删，攒数据看稳定性",
+            cols: 4,
+            show: (config) =>
+              Boolean(config.strm_generate_enabled) &&
+              Boolean(config.strm_full_sync_remove_unless_strm),
+          },
+          {
+            key: "strm_full_sync_remove_unless_stable_threshold",
+            label: "全量稳定阈值（%）",
+            type: "number",
+            min: 0,
+            max: 100,
+            default: 5,
+            hint: "3 次待删数的变异系数不超它才删",
+            cols: 4,
+            show: (config) =>
+              Boolean(config.strm_generate_enabled) &&
+              Boolean(config.strm_full_sync_remove_unless_strm),
+          },
+          {
+            key: "strm_increment_sync_remove_unless_strm",
+            label: "增量后清理无效 STRM",
+            type: "switch",
+            default: false,
+            hint: "增量补齐后按对删掉本地有、网盘目录对里无的 .strm",
+            detail: "定时任务里默认不开，自动删风险大；与全量同款阈值+稳定性保护。",
+            cols: 4,
+            show: enabled("strm_generate_enabled"),
+          },
+          {
+            key: "strm_increment_sync_remove_unless_dir",
+            label: "增量顺带删空目录",
+            type: "switch",
+            default: false,
+            hint: "删 .strm 后被掏空的父目录一并删掉（只到该对本地根）",
+            cols: 4,
+            show: (config) =>
+              Boolean(config.strm_generate_enabled) &&
+              Boolean(config.strm_increment_sync_remove_unless_strm),
+          },
+          {
+            key: "strm_increment_sync_remove_unless_file",
+            label: "增量顺带删关联文件",
+            type: "switch",
+            default: false,
+            hint: "删 .strm 时顺带删同主干 .nfo/.jpg",
+            cols: 4,
+            show: (config) =>
+              Boolean(config.strm_generate_enabled) &&
+              Boolean(config.strm_increment_sync_remove_unless_strm),
+          },
+          {
+            key: "strm_increment_sync_remove_unless_max_threshold",
+            label: "增量删除占比阈值（%）",
+            type: "number",
+            min: 0,
+            max: 100,
+            default: 10,
+            hint: "待删占比超它就先不删，攒数据看稳定性",
+            cols: 4,
+            show: (config) =>
+              Boolean(config.strm_generate_enabled) &&
+              Boolean(config.strm_increment_sync_remove_unless_strm),
+          },
+          {
+            key: "strm_increment_sync_remove_unless_stable_threshold",
+            label: "增量稳定阈值（%）",
+            type: "number",
+            min: 0,
+            max: 100,
+            default: 5,
+            hint: "3 次待删数的变异系数不超它才删",
+            cols: 4,
+            show: (config) =>
+              Boolean(config.strm_generate_enabled) &&
+              Boolean(config.strm_increment_sync_remove_unless_strm),
           },
         ],
       },

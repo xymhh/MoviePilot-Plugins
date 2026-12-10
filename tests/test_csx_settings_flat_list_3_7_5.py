@@ -162,7 +162,7 @@ class TestFlatGroupList(unittest.TestCase):
     """右侧扁平分组列表：分组标题带图标，无卡片样式，组间分隔线。"""
 
     def test_group_has_no_card_styles(self):
-        self.assertIn('<section v-else class="sgroup">', SECTION)
+        self.assertIn('<section v-else class="sgroup"', SECTION)  # 3.9.15：空组用 v-show 隐藏，标签前缀不变
         group = _style_block(PROTO_CSS, ".sgroup")
         # 原型 .sgroup 只有组距，没有任何卡片样式（无底色/边框/圆角/内边距）。
         self.assertIn("margin-bottom:22px", group)

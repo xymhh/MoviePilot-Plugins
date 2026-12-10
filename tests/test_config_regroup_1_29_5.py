@@ -54,10 +54,11 @@ TASK_COUNTS = {
     # +提供方 3）；网盘管理 47→39（−请求超时 9、+驱动测试 1）；
     # 其他 15→26（+洗版 11）；系统 9→22（+存储模块 1、+请求超时 9、
     # +日志级别 1、+体检 1、+诊断导出 1）。
+    # Gopeed 第 1 步（2026-12-08）：订阅同步 139→140（+gopeed_enabled 开关）。
     "basic": 10,
-    "subscribe-sync": 139,
+    "subscribe-sync": 146,
     "drive-mgmt": 39,
-    "strm-gen": 26,
+    "strm-gen": 39,  # dev.19：+13（目录对 3 + 清理 10）
     "other": 26,
     "system": 22,
 }
@@ -352,13 +353,17 @@ class TestAssemblyRuntime(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TASK_COUNTS)
-        self.assertEqual(data["totalKeys"], 262)
-        self.assertEqual(data["uniqueKeys"], 258)
+        # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
+        # dev.19：+13（目录对 3 + 清理 10），总数 265→278，去重 261→274。
+        self.assertEqual(data["totalKeys"], 282)
+        self.assertEqual(data["uniqueKeys"], 278)
         # 3.8.0：advanced 36→66——驱动静态兜底 30 项（drive 来源）与
         # 整理/签到/STRM/洗版组随重排进新分组，advanced 口径不变。
         # 3.9.7 P1：67→71——账号凭证 2 键与直链与 STRM 2 键跨组复用
         #（基础页 + 驱动/STRM 页各出现一次），advanced 各多计一次。
-        self.assertEqual(data["advancedCount"], 71)
+        # dev.19：+13——strm 来源本就在 ADVANCED_FIELD_ORIGINS 里，
+        # 13 个新 STRM 键全打 advanced，71→84。
+        self.assertEqual(data["advancedCount"], 84)
         # 同一任务组内子分组标题不重复（ConfigSection 用标题做 v-for key 与折叠键）。
         for value, titles in data["groupTitles"].items():
             self.assertEqual(len(titles), len(set(titles)), f"{value} 有重复子分组标题")
@@ -479,7 +484,8 @@ class TestSearchRuntime(unittest.TestCase):
         # strm_url_template 各多计一次）+ 提供方键 media_server_ignore_paths
         # 随搬家改在订阅同步“提供方”组命中，命中 12→14；分组仍按
         # section 计（基础设置 / 订阅同步 / 网盘管理 / STRM生成 = 4 个）。
-        self.assertEqual(data["strmMatchCount"], 14)
+        # dev.19：新增 13 个 strm_* 键，命中 14→27。
+        self.assertEqual(data["strmMatchCount"], 28)
         self.assertEqual(data["strmMatchGroupCount"], 4)
         for title in data["strmGroupTitles"]:
             self.assertIn(" · ", title)

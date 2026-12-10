@@ -83,6 +83,27 @@ class MoviePilotRegistration(OwnerDelegator):
     def get_api(self) -> List[Dict[str, Any]]:
         return [
             {
+                "path": "/strm_cleanup/pending",
+                "endpoint": self.api_strm_cleanup_pending,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "STRM 清理待确认批次",
+            },
+            {
+                "path": "/strm_cleanup/execute",
+                "endpoint": self.api_strm_cleanup_execute,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "确认执行 STRM 清理批次",
+            },
+            {
+                "path": "/strm_cleanup/cancel",
+                "endpoint": self.api_strm_cleanup_cancel,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "取消 STRM 清理批次",
+            },
+            {
                 "path": "/auto_subscribe/run",
                 "endpoint": self.api_run_auto_subscribe,
                 "methods": ["POST"],
@@ -298,6 +319,13 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "链接直达转存：115 分享链接跳过搜索直接转存到转存目录",
             },
             {
+                "path": "/transfer/quark-shares",
+                "endpoint": self.api_vue_transfer_quark_shares,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "夸克多分享下载：Gopeed 拆包选集后落盘并交 MP 整理",
+            },
+            {
                 "path": "/sync/manual/resolve",
                 "endpoint": self.api_vue_resolve_manual_links,
                 "methods": ["POST"],
@@ -317,6 +345,13 @@ class MoviePilotRegistration(OwnerDelegator):
                 "methods": ["POST"],
                 "auth": "bear",
                 "summary": "停止单个订阅任务",
+            },
+            {
+                "path": "/sync/task/resume",
+                "endpoint": self.api_vue_resume_sync_task,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "恢复已暂停的订阅任务",
             },
             {
                 "path": "/runtime",
@@ -864,6 +899,29 @@ class MoviePilotRegistration(OwnerDelegator):
                 "data": {"action": "cloudsubscribe_cache_clear"},
             },
         ]
+
+    def _strm_service(self) -> Any:
+        owner = getattr(self, "_owner", None)
+        return getattr(owner, "_strm_service", None) if owner is not None else None
+
+    def api_strm_cleanup_pending(self, status: str = "pending") -> Dict[str, Any]:
+        service = self._strm_service()
+        if service is None:
+            return {"ok": False, "error": "STRM 服务未就绪", "items": []}
+        return {"ok": True, "items": service.cleanup_pending(status)}
+
+    def api_strm_cleanup_execute(self, request_id: str) -> Dict[str, Any]:
+        service = self._strm_service()
+        if service is None:
+            return {"ok": False, "error": "STRM 服务未就绪"}
+        result = service.cleanup_execute(request_id)
+        return {"ok": bool(result.get("ok")), **result}
+
+    def api_strm_cleanup_cancel(self, request_id: str) -> Dict[str, Any]:
+        service = self._strm_service()
+        if service is None:
+            return {"ok": False, "error": "STRM 服务未就绪"}
+        return {"ok": service.cleanup_cancel(request_id)}
 
     def get_service(self) -> List[Dict[str, Any]]:
         if not self._enabled:

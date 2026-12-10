@@ -792,7 +792,7 @@ class _FakeCrossManager:
         self.created_kwargs = dict(kwargs)
         return {"id": "cross:x"}
 
-    def wait(self, task_id, cancel_check=None):
+    def wait(self, task_id, cancel_check=None, timeout=None):
         return True
 
     def list(self):

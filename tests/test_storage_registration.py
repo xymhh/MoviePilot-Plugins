@@ -185,5 +185,143 @@ class TestStorageRegistration(unittest.TestCase):
         )
 
 
+class TestStorageIdMatching(unittest.TestCase):
+    """回归单测：存储操作对象按存储实例编号也能认出来。
+
+    2026-12-09 线上事故：18:37–19:05 的整理全失败，MP 整理历史
+    errmsg 全是“不支持的存储类型：storage-e6a9e21e134d4be79cfe97cba103c13d”。
+    115网盘Plus 的存储驱动是 CSX 自己注册的，但 ``_is_mine`` 与
+    ``storage_oper_selection`` 只认存储名“115网盘Plus”；MP 整理链有时
+    拿存储实例编号（``storage-<32位hex>``）索要操作对象，对不上号就
+    没人应答，MP 回退到内置存储表又查无此存储，直接报不支持。
+    修法：名与编号都认，编号从 MP 的 Storages 配置里按 type/name 解析。
+    """
+
+    STORAGE_ID = "storage-e6a9e21e134d4be79cfe97cba103c13d"
+    OTHER_ID = "storage-8e3066cec5195687be28fc5f90bb2cbe"
+
+    _prev_shell = None
+    shell = None
+    storage_mod = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls._prev_shell = sys.modules.get("cloudsubscribex")
+        cls.shell = _load_shell_module()
+        storage_mod = sys.modules.get("cloudsubscribex.driver.p115.storage")
+        assert storage_mod is not None, (
+            "驱动存储模块未加载：test_driver_p115_phase_a 应在 import 时加载它"
+        )
+        cls.storage_mod = storage_mod
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls._prev_shell is None:
+            sys.modules.pop("cloudsubscribex", None)
+        else:
+            sys.modules["cloudsubscribex"] = cls._prev_shell
+
+    def _storage(self):
+        storage = self.storage_mod.P115Storage()
+        storage._storage_ids_cache = None
+        storage._storage_ids_cached_at = 0.0
+        return storage
+
+    def test_is_mine_matches_disk_name(self):
+        """存储名仍认（现有通路不受影响）。"""
+        self.assertTrue(self._storage()._is_mine("115网盘Plus"))
+
+    def test_is_mine_matches_registered_storage_id(self):
+        """登记在本存储名下的实例编号也认，其他编号不认。"""
+        storage_mod = self.storage_mod
+        prev = storage_mod._resolve_storage_ids
+        storage_mod._resolve_storage_ids = lambda name: {self.STORAGE_ID}
+        try:
+            storage = self._storage()
+            self.assertTrue(storage._is_mine(self.STORAGE_ID))
+            self.assertFalse(storage._is_mine(self.OTHER_ID))
+            self.assertFalse(storage._is_mine("local"))
+            self.assertFalse(storage._is_mine("u115"))
+        finally:
+            storage_mod._resolve_storage_ids = prev
+
+    def test_resolve_storage_ids_reads_mp_config(self):
+        """编号从 MP 的 Storages 配置里按 type/name 解析。"""
+        import sys as _sys
+        import types as _types
+
+        config = _types.SimpleNamespace(
+            get=lambda key: [
+                {
+                    "type": "115网盘Plus",
+                    "name": "115网盘Plus",
+                    "id": self.STORAGE_ID,
+                    "config": {},
+                },
+                {"type": "u115", "name": "115网盘", "id": self.OTHER_ID},
+                {"type": "local", "name": "本地"},
+            ]
+        )
+        saved = {}
+        for name in (
+            "app",
+            "app.application",
+            "app.application.configuration",
+            "app.schemas.types",
+        ):
+            saved[name] = _sys.modules.get(name)
+        try:
+            for name in ("app", "app.application"):
+                mod = _types.ModuleType(name)
+                mod.__path__ = []
+                _sys.modules[name] = mod
+            conf_mod = _types.ModuleType("app.application.configuration")
+            conf_mod.get_configured_system_config = lambda: config
+            _sys.modules["app.application.configuration"] = conf_mod
+            types_mod = _types.ModuleType("app.schemas.types")
+            types_mod.SystemConfigKey = _types.SimpleNamespace(
+                Storages="Storages"
+            )
+            _sys.modules["app.schemas.types"] = types_mod
+            ids = self.storage_mod._resolve_storage_ids("115网盘Plus")
+            self.assertEqual(ids, {self.STORAGE_ID})
+        finally:
+            for name, mod in saved.items():
+                if mod is None:
+                    _sys.modules.pop(name, None)
+                else:
+                    _sys.modules[name] = mod
+
+    def test_storage_oper_selection_answers_for_storage_id(self):
+        """事件索要操作对象时，传实例编号也能拿到存储对象。"""
+        storage_mod = self.storage_mod
+        prev = storage_mod._resolve_storage_ids
+        storage_mod._resolve_storage_ids = lambda name: {self.STORAGE_ID}
+        try:
+            plugin = self.shell.CloudSubscribeX.__new__(
+                self.shell.CloudSubscribeX
+            )
+            storage = self._storage()
+            plugin._driver_p115 = SimpleNamespace(
+                disk_name="115网盘Plus", storage=storage
+            )
+            event = SimpleNamespace(
+                event_data=SimpleNamespace(
+                    storage=self.STORAGE_ID, storage_oper=None
+                )
+            )
+            plugin.storage_oper_selection(event)
+            self.assertIs(event.event_data.storage_oper, storage)
+            event2 = SimpleNamespace(
+                event_data=SimpleNamespace(
+                    storage=self.OTHER_ID, storage_oper=None
+                )
+            )
+            plugin.storage_oper_selection(event2)
+            self.assertIsNone(event2.event_data.storage_oper)
+        finally:
+            storage_mod._resolve_storage_ids = prev
+
+
 if __name__ == "__main__":
     unittest.main()

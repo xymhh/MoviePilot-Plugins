@@ -1070,7 +1070,14 @@ class OrganizeService:
             if cid in visited:
                 continue
             visited.add(cid)
-            for item in provider.list_directory(cid) or ():
+            # dev.23：底层 list_directory 失败改抛错后这里接住，跳过
+            # 该子树（旧行为是返回 []，同样跳过），不中断整轮清理。
+            try:
+                children = provider.list_directory(cid) or ()
+            except Exception as error:  # noqa: BLE001
+                logger.debug(f"空目录清理列目录失败：{path}：{error}")
+                continue
+            for item in children:
                 if not isinstance(item, dict) or not item.get("is_dir"):
                     continue
                 name = str(item.get("name") or "").strip()

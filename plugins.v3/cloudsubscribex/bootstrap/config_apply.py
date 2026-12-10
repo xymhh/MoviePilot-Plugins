@@ -532,6 +532,10 @@ class ConfigApplyMixin:
     def _apply_sync_config(self, settings: PluginSettings) -> None:
             from ..utils.file_matcher import FileMatcher
             from ..utils.file_parser import MediaFileParser
+            from ..utils.strm import (
+                resolve_local_resource_path,
+                resolve_strm_base_url,
+            )
             self._transfer_task_batch_size = int(settings.transfer_task_batch_size or 50)
             self._cross_transfer_enabled = bool(settings.cross_transfer_enabled)
             # 3.9.1：下载转存页“下载与直存”组两开关（复刻原型形态补回）。
@@ -580,6 +584,32 @@ class ConfigApplyMixin:
                 )
             except Exception as error:  # noqa: BLE001 - 配置失败不得阻塞插件加载
                 logger.warning(f"配置 aria2 下载引擎失败：{error}")
+            # Gopeed 下载引擎（第 3 步）：开关默认关（opt-in），只存值；
+            # 装配点 service_init 按开关决定夸克下载器挂内置还是 Gopeed。
+            self._gopeed_enabled = bool(settings.gopeed_enabled)
+            self._gopeed_url = str(settings.gopeed_url or "").strip()
+            self._gopeed_token = str(settings.gopeed_token or "").strip()
+            try:
+                gopeed_connections = int(settings.gopeed_connections or 0)
+            except (TypeError, ValueError):
+                gopeed_connections = 0
+            # 0 = 不显式传连接数，沿用 Gopeed 服务端全局（实测 256）。
+            self._gopeed_connections = max(0, min(gopeed_connections, 256))
+            self._gopeed_residue_cleanup = bool(settings.gopeed_residue_cleanup)
+            try:
+                gopeed_max_concurrent = int(
+                    settings.gopeed_max_concurrent_tasks or 5
+                )
+            except (TypeError, ValueError):
+                gopeed_max_concurrent = 5
+            self._gopeed_max_concurrent_tasks = max(
+                1, min(gopeed_max_concurrent, 10)
+            )
+            # gopeed_download_path 是 Gopeed 容器内下载目录：空 = 不做路径翻译
+            #（向后兼容），不要回落成 MP 侧路径，否则翻译被悄悄关掉。
+            self._gopeed_download_path = str(
+                settings.gopeed_download_path or ""
+            ).strip()
             self._cross_transfer_direct_stream = bool(settings.cross_transfer_direct_stream)
             try:
                 upload_concurrency = int(
@@ -697,7 +727,13 @@ class ConfigApplyMixin:
                 0, int(settings.upgrade_episode_limit or 0)
             )
             self._quality_min_gain_mb = int(settings.quality_min_gain_mb or 0)
-            self._local_resource_path = str(settings.local_resource_path or "").strip()
+            # dev.18：本地资源目录未填时运行时自愈为默认 /strm，
+            # 不改存量配置本身；显式填了值时不记日志。
+            self._local_resource_path = resolve_local_resource_path(
+                settings.local_resource_path
+            )
+            if not str(settings.local_resource_path or "").strip():
+                logger.info("本地资源目录未填写，使用默认 /strm")
             self._type_folder_enabled = bool(settings.type_folder_enabled)
             self._type_folder_movie = (
                     str(settings.type_folder_movie or "").strip().strip("/") or "电影"
@@ -713,6 +749,69 @@ class ConfigApplyMixin:
             self._anime_pack_preferred = bool(settings.anime_pack_preferred)
             self._offline_timeout = max(10, min(int(settings.offline_timeout or 30), 1440))
             self._strm_generate_enabled = bool(settings.strm_generate_enabled)
+            # dev.19：115STRM 式目录对（全量/增量各一组）与黑名单、remove_unless
+            # 清理开关——字符串按行切、列表逐项 strip（前端 textarea 保存后
+            # 可能是字符串；解析成对/关键词在 StrmService 里做）。
+            def _lines(value: Any):
+                if isinstance(value, str):
+                    return [
+                        line.strip()
+                        for line in value.splitlines() if line.strip()
+                    ]
+                if isinstance(value, (list, tuple)):
+                    return [
+                        str(item or "").strip()
+                        for item in value if str(item or "").strip()
+                    ]
+                return []
+
+            self._strm_full_sync_paths = _lines(settings.strm_full_sync_paths)
+            self._strm_increment_sync_paths = _lines(
+                settings.strm_increment_sync_paths
+            )
+            self._strm_generate_blacklist = _lines(settings.strm_generate_blacklist)
+            self._strm_full_sync_remove_unless_strm = bool(
+                settings.strm_full_sync_remove_unless_strm
+            )
+            self._strm_full_sync_remove_unless_dir = bool(
+                settings.strm_full_sync_remove_unless_dir
+            )
+            self._strm_full_sync_remove_unless_file = bool(
+                settings.strm_full_sync_remove_unless_file
+            )
+            try:
+                self._strm_full_sync_remove_unless_max_threshold = max(
+                    0, int(settings.strm_full_sync_remove_unless_max_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_full_sync_remove_unless_max_threshold = 10
+            try:
+                self._strm_full_sync_remove_unless_stable_threshold = max(
+                    0, int(settings.strm_full_sync_remove_unless_stable_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_full_sync_remove_unless_stable_threshold = 5
+            self._strm_increment_sync_remove_unless_strm = bool(
+                settings.strm_increment_sync_remove_unless_strm
+            )
+            self._strm_increment_sync_remove_unless_dir = bool(
+                settings.strm_increment_sync_remove_unless_dir
+            )
+            self._strm_increment_sync_remove_unless_file = bool(
+                settings.strm_increment_sync_remove_unless_file
+            )
+            try:
+                self._strm_increment_sync_remove_unless_max_threshold = max(
+                    0, int(settings.strm_increment_sync_remove_unless_max_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_increment_sync_remove_unless_max_threshold = 10
+            try:
+                self._strm_increment_sync_remove_unless_stable_threshold = max(
+                    0, int(settings.strm_increment_sync_remove_unless_stable_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_increment_sync_remove_unless_stable_threshold = 5
             self._strm_full_scan_enabled = bool(settings.strm_full_scan_enabled)
             self._strm_full_scan_overwrite = bool(settings.strm_full_scan_overwrite)
             self._strm_increment_enabled = bool(settings.strm_increment_enabled)
@@ -789,7 +888,13 @@ class ConfigApplyMixin:
             self._organize_generate_strm = bool(settings.organize_generate_strm)
             self._nfo_scrape_enabled = bool(settings.nfo_scrape_enabled)
             self._image_scrape_enabled = bool(settings.image_scrape_enabled)
-            self._strm_base_url = str(settings.strm_base_url).strip().rstrip("/")
+            # dev.18：播放地址未填时运行时自愈为默认地址，不改存量配置本身；
+            # 显式填了值时不记日志。
+            self._strm_base_url = resolve_strm_base_url(settings.strm_base_url)
+            if not str(settings.strm_base_url or "").strip():
+                logger.info(
+                    "播放地址未填写，使用默认 http://moviepilot-v3:3000"
+                )
             self._strm_url_template = str(settings.strm_url_template).strip()
 
             self._timeout_enabled = bool(settings.timeout_enabled)

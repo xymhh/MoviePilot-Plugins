@@ -72,9 +72,10 @@ TAB_COUNTS_386 = {
     # channels 15→26）；媒体扩展名 2 键下载→基础页（download 34→32）。
     "search": 12,
     "subscribe": 102,
-    "download": 32,
+    "download": 39,
     "organize": 15,
-    "strm": 26,
+    # dev.19：STRM 页签 26→39（目录对 3 + 清理 10）。
+    "strm": 39,
     "drive": 34,
     "channels": 26,
 }
@@ -103,8 +104,11 @@ EXPECTED_TAB_GROUPS = {
     "strm": [
         "STRM 生成",
         "生成设置",
+        # dev.19：新增“同步目录范围”（目录对 3 键）与“清理无效 STRM”（清理 10 键）。
+        "同步目录范围",
         "增量补齐",
         "全量校准",
+        "清理无效 STRM",
         "Emby反代",
         "反代设置",
         "媒体库",
@@ -257,10 +261,15 @@ class TestSearchChannelsPagePrototypeShape(unittest.TestCase):
         self.assertIn("已启用", template)
         self.assertIn("已停用", template)
         self.assertIn("测试搜索", template)
-        self.assertIn(">保存<", template)
+        # 2026-12-09：SHEET 保存改成作用域内保存（saveSheetSource），
+        # 不再 emit('save') 触发插件全局保存；按钮文案随保存态切换。
+        self.assertIn("saveSheetSource", template)
+        self.assertIn('"保存中…"', template)
+        self.assertIn('"保存"', template)
         script = _script(_read(CHANNELS_PAGE))
         self.assertIn("openSourceRow", script)
         self.assertIn("sheetVisible", script)
+        self.assertIn("async function saveSheetSource()", script)
 
     def test_tg_channel_toast_and_monitor_link(self):
         source = _read(CHANNELS_PAGE)
@@ -401,8 +410,9 @@ class TestTabSectionsPrototypeGroups(unittest.TestCase):
         # 各新进 1 键，总数 247 → 249，去重后 242 → 244。
         # 3.9.7 P1：洗版 11 键订阅→渠道管理、媒体扩展名 2 键下载→基础页，
         # 总数 249 → 247，去重后 244 → 242。
-        self.assertEqual(data["tabTotal"], 247)
-        self.assertEqual(data["tabUnique"], 242)
+        # dev.19：页签总数 250→263，去重 245→258（+13 个 STRM 键）。
+        self.assertEqual(data["tabTotal"], 267)
+        self.assertEqual(data["tabUnique"], 262)
 
     def test_group_titles_match_prototype(self):
         data = _run_node(

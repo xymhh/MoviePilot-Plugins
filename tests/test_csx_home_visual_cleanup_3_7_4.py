@@ -134,9 +134,20 @@ class TestOneCardSystem(unittest.TestCase):
         #（原型 .window 玻璃底 + ::before 极光）全部回来；唯一仍禁的是
         # fixed 定位 Dock（Dock 是 in-flow 页脚，不悬浮）。
         proto = _read(PROTO_CSS)
+        # 2026-12-08 方案 A 第 1 步：backdrop-filter 从 .window 壳移到
+        # ::before 层，避免壳成为 fixed 浮层的包含块并夹住下拉；视觉不变。
         window = proto.split(".window{")[1].split("}")[0]
-        self.assertIn("backdrop-filter:blur(22px) saturate(170%)", window, "窗口壳应有毛玻璃")
-        top_light = proto.split(".window::before{")[1].split("}")[0]
+        self.assertNotIn(
+            "backdrop-filter", window,
+            "壳层不得再持有 backdrop-filter（会夹住 fixed 浮层）",
+        )
+        self.assertIn("background:transparent", window, "壳层背景透明，玻璃由 ::before 承担")
+        glass = proto.split(".window::before{")[1].split("}")[0]
+        self.assertIn(
+            "backdrop-filter:blur(22px) saturate(170%)", glass,
+            "毛玻璃移到 ::before 层",
+        )
+        top_light = proto.split(".window::after{")[1].split("}")[0]
         self.assertIn(
             "linear-gradient(180deg, rgba(91,207,250,.17)",
             top_light,

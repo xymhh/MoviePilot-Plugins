@@ -562,7 +562,7 @@ class _FakeTransferService:
         self.create_calls.append((args, kwargs))
         return {"id": "t1"}
 
-    def wait(self, task_id, cancel_check=None):
+    def wait(self, task_id, cancel_check=None, timeout=None):
         return True
 
     def list(self):

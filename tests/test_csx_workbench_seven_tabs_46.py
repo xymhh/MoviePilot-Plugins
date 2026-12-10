@@ -66,20 +66,22 @@ TAB_COUNTS = {
     # 本就在整理/STRM 页，复用进下载页签，下载 29→34，总数 242→247，
     # 去重后仍 242（见 test_counts_union_and_zero_loss）。
     # 3.9.7 P1-13：媒体扩展名 2 键移回基础页，下载 34→32。
-    "download": 32,
+    "download": 39,
     "organize": 15,
-    "strm": 26,
+    # dev.19：STRM 页签 26→39（目录对 3 + 清理 10）。
+    "strm": 39,
     "drive": 34,
     "channels": 26,
 }
 
 # 设置弹窗 6 组计数（3.8.0 新分组，见 tests/test_config_regroup_1_29_5.py）。
 # 3.9.7 P1：与 regroup 测试同一组数（见该文件的 TASK_COUNTS 注释）。
+# Gopeed 第 1 步（2026-12-08）：订阅同步 139→140（+gopeed_enabled）。
 TASK_COUNTS = {
     "basic": 10,
-    "subscribe-sync": 139,
+    "subscribe-sync": 146,
     "drive-mgmt": 39,
-    "strm-gen": 26,
+    "strm-gen": 39,  # dev.19：+13（目录对 3 + 清理 10）
     "other": 26,
     "system": 22,
 }
@@ -97,6 +99,7 @@ CONFIG_ONLY_KEYS = [
     "webhook_timeout",
     # 3.9.7 P1：系统配置新增 5 键 + 媒体扩展名 2 键只留设置页
     #（见 tabFields.js 的 TAB_CONFIG_ONLY_KEYS）。
+    # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled（只留设置页）。
     "storage_module",
     "log_level",
     "doctor_run",
@@ -402,8 +405,9 @@ class TestTabFieldUnion(unittest.TestCase):
             )
         )
         self.assertEqual(data["counts"], TAB_COUNTS)
-        self.assertEqual(data["tabTotal"], 247)
-        self.assertEqual(data["tabUnique"], 242)
+        # dev.19：页签总数 250→263，去重 245→258（+13 个 STRM 键）。
+        self.assertEqual(data["tabTotal"], 267)
+        self.assertEqual(data["tabUnique"], 262)
         self.assertEqual(data["configOnly"], sorted(CONFIG_ONLY_KEYS))
         # 设置弹窗 6 组计数未动（TASK_LAYOUT 是注册表，页签只是第二种呈现）。
         self.assertEqual(data["configCounts"], TASK_COUNTS)

@@ -233,6 +233,13 @@ GROUPS = [('搜索',
    'cross_transfer_upload_proxy_password',
    'cross_transfer_upload_proxy_username',
    'download_non115_to_local',
+   'gopeed_connections',
+   'gopeed_download_path',
+   'gopeed_enabled',
+   'gopeed_max_concurrent_tasks',
+   'gopeed_residue_cleanup',
+   'gopeed_token',
+   'gopeed_url',
    'share_direct_to_staging',
    'subscription_concurrency',
    'transfer_risk_cooldown',
@@ -292,10 +299,23 @@ GROUPS = [('搜索',
    'strm_full_scan_cleanup_orphans',
    'strm_full_scan_enabled',
    'strm_full_scan_overwrite',
+   'strm_full_sync_paths',
+   'strm_full_sync_remove_unless_dir',
+   'strm_full_sync_remove_unless_file',
+   'strm_full_sync_remove_unless_max_threshold',
+   'strm_full_sync_remove_unless_stable_threshold',
+   'strm_full_sync_remove_unless_strm',
+   'strm_generate_blacklist',
    'strm_generate_enabled',
    'strm_increment_budget',
    'strm_increment_enabled',
    'strm_increment_minutes',
+   'strm_increment_sync_paths',
+   'strm_increment_sync_remove_unless_dir',
+   'strm_increment_sync_remove_unless_file',
+   'strm_increment_sync_remove_unless_max_threshold',
+   'strm_increment_sync_remove_unless_stable_threshold',
+   'strm_increment_sync_remove_unless_strm',
    'strm_url_template']),
  ('TG 频道',
   ['tg_api_hash',
@@ -421,6 +441,11 @@ GROUPS = [('搜索',
 
 
 
+#: repr 里不显示的敏感键（令牌类）：生成 field(default=..., repr=False)，
+#: 避免令牌随 PluginSettings 的 repr 进日志。新增敏感键时往这里加。
+REPR_HIDDEN_KEYS = {"gopeed_token"}
+
+
 def _template_values() -> dict:
     """静态读 notify/templates.py 的 DEFAULT_TEMPLATES（运行时会被 mock 掉）。"""
     tree = ast.parse(TEMPLATES_PATH.read_text(encoding="utf-8"))
@@ -499,9 +524,13 @@ def _render_fields(defaults, *, params, driver, templates) -> str:
                 value = defaults[key]
             else:
                 value = EXTRA_DEFAULTS[key]
+            rendered_default = _default_expr(
+                key, value, params=params, driver=driver, templates=templates
+            )
+            if key in REPR_HIDDEN_KEYS:
+                rendered_default = f"field(default={rendered_default}, repr=False)"
             out.append(
-                f"    {key}: {_type_of(value)} = "
-                f"{_default_expr(key, value, params=params, driver=driver, templates=templates)}"
+                f"    {key}: {_type_of(value)} = {rendered_default}"
             )
         out.append("")
     return "\n".join(out).rstrip("\n")
@@ -509,7 +538,7 @@ def _render_fields(defaults, *, params, driver, templates) -> str:
 
 HEADER = '''"""CSX 插件配置（P4：配置收敛）。
 
-一个 Settings dataclass 收拢全部插件配置键（309 个），启动时在
+一个 Settings dataclass 收拢全部插件配置键（316 个），启动时在
 _apply_plugin_config 里解析一次（PluginSettings.from_config），向下传对象；
 application 层禁止用字符串键访问配置。
 
@@ -522,7 +551,7 @@ PluginSettings() 时的兜底：参数表键与模板键直接引用表/模板�
 
 以下 3 处声明默认值与旧调用点兜底不一致，以声明默认值为准：
 - notify：声明 True，旧调用点兜底 False
-- cross_transfer_download_path：声明 '/tmp'，旧调用点兜底 ''
+- cross_transfer_download_path：声明 '/downloads'，旧调用点兜底 ''
 - search_source_order：声明 ['pansou']，旧调用点兜底 []
 （宿主存量配置里这三键早已有值，兜底本就走不到；只影响全新安装缺键的边缘情形。）
 

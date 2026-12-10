@@ -13,9 +13,12 @@ from .magnet import (
     parse_magnet_metadata,
 )
 from .strm import (
+    DEFAULT_LOCAL_RESOURCE_PATH,
     StrmGenerator,
     StrmTemplateError,
     plan_share_strm_files as plan_share_strm_files,
+    resolve_local_resource_path,
+    resolve_strm_base_url,
 )
 from .strm_scan import rebuild_strm_tree
 from .strm_export import rebuild_strm_by_export_tree
@@ -29,11 +32,14 @@ from .strm_export import rebuild_strm_by_export_tree
 # 需要 media_identity 的模块一律直接 `from ...core.media import media_identity`。
 
 __all__ = [
+    "DEFAULT_LOCAL_RESOURCE_PATH",
     "FileMatcher",
     "MediaFileParser",
     "StrmGenerator",
     "StrmTemplateError",
     "plan_share_strm_files",
+    "resolve_local_resource_path",
+    "resolve_strm_base_url",
     "rebuild_strm_tree",
     "rebuild_strm_by_export_tree",
     "parse_magnet_metadata",

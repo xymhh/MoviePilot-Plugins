@@ -16,7 +16,7 @@ export function createEmbyProxySection() {
             label: "启用内置反代",
             type: "switch",
             hint: "播放 STRM 时把客户端 302 到网盘 CDN",
-            detail: "客户端直连、不占服务器带宽。开启前先把 Emby 的访问入口指到本反代端口。",
+            detail: "客户端直连、不占服务器带宽。启用清单：①配 Emby 上游；②配媒体服务器路径映射；③把客户端入口指到本机 3010；④用 /emby_proxy/status 看 ready 与 reason。",
             cols: 12,
           },
           {
@@ -34,7 +34,7 @@ export function createEmbyProxySection() {
             label: "Emby 上游地址",
             type: "text",
             placeholder: "http://embyserver:8096",
-            hint: "留空则用「基础设置 → 媒体服务器」里的地址",
+            hint: "留空用媒体服务器地址；302 要命中 STRM 必须配置路径映射",
             cols: 6,
             show: enabled("emby_proxy_enabled"),
           },

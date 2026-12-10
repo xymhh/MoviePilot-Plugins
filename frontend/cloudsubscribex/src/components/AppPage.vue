@@ -86,9 +86,9 @@ const isHostDialogPage = computed(() => typeof props.onClose === "function");
    落在被裁区里——DOM 里有“快捷任务栏”，线上却看不见（3.8.2 真机：
    1919x998 视口下窗口可见部分 y 25→974，Dock 在 y 966→1021，按钮
    从约 y 976 起、全部在裁剪线之下）。按弹窗内容盒高度给，
-   与本文件路由模式扣 64px 顶栏、测试弹窗扣 48px 是同一算法。 */
+   与本文件路由模式扣 64px 顶栏同口径；宿主弹窗另扣上下 24px 外边距与标题栏，合计 80px（dev.5 真机验后回调：96px 空隙过大）。 */
 .app-page-root.is-host-dialog-page {
-  height: calc(100dvh - 48px);
-  max-height: calc(100dvh - 48px);
+  height: calc(100dvh - 80px);
+  max-height: calc(100dvh - 80px);
 }
 </style>

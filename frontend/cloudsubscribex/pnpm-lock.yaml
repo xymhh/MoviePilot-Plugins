@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@vue-js-cron/vuetify':
+        specifier: 5.0.9
+        version: 5.0.9(vue@3.5.40)
       vue:
         specifier: ^3.3.4
         version: 3.5.40
@@ -330,6 +333,12 @@ packages:
       vite: ^4.0.0 || ^5.0.0
       vue: ^3.2.25
 
+  '@vue-js-cron/core@5.4.1':
+    resolution: {integrity: sha512-Z2dPQWyBlsCvoFAZMSx+CWqWRXyf09AabvG/jkEvHx9hbydhHDQApNhQHKVjbMMbFzu4HWRmjRjrx3Cq6bCOOw==}
+
+  '@vue-js-cron/vuetify@5.0.9':
+    resolution: {integrity: sha512-/j/fBPiWAnc8ZUWILBCGlUwowhksOZGqID8gN1KyCUCUnovwR3aNE5YWbYAuV3P8RxelJstCdgvlBFl5hleu9A==}
+
   '@vue/compiler-core@3.5.40':
     resolution: {integrity: sha512-39E8IgOhTbVDnoJFMKc2DvYnypcZwUqgUhQkccva/0m6FUwtIKSGV7n1hpVmYcFaoRAwf9pBcwnKlCEsN63ZEQ==}
 
@@ -386,6 +395,10 @@ packages:
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
+
+  mustache@4.2.0:
+    resolution: {integrity: sha512-71ippSywq5Yb7/tVYyGbkBggbU8H3u5Rz56fH60jGFgr8uHwxs+aSKeqmluIVzM0m0kB7xQjKS6qPfd0b2ZoqQ==}
+    hasBin: true
 
   nanoid@3.3.20:
     resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==}
@@ -644,6 +657,20 @@ snapshots:
       vite: 5.4.21
       vue: 3.5.40
 
+  '@vue-js-cron/core@5.4.1':
+    dependencies:
+      mustache: 4.2.0
+
+  '@vue-js-cron/vuetify@5.0.9(vue@3.5.40)':
+    dependencies:
+      '@vue-js-cron/core': 5.4.1
+      vuetify: 3.12.11(vue@3.5.40)
+    transitivePeerDependencies:
+      - typescript
+      - vite-plugin-vuetify
+      - vue
+      - webpack-plugin-vuetify
+
   '@vue/compiler-core@3.5.40':
     dependencies:
       '@babel/parser': 7.29.7
@@ -744,6 +771,8 @@ snapshots:
   magic-string@0.30.21:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.5.5
+
+  mustache@4.2.0: {}
 
   nanoid@3.3.20: {}
 

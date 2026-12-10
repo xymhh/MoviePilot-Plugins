@@ -132,6 +132,9 @@ _ANY_PLUGIN_URL = re.compile(
 # （注册 path，方法）-> 保留原因。allowlist 条目是“允许例外”不是“必须
 # 成员”：某条路由日后又被前端调用也不会失败，只是不再需要这条例外。
 ALLOWLIST = {
+    ("/strm_cleanup/pending", "GET"): "STRM 清理待确认队列：后续接前端按钮，当前供 API/Telegram 调用",
+    ("/strm_cleanup/execute", "POST"): "STRM 清理确认执行：后续接前端按钮，当前供 API/Telegram 调用",
+    ("/strm_cleanup/cancel", "POST"): "STRM 清理取消：后续接前端按钮，当前供 API/Telegram 调用",
     # 匿名路由：MP 搜索页拉合成种子时不带登录态，安全靠 sid + HMAC 签名。
     ("/torrent", "GET"): "匿名端点：MP 搜索页拉合成种子（见 registration.py 注释），前端不调",
     # 匿名路由：STRM 文件内容指向它（后端生成播放地址），Emby/播放器直接
@@ -170,6 +173,9 @@ ALLOWLIST = {
     # 前端零调用；v2 注册表冻结保留接口（底层 tg 监控、funnel、重复扫描服务仍在）。
     # 3.1.6：失败记录页随插件主入口恢复，前端又调 6 条 /history/* 与
     # /page_data、/sync/pause，不再进 ALLOWLIST。
+    # Gopeed 多分享下载入口：手动贴分享链接的运维入口，前端暂无按钮，
+    # 保留供手动调用与后续前端接入。
+    ("/transfer/quark-shares", "POST"): "Gopeed 多分享下载入口，前端暂无按钮；保留供手动调用",
     # 3.7.5：失败记录删除，前端不再调 6 条 /history/* 与 /page_data
     # （/sync/pause 仍在工作台调用，不进 ALLOWLIST）；v2 接口保留。
     ("/page_data", "GET"): "3.7.5 失败记录删除，前端零调用；v2 接口保留供 CLI history/progress 命令",
@@ -218,8 +224,8 @@ V3_ONLY_CALLED = {
 }
 
 # 注册总数：有意写死，路由增减必须同步改这里（与 ALLOWLIST 一起审）。
-# 89 条 dict；/redirect 一条 dict 带 GET+HEAD 两个方法，所以
-# (path, method) 对是 90。v1.29.6 是 78 条 dict / 79 对，v1.29.7
+# 90 条 dict；/redirect 一条 dict 带 GET+HEAD 两个方法，所以
+# (path, method) 对是 91。v1.29.6 是 78 条 dict / 79 对，v1.29.7
 # 阶段 1 加 6 条整理队列路由（/funnel/rows|status|run|stop|requeue|delete，
 # 前端 FunnelQueue.vue 全调，不进 ALLOWLIST）；v1.29.10 热修复加 1 条
 # 人工删旧版路由（/funnel/delete-old-version，前端 FunnelQueue.vue
@@ -236,8 +242,12 @@ V3_ONLY_CALLED = {
 # 恢复”卡片调用，不进 ALLOWLIST）。
 # v1.35.4 加 2 条运维路由（/organize/staging POST + /organize/staging/status GET，
 # 两者都在 ALLOWLIST 里写明「前端暂未接入」）。
-EXPECTED_REGISTERED_ENTRIES = 89
-EXPECTED_REGISTERED_PAIRS = 90
+# Gopeed 多分享下载加 1 条（/transfer/quark-shares POST，前端暂无按钮，
+# 在 ALLOWLIST 里写明原因）。
+# 3.9.15-dev.17 真暂停加 1 条（/sync/task/resume POST，DashboardPage.vue
+# 的“继续下载”按钮调用，不进 ALLOWLIST）。
+EXPECTED_REGISTERED_ENTRIES = 94
+EXPECTED_REGISTERED_PAIRS = 95
 
 # 第 5 项：7 个服务层方法的新签名（去掉 apikey 后的剩余参数名）。
 SERVICE_METHOD_PARAMS = {

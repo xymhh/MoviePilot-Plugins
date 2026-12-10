@@ -806,8 +806,6 @@ class SyncHandler(SyncHandlerInitMixin, SyncHandlerOfflineMixin):
         except Exception as error:
             logger.warning(f"批量元数据刮削失败：{error}")
 
-    @staticmethod
-
     def _resource_log_reference(self, share_url: str) -> str:
         """格式化资源引用日志，输出规范化唯一键，避免输出过长 Tracker 参数。"""
         url = str(share_url or "").strip()

@@ -62,8 +62,7 @@ CONCURRENCY_AND_COOLDOWN_PARAMS: Dict[str, Dict[str, Any]] = {
         "kind": "risk",
         "note": (
             "上传背压阈值：同时在途的非秒传文件数达到该值时暂停新下载，"
-            "等上传完成再放行；0=关闭（老行为）；仅 organize_after_upload "
-            "开启时生效"
+            "等上传完成再放行；0=关闭（老行为）；转存后整理开启时生效"
         ),
     },
     "subscription_concurrency": {
@@ -346,6 +345,42 @@ class UIConfig:
             "strm_full_scan_cleanup_orphans": False,
             "strm_full_scan_cleanup_delete_nfo": False,
             "strm_full_scan_cleanup_delete_empty_dirs": False,
+            # dev.19：115STRM 式同步范围——全量/增量目录对（本地目录#网盘目录，
+            # 每行一对）与生成黑名单、remove_unless 清理。默认值依据 MP 目录
+            # 配置（2026-12-05 真机核对：电影/剧集整理目标是 115 的
+            # /Alist/影视/moviepilot/媒体库/电影|剧集；Emby 9 个库指
+            # /media/strm/115网盘/ 下的电影/剧集子目录）。全量/增量只扫各
+            # 自的目录对；目录对之外的绝不生成。
+            "strm_full_sync_paths": [
+                "/strm/115网盘/电影#/Alist/影视/moviepilot/媒体库/电影",
+                "/strm/115网盘/剧集#/Alist/影视/moviepilot/媒体库/剧集",
+            ],
+            "strm_increment_sync_paths": [
+                "/strm/115网盘/电影#/Alist/影视/moviepilot/媒体库/电影",
+                "/strm/115网盘/剧集#/Alist/影视/moviepilot/媒体库/剧集",
+            ],
+            # dev.19：生成黑名单（抄 115STRM strm_generate_blacklist，默认空，
+            # 即无内置关键词）：文件名含关键词（不区分大小写）时不生成新 STRM，
+            # 已有的 .strm 不因此删除（期望登记在黑名单检查之前，115STRM 同款）。
+            "strm_generate_blacklist": [],
+            # dev.19：remove_unless 清理（抄 115STRM full_sync_remove_unless_*
+            # / increment_sync_remove_unless_*，阈值 10 / 5 同款；两处默认值
+            # 与 115STRM 不同：全量主开关与删空目录默认开——dev.19 就是为了
+            # 让 Howard 手动跑一次全量（默认设置）清掉 dev.18 的越界 .strm，
+            # 而 CSX 全量默认是手动触发（strm_full_scan_enabled 默认关），
+            # 删空目录只删被清掉 .strm 掏空的父目录、到本地根为止；增量默认
+            # 不清（115STRM 同款，定时任务里自动删风险大）。
+            "strm_full_sync_remove_unless_strm": True,
+            "strm_full_sync_cleanup_confirm_mode": "none",
+            "strm_full_sync_remove_unless_dir": True,
+            "strm_full_sync_remove_unless_file": False,
+            "strm_full_sync_remove_unless_max_threshold": 10,
+            "strm_full_sync_remove_unless_stable_threshold": 5,
+            "strm_increment_sync_remove_unless_strm": False,
+            "strm_increment_sync_remove_unless_dir": False,
+            "strm_increment_sync_remove_unless_file": False,
+            "strm_increment_sync_remove_unless_max_threshold": 10,
+            "strm_increment_sync_remove_unless_stable_threshold": 5,
             # 分享 STRM 生成：最小文件大小门槛（字节，0=不限，原版 CompareMinSize
             # 同款）；生成后入 MP 整理队列（默认关，纯本地逻辑）。
             "share_strm_min_file_size": 0,
@@ -398,7 +433,7 @@ class UIConfig:
                 "{base_url}/api/v1/plugin/CloudSubscribeX/redirect"
                 "?pickcode={pickcode}&file_name={file_name}"
             ),
-            "media_server_refresh_enabled": False,
+            "media_server_refresh_enabled": True,
             "media_servers": [],
             "media_server_ignore_paths": "",
             "media_server_path_mappings": "",
@@ -478,7 +513,7 @@ class UIConfig:
             "download_non115_to_local": True,
             "share_direct_to_staging": True,
             "cross_transfer_media_types": ["movie", "tv"],
-            "cross_transfer_download_path": "/tmp",
+            "cross_transfer_download_path": "/downloads",
             "cross_transfer_download_threads": 16,
             "cross_transfer_max_concurrent": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_max_concurrent"]["default"],
             "cross_transfer_backpressure_threshold": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_backpressure_threshold"]["default"],
@@ -487,6 +522,23 @@ class UIConfig:
             "cross_transfer_aria2_max_concurrent": 2,
             "cross_transfer_aria2_min_split_size": "1M",
             "cross_transfer_aria2_disk_cache": "32M",
+            # Gopeed 第 1 步（2026-12-08）：宿主机 Gopeed（夸克扩展）高速下载。
+            # 开关默认关（opt-in，Howard 2026-12-08 定：默认内置，验稳后再翻）；
+            # 连接数默认 0 = 建任务时不显式传 opts.extra.connections，沿用
+            # Gopeed 服务端全局设置——第 0 步实测值仍待定（令牌未到位），
+            # 任何位置都不许写 256（V2 的 DEFAULT_CONNECTIONS = 256 是按
+            # Gopeed 1.9.3 写的，已过期）；gopeed_download_path 是 Gopeed
+            # 容器内的下载目录（默认 /app/Downloads），MP 侧是
+            # cross_transfer_download_path（默认 /downloads）：两者是同一
+            # 宿主目录，只是容器里名字不同，服务层建任务时翻译（2026-12-09
+            # Copaw 评审：插件不该拿一个路径两边用），不能写死。
+            "gopeed_enabled": False,
+            "gopeed_url": "http://gopeed:9999",
+            "gopeed_token": "",
+            "gopeed_connections": 0,
+            "gopeed_residue_cleanup": True,
+            "gopeed_max_concurrent_tasks": 5,
+            "gopeed_download_path": "/app/Downloads",
             "cross_transfer_direct_stream": True,
             "cross_transfer_upload_concurrency": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_concurrency"]["default"],
             "cross_transfer_upload_partsize_mb": CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_upload_partsize_mb"]["default"],
@@ -770,7 +822,7 @@ class UIConfig:
             target["animegarden_exclude_re"] = default_exclude_re
 
         if not str(target.get("cross_transfer_download_path") or "").strip():
-            target["cross_transfer_download_path"] = "/tmp"
+            target["cross_transfer_download_path"] = "/downloads"
 
         # 1.35.0：待整理目录统一成 /a/b 形式（去尾斜杠），空串表示回退。
         target["organize_staging_path"] = str(
@@ -809,6 +861,27 @@ class UIConfig:
                     target[key] = [v.strip() for v in re.split(r"[,，\n]+", val) if v.strip()]
                 elif not isinstance(val, list):
                     target[key] = []
+
+        # dev.19：STRM 目录对与黑名单——字符串按行切（目录对里含 # 与 /、
+        # 关键词里可含空格/逗号，都不能按逗号/空白切）、列表逐项 strip；
+        # 非法类型回落空列表（服务侧按“未配”走旧单根；remove_unless 要求
+        # 至少一对，空列表一律不删）。
+        for _list_key in (
+            "strm_full_sync_paths", "strm_increment_sync_paths",
+            "strm_generate_blacklist",
+        ):
+            _raw = target.get(_list_key)
+            if isinstance(_raw, str):
+                target[_list_key] = [
+                    line.strip() for line in _raw.splitlines() if line.strip()
+                ]
+            elif isinstance(_raw, (list, tuple)):
+                target[_list_key] = [
+                    str(item or "").strip()
+                    for item in _raw if str(item or "").strip()
+                ]
+            elif _raw is not None:
+                target[_list_key] = []
 
         def _clean_ext_list(raw_val, defaults):
             if isinstance(raw_val, str):

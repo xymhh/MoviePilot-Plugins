@@ -87,5 +87,10 @@ const driveBadgeText = computed(() => {
   DoctorPanel 的 div.irow 不受影响。 */
 .irow {
   width: 100%;
+  /* 3.9.15：标签贴左——<button> 的 UA 默认 text-align:center 会继承
+    进 .rl，.rl 虽 flex:1 占满剩余宽，文字却在中间居中（Howard
+    2026-12-08 截图：三行标签各居中、起止 x 对不齐）；原型是 <div>
+    默认左对齐。只补这一行，徽章/箭头仍贴右。 */
+  text-align: left;
 }
 </style>

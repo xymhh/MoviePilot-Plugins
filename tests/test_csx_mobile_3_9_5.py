@@ -325,7 +325,7 @@ class TestConfigDialogScroll(unittest.TestCase):
         # 3.9.12：3.9.5 的 ≤959px 块已删——它把 .config-section-scroll
         # 恢复成第二滚动体，与“唯一滚动体是 .stage-scroll”冲突；弹窗内
         # 滚动只靠内层 .stage-scroll（原型基规则 overflow-y:auto），
-        # 根节点定高 92dvh。
+        # 根节点定高 100dvh。
         config = _read(CONFIG_VUE)
         self.assertNotIn("@media (max-width: 959px)", config, "3.9.5 的 ≤959px 块已删")
         css = _style_text(config)
@@ -334,7 +334,7 @@ class TestConfigDialogScroll(unittest.TestCase):
         joined = "\n".join(bodies_960)
         root = _rule_body(joined, ".cloud-subscribe-config")
         self.assertIsNotNone(root, "≤960px 块应有根节点规则")
-        self.assertIn("height: 92dvh", root, "手机档根节点定高 92dvh")
+        self.assertIn("height: 100dvh", root, "手机档根节点定高 100dvh")
         scroll = _rule_body(joined, ".config-main-body > .stage-scroll")
         self.assertIsNotNone(scroll, "≤960px 块应有 .stage-scroll 规则")
         self.assertIn("overscroll-behavior: contain", scroll, "滚动体须补 overscroll-behavior:contain")
@@ -391,15 +391,15 @@ class TestConfigDialogScroll(unittest.TestCase):
     def test_dialog_heights_unchanged(self):
         config = _read(CONFIG_VUE)
         self.assertIn(
-            "height: min(800px, calc(100dvh - 56px))",
+            "height: calc(100dvh - 80px)",
             config,
-            "设置弹窗定高不动",
+            "2026-12-08 dev.6 真机：去掉 800px 上限，设置壳填满宿主弹窗，Dock 贴底",
         )
         app_page = _read(APP_PAGE)
         self.assertIn(
-            "height: calc(100dvh - 48px)",
+            "height: calc(100dvh - 80px)",
             app_page,
-            "3.8.3 移动端全屏弹窗底部 48px 是已知取舍，不当 bug 修",
+            "2026-12-08 dev.5 真机回调：弹窗根预留 80px，Dock 贴底且空隙最小",
         )
 
     def test_all_dialog_pages_share_the_same_scroll_chain(self):

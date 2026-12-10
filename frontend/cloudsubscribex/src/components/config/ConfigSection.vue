@@ -69,13 +69,10 @@ class="adv"
                   :disabled="Boolean(field.disabled?.(config))">
                 <span class="tr" />
               </label>
-              <input
+              <CronPicker
                 v-else-if="field.type === 'cron'"
                 v-model="config[field.key]"
-                type="text"
-                class="field mono"
-                :placeholder="field.placeholder"
-                :disabled="Boolean(field.disabled?.(config))">
+                :disabled="Boolean(field.disabled?.(config))" />
               <MultiSelectDialogField
                 v-else-if="(field.type === 'select' || field.type === 'multi-select') && field.multiple"
                 hide-label
@@ -90,12 +87,33 @@ class="adv"
                 class="field"
                 :disabled="Boolean(field.disabled?.(config))">
                 <option
+                  v-if="!selectItems(field).length"
+                  disabled>
+                  无可用选项，请先在网盘管理中配置驱动
+                </option>
+                <option
                   v-for="opt in selectItems(field)"
                   :key="String(opt.value)"
                   :value="opt.value">
                   {{ opt.title }}
                 </option>
               </select>
+              <textarea
+                v-else-if="field.type === 'textarea-list'"
+                :value="listLinesText(config[field.key])"
+                class="field"
+                :rows="field.rows || 2"
+                :placeholder="field.placeholder"
+                :disabled="Boolean(field.disabled?.(config))"
+                @input="config[field.key] = splitListLines($event.target.value)" />
+              <textarea
+                v-else-if="field.type === 'textarea-list'"
+                :value="listLinesText(config[field.key])"
+                class="field"
+                :rows="field.rows || 2"
+                :placeholder="field.placeholder"
+                :disabled="Boolean(field.disabled?.(config))"
+                @input="config[field.key] = splitListLines($event.target.value)" />
               <textarea
                 v-else-if="field.type === 'textarea'"
                 v-model="config[field.key]"
@@ -191,7 +209,15 @@ class="adv"
                 <span v-if="field.suffix || field.unit" class="unit">{{ field.suffix || field.unit }}</span>
               </div>
               <div v-else class="field-with-actions">
+                <textarea
+                  v-if="field.type === 'text' && (field.key?.endsWith('_re') || String(field.label || '').includes('正则'))"
+                  v-model="config[field.key]"
+                  class="field"
+                  rows="2"
+                  :placeholder="field.placeholder"
+                  :disabled="Boolean(field.disabled?.(config))" />
                 <input
+                  v-else
                   v-model="config[field.key]"
                   :type="field.type === 'password' ? 'password' : field.type === 'time' ? 'time' : 'text'"
                   :name="field.key"
@@ -401,6 +427,11 @@ class="adv"
                 </button>
               </div>
             </div>
+            <SyncPathPairsField
+              v-else-if="field.type === 'sync-path-pairs'"
+              v-model="config[field.key]"
+              :field="field"
+              :disabled="Boolean(field.disabled?.(config))" />
           </template>
         </template>
 </div>
@@ -409,7 +440,7 @@ class="adv"
   每组包进 .sgroup-card（白卡 + 组头进卡头 + 行分隔，token 见
   csx-prototype.css 3.9.12 区），组头与行本身不动；旧注释“组头在
   卡片之上”作废——组头现在卡片之内。 -->
-<section v-else class="sgroup">
+<section v-else class="sgroup" v-show="visibleFieldsFor(group).length">
 <div class="sgroup-card">
 <div
 v-if="!group.hideHeading"
@@ -429,7 +460,7 @@ tabindex="0"
 </span>
 <div class="group-heading-right">
 <span v-if="groupHasChanges(group)" class="group-modified-dot" title="本组有修改" />
-<span class="group-field-count">{{ (group.fields || []).length}} 项</span>
+<span class="group-field-count">{{ visibleFieldsFor(group).length}} 项</span>
 <button
 v-if="index === 0 && canResetCurrentSubtab"
 type="button"
@@ -447,7 +478,7 @@ size="18" />
 </div>
 
 <div v-show="isGroupExpanded(group)">
-        <template v-for="field in group.fields" :key="field.key">
+        <template v-for="field in visibleFieldsFor(group)" :key="field.key">
           <template v-if="isFieldVisible(group, field)">
             <!-- 行字段：标题左、控件右（原型 .srow；AppleSettingsRow 已按原型重做）。
               3.9.8：全部 Vuetify 输入组件（v-switch/v-select/v-text-field/
@@ -473,13 +504,10 @@ size="18" />
                   :disabled="Boolean(field.disabled?.(config))">
                 <span class="tr" />
               </label>
-              <input
+              <CronPicker
                 v-else-if="field.type === 'cron'"
                 v-model="config[field.key]"
-                type="text"
-                class="field mono"
-                :placeholder="field.placeholder"
-                :disabled="Boolean(field.disabled?.(config))">
+                :disabled="Boolean(field.disabled?.(config))" />
               <MultiSelectDialogField
                 v-else-if="(field.type === 'select' || field.type === 'multi-select') && field.multiple"
                 hide-label
@@ -494,12 +522,25 @@ size="18" />
                 class="field"
                 :disabled="Boolean(field.disabled?.(config))">
                 <option
+                  v-if="!selectItems(field).length"
+                  disabled>
+                  无可用选项，请先在网盘管理中配置驱动
+                </option>
+                <option
                   v-for="opt in selectItems(field)"
                   :key="String(opt.value)"
                   :value="opt.value">
                   {{ opt.title }}
                 </option>
               </select>
+              <textarea
+                v-else-if="field.type === 'textarea-list'"
+                :value="listLinesText(config[field.key])"
+                class="field"
+                :rows="field.rows || 2"
+                :placeholder="field.placeholder"
+                :disabled="Boolean(field.disabled?.(config))"
+                @input="config[field.key] = splitListLines($event.target.value)" />
               <textarea
                 v-else-if="field.type === 'textarea'"
                 v-model="config[field.key]"
@@ -595,7 +636,15 @@ size="18" />
                 <span v-if="field.suffix || field.unit" class="unit">{{ field.suffix || field.unit }}</span>
               </div>
               <div v-else class="field-with-actions">
+                <textarea
+                  v-if="field.type === 'text' && (field.key?.endsWith('_re') || String(field.label || '').includes('正则'))"
+                  v-model="config[field.key]"
+                  class="field"
+                  rows="2"
+                  :placeholder="field.placeholder"
+                  :disabled="Boolean(field.disabled?.(config))" />
                 <input
+                  v-else
                   v-model="config[field.key]"
                   :type="field.type === 'password' ? 'password' : field.type === 'time' ? 'time' : 'text'"
                   :name="field.key"
@@ -805,6 +854,11 @@ size="18" />
                 </button>
               </div>
             </div>
+            <SyncPathPairsField
+              v-else-if="field.type === 'sync-path-pairs'"
+              v-model="config[field.key]"
+              :field="field"
+              :disabled="Boolean(field.disabled?.(config))" />
           </template>
         </template>
 </div>
@@ -832,7 +886,9 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import AccountInfo from "./AccountInfo.vue";
 import CheckinTimeline from "./CheckinTimeline.vue";
 import RegionMediaMapField from "./RegionMediaMapField.vue";
+import SyncPathPairsField from "./SyncPathPairsField.vue";
 import MultiSelectDialogField from "./MultiSelectDialogField.vue";
+import CronPicker from "./CronPicker.vue";
 import ConfirmDialog from "../dialogs/ConfirmDialog.vue";
 import AppleSettingsRow from "../ui/AppleSettingsRow.vue";
 import AppleSegmentedControl from "../ui/AppleSegmentedControl.vue";
@@ -1090,7 +1146,7 @@ const ROW_EXCLUDED_FIELD_TYPES = new Set([
   "test-auto-subscribe", "hdhive-oauth", "cleanup-residue",
   "doctor", "diagnostic-export",
   "checkin-timeline", "region-media-map", "priority-order",
-  "online-documents",
+  "online-documents", "sync-path-pairs",
 ])
 
 function isRowField(field) {
@@ -1100,6 +1156,10 @@ function isRowField(field) {
 // 3.9.8：行可见性 = 条件显示 + 内嵌测试按钮行不重复渲染。
 function isFieldVisible(group, field) {
   return evalShowCondition(field.show, props.config) && !isFieldEmbedded(group, field)
+}
+
+function visibleFieldsFor(group) {
+  return (group?.fields || []).filter((f) => isFieldVisible(group, f))
 }
 
 // 3.9.8：宽行控件（原型 .srow.wide）——除开关/数字外全部字段走宽行，
@@ -1160,6 +1220,18 @@ function addChip(field) {
     props.config[field.key] = [...comboValues(field), draft]
   }
   chipDraft.value[field.key] = ""
+}
+
+// dev.19：textarea-list——列表值用多行文本编辑（每行一项），显示时
+// join("\n")，输入时按行 split 回数组。输入时不 trim（正在输入的空格
+// 不能吃掉），空行由后端归一化丢弃。
+function listLinesText(value) {
+  if (Array.isArray(value)) return value.map((item) => String(item ?? "")).join("\n")
+  return String(value ?? "")
+}
+
+function splitListLines(text) {
+  return String(text ?? "").split("\n")
 }
 
 const activeSubtab = ref(props.section.subtabs?.[0]?.value || "")
@@ -1528,6 +1600,9 @@ function mediaLibraryWebhookUrl(field, serverName) {
   flex: 0 0 auto;
   margin-bottom: 16px;
 }
+.subtab-seg .seg button{ display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; min-height:32px; padding:0 12px; line-height:1; }
+.subtab-seg .seg button.active{ font-weight:560; }
+.subtab-seg .seg .v-icon{ flex:none; margin:0; }
 
 /* 组头可折叠（原型 .sgroup-head 之外的既有机制：修改圆点、项数、恢复按钮）。 */
 .group-heading--collapsible {
@@ -1676,5 +1751,13 @@ function mediaLibraryWebhookUrl(field, serverName) {
 .tab-fade-enter-from,
 .tab-fade-leave-to {
   opacity: 0;
+}
+
+@media (max-width: 700px) {
+  .sgroup-head{ display:grid; grid-template-columns:16px minmax(0,1fr) auto; grid-template-areas:"icon title right" "hint hint hint"; align-items:center; column-gap:8px; row-gap:4px; }
+  .sgroup-head .gi{ grid-area:icon; }
+  .sgroup-head h3{ grid-area:title; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sgroup-head .gsub{ grid-area:hint; margin-left:0; text-align:left; white-space:normal; width:100%; }
+  .sgroup-head .group-heading-right{ grid-area:right; }
 }
 </style>

@@ -37,6 +37,14 @@
               <span class="badge blue nodot">{{ activeTaskCount }} 个任务</span>
             </div>
 
+            <!-- 3.9.15-dev.18：STRM 首条 error 告警（只读运行时快照
+              overview.runtime.strm_health，经 SSE 更新；无 error 时
+              不渲染、不占位）。 -->
+            <div v-if="strmFirstError" class="strm-error-line" role="alert" :title="strmFirstError.message || ''">
+              <span class="badge red nodot">STRM</span>
+              <span class="strm-error-msg">{{ strmFirstError.message || "" }}</span>
+            </div>
+
             <div class="metric-grid">
               <div v-for="item in overview.stats || []" :key="item.title">
                 <span>{{ item.title }}</span>
@@ -59,6 +67,10 @@
         </div>
       </div>
     </div>
+    <!-- 3.9.15-dev.17：上传进度卡（只显示无法秒传的真上传；数据走
+      /runtime + SSE 的 overview.runtime.uploads，无 uploads 时隐藏，
+      前端不新增轮询）。 -->
+    <UploadProgressCard :uploads="overview.runtime?.uploads || []" />
   </div>
 </template>
 
@@ -66,6 +78,7 @@
 import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import {connectRuntimeStream} from "../utils/runtimeStream.js";
 import CheckinDashboard from "./dashboard/CheckinDashboard.vue";
+import UploadProgressCard from "./dashboard/UploadProgressCard.vue";
 import { useCsxHostTheme } from "../composables/useCsxHostTheme.js";
 
 // 原型 P 对象描边 SVG，路径一字未改；本 widget 只用 cloud / refresh。
@@ -120,6 +133,12 @@ const activeTaskCount = computed(
     (overview.value.runtime?.tasks || []).filter((task) =>
       ["queued", "running", "stopping", "downloading", "transferring", "postprocessing"].includes(task.status),
     ).length,
+)
+// 3.9.15-dev.18：STRM 可见告警（只读运行时快照
+// overview.runtime.strm_health；首页 widget 只取第一条 error 级
+// 告警，无 error 时为 null、不渲染）。
+const strmFirstError = computed(
+  () => (overview.value.runtime?.strm_health?.alerts || []).find((alert) => alert?.level === "error") || null,
 )
 const statusColor = computed(() =>
   ["starting", "running"].includes(overview.value.runtime?.status)
@@ -354,6 +373,24 @@ onUnmounted(() => {
 .runtime-copy span {
   color: var(--text2, rgba(var(--v-theme-on-surface), 0.62));
   font-size: 0.75rem;
+}
+
+/* 3.9.15-dev.18：STRM 首条 error 告警（一行截断；无 error 时不渲染）。 */
+.strm-error-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 10px;
+}
+
+.strm-error-msg {
+  overflow: hidden;
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text2, rgba(var(--v-theme-on-surface), 0.62));
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .metric-grid {

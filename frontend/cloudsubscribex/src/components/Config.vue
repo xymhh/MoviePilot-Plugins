@@ -109,6 +109,7 @@
                   @test-proxy="testSearchProxy"
                   @test-auto-subscribe-proxy="testAutoSubscribeProxy"
                   @refresh-account="refreshAccount"
+                  @credentials-saved="markCredentialsSaved"
                   @hdhive-oauth-start="startHdhiveOAuth"
                   @hdhive-oauth-exchange="exchangeHdhiveOAuth"
                   @checkin-result="handleCheckinResult"
@@ -141,6 +142,7 @@
                   @test-proxy="testSearchProxy"
                   @test-auto-subscribe-proxy="testAutoSubscribeProxy"
                   @refresh-account="refreshAccount"
+                  @credentials-saved="markCredentialsSaved"
                   @hdhive-oauth-start="startHdhiveOAuth"
                   @hdhive-oauth-exchange="exchangeHdhiveOAuth"
                   @checkin-result="handleCheckinResult"
@@ -184,6 +186,7 @@
                   @test-proxy="testSearchProxy"
                   @test-auto-subscribe-proxy="testAutoSubscribeProxy"
                   @refresh-account="refreshAccount"
+                  @credentials-saved="markCredentialsSaved"
                   @hdhive-oauth-start="startHdhiveOAuth"
                   @hdhive-oauth-exchange="exchangeHdhiveOAuth"
                   @checkin-result="handleCheckinResult"
@@ -214,6 +217,7 @@
                   @test-proxy="testSearchProxy"
                   @test-auto-subscribe-proxy="testAutoSubscribeProxy"
                   @refresh-account="refreshAccount"
+                  @credentials-saved="markCredentialsSaved"
                   @hdhive-oauth-start="startHdhiveOAuth"
                   @hdhive-oauth-exchange="exchangeHdhiveOAuth"
                   @checkin-result="handleCheckinResult"
@@ -241,6 +245,7 @@
                   @test-proxy="testSearchProxy"
                   @test-auto-subscribe-proxy="testAutoSubscribeProxy"
                   @refresh-account="refreshAccount"
+                  @credentials-saved="markCredentialsSaved"
                   @hdhive-oauth-start="startHdhiveOAuth"
                   @hdhive-oauth-exchange="exchangeHdhiveOAuth"
                   @checkin-result="handleCheckinResult"
@@ -699,6 +704,18 @@ const isDirty = computed(() => {
 function takeSnapshot() {
   try {
     savedSnapshot.value = JSON.stringify(config)
+  } catch {}
+}
+
+// 凭证弹窗只保存自己的键：只把这些键纳入已保存快照，页面上其它
+// 未保存改动仍保持脏状态，不会被静默当成“已同步”。
+function markCredentialsSaved(keys) {
+  try {
+    const saved = JSON.parse(savedSnapshot.value)
+    for (const key of keys || []) {
+      saved[key] = JSON.parse(JSON.stringify(config[key]))
+    }
+    savedSnapshot.value = JSON.stringify(saved)
   } catch {}
 }
 /** 放弃未保存的修改，回到上次保存（或打开时）的状态。 */
@@ -2094,8 +2111,8 @@ watch(
   width: min(62rem, calc(100vw - 32px));
   max-width: min(62rem, 100%);
   min-width: 0;
-  height: min(800px, calc(100dvh - 56px));
-  max-height: min(800px, calc(100dvh - 56px));
+  height: calc(100dvh - 80px);
+  max-height: calc(100dvh - 80px);
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
@@ -2198,8 +2215,9 @@ watch(
    -webkit-overflow-scrolling:touch），外框定高，顶栏/底部 Dock 均为
    flex-shrink:0；文档本来就是 overflow:hidden 锁死的，滚动从不靠文档。
    对应到 CSX：
-   (1) 根节点仍是定高窗口（桌面 min(800px, 100dvh-56px) 不动；手机
-       ≤960px 用 92dvh——与 115STRM 的 ≤768px 92dvh 对齐，取并集）；
+   (1) 根节点仍是定高窗口（2026-12-08 dev.6 真机：桌面改为
+       100dvh-80px 填满宿主弹窗，不再用 800px 上限，否则 1000px 视口
+       底部会空 150px；手机 ≤960px 仍用 92dvh——与 115STRM 对齐）；
    (2) 唯一滚动体是现有的 .stage-scroll（原型已给 flex:1 +
        overflow-y:auto + min-height:0；这里只补 overscroll-behavior /
        -webkit-overflow-scrolling / overflow-x:hidden，不再复写高度）；
@@ -2219,8 +2237,8 @@ watch(
   .cloud-subscribe-config {
     width: 100%;
     max-width: 100%;
-    height: 92dvh;
-    max-height: 92dvh;
+    height: 100dvh;
+    max-height: 100dvh;
   }
   .config-shell {
     border-radius: 0;

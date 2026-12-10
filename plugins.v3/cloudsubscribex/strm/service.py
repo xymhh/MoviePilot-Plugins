@@ -23,14 +23,26 @@
 
 from __future__ import annotations
 
+import base64
 import logging
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from ..utils.legacy_strm import iter_strm_files, migrate_strm_content
-from ..utils.strm_export import sweep_orphan_strms
+from ..utils.strm_export import (
+    remove_unless_strms,
+    sweep_orphan_strms,
+)
+from .cleanup_queue import StrmCleanupQueue
 from .duplicates import cleanup_sibling_strms, note_strm_deleted
-from .export_tree import rebuild_incremental_tree, verify_strm_tree
+from .export_tree import rebuild_incremental_tree, unwrap_p115_client, verify_strm_tree
+from .sync_paths import (
+    format_sync_pair,
+    is_blacklisted_filename,
+    match_sync_pair,
+    parse_blacklist,
+    parse_sync_paths,
+)
 from .generator import (
     StrmGenerator as StrmGenerator,
     StrmTemplateError,
@@ -135,12 +147,77 @@ class StrmService:
             cleanup_orphans_on_full_scan: bool = False,
             sweep_nfo: bool = False,
             sweep_empty_dirs: bool = False,
+            # dev.19：115STRM 式目录对（全量/增量各一组，``本地目录#网盘目录``，
+            # None=未配置走旧单根）与生成黑名单、remove_unless 清理开关。
+            # 各键默认值见 core/config.py；阈值抄 115STRM（10 / 5）。
+            full_sync_paths: Any = None,
+            increment_sync_paths: Any = None,
+            generate_blacklist: Any = None,
+            full_remove_unless: bool = False,
+            full_remove_unless_dir: bool = False,
+            full_remove_unless_file: bool = False,
+            full_remove_unless_max_threshold: int = 10,
+            full_remove_unless_stable_threshold: int = 5,
+            increment_remove_unless: bool = False,
+            increment_remove_unless_dir: bool = False,
+            increment_remove_unless_file: bool = False,
+            increment_remove_unless_max_threshold: int = 10,
+            increment_remove_unless_stable_threshold: int = 5,
+            # dev.19：remove_unless 历史计数存储（测试注入用；未给时按需从
+            # state_store.runtime_store("strm_remove_unless") 取）。
+            remove_unless_history_store: Any = None,
+            cleanup_confirm_mode: str = "none",
     ) -> None:
         self._driver = driver
         self._driver_getter = driver_getter
         self._generator = generator
         self._local_root = str(local_root or "")
         self._cloud_root = str(cloud_root or "/")
+        # dev.19：目录对配了才生效（空列表/None 都走旧单根）；黑名单全局生效。
+        self._full_sync_pairs = (
+            parse_sync_paths(full_sync_paths) if full_sync_paths is not None else None
+        )
+        self._increment_sync_pairs = (
+            parse_sync_paths(increment_sync_paths)
+            if increment_sync_paths is not None else None
+        )
+        self._generate_blacklist = tuple(
+            parse_blacklist(generate_blacklist)
+            if generate_blacklist is not None else ()
+        )
+        self._full_remove_unless = bool(full_remove_unless)
+        self._full_remove_unless_dir = bool(full_remove_unless_dir)
+        self._full_remove_unless_file = bool(full_remove_unless_file)
+        self._increment_remove_unless = bool(increment_remove_unless)
+        self._increment_remove_unless_dir = bool(increment_remove_unless_dir)
+        self._increment_remove_unless_file = bool(increment_remove_unless_file)
+        try:
+            self._full_remove_unless_max_threshold = max(
+                0, int(full_remove_unless_max_threshold or 0)
+            )
+        except (TypeError, ValueError):
+            self._full_remove_unless_max_threshold = 10
+        try:
+            self._full_remove_unless_stable_threshold = max(
+                0, int(full_remove_unless_stable_threshold or 0)
+            )
+        except (TypeError, ValueError):
+            self._full_remove_unless_stable_threshold = 5
+        try:
+            self._increment_remove_unless_max_threshold = max(
+                0, int(increment_remove_unless_max_threshold or 0)
+            )
+        except (TypeError, ValueError):
+            self._increment_remove_unless_max_threshold = 10
+        try:
+            self._increment_remove_unless_stable_threshold = max(
+                0, int(increment_remove_unless_stable_threshold or 0)
+            )
+        except (TypeError, ValueError):
+            self._increment_remove_unless_stable_threshold = 5
+        self._remove_unless_history_store = remove_unless_history_store
+        self._cleanup_confirm_mode = str(cleanup_confirm_mode or "none").strip().lower()
+        self._cleanup_queue = self._build_cleanup_queue()
         self._video_extensions = tuple(
             str(ext or "").strip().lower()
             for ext in video_extensions
@@ -175,6 +252,48 @@ class StrmService:
 
     # -- 内部解析 --
 
+    def _build_cleanup_queue(self) -> StrmCleanupQueue:
+        store = None
+        state_store = getattr(self, "_state_store", None)
+        if state_store is not None:
+            runtime_store = getattr(state_store, "runtime_store", None)
+            if callable(runtime_store):
+                try:
+                    store = runtime_store("strm_cleanup")
+                except Exception as error:  # noqa: BLE001 - 队列不可用时退化为内存空存储
+                    logger.debug(f"STRM 清理队列存储初始化失败：{error}", exc_info=True)
+        return StrmCleanupQueue(store=store, logger_obj=logger)
+
+    def _apply_cleanup_results(self, deleted: List[Any], *, scope: str) -> None:
+        paths = [Path(path) for path in (deleted or [])]
+        if not paths:
+            return
+        if self._cleanup_confirm_mode == "none":
+            # 立即删除模式：remove_unless_strms 已删除；这里只登记屏蔽。
+            for path in paths:
+                note_strm_deleted(path, self._on_strm_deleted)
+            return
+        # 二次确认模式：remove_unless_strms 用 dry_run 只返回待删集合；
+        # 入队后由 UI/TG 确认再执行真正删除。
+        self._cleanup_queue.append_batch(
+            [str(path) for path in paths], scope=scope,
+            remove_file=self._full_remove_unless_file,
+            remove_dir=self._full_remove_unless_dir,
+            note="already-deleted-by-remove_unless",
+        )
+
+    def cleanup_pending(self, status: str = "pending") -> List[Dict[str, Any]]:
+        return self._cleanup_queue.list_batches(status)
+
+    def cleanup_execute(self, request_id: str) -> Dict[str, Any]:
+        return self._cleanup_queue.execute_batch(
+            request_id,
+            on_deleted=lambda path: note_strm_deleted(path, self._on_strm_deleted),
+        )
+
+    def cleanup_cancel(self, request_id: str) -> bool:
+        return self._cleanup_queue.cancel_batch(request_id)
+
     def _resolve_driver(self) -> Any:
         """取驱动（构造注入优先，``driver_getter`` 懒取次之）。"""
         if self._driver_getter is not None:
@@ -198,23 +317,30 @@ class StrmService:
         return driver
 
     def _client(self) -> Any:
-        """取 115 客户端（供导出目录树用；壳注入的 ``client_getter`` 优先）。"""
+        """取 115 客户端（供导出目录树用；壳注入的 ``client_getter`` 优先）。
+
+        dev.22 修复 A：``client_getter`` 给的可能是旧驱动的
+        ``P115ClientManager``（``.client`` 才是原始 client），先解包；
+        解包后为 None（manager 建时无 Cookie，原始 client 不存在）时
+        继续走驱动 / provider 回落，不直接返回 None。
+        """
         if self._client_getter is not None:
             try:
                 client = self._client_getter()
             except Exception as error:  # noqa: BLE001
                 logger.debug(f"STRM：取 115 客户端失败：{error}")
                 client = None
+            client = unwrap_p115_client(client)
             if client is not None:
                 return client
         driver = self._resolve_driver()
         if driver is not None:
-            client = getattr(driver, "client", None)
+            client = unwrap_p115_client(getattr(driver, "client", None))
             if client is not None:
                 return client
         provider = self._provider()
         if provider is not None:
-            return getattr(provider, "client", None)
+            return unwrap_p115_client(getattr(provider, "client", None))
         return None
 
     def _rate_limiter(self) -> Any:
@@ -230,6 +356,56 @@ class StrmService:
 
     def _is_enabled(self) -> bool:
         return bool(self._enabled) and self._generator is not None and bool(self._local_root)
+
+    def _active_full_pairs(self) -> Optional[List[tuple]]:
+        """生效中的全量目录对；未配/配空时返回 None（走旧单根行为）。"""
+        pairs = self._full_sync_pairs
+        if not pairs:
+            return None
+        return list(pairs)
+
+    def _active_increment_pairs(self) -> Optional[List[tuple]]:
+        """生效中的增量目录对；未配/配空时返回 None（走旧单根行为）。"""
+        pairs = self._increment_sync_pairs
+        if not pairs:
+            return None
+        return list(pairs)
+
+    def _active_union_pairs(self) -> Optional[List[tuple]]:
+        """全量+增量目录对的并集（保序去重）；两组都未配时返回 None。"""
+        merged: List[tuple] = []
+        seen = set()
+        for pairs in (self._full_sync_pairs, self._increment_sync_pairs):
+            for pair in pairs or ():
+                if pair not in seen:
+                    seen.add(pair)
+                    merged.append(pair)
+        return merged or None
+
+    def _remove_unless_store(self) -> Any:
+        """remove_unless 历史计数存储（无 state_store 时返回 None）。"""
+        if self._remove_unless_history_store is not None:
+            return self._remove_unless_history_store
+        store = self._state_store
+        if store is None:
+            return None
+        runtime_store = getattr(store, "runtime_store", None)
+        if not callable(runtime_store):
+            return None
+        try:
+            resolved = runtime_store("strm_remove_unless")
+        except Exception as error:  # noqa: BLE001 - 取不到存储按无历史走
+            logger.debug(f"STRM remove_unless 历史存储不可用：{error}")
+            return None
+        self._remove_unless_history_store = resolved
+        return resolved
+
+    @staticmethod
+    def _remove_unless_history_key(scope: str, lines: Iterable[str]) -> str:
+        """remove_unless 历史分键（115STRM 按目录对行 base64 分键，这里
+        全量按整组目录对拼一行分键，增量按单对分键——对一改历史即重置）。"""
+        raw = scope + "|" + "\n".join(sorted(str(line) for line in lines))
+        return base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii")
 
     def _find_file(self, provider: Any, cloud_dir: str, file_name: str) -> Any:
         """按路径 + 文件名定位目标文件（新驱动 dict 形态）。"""
@@ -377,6 +553,17 @@ class StrmService:
 
     # -- 单文件生成 --
 
+    def is_video_name(self, file_name: str) -> bool:
+        """文件名后缀是否在视频扩展名表里（整理完成事件的视频判定用）。
+
+        扩展名表与全量/增量扫描共用 ``video_extensions``（默认
+        ``.mkv/.mp4/.avi/.iso``，见构造器），不另起一份。
+        """
+        suffix = Path(str(file_name or "")).suffix.lower()
+        return bool(suffix) and suffix in {
+            str(ext).lower() for ext in self._video_extensions
+        }
+
     def generate_strm(
             self,
             cloud_dir: str,
@@ -398,6 +585,26 @@ class StrmService:
             return None
         if not self._local_root:
             logger.warning("已启用 STRM 直接生成，但未配置本地/挂载媒体根路径")
+            return None
+        # dev.19：115STRM 式范围——目录对配了时，只生成目录对里的内容，
+        # 目录对之外的绝不生成；文件名命中黑名单也不生成。目录对未配时
+        # 走旧单根行为（黑名单仍全局生效）。
+        pairs = self._active_union_pairs()
+        eff_local_root = self._local_root
+        eff_cloud_root = self._cloud_root
+        if pairs is not None:
+            matched = match_sync_pair(cloud_dir, pairs)
+            if matched is None:
+                logger.info(
+                    f"STRM 单文件生成跳过：{cloud_dir} 不在同步目录对里"
+                )
+                return None
+            eff_local_root, eff_cloud_root = matched
+        hit = is_blacklisted_filename(file_name, self._generate_blacklist)
+        if hit is not None:
+            logger.info(
+                f"STRM 单文件生成跳过：{file_name} 命中黑名单关键词 {hit}"
+            )
             return None
         provider = self._provider()
         if target_file is None and lookup_target:
@@ -425,8 +632,8 @@ class StrmService:
                     template_values = refreshed_values
         try:
             strm_path, content = self._generator.write(
-                local_root=self._local_root,
-                cloud_root=self._cloud_root,
+                local_root=eff_local_root,
+                cloud_root=eff_cloud_root,
                 cloud_dir=cloud_dir,
                 file_name=file_name,
                 template_values=template_values,
@@ -443,6 +650,15 @@ class StrmService:
                     note_strm_deleted(sibling, self._on_strm_deleted)
             except Exception as error:  # noqa: BLE001 - 清理失败不影响生成
                 logger.warning(f"清理同集旧 STRM 失败：{strm_path}，{error}")
+            # dev.18：单文件 STRM 写盘成功后立刻通知媒体服务器（Created），
+            # 让 Emby 马上知道新文件；best-effort，绝不能影响本次生成结论。
+            try:
+                self._refresh_and_schedule_mediainfo([strm_path], "Created")
+            except Exception as error:  # noqa: BLE001 - 通知失败不影响生成
+                logger.debug(
+                    f"STRM 生成后通知媒体服务器失败：{strm_path}，{error}",
+                    exc_info=True,
+                )
             return strm_path
         except (OSError, StrmTemplateError) as error:
             logger.error(f"生成 STRM 失败：{file_name}，原因：{error}")
@@ -458,7 +674,7 @@ class StrmService:
             cleanup_orphans: Optional[bool] = None,
             sweep_nfo: Optional[bool] = None,
             sweep_empty_dirs: Optional[bool] = None,
-    ) -> Dict[str, int]:
+    ) -> Dict[str, Any]:
         """STRM 全量重建：按目录 CID 遍历媒体库补齐（旧 ``rebuild_strm_files``）。
 
         ``time_budget_seconds > 0`` 时到点即保存断点退出（``interrupted=1``），
@@ -470,12 +686,205 @@ class StrmService:
         本轮遍历到的全部云视频（记录型生成器）；断点中断（``interrupted``）
         时期望集合不完整，跳过清扫。完成后按新增/变化路径通知媒体服务器
         并触发媒体信息提取（只对新增/变化路径，超 500 改全库刷新）。
+
+        dev.19（抄 115STRM）：配了全量目录对时，每个目录对就是一个云根+
+        本地根，逐对遍历（旧单根 ``/`` 不再兜底全网盘）；全量完成且未中断、
+        本轮无失败时，按 ``full_remove_unless*`` 做 remove_unless 清理
+        （115STRM 语义：本地 .strm − 期望集合，占比超阈值先攒 3 个数据点
+        看 CV 稳定性，见 ``utils/strm_export.remove_unless_strms``）。
+        与 115STRM 不同的一点：115STRM 按每对本地根扫本地树，CSX 全量
+        按本地总根扫、期望取各对并集——目录对之外的越界 .strm（如
+        ``/strm/个人文件/``）才能进待删集合。``cleanup_orphans`` 等旧开关
+        在目录对模式下不再生效（由新开关接管）。
+
+        dev.23：期望集合取遍历累计的（含断点里攒下的旧期望），且
+        remove_unless 只在“从头开始且未中断、全部对扫完”的轮次才跑；
+        续扫完成轮跳过（stats["remove_unless_skipped"]="resumed"，
+        并记一条明日志），中断轮同理（"interrupted"）。stats 里多
+        ``expected_count``（累计期望数）与 ``resumed``（是否续扫）。
         """
         if not self._is_enabled():
             return dict(_EMPTY_STATS)
         provider = self._provider()
         if provider is None:
             return dict(_EMPTY_STATS)
+        pairs = self._active_full_pairs()
+        if pairs is None:
+            return self._rebuild_full_single(
+                provider, overwrite, time_budget_seconds, state_store,
+                cleanup_orphans, sweep_nfo, sweep_empty_dirs,
+            )
+        stats: Dict[str, Any] = dict(_EMPTY_STATS)
+        stats.update({"blacklisted": 0, "removed_unless": 0, "remove_unless_deferred": 0})
+        expected_all: List[str] = []
+        written_all: List[Path] = []
+        interrupted = False
+        resumed = False
+        completed_pairs = []
+        for local_root, cloud_root in pairs:
+            recorder = _RecordingGenerator(self._generator)
+            pair_stats = rebuild_full_tree(
+                provider=provider,
+                generator=recorder,
+                local_root=local_root,
+                cloud_root=cloud_root,
+                video_extensions=self._video_extensions,
+                reference_values=self._reference_values,
+                overwrite=overwrite,
+                interval_seconds=self._full_scan_interval_seconds,
+                time_budget_seconds=time_budget_seconds,
+                state_store=state_store if state_store is not None else self._state_store,
+                generate_blacklist=self._generate_blacklist,
+                progress=lambda pair_stats, _pair=(local_root, cloud_root): logger.info(
+                    f"STRM 全量校准进度 [{_pair[0]} <- {_pair[1]}]："
+                    f"目录 {pair_stats['directories']}，"
+                    f"文件 {pair_stats['files']}，新增 {pair_stats['created']}，"
+                    f"更新 {pair_stats['updated']}"
+                ),
+            )
+            for key, value in pair_stats.items():
+                if key == "interrupted":
+                    if value:
+                        interrupted = True
+                        stats["interrupted"] = 1
+                elif key == "pending_directories":
+                    stats["pending_directories"] = (
+                        stats.get("pending_directories", 0) + int(value or 0)
+                    )
+                elif key == "expected_paths":
+                    continue
+                elif isinstance(value, int):
+                    stats[key] = stats.get(key, 0) + value
+            if pair_stats.get("resumed"):
+                resumed = True
+            # dev.23：期望取遍历累计的（含断点里攒下的旧期望），不是
+            # 只取本轮记录器的——续扫轮本轮只扫了后半段，拿本轮期望
+            # 去比全量本地就是 17:12 的删法（448 比 12945）。
+            pair_expected = pair_stats.get("expected_paths")
+            if isinstance(pair_expected, list) and pair_expected:
+                expected_all.extend(str(item) for item in pair_expected)
+            else:
+                expected_all.extend(
+                    str(path.resolve()) for path in recorder.expected_paths
+                )
+            written_all.extend(recorder.written_paths)
+            completed_pairs.append((local_root, cloud_root))
+            logger.info(
+                f"STRM 全量校准完成一对 [{local_root} <- {cloud_root}]："
+                f"目录 {pair_stats.get('directories')}，"
+                f"视频 {pair_stats.get('files')}，"
+                f"新增 {pair_stats.get('created')}，"
+                f"更新 {pair_stats.get('updated')}，"
+                f"黑名单 {pair_stats.get('blacklisted', 0)}，"
+                f"续扫 {bool(pair_stats.get('resumed'))}，"
+                f"累计期望 {len(pair_expected) if isinstance(pair_expected, list) else len(recorder.expected_paths)}"
+            )
+        stats["expected_count"] = len(set(expected_all))
+        stats["resumed"] = 1 if resumed else 0
+        # 旧 strm 清理改为“按目录对独立判定”：只清理本轮完整扫完的目录对，
+        # 不用整轮 resumed/interrupted 一刀切跳过；未扫完的对留给下一轮。
+        # 这样单个目录对异常/续扫不会让其它已完成目录对的旧指针永久残留。
+        skip_reason = ""
+        if interrupted and not completed_pairs:
+            skip_reason = "interrupted"
+        elif resumed and not completed_pairs:
+            skip_reason = "resumed"
+        if self._full_remove_unless and completed_pairs:
+            expected_resolved = {str(item) for item in expected_all}
+            for local_root, cloud_root in completed_pairs:
+                pair_local = str(Path(str(local_root)).resolve())
+                if not Path(pair_local).is_dir():
+                    continue
+                prefix = pair_local.rstrip("/") + "/"
+                expected_local = [
+                    item for item in expected_resolved
+                    if item == pair_local or item.startswith(prefix)
+                ]
+                outcome = remove_unless_strms(
+                    pair_local,
+                    expected_local,
+                    history_store=self._remove_unless_store(),
+                    history_key=self._remove_unless_history_key(
+                        "full", [format_sync_pair(local_root, cloud_root)],
+                    ),
+                    scope="full",
+                    max_threshold=self._full_remove_unless_max_threshold,
+                    stable_threshold=self._full_remove_unless_stable_threshold,
+                    delete_related_files=self._full_remove_unless_file,
+                    delete_empty_dirs=self._full_remove_unless_dir,
+                    has_failures=bool(stats.get("errors")) or interrupted or resumed,
+                    dry_run=self._cleanup_confirm_mode != "none",
+                )
+                stats["removed_unless"] = (
+                    stats.get("removed_unless", 0)
+                    + len(outcome.get("deleted") or [])
+                )
+                if outcome.get("deferred"):
+                    stats["remove_unless_deferred"] = 1
+                self._apply_cleanup_results(outcome.get("deleted") or [], scope="full")
+        if (
+            self._full_remove_unless
+            and not skip_reason
+            and not interrupted
+            and not resumed
+        ):
+            # 保留旧语义：干净的全量轮仍清一次“所有目录对之外的越界 .strm”
+            # （如 /strm/个人文件/、错镜像目录）。按对清理只清各对自家的
+            # 根目录，不能覆盖这类越界文件。
+            outcome = remove_unless_strms(
+                self._local_root,
+                expected_all,
+                history_store=self._remove_unless_store(),
+                history_key=self._remove_unless_history_key(
+                    "full-global",
+                    [format_sync_pair(local, cloud) for local, cloud in pairs],
+                ),
+                scope="full-global",
+                max_threshold=self._full_remove_unless_max_threshold,
+                stable_threshold=self._full_remove_unless_stable_threshold,
+                delete_related_files=self._full_remove_unless_file,
+                delete_empty_dirs=self._full_remove_unless_dir,
+                has_failures=bool(stats.get("errors")),
+                dry_run=self._cleanup_confirm_mode != "none",
+            )
+            stats["removed_unless"] = (
+                stats.get("removed_unless", 0)
+                + len(outcome.get("deleted") or [])
+            )
+            if outcome.get("deferred"):
+                stats["remove_unless_deferred"] = 1
+            self._apply_cleanup_results(outcome.get("deleted") or [], scope="full")
+        elif self._full_remove_unless and skip_reason:
+            # dev.23：本轮不跑 remove_unless 的原因记一条明日志，
+            # 下次复盘不用猜（17:12 就是缺这条）。
+            stats["remove_unless_skipped"] = skip_reason
+            if skip_reason == "resumed":
+                logger.warning(
+                    "STRM 全量校准：本轮为断点续扫（resumed），期望集合"
+                    f"只覆盖本轮续到的部分（累计 {stats['expected_count']} 个），"
+                    "跳过 remove_unless 清理；下次从头全量完成后再清理"
+                )
+            else:
+                logger.warning(
+                    "STRM 全量校准：本轮未完成（interrupted），期望集合"
+                    f"不完整（累计 {stats['expected_count']} 个），"
+                    "跳过 remove_unless 清理"
+                )
+        if written_all:
+            self._refresh_and_schedule_mediainfo(written_all, "Created")
+        return stats
+
+    def _rebuild_full_single(
+            self,
+            provider: Any,
+            overwrite: bool,
+            time_budget_seconds: float,
+            state_store: Any,
+            cleanup_orphans: Optional[bool],
+            sweep_nfo: Optional[bool],
+            sweep_empty_dirs: Optional[bool],
+    ) -> Dict[str, Any]:
+        """旧单根全量（dev.18 行为原样保留：目录对未配时走这里）。"""
         recorder = _RecordingGenerator(self._generator)
         stats = rebuild_full_tree(
             provider=provider,
@@ -488,6 +897,8 @@ class StrmService:
             interval_seconds=self._full_scan_interval_seconds,
             time_budget_seconds=time_budget_seconds,
             state_store=state_store if state_store is not None else self._state_store,
+            # dev.19：黑名单全局生效，旧单根下也拦新生成。
+            generate_blacklist=self._generate_blacklist,
             progress=lambda stats: logger.info(
                 f"STRM 全量校准进度：目录 {stats['directories']}，"
                 f"文件 {stats['files']}，新增 {stats['created']}，"
@@ -503,13 +914,20 @@ class StrmService:
             self._sweep_empty_dirs
             if sweep_empty_dirs is None else bool(sweep_empty_dirs)
         )
-        if do_cleanup and not stats.get("interrupted"):
+        # dev.23：续扫轮的期望只有本批（断点里攒下的旧期望在
+        # stats["expected_paths"] 里），清扫必须用累计期望、且只有
+        # 从头开始且未中断的轮次才跑——与目录对模式的 remove_unless
+        # 门禁同款（17:12 机制）。
+        if do_cleanup and not stats.get("interrupted") and not stats.get("resumed"):
             try:
+                accumulated = stats.get("expected_paths")
                 swept = sweep_orphan_strms(
                     self._generator,
                     self._local_root,
                     self._cloud_root,
-                    [str(path.resolve()) for path in recorder.expected_paths],
+                    [str(item) for item in accumulated]
+                    if isinstance(accumulated, list) and accumulated
+                    else [str(path.resolve()) for path in recorder.expected_paths],
                     delete_nfo=do_sweep_nfo,
                     delete_empty_dirs=do_sweep_empty,
                 )
@@ -520,6 +938,11 @@ class StrmService:
                 stats["orphans"] = len(swept)
                 for path in swept:
                     note_strm_deleted(path, self._on_strm_deleted)
+        elif do_cleanup and stats.get("resumed"):
+            logger.warning(
+                "STRM 全量校准：本轮为断点续扫（resumed），期望集合"
+                "只覆盖本轮续到的部分，跳过全量后孤儿清扫"
+            )
         if recorder.written_paths:
             self._refresh_and_schedule_mediainfo(recorder.written_paths, "Created")
         return stats
@@ -535,12 +958,88 @@ class StrmService:
         #46 strm：完成后按新增/变化路径通知媒体服务器并触发媒体信息提取
         （只对新增/变化路径，超 500 改全库刷新）。孤儿清扫仍在增量内部
         （默认口径，不动）。
+
+        dev.19（抄 115STRM）：配了增量目录对时逐对增量（导出树、降级遍历
+        都以每对的云根/本地根为准）；内部孤儿清扫关掉，改由每对跑完后按
+        ``increment_remove_unless*`` 做 remove_unless 清理（与 115STRM
+        增量同款：按对分键、阈值+CV，见 ``utils/strm_export``）。未配时
+        走旧单根。
         """
         if not self._is_enabled():
             return dict(_EMPTY_INCREMENT_STATS)
         provider = self._provider()
         if provider is None:
             return dict(_EMPTY_INCREMENT_STATS)
+        pairs = self._active_increment_pairs()
+        if pairs is None:
+            return self._rebuild_incremental_single(provider, timeout_seconds)
+        stats: Dict[str, int] = dict(_EMPTY_INCREMENT_STATS)
+        stats.update({"blacklisted": 0, "removed_unless": 0, "remove_unless_deferred": 0})
+        written_all: List[Path] = []
+        for local_root, cloud_root in pairs:
+            recorder = _RecordingGenerator(self._generator)
+            pair_stats = rebuild_incremental_tree(
+                provider=provider,
+                generator=recorder,
+                local_root=local_root,
+                cloud_root=cloud_root,
+                video_extensions=self._video_extensions,
+                reference_values=self._reference_values,
+                timeout_seconds=timeout_seconds,
+                exporter=self._exporter,
+                client=self._client(),
+                rate_limiter=self._rate_limiter(),
+                client_getter=self._client_getter,
+                progress=lambda pair_stats, _pair=(local_root, cloud_root): logger.info(
+                    f"STRM 增量进度 [{_pair[0]} <- {_pair[1]}]："
+                    f"新增 {pair_stats['created']}，"
+                    f"已检查 {pair_stats['files']} 个视频"
+                ),
+                on_strm_deleted=(
+                    (lambda path: note_strm_deleted(path, self._on_strm_deleted))
+                    if self._on_strm_deleted is not None else None
+                ),
+                generate_blacklist=self._generate_blacklist,
+                # 目录对模式下内部清扫关掉，改由下面的 remove_unless 统一清理。
+                cleanup_orphans=False,
+            )
+            for key, value in pair_stats.items():
+                if key == "fallback_to_scan":
+                    if value:
+                        stats["fallback_to_scan"] = 1
+                elif isinstance(value, int):
+                    stats[key] = stats.get(key, 0) + value
+            written_all.extend(recorder.written_paths)
+            if self._increment_remove_unless:
+                outcome = remove_unless_strms(
+                    local_root,
+                    [str(path.resolve()) for path in recorder.expected_paths],
+                    history_store=self._remove_unless_store(),
+                    history_key=self._remove_unless_history_key(
+                        "increment", [format_sync_pair(local_root, cloud_root)],
+                    ),
+                    scope="increment",
+                    max_threshold=self._increment_remove_unless_max_threshold,
+                    stable_threshold=self._increment_remove_unless_stable_threshold,
+                    delete_related_files=self._increment_remove_unless_file,
+                    delete_empty_dirs=self._increment_remove_unless_dir,
+                    has_failures=bool(pair_stats.get("errors")),
+                    dry_run=self._cleanup_confirm_mode != "none",
+                )
+                stats["removed_unless"] = (
+                    stats.get("removed_unless", 0) + len(outcome.get("deleted") or [])
+                )
+                if outcome.get("deferred"):
+                    stats["remove_unless_deferred"] = 1
+                self._apply_cleanup_results(outcome.get("deleted") or [], scope="full")
+        if written_all:
+            self._refresh_and_schedule_mediainfo(written_all, "Created")
+        return stats
+
+    def _rebuild_incremental_single(
+            self, provider: Any, timeout_seconds: float,
+    ) -> Dict[str, int]:
+        """旧单根增量（dev.18 行为原样保留：目录对未配时走这里）。"""
         recorder = _RecordingGenerator(self._generator)
         stats = rebuild_incremental_tree(
             provider=provider,
@@ -562,6 +1061,8 @@ class StrmService:
                 (lambda path: note_strm_deleted(path, self._on_strm_deleted))
                 if self._on_strm_deleted is not None else None
             ),
+            # dev.19：黑名单全局生效，旧单根下也拦新生成。
+            generate_blacklist=self._generate_blacklist,
         )
         if recorder.written_paths:
             self._refresh_and_schedule_mediainfo(recorder.written_paths, "Created")
@@ -588,18 +1089,45 @@ class StrmService:
                 "checked": 0, "files": 0, "missing": 0, "orphans": 0,
                 "invalid": 0, "guard_blocked": 0, "errors": 1,
             }
-        return verify_strm_tree(
-            provider=provider,
-            generator=self._generator,
-            local_root=self._local_root,
-            cloud_root=self._cloud_root,
-            video_extensions=self._video_extensions,
-            exporter=self._exporter,
-            client=self._client(),
-            rate_limiter=self._rate_limiter(),
-            client_getter=self._client_getter,
-            timeout_seconds=timeout_seconds,
-        )
+        pairs = self._active_union_pairs()
+        if pairs is None:
+            return verify_strm_tree(
+                provider=provider,
+                generator=self._generator,
+                local_root=self._local_root,
+                cloud_root=self._cloud_root,
+                video_extensions=self._video_extensions,
+                exporter=self._exporter,
+                client=self._client(),
+                rate_limiter=self._rate_limiter(),
+                client_getter=self._client_getter,
+                timeout_seconds=timeout_seconds,
+            )
+        # dev.19：配了目录对时逐对校验后汇总（只读，不写盘、不删文件）。
+        total: Dict[str, int] = {
+            "checked": 0, "files": 0, "missing": 0, "orphans": 0,
+            "invalid": 0, "guard_blocked": 0, "errors": 0,
+        }
+        for local_root, cloud_root in pairs:
+            pair_stats = verify_strm_tree(
+                provider=provider,
+                generator=self._generator,
+                local_root=local_root,
+                cloud_root=cloud_root,
+                video_extensions=self._video_extensions,
+                exporter=self._exporter,
+                client=self._client(),
+                rate_limiter=self._rate_limiter(),
+                client_getter=self._client_getter,
+                timeout_seconds=timeout_seconds,
+            )
+            for key, value in pair_stats.items():
+                if key == "guard_blocked":
+                    if value:
+                        total["guard_blocked"] = 1
+                elif isinstance(value, int):
+                    total[key] = total.get(key, 0) + value
+        return total
 
     # -- 分享 / 迁移 --
 

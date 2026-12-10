@@ -1,6 +1,6 @@
 """CSX 插件配置（P4：配置收敛）。
 
-一个 Settings dataclass 收拢全部插件配置键（309 个），启动时在
+一个 Settings dataclass 收拢全部插件配置键（316 个），启动时在
 _apply_plugin_config 里解析一次（PluginSettings.from_config），向下传对象；
 application 层禁止用字符串键访问配置。
 
@@ -13,7 +13,7 @@ PluginSettings() 时的兜底：参数表键与模板键直接引用表/模板�
 
 以下 3 处声明默认值与旧调用点兜底不一致，以声明默认值为准：
 - notify：声明 True，旧调用点兜底 False
-- cross_transfer_download_path：声明 '/tmp'，旧调用点兜底 ''
+- cross_transfer_download_path：声明 '/downloads'，旧调用点兜底 ''
 - search_source_order：声明 ['pansou']，旧调用点兜底 []
 （宿主存量配置里这三键早已有值，兜底本就走不到；只影响全新安装缺键的边缘情形。）
 
@@ -223,7 +223,7 @@ class PluginSettings:
     cross_transfer_backpressure_threshold: int = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_backpressure_threshold"]["default"]
     cross_transfer_daily_upload_limit_gb: int = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_daily_upload_limit_gb"]["default"]
     cross_transfer_direct_stream: bool = True
-    cross_transfer_download_path: str = '/tmp'
+    cross_transfer_download_path: str = '/downloads'
     cross_transfer_download_threads: int = 16
     cross_transfer_enabled: bool = False
     cross_transfer_max_concurrent: int = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_max_concurrent"]["default"]
@@ -239,6 +239,13 @@ class PluginSettings:
     cross_transfer_upload_proxy_password: str = ''
     cross_transfer_upload_proxy_username: str = ''
     download_non115_to_local: bool = True
+    gopeed_connections: int = 0
+    gopeed_download_path: str = '/app/Downloads'
+    gopeed_enabled: bool = False
+    gopeed_max_concurrent_tasks: int = 5
+    gopeed_residue_cleanup: bool = True
+    gopeed_token: str = field(default='', repr=False)
+    gopeed_url: str = 'http://gopeed:9999'
     share_direct_to_staging: bool = True
     subscription_concurrency: int = CONCURRENCY_AND_COOLDOWN_PARAMS["subscription_concurrency"]["default"]
     transfer_risk_cooldown: int = CONCURRENCY_AND_COOLDOWN_PARAMS["transfer_risk_cooldown"]["default"]
@@ -300,10 +307,24 @@ class PluginSettings:
     strm_full_scan_cleanup_orphans: bool = False
     strm_full_scan_enabled: bool = False
     strm_full_scan_overwrite: bool = False
+    strm_full_sync_paths: List[Any] = field(default_factory=lambda: ['/strm/115网盘/电影#/Alist/影视/moviepilot/媒体库/电影', '/strm/115网盘/剧集#/Alist/影视/moviepilot/媒体库/剧集'])
+    strm_full_sync_remove_unless_dir: bool = True
+    strm_full_sync_remove_unless_file: bool = False
+    strm_full_sync_remove_unless_max_threshold: int = 10
+    strm_full_sync_remove_unless_stable_threshold: int = 5
+    strm_full_sync_remove_unless_strm: bool = True
+    strm_full_sync_cleanup_confirm_mode: str = 'none'
+    strm_generate_blacklist: List[Any] = field(default_factory=lambda: [])
     strm_generate_enabled: bool = True
     strm_increment_budget: int = 180
     strm_increment_enabled: bool = True
     strm_increment_minutes: int = 10
+    strm_increment_sync_paths: List[Any] = field(default_factory=lambda: ['/strm/115网盘/电影#/Alist/影视/moviepilot/媒体库/电影', '/strm/115网盘/剧集#/Alist/影视/moviepilot/媒体库/剧集'])
+    strm_increment_sync_remove_unless_dir: bool = False
+    strm_increment_sync_remove_unless_file: bool = False
+    strm_increment_sync_remove_unless_max_threshold: int = 10
+    strm_increment_sync_remove_unless_stable_threshold: int = 5
+    strm_increment_sync_remove_unless_strm: bool = False
     strm_url_template: str = '{base_url}/api/v1/plugin/CloudSubscribeX/redirect?pickcode={pickcode}&file_name={file_name}'
 
     # --- TG 频道 ---
@@ -333,7 +354,7 @@ class PluginSettings:
     media_server_ignore_paths: str = ''
     media_server_path_mappings: str = ''
     media_server_refresh_delay: int = 0
-    media_server_refresh_enabled: bool = False
+    media_server_refresh_enabled: bool = True
     media_servers: List[Any] = field(default_factory=lambda: [])
 
     # --- 通知 ---

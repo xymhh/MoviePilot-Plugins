@@ -71,12 +71,6 @@ class P115ClientManager(P115AuthMixin):
     def __getattr__(self, name):
         return resolve_component(self, _COMPONENT_TYPES, name, "_client_components")
 
-    @classmethod
-
-    @classmethod
-
-    @classmethod
-
     def __init__(
             self,
             cookies: str,
@@ -263,15 +257,6 @@ class P115ClientManager(P115AuthMixin):
         if app:
             kwargs["app"] = "ios"
         return kwargs
-
-    @staticmethod
-
-    @staticmethod
-
-
-    @staticmethod
-
-
 
     def get_cache_stats(self) -> Dict[str, Any]:
         """返回各类115缓存的实时占用，不触发远端请求。"""

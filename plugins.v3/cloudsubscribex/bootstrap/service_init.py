@@ -9,6 +9,24 @@ from app.log import logger
 
 
 class ServiceInitMixin:
+    def _ensure_driver_definitions(self) -> None:
+        """确保 7 家 definition 已显式注册到 domain 注册表（幂等）。
+
+        注册动作在模块 import 时完成；放在函数体里避免顶层重依赖炸桩
+        环境。返回前断言非空，绝不静默继续。
+        """
+        from ..domain.driver_registry import DriverRegistry
+
+        from ..drive.alipan.definition import AliPanDriverDefinition  # noqa: F401
+        from ..drive.guangya.definition import GuangyaDriverDefinition  # noqa: F401
+        from ..drive.p115.definition import P115DriverDefinition  # noqa: F401
+        from ..drive.p123.definition import P123DriverDefinition  # noqa: F401
+        from ..drive.quark.definition import QuarkDriverDefinition  # noqa: F401
+        from ..drive.tianyi.definition import TianyiDriverDefinition  # noqa: F401
+        from ..drive.yun139.definition import Yun139DriverDefinition  # noqa: F401
+
+        DriverRegistry.ensure_registered()
+
     def _init_driver_p115(self) -> None:
             """建新 115 驱动（重构阶段 A，driver-p115）并挂到插件上。
 
@@ -20,20 +38,7 @@ class ServiceInitMixin:
             client/upload_service（见 _sync_p115_storage_client）。
             每次应用配置（初始化与保存后）都会重建，保证配置变更生效。
             """
-            # P5-4：显式 import 7 家 definition 模块触发 DriverRegistry 注册
-            # （drive/__init__.py 已做同样注册；此处是双保险：插件启动即完成
-            # 注册，之后任何只读 domain 注册表的调用方都不依赖 drive 包是否
-            # 已被 import 过）。放函数体而非模块顶层：定义链拉起重依赖
-            # （app.utils.string 等），顶层 import 会炸掉只 import 插件壳的
-            # 桩环境（如 test_config_whitelist_1_12_20）；此处执行时已是
-            # 真实 MP 环境，且一般已是 sys.modules 缓存命中。
-            from ..drive.alipan.definition import AliPanDriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.guangya.definition import GuangyaDriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.p115.definition import P115DriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.p123.definition import P123DriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.quark.definition import QuarkDriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.tianyi.definition import TianyiDriverDefinition  # noqa: F401 - 显式注册用导入
-            from ..drive.yun139.definition import Yun139DriverDefinition  # noqa: F401 - 显式注册用导入
+            self._ensure_driver_definitions()
             cookies = str(
                 self.__dict__.get("_cookies") or self.__dict__.get("cookies") or ""
             ).strip()
@@ -131,6 +136,22 @@ class ServiceInitMixin:
             self._bind_upload_service_driver()
             self._sync_p115_storage_client()
 
+    def _notify_gopeed_kill_switch(self, message: str) -> None:
+        """Gopeed 跳闸通知（GopeedDownloadService 的 on_kill_switch 回调口）。
+
+        只记日志 Howard 看不到：跳闸说明 Gopeed 连续不可用，须发一条
+        MP 通知让他知道下载停了。通知失败只记日志，不影响下载主流程
+        （服务侧调回调时已有 try/except 兜底）。
+        """
+        try:
+            self.post_message(
+                mtype=self._notification_type,
+                title="【网盘订阅助手】Gopeed 下载跳闸",
+                text=str(message or "Gopeed 连续不可用已跳闸"),
+            )
+        except Exception as error:  # noqa: BLE001 - 通知失败只记日志
+            logger.debug(f"Gopeed 跳闸通知失败：{error}", exc_info=True)
+
     def _init_transfer_service(self) -> None:
             from ..core.cloud import CloudDriveCapability
             """建跨盘转移服务（重构阶段 B，transfer.TransferService）并挂到插件上。
@@ -168,6 +189,68 @@ class ServiceInitMixin:
                             )
                     except Exception as error:  # noqa: BLE001 - 夸克未就绪时跳过
                         logger.debug(f"夸克下载器未就绪：{error}")
+                # Gopeed 下载引擎（第 3 步，opt-in）：开关开且地址/令牌
+                # 都填了时，夸克下载器改挂 Gopeed 服务（多分享拆包选集 +
+                # 单文件任务）；否则继续用内置夸克下载器。Gopeed 未就绪
+                # 时只记日志，不阻塞插件主流程、不改 TransferService 构造。
+                if bool(getattr(self, "_gopeed_enabled", False)):
+                    # 显式 opt-in 后禁止静默回落内置下载器：配置缺失或
+                    # 初始化失败都必须 fail fast，否则速度与选集验证失真。
+                    from ..downloader.gopeed.client import GopeedClient
+                    from ..downloader.gopeed.service import (
+                        GopeedDownloadService,
+                        resolve_gopeed_download_dir,
+                    )
+
+                    gopeed_url = str(
+                        getattr(self, "_gopeed_url", "") or ""
+                    ).strip()
+                    gopeed_token = str(
+                        getattr(self, "_gopeed_token", "") or ""
+                    ).strip()
+                    if not gopeed_url or not gopeed_token:
+                        raise RuntimeError(
+                            "Gopeed 已启用但地址或令牌未配置，拒绝回落内置下载器"
+                        )
+                    gopeed_client = GopeedClient(
+                        gopeed_url, gopeed_token,
+                    )
+                    downloaders["quark"] = GopeedDownloadService(
+                        client=gopeed_client,
+                        download_dir=(
+                            str(
+                                getattr(
+                                    self,
+                                    "_cross_transfer_download_path",
+                                    "",
+                                )
+                                or ""
+                            ).strip()
+                            or "/downloads"
+                        ),
+                        gopeed_download_dir=resolve_gopeed_download_dir(
+                            getattr(self, "_gopeed_download_path", ""),
+                            gopeed_client,
+                        ),
+                        connections=int(
+                            getattr(self, "_gopeed_connections", 0) or 0
+                        ),
+                        max_concurrent_tasks=int(
+                            getattr(
+                                self,
+                                "_gopeed_max_concurrent_tasks",
+                                5,
+                            )
+                            or 5
+                        ),
+                        residue_cleanup=bool(
+                            getattr(self, "_gopeed_residue_cleanup", True)
+                        ),
+                        on_kill_switch=self._notify_gopeed_kill_switch,
+                    )
+                    logger.info(
+                        "夸克下载器已切换到 Gopeed（gopeed_enabled 开）"
+                    )
                 self._transfer_service = TransferService(
                     driver_getter=lambda: getattr(self, "_driver_p115", None),
                     downloaders=downloaders,
@@ -191,14 +274,15 @@ class ServiceInitMixin:
                     share_transfer_115_getter=self._get_115_share_transfer,
                     # 上传背压（Q4，3.2.0）：阈值现读配置
                     # cross_transfer_backpressure_threshold（默认 2，门内钳制
-                    # 0–10）；开关现读 organize_after_upload，关时门恒关闭。
+                    # 0–10）；门随“转存后整理”启用，不再绑 CSX/MP 归属开关：
+                    # 只要整理链会接手，就必须给本地下载背压，避免盘满。
                     backpressure_threshold_getter=(
                         lambda: getattr(
                             self, "_cross_transfer_backpressure_threshold", 2
                         )
                     ),
                     backpressure_organize_enabled_getter=(
-                        lambda: bool(getattr(self, "_organize_after_upload", False))
+                        lambda: bool(getattr(self, "_organize_after_transfer", True))
                     ),
                 )
                 logger.info("跨盘转移服务已就绪（transfer.TransferService）")
@@ -275,6 +359,68 @@ class ServiceInitMixin:
                     sweep_empty_dirs=bool(
                         getattr(self, "_strm_full_scan_cleanup_delete_empty_dirs", False)
                     ),
+                    # dev.19：115STRM 式目录对（全量/增量各一组）与黑名单、
+                    # remove_unless 清理（配置键 strm_full_sync_* /
+                    # strm_increment_sync_* / strm_generate_blacklist，
+                    # 默认值见 core/config.py；未配时 StrmService 走旧单根）。
+                    full_sync_paths=getattr(self, "_strm_full_sync_paths", None),
+                    increment_sync_paths=getattr(
+                        self, "_strm_increment_sync_paths", None
+                    ),
+                    generate_blacklist=getattr(
+                        self, "_strm_generate_blacklist", None
+                    ),
+                    full_remove_unless=bool(
+                        getattr(self, "_strm_full_sync_remove_unless_strm", False)
+                    ),
+                    full_remove_unless_dir=bool(
+                        getattr(self, "_strm_full_sync_remove_unless_dir", False)
+                    ),
+                    full_remove_unless_file=bool(
+                        getattr(self, "_strm_full_sync_remove_unless_file", False)
+                    ),
+                    full_remove_unless_max_threshold=int(
+                        getattr(
+                            self, "_strm_full_sync_remove_unless_max_threshold", 10
+                        ) or 0
+                    ),
+                    full_remove_unless_stable_threshold=int(
+                        getattr(
+                            self, "_strm_full_sync_remove_unless_stable_threshold", 5
+                        ) or 0
+                    ),
+                    increment_remove_unless=bool(
+                        getattr(self, "_strm_increment_sync_remove_unless_strm", False)
+                    ),
+                    increment_remove_unless_dir=bool(
+                        getattr(
+                            self, "_strm_increment_sync_remove_unless_dir", False
+                        )
+                    ),
+                    increment_remove_unless_file=bool(
+                        getattr(
+                            self, "_strm_increment_sync_remove_unless_file", False
+                        )
+                    ),
+                    increment_remove_unless_max_threshold=int(
+                        getattr(
+                            self,
+                            "_strm_increment_sync_remove_unless_max_threshold", 10,
+                        ) or 0
+                    ),
+                    increment_remove_unless_stable_threshold=int(
+                        getattr(
+                            self,
+                            "_strm_increment_sync_remove_unless_stable_threshold", 5,
+                        ) or 0
+                    ),
+                    cleanup_confirm_mode=str(
+                        getattr(
+                            self,
+                            "_strm_full_sync_cleanup_confirm_mode",
+                            "none",
+                        ) or "none"
+                    ).strip().lower(),
                 )
                 # #46 strm：STRM 服务重建后，失效清理器按新配置重建（删缓存）。
                 self.__dict__.pop("_share_strm_cleaner", None)

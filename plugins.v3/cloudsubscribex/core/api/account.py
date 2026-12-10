@@ -185,17 +185,42 @@ class AccountApi(OwnerDelegator):
         if not self._cloud_drive_registry:
             return {"connected": False, "error": "网盘服务尚未初始化"}
         try:
-            provider = self._cloud_drive_registry.get(provider_key)
+            provider = None
+            try:
+                provider = self._cloud_drive_registry.get(provider_key)
+            except KeyError:
+                # 2026-12-08 dev.8：驱动就绪但提供方未登记时，先按注册表
+                # 补建一次（不硬编码 115），再查；仍查不到才判失败。
+                manager = getattr(self, "_drive_manager", None)
+                register = getattr(manager, "register_provider", None)
+                if callable(register) and register(provider_key):
+                    provider = self._cloud_drive_registry.get(provider_key)
+                else:
+                    raise
             if not provider.supports(CloudDriveCapability.ACCOUNT):
                 return {"connected": False, "error": "当前网盘不支持账户信息"}
             service = provider.require(CloudDriveCapability.ACCOUNT)
             getter = service.get_account_info
             parameters = inspect.signature(getter).parameters
             if force and "cache_ttl" in parameters:
-                return getter(cache_ttl=0)
-            return getter()
+                account = getter(cache_ttl=0)
+            else:
+                account = getter()
+            # 2026-12-08：凭证保存/手动刷新后必须能在日志里看到验证结果，
+            # 不再只有失败时的 debug。成功记用户名，失败记原因。
+            if isinstance(account, dict) and account.get("connected"):
+                user = (account.get("user") or {}).get("name") or "未知用户"
+                logger.info(f"{provider_key} 账户验证成功：{user}")
+            else:
+                reason = (
+                    account.get("error") if isinstance(account, dict) else ""
+                ) or "未连接"
+                logger.warning(f"{provider_key} 账户验证失败：{reason}")
+            return account
         except Exception as error:
-            logger.debug(f"读取{provider_key}网盘账户信息失败：{error}")
+            # 与成功/失败日志同口径：验证失败一眼可见，不再只有
+            # “读取…失败”这一句（2026-12-08 dev.8）。
+            logger.warning(f"{provider_key} 账户验证失败：{error}")
             return {
                 "connected": False,
                 "error": "网盘账户信息读取失败，请检查凭据或稍后重试",

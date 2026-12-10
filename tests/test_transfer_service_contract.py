@@ -79,6 +79,30 @@ class _Driver:
         self.provider = _Provider()
 
 
+class _NoTargetProvider:
+    """转存目录里找不到目标的 provider（不走复用，走下载分支）。"""
+
+    def find_file(self, _path, _name):
+        return None
+
+
+class _FakeDownloader:
+    """来源下载器替身：记收到的 file_info，按名落盘一个同大小文件。"""
+
+    def __init__(self):
+        self.seen = []
+
+    def download(self, file_info, dest_dir, progress_callback=None):
+        info = dict(file_info or {})
+        self.seen.append(info)
+        target = os.path.join(
+            str(dest_dir or ""), str(info.get("name") or "file.bin")
+        )
+        with open(target, "wb") as handle:
+            handle.write(b"x" * int(info.get("size") or 0))
+        return target
+
+
 class TransferServiceTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -127,6 +151,63 @@ class TransferServiceTests(unittest.TestCase):
         )
         self.assertEqual(self.service.delete_cache("anything"), 0)
         self.assertEqual(self.service.active_cache_keys(), set())
+
+    def test_create_from_cloud_file_carries_share_url(self):
+        """建任务透传分享链接（Gopeed 靠它反查分享里的文件）。
+
+        订阅流的 file_item 本身不带分享链接；不透传时任务的
+        share_url 为空，Gopeed download() 拿不到分享链接就下不了。
+        公开字典仍不含 share_url（_public 的排除口径不变）。
+        """
+        task = self.service.create_from_cloud_file(
+            "quark", {"id": "f1", "name": "剧集.mkv", "size": 100},
+            "115", "/Alist/影视/moviepilot/转存",
+            share_url="https://pan.quark.cn/s/aaaa",
+        )
+        task_id = task["id"]
+        internal = self.service._tasks[task_id]
+        self.assertEqual(
+            internal["share_url"], "https://pan.quark.cn/s/aaaa"
+        )
+        self.assertNotIn("share_url", task)
+        self.service.wait(task_id, poll_seconds=0.01)
+
+    def test_get_downloader(self):
+        fake = _FakeDownloader()
+        self.service.register_downloader("quark", fake)
+        self.assertIs(self.service.get_downloader("quark"), fake)
+        self.assertIs(self.service.get_downloader("Quark"), fake)
+        self.assertIsNone(self.service.get_downloader("missing"))
+
+    def test_downloader_source_receives_share_url_and_orig_name(self):
+        """下载分支把分享链接与原名注入 file_info，落盘名仍是消歧名。
+
+        Gopeed download() 用 info["url"] 反查分享、用 orig_name 匹配
+        分享里那一项；内置下载器不读这两个键。任务终态仍是
+        download_only + result_local_path（交接契约不变）。
+        """
+        self.driver.provider = _NoTargetProvider()
+        fake = _FakeDownloader()
+        self.service.register_downloader("quark", fake)
+        task = self.service.create_from_cloud_file(
+            "quark", {"id": "f1", "name": "剧集.mkv", "size": 100},
+            "115", "/Alist/影视/moviepilot/转存",
+            share_url="https://pan.quark.cn/s/aaaa",
+            download_only=True,
+        )
+        task_id = task["id"]
+        self.assertTrue(self.service.wait(task_id, poll_seconds=0.01))
+        done = self.service.get(task_id)
+        self.assertEqual(done["status"], "success", done)
+        self.assertEqual(done["method"], "download_only")
+        self.assertTrue(
+            str(done.get("result_local_path") or "").endswith("剧集.mkv")
+        )
+        self.assertEqual(len(fake.seen), 1)
+        info = fake.seen[0]
+        self.assertEqual(info["url"], "https://pan.quark.cn/s/aaaa")
+        self.assertEqual(info["orig_name"], "剧集.mkv")
+        self.assertEqual(info["name"], "剧集.mkv")
 
     def test_missing_driver_fails_task_loudly(self):
         service = TransferService(driver=None, download_dir=self.tmp.name)

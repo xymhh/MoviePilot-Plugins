@@ -67,7 +67,8 @@ EXPECTED_SUBVIEW_TITLES = {
 EXPECTED_SLICES = {
     ("drive-mgmt", "organize"): ["网盘整理", "整理范围", "定时整理", "整理开关"],
     ("drive-mgmt", "drive"): ["转存目标", "115账号", "上传引擎", "上传调参", "熔断与退避", "上传代理", "驱动测试", "本地缓存"],
-    ("strm-gen", "gen"): ["STRM 生成", "生成设置", "增量补齐", "全量校准", "媒体库", "入库通知", "媒体库通知", "本地媒体与刮削"],
+    # dev.19：gen 切片新增“同步目录范围”（生成设置后）与“清理无效 STRM”（全量校准后）。
+    ("strm-gen", "gen"): ["STRM 生成", "生成设置", "同步目录范围", "增量补齐", "全量校准", "清理无效 STRM", "媒体库", "入库通知", "媒体库通知", "本地媒体与刮削"],
     ("strm-gen", "emby"): ["Emby反代", "反代设置", "媒体信息"],
     ("other", "channel"): ["频道监控", "TG 账号", "监控频道", "画质偏好（全局）"],
     ("other", "signin"): ["签到详情", "统一调度"],
@@ -255,8 +256,11 @@ class TestP1SystemPages(unittest.TestCase):
                             paths.append(value.value)
         self.assertIn("/diagnostic/export", paths)
         # P5-6：/emby_proxy/status|restart 两条路由移到 emby 侧 EmbyProxyApi，
-        # registration.py 只剩 87 条；插件根 get_api() 拼起来总数仍 89。
-        self.assertEqual(len(paths), 87)
+        # registration.py 只剩 87 条；Gopeed 多分享下载加 1 条
+        # POST /transfer/quark-shares，变为 88 条；3.9.15-dev.17 真暂停加 1 条
+        # POST /sync/task/resume，变为 89 条；插件根 get_api()
+        # 拼起来总数 91。
+        self.assertEqual(len(paths), 92)
 
 
 class TestP1Homes(unittest.TestCase):

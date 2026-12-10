@@ -13,7 +13,7 @@
 ``subscribe/engine/transfer_ops.py`` 的 ``_transfer_file_impl`` 调
 ``TransferService.create`` 之前插入（见本模块末尾的集成说明）。
 
-生效条件：只在 ``organize_after_upload`` 开时生效。开关关、阈值 0、
+生效条件：转存后整理开启时生效（与 CSX/MP 整理归属无关）。整理关、阈值 0、
 或调用方没传开关读取器（开关状态未知）时门自动失效（老行为），
 绝不在未知状态下限流。
 

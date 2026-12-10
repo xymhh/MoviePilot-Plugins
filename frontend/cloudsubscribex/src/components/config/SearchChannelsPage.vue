@@ -13,7 +13,8 @@
     后端动态 schema，随 section.groups 下发，本页只按 subtab 分组
     渲染，不复制定义；HDHive 20 项含 query_mode 条件显示树，由内层
     ConfigSection 按 show_condition 渲染）+ 底部 测试搜索 / 关闭 /
-    保存（保存走现有保存链，不另起保存逻辑）。
+    保存（作用域内保存：只写当前源的配置键，不触发插件全局保存；
+    见 saveSheetSource，与第 4 步凭证弹窗 saveSheetCredentials 同款）。
   - 启用开关接线：源启用态在渠道库（channels.json），不是配置项；
     本页调既有渠道端点读/写（GET /channels，PUT /channels/{id}，
     无记录时 POST /channels 新建）；无记录的源按运行态视为停用。
@@ -261,7 +262,7 @@
             <button type="button" class="btn tonal sm" @click="emit('test-source', sheetSource)">测试搜索</button>
             <span class="spacer" />
             <button type="button" class="btn ghost sm" @click="sheetVisible = false">关闭</button>
-            <button type="button" class="btn primary sm" @click="emit('save')">保存</button>
+            <button type="button" class="btn primary sm" :disabled="savingSheet" @click="saveSheetSource">{{ savingSheet ? "保存中…" : "保存" }}</button>
           </div>
         </div>
       </div>
@@ -669,8 +670,63 @@ async function testAllSources() {
 // -------------------------------------------------------------- 源 SHEET
 const sheetVisible = ref(false)
 const sheetSource = ref("")
+const savingSheet = ref(false)
 
 const sheetSourceTitle = computed(() => (sheetSource.value ? displaySourceTitle(sheetSource.value) : ""))
+
+function unwrapResponse(raw) {
+  if (raw?.data && typeof raw.data === "object" && "success" in raw.data) return raw.data
+  return raw || {}
+}
+
+// 2026-12-09：SHEET“保存”只写当前源的配置，不触发插件全局保存。
+// 之前是 @click="emit('save')"，一路冒泡到 Config.vue 的 save()，
+// 存的是整份 config 还弹全局“配置已保存并生效”，与第 4 步凭证弹窗
+// 是同类问题。做法与 saveSheetCredentials 同款：只收当前源的字段键
+// （跳过 test_* 测试行与源自身启用键——启用态在渠道库，不在配置
+// 里），读服务端已保存配置做底（不带页面里未保存的其它改动），只覆
+// 盖当前源的键，再走现有 config/save；成功后只回写这些键、关弹窗。
+async function saveSheetSource() {
+  if (!sheetSource.value || savingSheet.value) return
+  const source = sheetSource.value
+  const skip = new Set([String(source || "").toLowerCase()])
+  const updates = {}
+  for (const group of sourceGroups(source)) {
+    for (const field of group?.fields || []) {
+      const key = String(field?.key || "")
+      if (!key || key.startsWith("test_") || skip.has(key.toLowerCase())) continue
+      updates[key] = props.config[key]
+    }
+  }
+  if (!Object.keys(updates).length) {
+    sheetVisible.value = false
+    return
+  }
+  savingSheet.value = true
+  try {
+    const raw = await props.api.get(`plugin/form/${props.pluginId}`)
+    const data = raw?.data?.model ? raw.data : raw
+    const base = data?.model
+    if (!base || typeof base !== "object") {
+      throw new Error("未能读取当前插件配置")
+    }
+    const payload = JSON.parse(JSON.stringify(base))
+    Object.assign(payload, updates)
+    const result = unwrapResponse(
+      await props.api.post(`plugin/${props.pluginId}/config/save`, payload),
+    )
+    if (result.success === false) {
+      throw new Error(result.message || "保存搜索源配置失败")
+    }
+    Object.assign(props.config, updates)
+    sheetVisible.value = false
+    emit("notify", `${displaySourceTitle(source)} 配置已保存`, "success")
+  } catch (error) {
+    emit("notify", `保存搜索源配置失败：${error?.message || error}`, "error")
+  } finally {
+    savingSheet.value = false
+  }
+}
 
 function openSourceRow(value) {
   if (isTgSource(value)) {

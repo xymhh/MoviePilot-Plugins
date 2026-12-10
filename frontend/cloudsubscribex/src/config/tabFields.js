@@ -2,9 +2,10 @@
 //
 // 与 fields.js 的 TASK_LAYOUT（设置弹窗 6 组）并列的第二种呈现：同样
 // 只按 key 从同一批 legacy 定义里挑字段重组，不复制定义、不新增字段。
-// 因此七页签字段并集 + 下面的 TAB_CONFIG_ONLY_KEYS = 258 项静态
-//（页签去重 242 + 设置独占 16），与 tests/test_config_regroup_1_29_5.py
-// 的 TASK_COUNTS 同一基数（262 总数 − 4 跨组复用键）。
+// 因此七页签字段并集 + 下面的 TAB_CONFIG_ONLY_KEYS = 259 项静态
+//（页签去重 242 + 设置独占 17），与 tests/test_config_regroup_1_29_5.py
+// 的 TASK_COUNTS 同一基数（263 总数 − 4 跨组复用键）。
+// Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，258→259 / 独占 16→17。
 //
 // 分组口径（csx-seven-modules.md）：
 // - 搜索：search 通用设置 + 后端动态搜索渠道 schema；
@@ -66,6 +67,13 @@ const DOWNLOAD_TRANSFER_CONTROL_KEYS = [
   "cross_transfer_download_threads",
   "cross_transfer_max_concurrent",
   "cross_transfer_aria2_enabled",
+  "gopeed_enabled",
+  "gopeed_url",
+  "gopeed_token",
+  "gopeed_connections",
+  "gopeed_max_concurrent_tasks",
+  "gopeed_residue_cleanup",
+  "gopeed_download_path",
   "cross_transfer_aria2_connections",
   "cross_transfer_aria2_max_concurrent",
   "cross_transfer_aria2_min_split_size",
@@ -144,6 +152,12 @@ const DRIVE_BASIC_KEYS = [
 //（storage_module / log_level / doctor_run / diagnostic_export /
 // drive_test，无对应页签）+ 媒体扩展名 2 键（P1-13 移回基础页，
 // 不再属于下载页签）。
+// Gopeed 第 1 步（2026-12-08）：+gopeed_enabled（转存开关只在设置弹窗，不进页签）。
+// Gopeed 地址/令牌（2026-12-09）：+gopeed_url、+gopeed_token，同进设置弹窗，不进页签——
+// 地址与令牌没有默认值可写死，开关单开时令牌为空则 Gopeed 根本不启用。
+// Gopeed 进下载页签（2026-12-09）：三键同时进下载页签的转存控制组
+// （DOWNLOAD_TRANSFER_CONTROL_KEYS），不再是“只留设置页”——用户按
+// 订阅同步 > 下载转存找 Gopeed 时，设置弹窗里才有是不够的。
 export const TAB_CONFIG_ONLY_KEYS = [
   "notify",
   "notification_type",
