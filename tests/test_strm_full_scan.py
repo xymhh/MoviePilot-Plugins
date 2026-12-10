@@ -177,6 +177,7 @@ class StrmFullScanTest(unittest.TestCase):
                 cloud_root="/media",
                 video_extensions=[".mkv"],
                 reference_values=values,
+                overwrite_mode="skip",
             )
             self.assertEqual(stats["directories"], 3)
             self.assertEqual(stats["files"], 2)

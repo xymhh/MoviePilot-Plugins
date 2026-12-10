@@ -428,7 +428,7 @@ class RebuildFullTests(unittest.TestCase):
             existing.parent.mkdir(parents=True)
             existing.write_text("old", encoding="utf-8")
             service = _make_service(provider, tmp)
-            stats = service.rebuild_full(overwrite=False)
+            stats = service.rebuild_full(overwrite=False, overwrite_mode="skip")
             self.assertEqual(stats["files"], 3)
             self.assertEqual(stats["created"], 2)
             self.assertEqual(stats["skipped"], 1)
