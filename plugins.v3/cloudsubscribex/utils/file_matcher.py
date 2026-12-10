@@ -8,7 +8,7 @@ from app.log import logger
 
 from .file_parser import MediaFileParser
 from .share_recognize import _tail_episode_from_name
-from ..domain.matching import normalize_title, title_matches
+from ..domain.matching import normalize_title, resource_title_matches, title_matches
 
 
 class FileMatcher:
@@ -309,6 +309,9 @@ class FileMatcher:
     })
     # 反爬/变体写法常用的装饰符号（4K 源几乎都用：S【上@供#住】、S）尚丨G丨玊（2026））。
     _ROOT_DECORATION_RE = re.compile(r"[@#丨｜|¦*·•~＊＃＠]")
+    # 反爬使用的 emoji/雨滴/变体汉字（衤刀 这类拆字）也算装饰，不作为“另一部剧”的反证。
+    _ROOT_EMOJI_RE = re.compile(r"[🌀-🫿☀-➿️‍]")
+    _ROOT_VARIANT_CHARS = frozenset(set("衤刀伀玊尙𠮷"))
     # 软放行只看「包内有没有本季的集数」：用纯文件名解析，不依赖媒体识别，
     # 避免把守卫和元数据匹配耦在一起（守卫是便宜的前置检查）。
     _SXEX_EPISODE_RE = re.compile(
@@ -463,13 +466,33 @@ class FileMatcher:
             return False
 
         # 软放行：根目录只是反爬/变体写法，内容却明确是本季的集数。
+        titles = (getattr(mediainfo, "title", "") or "", resource_title)
         if season is not None and cls._episode_evidence_passes(
                 files,
                 season,
                 roots,
-                (getattr(mediainfo, "title", "") or "", resource_title),
+                titles,
         ):
             return False
+        # dev.30 强证据放行：资源发布标题本身明确含目标剧名（挂羊头卖狗
+        # 常见手法是标题写对、分享根目录写成 emoji/异体/拆字），且包内
+        # 有目标季集号时，不应再被根目录的坏解析结果整包拦下。
+        # 只有根目录没有提供明确反证（本身像本剧的反爬/变体写法）时才放行；
+        # 根目录明确写着别的剧名时仍然拦截，避免标题党把 A 的标题挂到 B 上。
+        if season is not None:
+            expected_titles = [
+                getattr(mediainfo, key, None)
+                for key in ("title", "en_title", "original_title", "original_name")
+            ]
+            names = getattr(mediainfo, "names", None)
+            if names is None and isinstance(mediainfo, dict):
+                names = mediainfo.get("names")
+            if isinstance(names, (list, tuple, set)):
+                expected_titles.extend(names)
+            if (resource_title_matches(resource_title, expected_titles)
+                    and cls._share_has_season_episode(files, season)
+                    and (not roots or any(cls._root_is_variant_name(root, titles) for root in roots))):
+                return False
         return True
 
     @classmethod
@@ -570,7 +593,10 @@ class FileMatcher:
     @classmethod
     def _root_is_variant_name(cls, root: str, titles: Any) -> bool:
         """根目录是否像「本剧标题的反爬/异体写法」。"""
-        if cls._ROOT_DECORATION_RE.search(str(root or "")):
+        text = str(root or "")
+        if cls._ROOT_DECORATION_RE.search(text) or cls._ROOT_EMOJI_RE.search(text):
+            return True
+        if any(ch in cls._ROOT_VARIANT_CHARS for ch in text):
             return True
         root_chars = {
             ch for ch in str(root or "") if "\u4e00" <= ch <= "\u9fff"
