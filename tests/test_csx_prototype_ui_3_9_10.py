@@ -53,7 +53,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.29")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.30")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -73,7 +73,7 @@ THEME_CSS = os.path.join(SRC, "styles", "csx-theme.css")
 VITE_CONFIG = os.path.join(FRONTEND, "vite.config.js")
 PACKAGE_JSON_FE = os.path.join(FRONTEND, "package.json")
 
-EXPECTED_VERSION = "3.9.15-dev.29"
+EXPECTED_VERSION = "3.9.15-dev.30"
 # 字段定义口径：唯一键 259，组装总数 263（259 + 4 跨组复用）。
 # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，258→259 / 262→263。
 EXPECTED_UNIQUE_KEYS = 279  # dev.19：+13（目录对 3 + 清理 10）
