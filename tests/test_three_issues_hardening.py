@@ -82,6 +82,14 @@ class OrganizeSkipHardeningTests(unittest.TestCase):
         self.assertIn("episode_no in library_episodes", ops)
         self.assertIn("self._current_season_episode_numbers(versions, episode_no)", ops)
 
+class EmbyPathFallbackTests(unittest.TestCase):
+    def test_proxy_has_suffix_alignment_fallback(self):
+        text = (PKG / "emby" / "proxy.py").read_text(encoding="utf-8")
+        self.assertIn("def _localize_strm_path", text)
+        self.assertIn("local_path = self._localize_strm_path(emby_path)", text)
+        self.assertIn("路径尾部对齐命中", text)
+        self.assertIn("local_root_configured", text)
+
 
 if __name__ == "__main__":
     unittest.main()
