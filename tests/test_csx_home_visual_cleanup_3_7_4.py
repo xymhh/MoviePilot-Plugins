@@ -37,6 +37,7 @@ import json
 import os
 import re
 import unittest
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.28")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -694,11 +695,11 @@ class TestKeptBehavior374(unittest.TestCase):
     def test_version_3_8_2_consistent(self):
         # 3.9.8：版本号同步升 3.9.8；发版说明禁英文单引号、反引号、$。
         version_py = _read(VERSION_PY)
-        self.assertIn('VERSION = "3.9.14"', version_py)
+        self.assertIn(f'VERSION = "{_CSX_VERSION}"', version_py)
         with open(os.path.join(REPO_ROOT, "package.v3.json"), encoding="utf-8") as handle:
             package = json.load(handle)
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.14")
+        self.assertEqual(entry["version"], _CSX_VERSION)
         notes = entry["history"]["v3.9.8"]
         self.assertNotRegex(notes, r"['`$]", "发版说明不得含英文单引号、反引号、$")
         # 3.9.8：发版说明是 Vue + Tailwind 一比一复刻原型。

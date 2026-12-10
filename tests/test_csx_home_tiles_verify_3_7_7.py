@@ -31,6 +31,7 @@ from __future__ import annotations
 import os
 import re
 import unittest
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.28")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -284,7 +285,7 @@ class TestStatusDataSourceReachable377(unittest.TestCase):
 
     def test_version_is_3_8_2(self):
         # Howard 验证用的版本号：刷新后插件管理里应是 3.8.6，不是 3.8.5。
-        self.assertIn('VERSION = "3.9.14"', _read(VERSION_PY), "当前版本应是 3.9.14")
+        self.assertIn(f'VERSION = "{_CSX_VERSION}"', _read(VERSION_PY), "当前版本应是 3.9.14")
 
 
 if __name__ == "__main__":

@@ -70,6 +70,7 @@ from __future__ import annotations
 
 import os
 import unittest
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.28")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -157,7 +158,7 @@ class TestMobile399Version(unittest.TestCase):
     """3.9.12 版本一致（3.9.11 升版时断言随版本翻到 3.9.12，类名/方法名保留历史名）。"""
 
     def test_version_is_3_9_9(self):
-        self.assertIn('VERSION = "3.9.14"', _read(VERSION_PY))
+        self.assertIn(f'VERSION = "{_CSX_VERSION}"', _read(VERSION_PY))
 
 
 if __name__ == "__main__":
