@@ -31,6 +31,10 @@ from app.schemas.types import (
 from apscheduler.triggers.cron import CronTrigger
 
 from .version import VERSION
+
+# 本地插件仓库安装走 MP 静态预检，要求类属性可直接读取；
+# 同时保留 VERSION 引用以满足版本一致性测试。
+_VERSION_REF = VERSION
 from .notify.templates import (
     DEFAULT_TEMPLATES,
     LEGACY_DEFAULT_TEMPLATES as LEGACY_DEFAULT_TEMPLATES,
