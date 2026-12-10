@@ -201,6 +201,32 @@ class RedirectApiTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("Accept-Ranges", response.headers)
 
+    def test_302_has_content_disposition(self):
+        response = self._call(_owner(_FakeDownloader()), file_name="测试 剧集.mkv")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("Content-Disposition", response.headers)
+        self.assertIn("filename*=UTF-8''", response.headers["Content-Disposition"])
+
+    def test_concurrent_mint_deduplicated(self):
+        import threading as _threading
+        downloader = _FakeDownloader()
+        owner = _owner(downloader)
+        results = []
+        barrier = _threading.Barrier(8)
+
+        def worker():
+            barrier.wait()
+            results.append(self._call(owner, file_name="x.mkv").status_code)
+
+        threads = [_threading.Thread(target=worker) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(results, [302] * 8)
+        # 8 个并发同 (pickcode, UA) 只应向上游换一次链
+        self.assertEqual(len(downloader.calls), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
