@@ -8,7 +8,7 @@ STRM 文件里只保存 ``pickcode``（115 直链约 12h 过期，不能落盘�
 import threading
 import time
 from typing import Any, Dict, Optional, Tuple
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from app.log import logger
 from fastapi import Request
@@ -50,6 +50,18 @@ def _direct_link_expires_at(url: str) -> float:
     return float(expires - _T_PARAM_EXPIRY_MARGIN_SECONDS)
 
 
+def _content_disposition(file_name: str) -> str:
+    """生成 302 响应的 Content-Disposition：ASCII 直出，非 ASCII 用 RFC5987。"""
+    name = str(file_name or "").strip()
+    if not name:
+        return ""
+    try:
+        name.encode("ascii")
+        return f'attachment; filename="{name}"'
+    except UnicodeEncodeError:
+        return f"attachment; filename*=UTF-8''{quote(name, safe='')}"
+
+
 class RedirectApi(OwnerDelegator):
     """把 STRM 中的 pickcode 换成直链并 302 到网盘 CDN。"""
 
@@ -58,6 +70,18 @@ class RedirectApi(OwnerDelegator):
     #: 并发访问，读写一律经 ``_cache_lock``。
     _link_cache: Dict[str, Tuple[str, float]] = {}
     _cache_lock = threading.Lock()
+    #: 同 (pickcode/share, UA) 的换链互斥：多个客户端同时开播时只向上游
+    #: 换一次链，其余等结果复用缓存，避免重复请求把 115 打限流。
+    _mint_locks: Dict[str, threading.Lock] = {}
+    _mint_guard = threading.Lock()
+
+    def _mint_lock(self, key: str) -> threading.Lock:
+        with type(self)._mint_guard:
+            lock = type(self)._mint_locks.get(key)
+            if lock is None:
+                lock = threading.Lock()
+                type(self)._mint_locks[key] = lock
+            return lock
 
     # ------------------------------------------------------------------ 缓存
     def _cache_get(self, key: str) -> Optional[str]:
@@ -96,7 +120,15 @@ class RedirectApi(OwnerDelegator):
         cached = self._cache_get(cache_key)
         if cached:
             return cached, 0
+        with self._mint_lock(cache_key):
+            cached = self._cache_get(cache_key)
+            if cached:
+                return cached, 0
+            return self._mint_pickcode(pickcode, file_name, user_agent, cache_key)
 
+    def _mint_pickcode(
+            self, pickcode: str, file_name: str, user_agent: str, cache_key: str,
+    ) -> Tuple[str, int]:
         provider = getattr(self._owner, "_cloud_drive", None)
         if provider is None:
             logger.warning("302 跳转：网盘客户端未初始化")
@@ -143,7 +175,16 @@ class RedirectApi(OwnerDelegator):
         cached = self._cache_get(cache_key)
         if cached:
             return cached, 0
+        with self._mint_lock(cache_key):
+            cached = self._cache_get(cache_key)
+            if cached:
+                return cached, 0
+            return self._mint_share(share_code, receive_code, file_id, user_agent, cache_key)
 
+    def _mint_share(
+            self, share_code: str, receive_code: str, file_id: str,
+            user_agent: str, cache_key: str,
+    ) -> Tuple[str, int]:
         provider = getattr(self._owner, "_cloud_drive", None)
         if provider is None:
             logger.warning("302 跳转：网盘客户端未初始化")
@@ -209,9 +250,12 @@ class RedirectApi(OwnerDelegator):
             logger.debug(
                 f"302 跳转：share_code={share_code} id={share_file_id}"
             )
+            share_headers: Dict[str, Any] = {"Cache-Control": "no-store"}
+            share_disposition = _content_disposition(file_name)
+            if share_disposition:
+                share_headers["Content-Disposition"] = share_disposition
             return RedirectResponse(
-                url=url, status_code=302,
-                headers={"Cache-Control": "no-store"},
+                url=url, status_code=302, headers=share_headers,
             )
 
         if not pickcode:
@@ -246,6 +290,8 @@ class RedirectApi(OwnerDelegator):
             return Response(status_code=200, headers=headers)
 
         logger.debug(f"302 跳转：pickcode={pickcode} 文件={file_name or '-'}")
-        return RedirectResponse(
-            url=url, status_code=302, headers={"Cache-Control": "no-store"},
-        )
+        headers: Dict[str, Any] = {"Cache-Control": "no-store"}
+        disposition = _content_disposition(file_name)
+        if disposition:
+            headers["Content-Disposition"] = disposition
+        return RedirectResponse(url=url, status_code=302, headers=headers)
