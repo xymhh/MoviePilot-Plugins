@@ -429,6 +429,90 @@ class ServiceInitMixin:
                 self._strm_service = None
                 logger.error(f"STRM 服务初始化失败：{error}")
 
+    def _init_strm2_service(self) -> None:
+        """dev.32：建目录镜像 STRM2 服务（总开关默认开，失败不阻塞）。"""
+        try:
+            from ..strm2 import Strm2Service, StrmGenerater
+
+            enabled = bool(getattr(self, "_strm2_enabled", True))
+            base_url = str(getattr(self, "_strm_base_url", "") or "")
+            template = str(getattr(self, "_strm_url_template", "") or "")
+            pan_root = str(
+                getattr(self, "_strm2_pan_media_root", "") or ""
+            ) or str(getattr(self, "_p115_media_path", "") or "/") or "/"
+            mirror_root = str(
+                getattr(self, "_strm2_mirror_root", "") or ""
+            ) or str(getattr(self, "_local_resource_path", "") or "") or "/strm/115网盘"
+            provider = getattr(self, "_driver_p115", None)
+            if provider is not None:
+                provider = getattr(provider, "provider", provider)
+            generator = StrmGenerater(
+                base_url=base_url,
+                template=template or None,
+                mirror_root=mirror_root,
+                pan_media_root=pan_root,
+                overwrite_mode=str(getattr(self, "_strm2_overwrite_mode", "smart") or "smart"),
+                writer_buffer=int(getattr(self, "_strm2_writer_buffer", 64) or 64),
+            )
+            state_store = None
+            try:
+                state_store = self._get_data_store()
+            except Exception as error:  # noqa: BLE001
+                logger.debug(f"STRM2 数据_store 未就绪：{error}", exc_info=True)
+            # remove_unless 确认队列：复用 strm.cleanup_queue（旧 /strm_cleanup API 同源）
+            cleanup_queue = None
+            try:
+                from ..strm.cleanup_queue import StrmCleanupQueue
+
+                store = None
+                if state_store is not None and callable(
+                    getattr(state_store, "runtime_store", None)
+                ):
+                    store = state_store.runtime_store("strm_cleanup")
+                cleanup_queue = StrmCleanupQueue(store=store, logger_obj=logger)
+            except Exception as error:  # noqa: BLE001 - 队列不可用降级直接删
+                logger.debug(f"STRM2 清理队列初始化失败：{error}", exc_info=True)
+            sync_handler = getattr(self, "_sync_handler", None)
+            notify_fn = getattr(self, "push_notification", None) or getattr(
+                self, "send_notification", None
+            )
+            config_getter = lambda key, default=None: getattr(self, f"_{key}", default)
+            config = {
+                key: config_getter(key, default)
+                for key, default in (
+                    ("strm2_enabled", True),
+                    ("strm2_overwrite_mode", "smart"),
+                    ("strm2_remove_unless_strm", False),
+                    ("strm2_remove_unless_dir", False),
+                    ("strm2_remove_unless_file", False),
+                    ("strm2_remove_unless_max_threshold", 20),
+                    ("strm2_remove_unless_stable_threshold", 3),
+                    ("strm2_cleanup_confirm_mode", "none"),
+                    ("strm2_media_server_refresh_enabled", True),
+                    ("strm2_media_server_refresh_delay", 0),
+                    ("strm2_emby_mediainfo_enabled", True),
+                    ("strm_full_scan_budget", 900),
+                )
+            }
+            service = Strm2Service(
+                generator,
+                provider,
+                state_store=state_store,
+                cleanup_queue=cleanup_queue,
+                notify_fn=notify_fn,
+                media_refresh=getattr(sync_handler, "media_refresh", None),
+                config=config,
+            )
+            # 旧服务（薄壳）把全量/增量委托给 strm2；单文件生成仍走旧语义
+            old_service = getattr(self, "_strm_service", None)
+            if old_service is not None and enabled:
+                old_service.strm2_service = service
+            self._strm2_service = service if enabled else None
+            logger.info(f"STRM2 服务已就绪（镜像根={mirror_root}，网盘根={pan_root}）")
+        except Exception as error:  # noqa: BLE001 - 服务失败不得阻塞插件主流程
+            self._strm2_service = None
+            logger.error(f"STRM2 服务初始化失败：{error}")
+
     def _init_organize_service(self) -> None:
             """建整理服务（重构阶段 C，organize.OrganizeService）并挂到插件上。
 

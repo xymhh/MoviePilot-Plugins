@@ -199,6 +199,15 @@ class SyncRuntimeService(OwnerDelegator):
                         "「STRM 与播放」重启反代。"
                     ),
                 })
+            strm2 = getattr(self, "_strm2_service", None)
+            mirror_root = (
+                str(getattr(getattr(strm2, "generator", None), "mirror_root", "") or "")
+                if strm2 is not None else ""
+            )
+            pan_media_root = (
+                str(getattr(getattr(strm2, "generator", None), "pan_media_root", "") or "")
+                if strm2 is not None else ""
+            )
             return {
                 "ok": not any(
                     alert["level"] == "error" for alert in alerts
@@ -208,6 +217,9 @@ class SyncRuntimeService(OwnerDelegator):
                 "base_url": base_url,
                 "local_root": local_root,
                 "proxy": proxy,
+                # dev.32：目录镜像新增字段（旧字段全部保留）
+                "mirror_root": mirror_root,
+                "pan_media_root": pan_media_root,
             }
         except Exception as error:  # noqa: BLE001 - 快照失败不影响其余部分
             logger.debug("读 STRM 健康快照失败：%s", error)
@@ -218,6 +230,8 @@ class SyncRuntimeService(OwnerDelegator):
                 "base_url": "",
                 "local_root": "",
                 "proxy": {"enabled": False, "running": False, "port": 0},
+                "mirror_root": "",
+                "pan_media_root": "",
             }
 
     def _emby_proxy_snapshot(self) -> Dict[str, Any]:

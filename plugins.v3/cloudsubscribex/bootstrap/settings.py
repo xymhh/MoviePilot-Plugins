@@ -1,6 +1,6 @@
 """CSX 插件配置（P4：配置收敛）。
 
-一个 Settings dataclass 收拢全部插件配置键（316 个），启动时在
+一个 Settings dataclass 收拢全部插件配置键（335 个），启动时在
 _apply_plugin_config 里解析一次（PluginSettings.from_config），向下传对象；
 application 层禁止用字符串键访问配置。
 
@@ -308,13 +308,13 @@ class PluginSettings:
     strm_full_scan_enabled: bool = False
     strm_full_scan_overwrite: bool = False
     strm_full_scan_overwrite_mode: str = 'smart'
+    strm_full_sync_cleanup_confirm_mode: str = 'none'
     strm_full_sync_paths: List[Any] = field(default_factory=lambda: ['/strm/115网盘/电影#/Alist/影视/moviepilot/媒体库/电影', '/strm/115网盘/剧集#/Alist/影视/moviepilot/媒体库/剧集'])
     strm_full_sync_remove_unless_dir: bool = True
     strm_full_sync_remove_unless_file: bool = False
     strm_full_sync_remove_unless_max_threshold: int = 10
     strm_full_sync_remove_unless_stable_threshold: int = 5
     strm_full_sync_remove_unless_strm: bool = True
-    strm_full_sync_cleanup_confirm_mode: str = 'none'
     strm_generate_blacklist: List[Any] = field(default_factory=lambda: [])
     strm_generate_enabled: bool = True
     strm_increment_budget: int = 180
@@ -326,6 +326,25 @@ class PluginSettings:
     strm_increment_sync_remove_unless_max_threshold: int = 10
     strm_increment_sync_remove_unless_stable_threshold: int = 5
     strm_increment_sync_remove_unless_strm: bool = False
+    strm2_cleanup_confirm_mode: str = 'none'
+    strm2_emby_mediainfo_enabled: bool = True
+    strm2_enabled: bool = True
+    strm2_full_batch_num: int = 200
+    strm2_full_cron: str = '0 4 * * *'
+    strm2_increment_cron: str = ''
+    strm2_increment_enabled: bool = True
+    strm2_media_server_refresh_delay: int = 0
+    strm2_media_server_refresh_enabled: bool = True
+    strm2_mirror_root: str = '/strm/115网盘'
+    strm2_min_file_size: int = 0
+    strm2_overwrite_mode: str = 'smart'
+    strm2_pan_media_root: str = ''
+    strm2_remove_unless_dir: bool = False
+    strm2_remove_unless_file: bool = False
+    strm2_remove_unless_max_threshold: int = 20
+    strm2_remove_unless_stable_threshold: int = 3
+    strm2_remove_unless_strm: bool = False
+    strm2_writer_buffer: int = 64
     strm_url_template: str = '{base_url}/api/v1/plugin/CloudSubscribeX/redirect?pickcode={pickcode}&file_name={file_name}'
 
     # --- TG 频道 ---

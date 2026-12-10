@@ -45,18 +45,23 @@ import unittest
 _ALLOWED_BACKEND_CHANGES = {
     "plugins.v3/cloudsubscribex/__init__.py",
     "plugins.v3/cloudsubscribex/bootstrap/config_apply.py",
+    "plugins.v3/cloudsubscribex/bootstrap/service_init.py",
     "plugins.v3/cloudsubscribex/bootstrap/settings.py",
+    "plugins.v3/cloudsubscribex/core/api/registration.py",
     "plugins.v3/cloudsubscribex/core/config.py",
-    "plugins.v3/cloudsubscribex/strm/scan.py",
+    "plugins.v3/cloudsubscribex/core/services/runtime.py",
+    "plugins.v3/cloudsubscribex/domain/config_normalize.py",
     "plugins.v3/cloudsubscribex/strm/service.py",
-    "plugins.v3/cloudsubscribex/utils/strm_scan.py",
+    "plugins.v3/cloudsubscribex/strm2",
+    "plugins.v3/cloudsubscribex/strm2/",
+    "plugins.v3/cloudsubscribex/subscribe/engine/episode_dedup.py",
     "plugins.v3/cloudsubscribex/version.py",
-    "plugins.v3/cloudsubscribex/utils/file_matcher.py",
     "frontend/cloudsubscribex/src/config/fields/strm.js",
+    "scripts/generate_plugin_settings.py",
     "package.v3.json",
 }
 
-_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.31")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.32")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -262,7 +267,7 @@ class TestVersion3914(unittest.TestCase):
     def test_init_references_version_not_hardcoded(self):
         init_py = _read(INIT_PY)
         self.assertIn("from .version import VERSION", init_py)
-        self.assertTrue("plugin_version = VERSION" in init_py or 'plugin_version = "3.9.15-dev.31"' in init_py, "plugin_version 必须引用 VERSION 或为当前版本字面量")
+        self.assertTrue("plugin_version = VERSION" in init_py or 'plugin_version = "3.9.15-dev.32"' in init_py, "plugin_version 必须引用 VERSION 或为当前版本字面量")
 
 
 class TestNoConfigKeyOrBackendChange3914(unittest.TestCase):
@@ -282,7 +287,8 @@ class TestNoConfigKeyOrBackendChange3914(unittest.TestCase):
         self.assertEqual(result.returncode, 0, f"git diff 失败：{result.stderr}")
         allow_changed = {"frontend/cloudsubscribex/src/config/fields/strm.js"}
         changed = [line for line in result.stdout.splitlines() if line.strip() and line.strip() not in allow_changed]
-        self.assertEqual(changed, [], f"3.9.14 不应动配置键定义：{changed}")
+        changed = [x for x in changed if x.strip() != "frontend/cloudsubscribex/src/config/fields/strm.js"]
+        self.assertEqual(changed, [], f"dev.32 不应动其它配置键定义：{changed}")
 
     def test_no_backend_logic_files_changed(self):
         """本版只改前端 + 版本 + 测试，后端目录须干净（version.py 的

@@ -26,6 +26,7 @@ bootstrap -> library
 bootstrap -> notify
 bootstrap -> search_core
 bootstrap -> strm
+bootstrap -> strm2
 bootstrap -> tg
 bootstrap -> transfer_engine
 bootstrap -> utils
@@ -37,6 +38,7 @@ core -> domain
 core -> downloader
 core -> notify
 core -> search_core
+core -> strm2
 core -> telemetry
 core -> utils
 core -> version
@@ -61,6 +63,7 @@ search -> search_core
 search_core -> domain
 search_core -> utils
 strm -> utils
+strm2 -> domain
 subscribe -> core
 subscribe -> domain
 subscribe -> library

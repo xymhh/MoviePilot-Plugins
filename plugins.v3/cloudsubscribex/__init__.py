@@ -232,7 +232,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/xymhh/MoviePilot-Plugins/main/icons/cloud.png"
     # 插件版本
-    plugin_version = "3.9.15-dev.31"
+    plugin_version = "3.9.15-dev.32"
     # 插件作者
     plugin_author = "xymhh"
     # 作者主页
@@ -398,6 +398,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
     #: 阶段 C：STRM / 整理服务由壳直接持有（plain 类，不走 _COMPONENT_TYPES，
     #: 与 _transfer_service 同款）；每次应用配置时重建。
     _strm_service: Optional[Any] = None
+    _strm2_service: Optional[Any] = None
     _organize_service: Optional[Any] = None
     _notify_templates: Dict[str, str] = {}
     _organize_source_path: str = ""
@@ -1265,12 +1266,48 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             target_key, sha1, limit=self._SOURCE_MISS_CACHE_LIMIT
         )
 
+    def _run_strm2_task(self, mode: str, strm2: Any, reason: str) -> dict:
+        """dev.32：旧 /strm/* 端点薄壳 → strm2 全量/增量（后台线程）。"""
+        lock = self.__dict__.get("_strm_scan_lock")
+        if lock is None:
+            lock = Lock()
+            self._strm_scan_lock = lock
+        if not lock.acquire(blocking=False):
+            return {"success": False, "message": "STRM 扫描正在运行，本次跳过"}
+        self._strm_scan_holder = "全量" if mode == "full" else "增量"
+
+        def _run():
+            try:
+                stats = strm2.full_scan() if mode == "full" else strm2.increment_scan()
+                logger.info(
+                    f"STRM2 {'全量' if mode == 'full' else '增量'}完成（{reason}）：{stats}"
+                )
+            except Exception as error:  # noqa: BLE001
+                logger.error(f"STRM2 {'全量' if mode == 'full' else '增量'}失败：{error}")
+            finally:
+                self._strm_scan_holder = None
+                lock.release()
+
+        Thread(target=_run, daemon=True).start()
+        return {"success": True, "message": "已开始后台 STRM2 同步，完成后写入日志"}
+
+    def _strm2_enabled_now(self) -> bool:
+        """dev.32：STRM2 总开关生效判定（新键优先，旧键兼容）。"""
+        if hasattr(self, "_strm2_enabled"):
+            return bool(getattr(self, "_strm2_enabled", True))
+        return bool(getattr(self, "_strm_generate_enabled", True))
+
     def run_strm_full_scan(self, reason: str = "手动") -> dict:
         """后台按目录 CID 全量遍历媒体库，补齐/校准 STRM。
 
         阶段 C：改调壳持有的 ``strm.StrmService.rebuild_full``（断点续扫、
         预算仍在服务内）；``_strm_scan_lock`` 互斥与 interrupted 日志保留。
+
+        dev.32：STRM2 开启时旧端点薄壳转发到 strm2 全量（目录镜像）。
         """
+        strm2 = getattr(self, "_strm2_service", None)
+        if strm2 is not None and self._strm2_enabled_now():
+            return self._run_strm2_task("full", strm2, reason)
         service = getattr(self, "_strm_service", None)
         if service is None:
             return {"success": False, "message": "STRM 服务未就绪"}
@@ -1358,7 +1395,12 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
         不写断点文件，保证不会污染全量校准的续扫进度。
         阶段 C：改调壳持有的 ``strm.StrmService.rebuild_incremental``，
         导出失败降级逐目录遍历已在服务内，壳里不再重复降级。
+
+        dev.32：STRM2 开启时旧端点薄壳转发到 strm2 增量（只补缺）。
         """
+        strm2 = getattr(self, "_strm2_service", None)
+        if strm2 is not None and self._strm2_enabled_now():
+            return self._run_strm2_task("increment", strm2, reason)
         service = getattr(self, "_strm_service", None)
         if service is None:
             return {"success": False, "message": "STRM 服务未就绪"}

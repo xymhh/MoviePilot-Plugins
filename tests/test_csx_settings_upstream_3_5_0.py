@@ -241,6 +241,25 @@ BASELINE_KEYS = [
     "show_sidebar_nav",
     "skip_other_season_dirs",
     "storage_module",
+    "strm2_cleanup_confirm_mode",
+    "strm2_emby_mediainfo_enabled",
+    "strm2_enabled",
+    "strm2_full_batch_num",
+    "strm2_full_cron",
+    "strm2_increment_cron",
+    "strm2_increment_enabled",
+    "strm2_media_server_refresh_delay",
+    "strm2_media_server_refresh_enabled",
+    "strm2_min_file_size",
+    "strm2_mirror_root",
+    "strm2_overwrite_mode",
+    "strm2_pan_media_root",
+    "strm2_remove_unless_dir",
+    "strm2_remove_unless_file",
+    "strm2_remove_unless_max_threshold",
+    "strm2_remove_unless_stable_threshold",
+    "strm2_remove_unless_strm",
+    "strm2_writer_buffer",
     "strm_base_url",
     "strm_full_scan_enabled",
     "strm_full_scan_now",
@@ -326,7 +345,7 @@ TASK_COUNTS = {
     "basic": 10,
     "subscribe-sync": 146,
     "drive-mgmt": 39,
-    "strm-gen": 40,  # dev.19：+13（目录对 3 + 清理 10）
+    "strm-gen": 59,  # dev.19：+13（目录对 3 + 清理 10）
     "other": 26,
     "system": 22,
 }
@@ -527,14 +546,14 @@ class TestSettingsZeroLoss(unittest.TestCase):
         self.assertEqual(data["counts"], TASK_COUNTS)
         # Gopeed 第 1 步（2026-12-08）：+gopeed_enabled，总数 262→263，去重 258→259。
         # dev.19：+13，总数 265→278，去重 261→274。
-        self.assertEqual(data["totalKeys"], 283)
-        self.assertEqual(data["uniqueKeys"], 279)
+        self.assertEqual(data["totalKeys"], 302)
+        self.assertEqual(data["uniqueKeys"], 298)
         self.assertEqual(data["sortedKeys"], BASELINE_KEYS)
         # 3.8.0：36 + 驱动静态 30 = 66（见 settings_tidy 测试同口径）。
         # 3.9.7 P1：67→71——账号凭证 2 键与直链与 STRM 2 键跨组复用，
         # advanced 各多计一次。
         # dev.19：+13，strm 高级字段 9→22，71→84。
-        self.assertEqual(data["advancedCount"], 85)
+        self.assertEqual(data["advancedCount"], 104)
 
 
 if __name__ == "__main__":
