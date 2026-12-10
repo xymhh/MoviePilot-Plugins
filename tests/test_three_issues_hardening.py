@@ -71,6 +71,17 @@ class CompanionAudioHardeningTests(unittest.TestCase):
         self.assertIn("外置音轨不需要下载内容识别语言", subtitles)
         self.assertIn("companion_failures", organize)
 
+class OrganizeSkipHardeningTests(unittest.TestCase):
+    def test_stale_history_and_media_guard_fixed(self):
+        mp = (PKG / "library" / "mp_organize.py").read_text(encoding="utf-8")
+        ops = (PKG / "transfer_engine" / "transfer_ops.py").read_text(encoding="utf-8")
+        self.assertIn("_clear_stale_success_history", mp)
+        self.assertIn('get_success_by_src(local_path, storage="local")', mp)
+        self.assertIn("oper.delete(history_id)", mp)
+        self.assertIn("_current_season_episode_numbers", ops)
+        self.assertIn("episode_no in library_episodes", ops)
+        self.assertIn("self._current_season_episode_numbers(versions, episode_no)", ops)
+
 
 if __name__ == "__main__":
     unittest.main()

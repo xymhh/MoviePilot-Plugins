@@ -135,6 +135,18 @@ class TransferOpsMixin(OwnerDelegator):
                 library.add(number)
         return library
 
+    @staticmethod
+    def _current_season_episode_numbers(versions: Dict[int, Any], episode_no: int) -> bool:
+        """当前季目录是否确有该集实物，供 media_exists 守卫复核。"""
+        entries = versions.get(int(episode_no)) or []
+        for entry in entries:
+            if isinstance(entry, dict) and (
+                    entry.get("file_name") or entry.get("target_file_name")
+                    or entry.get("file_id")
+            ):
+                return True
+        return False
+
     def _filter_entry_dedup_items(
             self,
             matched_items: List[Dict[str, Any]],
@@ -194,7 +206,12 @@ class TransferOpsMixin(OwnerDelegator):
                 kept.append(item)
                 continue
             if episode_no not in versions:
-                if episode_no in library_episodes:
+                # 只有“Emby 显示已有”且“当前季目录也确有该集实物”才跳过。
+                # 仅凭 Emby 整季列表会把历史假成功/不在当前季目录的集永久跳过。
+                if (
+                        episode_no in library_episodes
+                        and self._current_season_episode_numbers(versions, episode_no)
+                ):
                     file_dict = item.get("file") or {}
                     logger.info(
                         f"{getattr(mediainfo, 'title', '')} "
