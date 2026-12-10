@@ -237,7 +237,6 @@ class DramaScanner:
         :return: (drama_dict | None, recognized_files, unrecognized_files)
             drama_dict 为 {tmdb_id, title, year, region, seasons: {季号: compute_season 结果}}
         """
-        show_name = getattr(show_item, "name", "") or ""
         try:
             items = self.storage_chain.list_files(show_item, recursion=True) or []
         except Exception:

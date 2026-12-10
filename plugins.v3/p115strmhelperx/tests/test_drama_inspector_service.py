@@ -2,7 +2,6 @@
 剧集查询服务测试：假扫描器 + 内存库驱动状态机。
 """
 
-import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
