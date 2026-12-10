@@ -33,6 +33,7 @@ from ..utils.strm_export import (
     remove_unless_strms,
     sweep_orphan_strms,
 )
+from .cleanup_queue import StrmCleanupQueue
 from .duplicates import cleanup_sibling_strms, note_strm_deleted
 from .export_tree import rebuild_incremental_tree, unwrap_p115_client, verify_strm_tree
 from .sync_paths import (
@@ -165,6 +166,7 @@ class StrmService:
             # dev.19：remove_unless 历史计数存储（测试注入用；未给时按需从
             # state_store.runtime_store("strm_remove_unless") 取）。
             remove_unless_history_store: Any = None,
+            cleanup_confirm_mode: str = "none",
     ) -> None:
         self._driver = driver
         self._driver_getter = driver_getter
@@ -214,6 +216,8 @@ class StrmService:
         except (TypeError, ValueError):
             self._increment_remove_unless_stable_threshold = 5
         self._remove_unless_history_store = remove_unless_history_store
+        self._cleanup_confirm_mode = str(cleanup_confirm_mode or "none").strip().lower()
+        self._cleanup_queue = self._build_cleanup_queue()
         self._video_extensions = tuple(
             str(ext or "").strip().lower()
             for ext in video_extensions
@@ -247,6 +251,48 @@ class StrmService:
         self._sweep_empty_dirs = bool(sweep_empty_dirs)
 
     # -- 内部解析 --
+
+    def _build_cleanup_queue(self) -> StrmCleanupQueue:
+        store = None
+        state_store = getattr(self, "_state_store", None)
+        if state_store is not None:
+            runtime_store = getattr(state_store, "runtime_store", None)
+            if callable(runtime_store):
+                try:
+                    store = runtime_store("strm_cleanup")
+                except Exception as error:  # noqa: BLE001 - 队列不可用时退化为内存空存储
+                    logger.debug(f"STRM 清理队列存储初始化失败：{error}", exc_info=True)
+        return StrmCleanupQueue(store=store, logger_obj=logger)
+
+    def _apply_cleanup_results(self, deleted: List[Any], *, scope: str) -> None:
+        paths = [Path(path) for path in (deleted or [])]
+        if not paths:
+            return
+        if self._cleanup_confirm_mode == "none":
+            # 立即删除模式：remove_unless_strms 已删除；这里只登记屏蔽。
+            for path in paths:
+                note_strm_deleted(path, self._on_strm_deleted)
+            return
+        # 二次确认模式：remove_unless_strms 用 dry_run 只返回待删集合；
+        # 入队后由 UI/TG 确认再执行真正删除。
+        self._cleanup_queue.append_batch(
+            [str(path) for path in paths], scope=scope,
+            remove_file=self._full_remove_unless_file,
+            remove_dir=self._full_remove_unless_dir,
+            note="already-deleted-by-remove_unless",
+        )
+
+    def cleanup_pending(self, status: str = "pending") -> List[Dict[str, Any]]:
+        return self._cleanup_queue.list_batches(status)
+
+    def cleanup_execute(self, request_id: str) -> Dict[str, Any]:
+        return self._cleanup_queue.execute_batch(
+            request_id,
+            on_deleted=lambda path: note_strm_deleted(path, self._on_strm_deleted),
+        )
+
+    def cleanup_cancel(self, request_id: str) -> bool:
+        return self._cleanup_queue.cancel_batch(request_id)
 
     def _resolve_driver(self) -> Any:
         """取驱动（构造注入优先，``driver_getter`` 懒取次之）。"""
@@ -767,6 +813,7 @@ class StrmService:
                     delete_related_files=self._full_remove_unless_file,
                     delete_empty_dirs=self._full_remove_unless_dir,
                     has_failures=bool(stats.get("errors")) or interrupted or resumed,
+                    dry_run=self._cleanup_confirm_mode != "none",
                 )
                 stats["removed_unless"] = (
                     stats.get("removed_unless", 0)
@@ -774,8 +821,7 @@ class StrmService:
                 )
                 if outcome.get("deferred"):
                     stats["remove_unless_deferred"] = 1
-                for path in outcome.get("deleted") or []:
-                    note_strm_deleted(path, self._on_strm_deleted)
+                self._apply_cleanup_results(outcome.get("deleted") or [], scope="full")
         if (
             self._full_remove_unless
             and not skip_reason
@@ -799,6 +845,7 @@ class StrmService:
                 delete_related_files=self._full_remove_unless_file,
                 delete_empty_dirs=self._full_remove_unless_dir,
                 has_failures=bool(stats.get("errors")),
+                dry_run=self._cleanup_confirm_mode != "none",
             )
             stats["removed_unless"] = (
                 stats.get("removed_unless", 0)
@@ -806,8 +853,7 @@ class StrmService:
             )
             if outcome.get("deferred"):
                 stats["remove_unless_deferred"] = 1
-            for path in outcome.get("deleted") or []:
-                note_strm_deleted(path, self._on_strm_deleted)
+            self._apply_cleanup_results(outcome.get("deleted") or [], scope="full")
         elif self._full_remove_unless and skip_reason:
             # dev.23：本轮不跑 remove_unless 的原因记一条明日志，
             # 下次复盘不用猜（17:12 就是缺这条）。
@@ -978,14 +1024,14 @@ class StrmService:
                     delete_related_files=self._increment_remove_unless_file,
                     delete_empty_dirs=self._increment_remove_unless_dir,
                     has_failures=bool(pair_stats.get("errors")),
+                    dry_run=self._cleanup_confirm_mode != "none",
                 )
                 stats["removed_unless"] = (
                     stats.get("removed_unless", 0) + len(outcome.get("deleted") or [])
                 )
                 if outcome.get("deferred"):
                     stats["remove_unless_deferred"] = 1
-                for path in outcome.get("deleted") or []:
-                    note_strm_deleted(path, self._on_strm_deleted)
+                self._apply_cleanup_results(outcome.get("deleted") or [], scope="full")
         if written_all:
             self._refresh_and_schedule_mediainfo(written_all, "Created")
         return stats

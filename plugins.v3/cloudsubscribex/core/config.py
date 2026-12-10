@@ -371,6 +371,7 @@ class UIConfig:
             # 删空目录只删被清掉 .strm 掏空的父目录、到本地根为止；增量默认
             # 不清（115STRM 同款，定时任务里自动删风险大）。
             "strm_full_sync_remove_unless_strm": True,
+            "strm_full_sync_cleanup_confirm_mode": "none",
             "strm_full_sync_remove_unless_dir": True,
             "strm_full_sync_remove_unless_file": False,
             "strm_full_sync_remove_unless_max_threshold": 10,
