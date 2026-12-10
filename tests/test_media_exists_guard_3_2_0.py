@@ -211,7 +211,7 @@ class _Service(TransferOpsMixin):
 
 class MediaExistsGuardTests(unittest.TestCase):
     def test_e21_skipped_when_in_library_but_not_in_season_dir(self):
-        """宝珠 E21 案：季目录里没有、Emby 库里有 → 跳过，不下载不转存。"""
+        """新口径：Emby 有但当前季目录无实物 → 放行下载整理，避免假成功永久跳过。"""
         chain = _FakeChain(
             exist_info=SimpleNamespace(seasons={1: [21]}, server="Emby")
         )
@@ -224,19 +224,13 @@ class MediaExistsGuardTests(unittest.TestCase):
             items, "https://115.com/s/test", _mediainfo(), _subscribe(), 1, "k",
         )
         self.assertEqual(len(results), 2)
-        skipped, transferred = results
-        self.assertEqual(skipped["file_id"], "f21")
-        self.assertTrue(skipped["success"])
-        self.assertTrue(skipped["skip_history"])
-        self.assertEqual(skipped["media_exists_reason"], "媒体库已存在该集")
-        self.assertIsNone(skipped["landed"])
-        self.assertEqual(transferred["file_id"], "f22")
-        self.assertTrue(transferred["success"])
-        self.assertNotIn("skip_history", transferred)
-        # 只 E22 进了批次，E21 没下载没转存。
+        for result in results:
+            self.assertTrue(result["success"])
+            self.assertNotIn("skip_history", result)
+        # E21/E22 都进入批次：Emby 整季存在但当前季目录无实物时不能跳过。
         self.assertEqual(len(service._batch_calls), 1)
         self.assertEqual(
-            [i["file"]["id"] for i in service._batch_calls[0]], ["f22"]
+            [i["file"]["id"] for i in service._batch_calls[0]], ["f21", "f22"]
         )
         # 一轮只查一次媒体库，不按项重复查。
         self.assertEqual(len(chain.calls), 1)
@@ -256,11 +250,10 @@ class MediaExistsGuardTests(unittest.TestCase):
         self.assertEqual(
             [r["file_id"] for r in results], ["f21", "f22", "f23"]
         )
-        self.assertTrue(results[0]["skip_history"])
-        self.assertNotIn("skip_history", results[1])
-        self.assertTrue(results[2]["skip_history"])
+        for result in results:
+            self.assertNotIn("skip_history", result)
         self.assertEqual(
-            [i["file"]["id"] for i in service._batch_calls[0]], ["f22"]
+            [i["file"]["id"] for i in service._batch_calls[0]], ["f21", "f22", "f23"]
         )
 
     def test_guard_does_not_block_wash_replace(self):

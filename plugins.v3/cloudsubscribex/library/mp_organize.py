@@ -289,6 +289,53 @@ class MpOrganizeMixin(OwnerDelegator):
             return True
         return not any(episode in missing for episode in targets)
 
+    def _clear_stale_success_history(self, local_path: str, file_size: int) -> bool:
+        """清理“假成功”的 MP 整理历史，让 MP 重新整理。
+
+        场景（真机 2026-12-10）：文件已在 /downloads，但 MP transfer_history 里
+        有一条同 src 的成功记录，其记录目标体积与实际文件不一致（如
+        5441387594 -> 1176856709）。MP 的 do_transfer 只按 src 命中历史就报
+        “已整理过”直接跳过，导致文件永远留在 /downloads 不进库。
+
+        仅在同一 src 的成功记录且**目标体积与实际文件不符**（或目标体积未知）
+        时删除该记录；体积一致时信任历史、不动。带 transfer_task_id 的记录由
+        MP 状态机独占，绝不删除。
+        """
+        try:
+            from app.db.transferhistory_oper import TransferHistoryOper
+        except Exception as error:  # noqa: BLE001 - 宿主未提供历史操作时跳过
+            logger.debug(f"清理 MP 整理历史不可用：{error}")
+            return False
+        try:
+            oper = TransferHistoryOper()
+            record = oper.get_success_by_src(local_path, storage="local")
+            if not record:
+                return False
+            if getattr(record, "transfer_task_id", None):
+                return False
+            dest_item = getattr(record, "dest_fileitem", None) or {}
+            dest_size = 0
+            try:
+                dest_size = int(dest_item.get("size") or 0) if isinstance(dest_item, dict) else 0
+            except (TypeError, ValueError):
+                dest_size = 0
+            actual = max(0, int(file_size or 0))
+            if dest_size and actual and dest_size == actual:
+                # 目标体积与实际一致：信任历史，不动。
+                return False
+            history_id = int(getattr(record, "id", 0) or 0)
+            if not history_id:
+                return False
+            oper.delete(history_id)
+            logger.info(
+                f"清理过期 MP 整理历史 #{history_id}（目标体积 {dest_size} 与实际 {actual} 不符）："
+                f"{local_path}，将重新整理"
+            )
+            return True
+        except Exception as error:  # noqa: BLE001 - 清理失败不阻断整理
+            logger.warning(f"清理过期 MP 整理历史失败（忽略）：{local_path}，{error}")
+            return False
+
     def trigger_mp_organize(
             self,
             save_dir: str,
@@ -362,6 +409,11 @@ class MpOrganizeMixin(OwnerDelegator):
                     "reason": "no_source_file",
                     "message": "MP 整理未触发：本地挂载未见刚保存的文件，文件未进媒体库",
                 }
+            # 清理“假成功”的过期整理历史（src 还在但记录目标体积不符），
+            # 否则 MP 会按 src 命中历史直接跳过，文件永远留在 /downloads。
+            self._clear_stale_success_history(
+                local_path, int(getattr(resolved, "size", 0) or 0)
+            )
             # Phase 3a 第 6 项：一次整理只解析一次有效 MediaInfo，
             # 目标目录解析复用同一份，不再重复拼最小 MediaInfo。
             effective = self._effective_mediainfo(mediainfo, media)
