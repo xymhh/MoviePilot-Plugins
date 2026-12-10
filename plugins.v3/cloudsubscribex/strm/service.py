@@ -669,6 +669,7 @@ class StrmService:
     def rebuild_full(
             self,
             overwrite: bool = False,
+            overwrite_mode: str = "smart",
             time_budget_seconds: float = 0.0,
             state_store: Any = None,
             cleanup_orphans: Optional[bool] = None,
@@ -713,6 +714,7 @@ class StrmService:
             return self._rebuild_full_single(
                 provider, overwrite, time_budget_seconds, state_store,
                 cleanup_orphans, sweep_nfo, sweep_empty_dirs,
+                overwrite_mode=overwrite_mode,
             )
         stats: Dict[str, Any] = dict(_EMPTY_STATS)
         stats.update({"blacklisted": 0, "removed_unless": 0, "remove_unless_deferred": 0})
@@ -731,6 +733,7 @@ class StrmService:
                 video_extensions=self._video_extensions,
                 reference_values=self._reference_values,
                 overwrite=overwrite,
+                overwrite_mode=overwrite_mode,
                 interval_seconds=self._full_scan_interval_seconds,
                 time_budget_seconds=time_budget_seconds,
                 state_store=state_store if state_store is not None else self._state_store,
@@ -883,6 +886,7 @@ class StrmService:
             cleanup_orphans: Optional[bool],
             sweep_nfo: Optional[bool],
             sweep_empty_dirs: Optional[bool],
+            overwrite_mode: str = "smart",
     ) -> Dict[str, Any]:
         """旧单根全量（dev.18 行为原样保留：目录对未配时走这里）。"""
         recorder = _RecordingGenerator(self._generator)
@@ -894,6 +898,7 @@ class StrmService:
             video_extensions=self._video_extensions,
             reference_values=self._reference_values,
             overwrite=overwrite,
+            overwrite_mode=overwrite_mode,
             interval_seconds=self._full_scan_interval_seconds,
             time_budget_seconds=time_budget_seconds,
             state_store=state_store if state_store is not None else self._state_store,

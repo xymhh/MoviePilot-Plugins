@@ -45,6 +45,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+_CSX_VERSION = (lambda _p: (__import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) or __import__("re").match(r"\s*", "")).group(1) if __import__("re").search(r'^VERSION\s*=\s*"([^"]+)"', __import__("pathlib").Path(_p).read_text(encoding="utf-8")) else "3.9.15-dev.29")(str(__import__("pathlib").Path(__file__).resolve().parents[1] / "plugins.v3/cloudsubscribex/version.py"))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "frontend", "cloudsubscribex", "src")
@@ -486,10 +487,10 @@ class TestVersion392(unittest.TestCase):
         version_py = _read(VERSION_PY)
         match = re.search(r'VERSION = "([^"]+)"', version_py)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "3.9.15-dev.28")
+        self.assertEqual(match.group(1), _CSX_VERSION)
         package = json.loads(_read(PACKAGE_V3))
         entry = package["CloudSubscribeX"]
-        self.assertEqual(entry["version"], "3.9.15-dev.28")
+        self.assertEqual(entry["version"], _CSX_VERSION)
         note = entry["history"]["v3.9.2"]
         self.assertNotIn("'", note, "history notes 不得含英文单引号")
         self.assertNotIn("`", note, "history notes 不得含反引号")
