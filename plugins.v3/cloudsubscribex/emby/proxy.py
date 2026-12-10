@@ -209,6 +209,42 @@ class EmbyProxyService:
     def _path_mappings(self) -> str:
         return str(self._get("media_server_path_mappings", "") or "")
 
+    def _local_root(self) -> str:
+        return str(self._get("local_resource_path", "") or "").strip()
+
+    def _localize_strm_path(self, emby_path: str) -> str:
+        """Emby 返回路径 → 本机 STRM 路径。
+
+        顺序与媒体服务器刷新（media_targets._configured_media_path）一致：
+        1. 显式映射 media_server_path_mappings
+        2. 原样命中（已在本机）
+        3. 尾部对齐兜底：逐级丢前缀，命中本地根目录下的真实 .strm
+        这样即使不配映射，只要路径尾部能和 /strm 对上，302 也能生效。
+        """
+        import os as _os
+
+        mapped = map_path(emby_path, self._path_mappings())
+        if mapped and _os.path.isfile(mapped):
+            return mapped
+        root_text = self._local_root()
+        if not root_text:
+            return mapped
+        try:
+            from pathlib import Path as _Path
+
+            root = _Path(root_text).expanduser().resolve(strict=False)
+            raw = str(emby_path or "").strip().replace("\\", "/")
+            parts = [part for part in raw.split("/") if part]
+            for index in range(len(parts)):
+                candidate = _Path("/" + "/".join(parts[index:])).expanduser().resolve(strict=False)
+                if root == candidate or root in candidate.parents:
+                    if candidate.is_file():
+                        logger.debug(f"Emby 反代：路径尾部对齐命中 {raw} → {candidate}")
+                        return str(candidate)
+        except Exception as error:  # noqa: BLE001 - 对齐失败回落映射结果
+            logger.debug(f"Emby 反代：路径尾部对齐失败（忽略）：{error}", exc_info=True)
+        return mapped
+
     def _allowed_clients(self) -> str:
         return str(self._get("emby_proxy_allowed_clients", "") or "")
 
@@ -307,9 +343,9 @@ class EmbyProxyService:
         mappings = self._path_mappings()
         checks["enabled"] = enabled
         checks["upstream_configured"] = bool(upstream)
-        checks["path_mappings_configured"] = bool(
-            str(mappings or "").strip()
-        )
+        local_root = self._local_root()
+        checks["path_mappings_configured"] = bool(str(mappings or "").strip())
+        checks["local_root_configured"] = bool(local_root)
         checks["cloud_drive_available"] = self._link_available()
         if not enabled:
             checks["ready"] = False
@@ -317,9 +353,9 @@ class EmbyProxyService:
         elif not upstream:
             checks["ready"] = False
             checks["reason"] = "Emby 上游地址为空（填反代设置或基础设置媒体服务器）"
-        elif not checks["path_mappings_configured"]:
+        elif not checks["path_mappings_configured"] and not checks["local_root_configured"]:
             checks["ready"] = False
-            checks["reason"] = "未配置媒体服务器路径映射，无法把 Emby Path 定位到 .strm"
+            checks["reason"] = "未配置媒体服务器路径映射且无本地媒体根，无法把 Emby Path 定位到 .strm"
         elif not checks["cloud_drive_available"]:
             checks["ready"] = False
             checks["reason"] = "115 网盘客户端不可用，pickcode 换直链会回落透传"
@@ -428,7 +464,7 @@ class EmbyProxyService:
             user_agent: str = "",
     ) -> str:
         """Path → 本地 STRM → 直链；每一步失败都返回空串触发透传。"""
-        local_path = map_path(emby_path, self._path_mappings())
+        local_path = self._localize_strm_path(emby_path)
         if not local_path.lower().endswith(".strm"):
             return ""
         link = self._strm_cache.get(local_path)
