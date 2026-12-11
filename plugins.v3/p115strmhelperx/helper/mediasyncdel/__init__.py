@@ -18,6 +18,7 @@ from app.sdk.queries import (
 from app.application.history import get_transfer_history_repository
 from app.db.oper.downloadhistory import DownloadHistoryOper
 from app.sdk.services import DownloaderHelper
+from app.application.storage import StorageHelper
 from app.chain.storage import StorageChain
 from app.schemas.types import MediaType, MediaImageType, MessageType, MediaSource
 from app.schemas.mediaserver import WebhookEventInfo
@@ -839,6 +840,33 @@ class MediaSyncDelHelper:
             logger.warn(f"【同步删除】按文件名主干匹配网盘文件失败：{e}")
         return None
 
+    @staticmethod
+    def __resolve_p115_storage_module(storage: str) -> str:
+        """
+        把存储实例 ID 解析为存储提供方类型（模块名）。
+
+        MP v3 的整理历史记录的是存储实例 ID（如 storage-xxxxxxxx），而删除白名单
+        约束的是提供方类型（如 115网盘Plus）。历史里还残留已删除实例的旧 ID，
+        解析不到时原样返回，交由白名单判定并给出明确错误。
+
+        :param storage: 存储实例 ID 或提供方类型
+        :return: 提供方类型；无法解析时原样返回入参
+        """
+        if not storage:
+            return storage
+        try:
+            storage_type = StorageHelper().get_storage_type(storage)
+        except Exception as error:  # noqa: BLE001 - 解析失败时按原值继续判定
+            logger.warning(
+                f"【同步删除】解析存储实例 {storage} 失败: {type(error).__name__}: {error}"
+            )
+            return storage
+        if storage_type and storage_type != storage:
+            logger.debug(
+                f"【同步删除】存储实例 {storage} 解析为提供方类型 {storage_type}"
+            )
+        return storage_type or storage
+
     def __make_p115_cleaner(self) -> P115Cleaner:
         return P115Cleaner(
             self.storagechain,
@@ -873,6 +901,7 @@ class MediaSyncDelHelper:
         :return bool: 目标已删除或本就不存在，且复核通过
         """
         try:
+            storage = self.__resolve_p115_storage_module(storage)
             if storage not in {"u115", "115网盘Plus", "CloudDrive储存"}:
                 raise OSError("不支持的储存类型")
             res = self.__make_p115_cleaner().delete_group(

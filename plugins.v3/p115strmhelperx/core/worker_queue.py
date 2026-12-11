@@ -118,10 +118,20 @@ class WorkerQueue:
                     logger.warning(f"【{self._label}】队列正在停止，拒绝入队")
                     return False
                 if self._queue is None:
-                    # 从未启动或已完整释放的队列，保持显式 start 才受理
-                    logger.warning(f"【{self._label}】队列未启动或已停止，拒绝入队")
-                    return False
-                if self._queue.unfinished_tasks:
+                    # 从未启动或已完整释放的队列：显式 start 才受理；但 lazy_start
+                    # 场景（webhook 事件等运行期入口）允许自愈重建，避免 init_service
+                    # 早退导致队列永不启动而永久拒收
+                    if not lazy_start:
+                        logger.warning(f"【{self._label}】队列未启动或已停止，拒绝入队")
+                        return False
+                    logger.warning(
+                        f"【{self._label}】队列未启动，lazy_start 自愈重建 worker"
+                    )
+                    self._worker_thread = None
+                    self._queue = None
+                    self._stopping = False
+                    recovered_stale_stop = True
+                elif self._queue.unfinished_tasks:
                     logger.error(f"【{self._label}】旧队列仍有未结算任务，拒绝入队")
                     return False
                 # 停止超时留下的空队列：旧 worker 已退出，自愈重建，避免永久拒收
