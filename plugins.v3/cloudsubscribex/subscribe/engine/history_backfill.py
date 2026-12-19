@@ -251,9 +251,9 @@ class HistoryBackfillService(OwnerDelegator):
                 logger.debug("直出 strm 补写历史跳过：未生成 .strm")
                 return False
             mp_info = item.get("mp_organize") or (item.get("file") or {}).get("mp_organize")
-            actual_dest = (
+            actual_dest = item.get("media_path") or (
                 mp_info.get("target") if isinstance(mp_info, dict) else None
-            ) or item.get("media_path")
+            )
             values = self.build_history_values(
                 item=item,
                 strm_path=strm_path,
@@ -447,8 +447,9 @@ class HistoryBackfillService(OwnerDelegator):
 
         只用 transfer_history 模型真实存在的列（MP v3.2.6
         app/db/models/transferhistory.py），其余一律不写。
-        ``dest_path`` 非空时 dest 取它（转存完成分支：整理后的媒体库
-        目标路径）；为空时 dest 取 ``strm_path``（直出 strm 分支）。
+        ``dest_path`` 非空时 dest 取整理后实际媒体文件路径；直出 STRM
+        分支通过 ``media_path`` 提供实际媒体目标，STRM 指针本身不作为
+        MP 整理历史的 destination。
         """
         detail = detail or {}
         cloud_dir = str(item.get("cloud_dir") or "").strip()
@@ -459,7 +460,7 @@ class HistoryBackfillService(OwnerDelegator):
         source_dir = str(item.get("staging_dir") or cloud_dir).strip().rstrip("/")
         source_name = str(item.get("staging_name") or file_name).strip()
         src = f"{source_dir}/{source_name}"
-        dest = str(dest_path or "").strip()
+        dest = str(dest_path or item.get("media_path") or "").strip()
         if not dest or dest.lower().endswith(".strm"):
             logger.debug("直出 strm 补写历史跳过：没有真实媒体文件目标路径")
             return None

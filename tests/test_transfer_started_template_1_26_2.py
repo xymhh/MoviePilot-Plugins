@@ -210,6 +210,9 @@ def _real_notify_service(notify=True):
     post_message = MagicMock()
     object.__setattr__(service, "_post_message", post_message)
     object.__setattr__(service, "_notify", notify)
+    import threading
+    object.__setattr__(service, "_started_notification_lock", threading.RLock())
+    object.__setattr__(service, "_started_notification_seen", {})
     return service, post_message
 
 
@@ -349,6 +352,13 @@ class TemplateNotificationTests(unittest.TestCase):
         self.assertIn("🌐站点：TG频道", text)
         self.assertNotIn("https:", text)
         self.assertEqual(_FakeTemplateHelper.calls[0]["site_name"], "TG频道")
+
+    def test_started_notification_deduplicates_across_sync_rounds(self):
+        """同标题、季集在同步间隔内再次启动时只通知一次。"""
+        service, post_message = _real_notify_service()
+        self._send_tv(service)
+        self._send_tv(service)
+        self.assertEqual(post_message.call_count, 1)
 
     def test_no_template_falls_back_to_hardcoded(self):
         """没配模板：渲染原样返回，退回写死格式。"""

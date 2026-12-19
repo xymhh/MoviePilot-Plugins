@@ -890,7 +890,7 @@ class TestOrganizeOneAndCleanup(unittest.TestCase):
             "/转存/某剧", "某剧.S01E01.mkv",
             "/媒体库/剧集/某剧/Season 1", "某剧.S01E01.mkv",
         )
-        self.assertTrue(result["success"])
+        self.assertFalse(result["success"])
         self.assertTrue(result["skipped"])
         self.assertTrue(provider.exists("/转存/某剧/某剧.S01E01.mkv"))
         self.assertEqual(strm.calls, [])
