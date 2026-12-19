@@ -758,6 +758,10 @@ class PostprocessOrganizeMixin:
                 logger.error(f"STRM 生成后文件不存在或为空：{strm_path}")
                 strm_path = None
             if strm_path:
+                item["media_path"] = str(
+                    Path(strm_path).with_suffix(Path(file_name).suffix)
+                )
+            if strm_path:
                 if item.get("subtitles") and getattr(self, "_organize_subtitles", True):
                     self._update_postprocess_progress(
                         item, pending_key, "subtitle", "检查并整理伴随字幕"

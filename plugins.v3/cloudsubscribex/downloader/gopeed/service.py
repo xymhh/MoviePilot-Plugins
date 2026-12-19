@@ -1407,7 +1407,9 @@ class GopeedDownloadService:
             landed = self._finish_naming(state, landed, expected_name)
             with self._lock:
                 self._ledger[key] = landed
-            return landed
+        with self._lock:
+            self._landing_fault = ""
+        return landed
 
     # -- Downloader 协议（接 transfer_engine 的单文件任务） --
 

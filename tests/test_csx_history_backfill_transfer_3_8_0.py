@@ -8,7 +8,7 @@
 - 转存完成点（transfer_ops 直存尾巴）：只有 CSX 整理时调
   backfill_transfer_history，dest 取整理后的媒体库目标路径；
   MP 整理 / already_in_library / 非视频 / 整理没接手时不写，
-  留给后处理 strm 分支（dest 仍取 .strm，方向 A 口径不变）。
+  留给后处理 STRM 分支，由媒体路径映射提供真实目标。
 - 去重仍靠 stage_insert_if_source_absent 的 (src, src_storage)
   唯一索引：转存时写过一次，后处理不再重复写。
 """
@@ -169,7 +169,17 @@ class BackfillServiceTests(unittest.TestCase):
             item=item, strm_path=_TV_STRM, detail=_tv_detail(),
         ))
         self.assertEqual(len(oper.calls), 1)
-        self.assertEqual(oper.calls[0]["dest"], _TV_STRM)
+        self.assertEqual(oper.calls[0]["dest"], _TV_TARGET)
+
+    def test_strm_backfill_uses_actual_media_path(self):
+        oper = _RecordingOper()
+        service = self._service(oper)
+        item = _tv_item(media_path=_TV_TARGET)
+        self.assertTrue(service.backfill_strm_history(
+            item=item, strm_path=_TV_STRM, detail=_tv_detail(),
+        ))
+        self.assertEqual(oper.calls[0]["dest"], _TV_TARGET)
+        self.assertEqual(oper.calls[0]["files"], [_TV_TARGET])
 
     def test_mp_organized_strm_item_is_still_skipped(self):
         """MP 真触发整理的项：MP 自己已写，绝不能多写一行。"""

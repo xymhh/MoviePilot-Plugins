@@ -869,8 +869,8 @@ class TransferService:
             file_sha1 = str(result_file.get("sha1") or "")
             file_md5 = str(result_file.get("md5") or "")
         result_name = str(
-            (result_file or {}).get("name") if isinstance(result_file, dict) else ""
-            or target_name
+            ((result_file or {}).get("name") or target_name)
+            if isinstance(result_file, dict) else target_name
         )
         self._update(
             task_id, status="success", phase="done", progress=100,

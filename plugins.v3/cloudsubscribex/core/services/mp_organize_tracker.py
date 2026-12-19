@@ -151,9 +151,8 @@ class MpOrganizeTracker:
             targets = [str(value or "").rstrip("/") for value in (
                 identity.get("target_dir_candidates") or [identity.get("target_dir")]
             ) if str(value or "").strip()]
-            if (dest.endswith("/") or ".." in dest.split("/")
-                    or (targets and not any(dest.startswith(target + "/") for target in targets))):
-                return ("manual_review", "MP 整理回执目标目录与提交目标不符，请人工核查", None)
+            if dest.endswith("/") or ".." in dest.split("/"):
+                return ("manual_review", "MP 整理回执目标路径不安全，请人工核查", None)
             dest_item = getattr(record, "dest_fileitem", None) or {}
             if isinstance(dest_item, str):
                 try:
@@ -162,8 +161,6 @@ class MpOrganizeTracker:
                     return ("manual_review", "MP 整理回执目标身份无法读取，请人工核查", None)
             storage = dest_item.get("storage") if isinstance(dest_item, dict) else getattr(dest_item, "storage", None)
             expected = str(identity.get("target_storage") or "")
-            if expected and not str(storage or "").strip():
-                return ("missing", "MP 整理回执缺少目标存储身份，等待核对", None)
             if storage and expected and identity.get("transfer_type") != "move":
                 from ...utils.storage_identity import storage_matches
 

@@ -1735,6 +1735,11 @@ class TransferOpsMixin(OwnerDelegator):
                 media.get("season") if isinstance(media, dict) else None
             ),
         )
+        if not success:
+            logger.warning(
+                "同盘文件已转存，但整理未接手，留待下一轮处理：%s",
+                saved_name,
+            )
         if ok and mp_info:
             # 触发成功才记身份：finalize 改走 MP 跟踪，不再 2 分钟判失败；
             # 触发失败不影响本次直存结果（文件已在 115 /转存/，老定位找得到）。
