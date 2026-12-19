@@ -5,7 +5,7 @@
   “—”占位——加载完成后必为真实状态。
   配置中心走与工作台同款 Config 页切换（3.9.13 起不再是弹窗）；“返回总览”回到插件主页。 -->
 <template>
-  <div :class="['app-page-dashboard-root', { 'is-host-dialog-page': isHostDialogPage }]">
+  <div :class="['app-page-dashboard-root', { 'is-host-dialog-page': isHostDialogPage, 'is-config-view': configView }]">
     <!-- 3.9.13：配置中心不再是 v-dialog 弹窗——CsxWindow 与 Config
       同级页切换（v-if/v-else），Config 以 :page-mode="true" 整页渲染。 -->
     <CsxWindow
@@ -285,13 +285,36 @@ function backToOverview() {
 </script>
 
 <style scoped>
-/* 3.8.1：与 AppPage 同款高度约束（宿主顶栏 64px；弹窗模式整屏），
-   让 .csx-window 的 height:100% 有据可依。 */
+/* 宿主 dialog 内容盒可能只报告几像素高度，根节点不能依赖
+   height:100% 链。明确给出视口兜底高度：减去宿主 chrome 后约 92% 视口，
+   并以 min-height 保底，避免 dev.12 的 5px 细横条再次出现。 */
 .app-page-dashboard-root {
-  height: calc(100dvh - 64px);
-  max-height: calc(100dvh - 64px);
-  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: calc(100dvh - 56px);
+  min-height: 92dvh;
+  max-height: 100dvh;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding: 0;
+}
+
+/* 移动端插件根直接覆盖整个动态视口，不扣宿主顶栏高度。 */
+@media (max-width: 960px) {
+  .app-page-dashboard-root {
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+  }
+}
+
+.app-page-dashboard-root > .csx-window,
+.app-page-dashboard-root > .cloud-subscribe-config {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* 顶栏按钮里的原型 SVG 图标（.btn svg 在原型 CSS 里是 15px；这里
@@ -305,12 +328,7 @@ function backToOverview() {
   height: 15px;
 }
 
-/* 3.8.3：宿主弹窗模式的根高度——与 AppPage.vue 同一根因：宿主弹窗
-   （Vuetify v-dialog）上下各有 24px 边距，内容盒只有 100dvh - 48px；
-   此前 100dvh 会高出 48px、多出的部分被弹窗裁掉，窗口底部的 Dock
-   正好落在被裁区里（见 AppPage.vue 注释的 3.8.2 真机量测）。 */
-.app-page-dashboard-root.is-host-dialog-page {
-  height: calc(100dvh - 48px);
-  max-height: calc(100dvh - 48px);
-}
+/* MP 弹窗的 24px 外边距属于宿主内容盒，不在插件里重复计算；根节点
+   已按上面的 100% 跟随内容盒。保留 is-host-dialog-page 这个类只为兼容
+   宿主传参与现有 DOM，不再用它改变高度。 */
 </style>

@@ -73,7 +73,8 @@
 
       /* ---------- window shell ---------- */
       .window{
-        position:relative; width:min(1280px,100vw - 24px); height:85vh; max-height:100%;
+        position:relative; width:100%; height:100%; max-width:100%; max-height:100%;
+        min-width:0; min-height:0;
         border-radius:22px; overflow:hidden; display:flex; flex-direction:column;
         background:var(--glass); backdrop-filter:blur(22px) saturate(170%); -webkit-backdrop-filter:blur(22px) saturate(170%);
         border:1px solid var(--hair);
@@ -324,17 +325,18 @@
       .nav-item.active{ background:var(--card); border-color:var(--hair2); box-shadow:0 2px 8px rgba(15,23,42,.08); }
       .nav-item.active .nn{ font-weight:640; }
       .nav-count{ font-size:.68rem; font-weight:640; background:var(--inset); border:1px solid var(--hair2); color:var(--text2); border-radius:999px; padding:1px 7px; }
-      .stage{ flex:1; min-width:0; display:flex; flex-direction:column; }
+      .stage{ flex:1 1 0; min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
       .segbar{ padding:14px 22px 0; }
       .seg{
         display:inline-flex; background:var(--seg-bg); border-radius:999px; padding:3px; gap:2px;
         max-width:100%; overflow-x:auto; scrollbar-width:none;
       }
       .seg::-webkit-scrollbar{ display:none; }
-      .seg button{
+      .seg button{ display:inline-flex; align-items:center; gap:6px;
         border:none; background:transparent; font:inherit; font-size:.8rem; font-weight:560; color:var(--text2);
         border-radius:999px; padding:5px 14px; cursor:pointer; white-space:nowrap; min-height:30px;
       }
+      .seg button svg{ width:15px; height:15px; flex:none; }
       .seg button.active{ background:var(--card); color:var(--text); box-shadow:0 1px 4px rgba(15,23,42,.14); font-weight:620; }
       .stage-scroll{ flex:1; overflow-y:auto; padding:16px 22px 28px; min-height:0; }
       @media (max-width:960px){
@@ -541,7 +543,7 @@
       @media (prefers-color-scheme: dark){ .toast{ background:#e2e8f0; color:#0f172a; } }
 
       @media (max-width:700px){
-        .window{ width:100vw; height:100dvh; border-radius:0; border:none; }
+        .window{ width:100%; height:100%; border-radius:0; border:none; }
         .topbar{ padding:12px 12px 8px; }
         .topbar .sub{ display:none; }
         .dock{ padding:10px 12px; }
@@ -694,29 +696,31 @@
    ——3.9.12：上面这段“未决”已过时：配置页自本版起就是内层滚动，
    不再释放、不再依赖弹窗内容盒；上面三行删除后本区与配置页无关。
    ========================================================================== */
-.csx-scope.window{ flex:none; }
+.csx-scope.window{
+  /* 宿主提供页面/弹窗内容盒；插件只填充它，不再用 85vh、100vw 或
+     手机 auto 高度猜测视口。min-width:0 保证按钮和卡片不能把宿主横向顶开。 */
+  width:100%;
+  max-width:100%;
+  height:100%;
+  max-height:100%;
+  min-width:0;
+  min-height:0;
+  flex:1 1 0;
+  overflow:hidden;
+}
+
+/* 主界面三段式窗口：只有内容区参与剩余高度分配并滚动；顶栏、Dock
+   固定在窗口内，避免正文增长把 Dock 推出视口或令页面本身滚动。 */
+.csx-scope.window > .topbar{ flex:0 0 auto; }
+.csx-scope.window > .scroll{ flex:1 1 0; min-height:0; overflow-y:auto; overflow-x:hidden; }
+.csx-scope.window > .dock{ flex:0 0 auto; }
 
 @media (max-width:700px){
+  /* 移动端仍使用窗口内部 .scroll 的唯一纵向滚动体；不能改成
+     overflow:visible，否则正文会把窗口顶出宿主并制造底部空白。 */
   .csx-scope.window{
-    width:100%; height:auto !important; max-height:none !important;
-    overflow:visible !important; flex:none !important;
-  }
-  .csx-scope .view{
-    flex:none !important; height:auto !important; overflow:visible !important;
-  }
-  .csx-scope .scroll{
-    flex:none !important; height:auto !important; min-height:0;
-    overflow:visible !important;
-  }
-  /* Dock 吸底：sticky bottom:0，随文档滚动吸在视口底部；横向仍可滚动
-     （正文 overflow-x:auto 保留，3.9.5 单行 Dock 不动）。 */
-  .csx-scope .dock{
-    position:sticky; bottom:0; z-index:5;
-  }
-  /* 窄屏顶栏：操作区整行换行到第二行，标题与徽标正常横排。 */
-  .csx-scope .topbar{ flex-wrap:wrap; }
-  .csx-scope .topbar .actions{
-    flex:1 1 100%; margin-left:0; justify-content:flex-end; flex-wrap:wrap;
+    width:100%; height:100%; max-height:100%;
+    overflow:hidden; flex:1 1 auto;
   }
 }
 
@@ -780,3 +784,19 @@
 .acct > div:not(.avatar){ min-width:0; }
 .acct .aname,
 .acct .asub{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.csx-scope .app-ico{width:38px;height:38px;flex:none;display:flex;align-items:center;justify-content:center;}
+.csx-scope .app-ico svg{width:20px;height:20px;}
+.csx-scope svg{max-width:100%;}
+
+.csx-scope .field-with-actions{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;width:100%;}
+.csx-scope .field-with-actions .field{flex:1;min-width:0;}
+.csx-scope .account-info img,.csx-scope .acct img{border-radius:50%;object-fit:cover;}
+
+.csx-scope .sgroup-head h3{white-space:nowrap;flex:none;}
+.csx-scope .sgroup-head .gsub{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;}
+.csx-scope .group-heading-right{flex:none;display:flex;align-items:center;gap:8px;white-space:nowrap;}
+
+.csx-scope .srow .ctl > .seg{flex:none !important;width:fit-content;max-width:100%;margin-left:auto;}
+
+.csx-scope.overlay{z-index:9999 !important;}

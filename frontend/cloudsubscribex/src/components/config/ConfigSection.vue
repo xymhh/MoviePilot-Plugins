@@ -69,13 +69,7 @@ class="adv"
                   :disabled="Boolean(field.disabled?.(config))">
                 <span class="tr" />
               </label>
-              <input
-                v-else-if="field.type === 'cron'"
-                v-model="config[field.key]"
-                type="text"
-                class="field mono"
-                :placeholder="field.placeholder"
-                :disabled="Boolean(field.disabled?.(config))">
+              <input v-else-if="field.type === 'cron'" v-model="config[field.key]" type="text" class="field mono" :placeholder="field.placeholder" :disabled="Boolean(field.disabled?.(config))">
               <MultiSelectDialogField
                 v-else-if="(field.type === 'select' || field.type === 'multi-select') && field.multiple"
                 hide-label
@@ -420,8 +414,8 @@ tabindex="0"
 @click="toggleGroup(group)"
 @keydown.enter.prevent="toggleGroup(group)"
 @keydown.space.prevent="toggleGroup(group)">
-<span v-if="group.icon" class="gi">
-<v-icon:icon="group.icon" size="16" />
+<span class="gi">
+<v-icon :icon="group.icon || 'mdi-cog-outline'" size="16" />
 </span>
 <h3>{{ group.title}}</h3>
 <span v-if="group.hint" class="gsub":title="group.detail || undefined">
@@ -473,13 +467,7 @@ size="18" />
                   :disabled="Boolean(field.disabled?.(config))">
                 <span class="tr" />
               </label>
-              <input
-                v-else-if="field.type === 'cron'"
-                v-model="config[field.key]"
-                type="text"
-                class="field mono"
-                :placeholder="field.placeholder"
-                :disabled="Boolean(field.disabled?.(config))">
+              <input v-else-if="field.type === 'cron'" v-model="config[field.key]" type="text" class="field mono" :placeholder="field.placeholder" :disabled="Boolean(field.disabled?.(config))">
               <MultiSelectDialogField
                 v-else-if="(field.type === 'select' || field.type === 'multi-select') && field.multiple"
                 hide-label
@@ -1271,6 +1259,7 @@ const visibleGroups = computed(() => {
 // availableGroups[0] 而不是 visibleGroups[0]：三级子页签切换时
 // 卡片文案保持稳定，不随 tab 变。
 const pageDescription = computed(() => {
+  return ""
   if (props.hideInfoCard) return ""
   const direct = String(props.section?.description || "").trim()
   if (direct) return direct

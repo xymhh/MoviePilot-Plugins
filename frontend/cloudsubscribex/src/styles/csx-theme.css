@@ -5,6 +5,19 @@
    in selectors) so Vite's production federation CSS filter preserves 100% of rules.
    ========================================================================== */
 
+/*
+ * The host may wrap route/plugin navigation in the View Transitions API.
+ * If its captured snapshot is left above the mounted page after a dialog
+ * resize, finish that browser-managed transition immediately. This does not
+ * alter the plugin's own content animations.
+ */
+::view-transition-group(*),
+::view-transition-image-pair(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation: none !important;
+}
+
 .csx-scope,
 .csx-dialog-overlay {
   /* Core Brand Palette (Unchanged Hue Identity) */
@@ -327,14 +340,13 @@
    Window Shell (Page.vue & Config.vue Outer Frame — Fixed Viewport Geometry)
    ========================================================================== */
 .csx-page-host {
-  width: min(1280px, calc(100vw - 24px));
-  min-width: 100%;
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
-  height: 85vh;
-  height: 85dvh;
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
   max-height: 100%;
-  padding: 10px;
+  padding: 0;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -1670,14 +1682,13 @@
 
 @media (max-width: 768px) {
   .csx-page-host {
-    width: calc(100vw - 8px);
-    min-width: 100%;
+    width: 100%;
+    min-width: 0;
     max-width: 100%;
-    height: 92vh;
-    height: 92dvh;
-    min-height: 100%;
+    height: 100%;
+    min-height: 0;
     max-height: 100%;
-    padding: 4px;
+    padding: 0;
   }
 
   .csx-window {
@@ -1730,60 +1741,35 @@
   }
 }
 
-/* 3.9.10：≤700px 不再是全屏窗口式布局，改走文档滚动（与
-   csx-prototype.css 的 3.9.10 区同一做法，原型空间验证版）：
-   窗口自然高度、内层滚动区全部解除 flex/overflow 约束、Dock 吸底；
-   桌面端（>700px）保持窗口式布局与内层滚动不变。顶栏收紧、副标题隐藏。 */
+/* ≤700px 仍填充宿主内容盒；正文滚动保持在 .csx-window-body，Dock
+   保持 in-flow，避免文档滚动和 sticky 造成第二个底部空带。 */
 @media (max-width: 700px) {
   .csx-page-host {
     width: 100%;
-    min-width: 100%;
+    min-width: 0;
     max-width: 100%;
-    height: auto;
+    height: 100%;
     min-height: 0;
-    max-height: none;
+    max-height: 100%;
     padding: 0;
   }
 
   .csx-window {
     width: 100%;
-    height: auto;
-    max-height: none;
-    overflow: visible;
-    flex: none;
+    height: 100%;
+    max-height: 100%;
+    overflow: hidden;
+    flex: 1 1 auto;
     border-radius: 0;
     border: none;
   }
 
   .csx-window-header {
     padding: 12px 12px 8px;
-    flex-wrap: wrap;
   }
 
   .csx-header-subtitle {
     display: none;
-  }
-
-  /* 内容区解除内层滚动：文档成为唯一滚动体。 */
-  .csx-window-body {
-    flex: none;
-    height: auto;
-    overflow: visible;
-  }
-
-  .csx-stage-scroll {
-    flex: none;
-    height: auto;
-    overflow: visible;
-  }
-
-  /* Dock 吸底：sticky bottom:0，随文档滚动吸在视口底部；
-     横向仍可滚动（overflow-x:auto 保留，3.9.5 单行 Dock 不动）。 */
-  .csx-window-footer {
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
   }
 }
 

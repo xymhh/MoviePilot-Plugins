@@ -46,6 +46,8 @@ const selectItem = (item) => {
 </script>
 
 <style scoped>
+.seg{width:fit-content;max-width:100%;}
+.seg button{flex:none;justify-content:center;}
 .seg--block {
   display: flex;
   width: 100%;

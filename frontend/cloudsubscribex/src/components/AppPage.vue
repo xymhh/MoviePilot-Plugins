@@ -71,24 +71,34 @@ const isHostDialogPage = computed(() => typeof props.onClose === "function");
 </script>
 
 <style scoped>
-/* 3.3.0：只留高度约束（让 PluginWorkbench 的 height:100% 与 Bento 滚动区
-   有据可依），不锁 overflow、不做装饰。 */
+/* 宿主 dialog 的内容盒高度不可靠，不能让根节点依赖 height:100% 链。
+   用视口明确高度作为兜底：减去宿主 chrome 后约为 92% 视口；即使
+   宿主只给出几像素的父高度，根节点也不会随之塌陷。 */
 .app-page-root {
-  height: calc(100dvh - 64px);
-  max-height: calc(100dvh - 64px);
-  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: calc(100dvh - 56px);
+  min-height: 92dvh;
+  max-height: 100dvh;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding: 0;
 }
 
-/* 3.8.3：宿主弹窗模式的根高度——宿主弹窗（Vuetify v-dialog）上下各
-   有 24px 边距，内容盒只有 100dvh - 48px；此前写 100dvh 会比内容盒
-   高出 48px，多出的部分被弹窗裁掉，而窗口底部 Dock（高约 55px）正好
-   落在被裁区里——DOM 里有“快捷任务栏”，线上却看不见（3.8.2 真机：
-   1919x998 视口下窗口可见部分 y 25→974，Dock 在 y 966→1021，按钮
-   从约 y 976 起、全部在裁剪线之下）。按弹窗内容盒高度给，
-   与本文件路由模式扣 64px 顶栏、测试弹窗扣 48px 是同一算法。 */
-.app-page-root.is-host-dialog-page {
-  height: calc(100dvh - 48px);
-  max-height: calc(100dvh - 48px);
+.app-page-root > .cloud-app-page {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 移动端插件根直接覆盖整个动态视口，不扣宿主顶栏高度。 */
+@media (max-width: 960px) {
+  .app-page-root {
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+  }
 }
 </style>
