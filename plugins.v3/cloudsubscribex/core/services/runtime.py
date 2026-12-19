@@ -189,14 +189,6 @@ class SyncRuntimeService(OwnerDelegator):
                         ),
                     })
                 else:
-                    if base_url == StrmGenerator.DEFAULT_BASE_URL:
-                        alerts.append({
-                            "level": "info",
-                            "message": (
-                                "播放地址未填写，当前使用默认地址 "
-                                f"{base_url}。"
-                            ),
-                        })
                     if local_root == "/strm":
                         alerts.append({
                             "level": "info",
@@ -206,7 +198,7 @@ class SyncRuntimeService(OwnerDelegator):
                         })
 
             proxy = self._emby_proxy_snapshot()
-            if proxy["enabled"] and not proxy["running"]:
+            if proxy["enabled"] and not proxy["running"] and not proxy["listening"]:
                 alerts.append({
                     "level": "warning",
                     "message": (
@@ -245,7 +237,7 @@ class SyncRuntimeService(OwnerDelegator):
                 "enabled": False,
                 "base_url": "",
                 "local_root": "",
-                "proxy": {"enabled": False, "running": False, "port": 0},
+                "proxy": {"enabled": False, "running": False, "listening": False, "port": 0},
                 "mirror_root": "",
                 "pan_media_root": "",
             }
@@ -260,7 +252,7 @@ class SyncRuntimeService(OwnerDelegator):
         服务不存在即反代从未启动，按未开启处理——快照是纯读，不在这里
         建服务（建服务会引入 core→emby 的包级依赖边，P5-6 已断开）。
         """
-        default = {"enabled": False, "running": False, "port": 0}
+        default = {"enabled": False, "running": False, "listening": False, "port": 0}
         try:
             owner = self.__dict__.get("_owner")
             if owner is None:
@@ -279,10 +271,29 @@ class SyncRuntimeService(OwnerDelegator):
                     bool(running_fn()) if callable(running_fn) else False
                 ),
                 "port": int(port_fn()) if callable(port_fn) else 0,
+                # 插件内线程状态与端口绑定状态可能短暂不同步，容器内
+                # 监听已存在时仍视为反代可用，避免 MP 容器内正常服务误报。
+                "listening": self._emby_proxy_port_listening(
+                    int(port_fn()) if callable(port_fn) else 0
+                ),
             }
         except Exception as error:  # noqa: BLE001 - 反代状态读失败不影响快照
             logger.debug("读 Emby 反代状态失败：%s", error)
             return dict(default)
+
+    @staticmethod
+    def _emby_proxy_port_listening(port: int) -> bool:
+        """检查当前 MP 容器内反代端口是否已监听。"""
+        if port <= 0:
+            return False
+        try:
+            import socket
+
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.settimeout(0.2)
+                return probe.connect_ex(("127.0.0.1", port)) == 0
+        except Exception:  # noqa: BLE001 - 探测失败时仍依据反代线程状态
+            return False
 
     def _backpressure_snapshot(self) -> Dict[str, Any]:
         """上传背压快照：优先读转存服务的门，否则退回默认（暂停态）。

@@ -103,6 +103,43 @@ defineExpose({ scrollBodyToTop })
   min-width: 0;
 }
 
+@media (max-width: 700px) {
+  /* MP 的共享 .csx-scope .topbar .actions 会在手机档把操作区
+     flex-basis:100% 换到第二行；这会让首页标题组与操作区不再顶端对齐，
+     也会让徽章的纵向布局被共享规则间接挤坏。首页和配置页统一覆盖：
+     顶栏保持一行，标题组内部再把徽章放到标题正下方。 */
+  .topbar {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+
+  .titles h1 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 4px;
+  }
+
+  .titles h1 .csx-title-text {
+    max-width: 100%;
+  }
+
+  .titles h1 .badge {
+    flex: 0 0 auto;
+    width: fit-content;
+    max-width: 100%;
+    margin-left: 0;
+  }
+
+  .topbar .actions {
+    flex: 0 0 auto;
+    margin-left: auto;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    align-self: flex-start;
+  }
+}
+
 /* 原型 .dock 的按钮不换行：footer slot 里的按钮在 390px 窄屏下也不
    被压扁，超宽部分横向滚动（原型 .dock 自带 overflow-x:auto；
    这里只补按钮不收缩，与 3.9.5 的修复同一口径）。 */

@@ -85,7 +85,6 @@ const driveBadgeText = computed(() => {
   只给这三行补 width:100%，.rl 吸满后 > 贴右齐平；光给 .chev 加
   margin-left:auto 没用（无剩余空间可推，实测无效）。只动本组件三行，
   DoctorPanel 的 div.irow 不受影响。 */
-.irow {
-  width: 100%;
-}
+.irow { width:100%; display:flex; flex-direction:row; flex-wrap:nowrap; align-items:center; gap:10px; text-align:left; }
+.irow .rl { flex:1; min-width:0; text-align:left; }
 </style>

@@ -130,3 +130,5 @@ const storagePercent = computed(() => {
   return Math.max(0, Math.min(100, (used / total) * 100))
 })
 </script>
+
+<style scoped>.avatar .face img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;}</style>

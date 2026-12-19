@@ -28,13 +28,13 @@
 
         <!-- 右侧主界面 -->
         <main class="config-main">
-          <!-- 3.8.1：复刻原型设置页顶栏——固定标题“网盘订阅助手配置”+
+          <!-- 3.8.1：复刻原型设置页顶栏——固定标题“网盘订阅助手”+
             同步状态徽章（蓝 已同步 / 琥珀 有未保存修改）+ 副标题；右侧：
             还原更改（subtle sm，仅 dirty）/ 返回详情（subtle sm，仅
             showSwitch）/ 返回总览（primary sm）/ 关闭（ghost 圆形）。
             旧顶栏显示当前分组名 + v-chip 徽标 + 文本按钮，已按原型替换。 -->
           <!-- 3.9.8：复刻原型设置页顶栏 .topbar——齿轮 app-ico + 固定标题
-            “网盘订阅助手配置”+ 同步徽章（蓝 已同步 / 琥珀 有未保存修改）
+            “网盘订阅助手”+ 同步徽章（蓝 已同步 / 琥珀 有未保存修改）
             + 副标题；右侧：还原更改（仅 dirty）/ 返回总览（primary sm）/
             关闭（ghost 圆形）。按原型删“返回详情”按钮。 -->
           <header class="topbar config-main-header">
@@ -43,7 +43,7 @@
             </span>
             <div class="titles">
               <h1>
-                网盘订阅助手配置
+                <span class="config-title-text">网盘订阅助手</span>
                 <span :class="['badge', isDirty ? 'amber' : 'blue']">
                   {{ isDirty ? "有未保存修改" : "已同步" }}
                 </span>
@@ -2122,7 +2122,7 @@ watch(
   height: 100%;
   max-height: 100%;
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2166,16 +2166,9 @@ watch(
 }
 
 @media (max-width: 768px) {
-  :global(.v-overlay__content:has(.cloud-subscribe-config)) {
-    width: 100vw !important;
-    max-width: 100vw !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    margin: 0 !important;
-  }
-  /* 3.9.12：根节点 height:100% 已删——手机档高度由文件末尾 ≤960px
-     块统一给 92dvh（与 115STRM 的 ≤768px 92dvh 对齐，取并集），
-     不再按 768 分两档；这里只留弹窗内容盒尺寸与去圆角。 */
+  /* Config 已由 AppPageDashboard 以 v-else 直接挂在页面根下，不在
+     .v-overlay__content 内；因此旧的 :has(.cloud-subscribe-config)
+     dialog 选择器不会命中。 */
   .cloud-subscribe-config {
     width: 100%;
     max-width: 100%;
@@ -2218,9 +2211,10 @@ watch(
 @media (max-width: 960px) {
   .cloud-subscribe-config {
     width: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
     max-width: 100%;
-    height: 92dvh;
-    max-height: 92dvh;
+    max-height: 100dvh;
   }
   .config-shell {
     border-radius: 0;
@@ -2229,6 +2223,7 @@ watch(
   .config-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    /* 移动端固定为标题、搜索/分类、子页签、内容、底部操作的顺序。 */
     grid-template-rows: auto auto auto minmax(0, 1fr) auto;
     grid-template-areas:
       "topbar"
@@ -2247,6 +2242,32 @@ watch(
   }
   .config-main-header .sub {
     display: none;
+  }
+  .config-main-header h1 {
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+  }
+  .config-main-header h1 .config-title-text {
+    max-width: 100%;
+  }
+  .config-main-header h1 .badge {
+    flex: 0 0 auto;
+    width: fit-content;
+    max-width: 100%;
+    margin-left: 0;
+  }
+  /* MP 的共享 .csx-scope .topbar .actions 在手机档会整行换到下面；
+     Config 的“返回总览”必须与标题组处在同一顶栏行，并从顶部对齐。 */
+  .config-main-header {
+    align-items: flex-start;
+    flex-wrap: nowrap;
+  }
+  .config-main-header .actions {
+    flex: 0 0 auto;
+    margin-left: auto;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
   }
   .config-sidebar {
     grid-area: sidebar;
@@ -2273,13 +2294,22 @@ watch(
 
 /* 3.9.13：页模式（工作台 / 独立仪表盘同级页切换，:page-mode="true"）——
    根节点铺满挂载区，不再按弹窗尺寸。双类特异度（0,2,0）+ 后置位置，
-   压过 ≤960px 块的 92dvh 定高与 ≤768px 的 :global overlay 尺寸规则；
+   压过 ≤960px 块的移动端定高与 ≤768px 的 :global overlay 尺寸规则；
    那两条一行不动，齿轮链仍靠它们。 */
 .cloud-subscribe-config.config-page-mode {
   width: 100%;
   max-width: 100%;
   height: 100%;
   max-height: 100%;
+}
+
+/* 页面模式规则位于 ≤960px 块之后，故在此明确让配置页根节点也铺满移动视口。 */
+@media (max-width: 960px) {
+  .cloud-subscribe-config.config-page-mode {
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+  }
 }
 
 </style>

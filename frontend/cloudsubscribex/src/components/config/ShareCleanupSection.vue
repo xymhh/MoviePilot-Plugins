@@ -41,14 +41,9 @@
     <AppleSettingsGroup title="清理设置" icon="mdi-tune">
       <AppleSettingsRow
         title="清理周期"
-        description="cron 表达式，默认每周日 05:00；清理开关关着时不定时跑。"
+        description="默认每周日 05:00；清理开关关着时不定时跑。"
         :wide-control="true">
-        <input
-          :value="config.share_strm_cleanup_cron ?? '0 5 * * 0'"
-          type="text"
-          class="field mono"
-          placeholder="0 5 * * 0"
-          @input="config.share_strm_cleanup_cron = $event.target.value">
+        <input :value="config.share_strm_cleanup_cron ?? '0 5 * * 0'" type="text" class="field mono" placeholder="0 5 * * 0" @input="config.share_strm_cleanup_cron = $event.target.value">
       </AppleSettingsRow>
       <AppleSettingsRow
         title="清理目录"

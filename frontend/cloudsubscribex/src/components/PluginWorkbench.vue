@@ -40,7 +40,7 @@
       <button type="button" class="btn pink" @click="openManualOrganizeConfirm">
         手动网盘整理
       </button>
-      <button type="button" class="btn tonal" @click="dashboardRef?.requestImmediateSearch?.()">
+      <button type="button" class="btn tonal" @click="openImmediateSearchConfirm">
         立即搜索
       </button>
       <button

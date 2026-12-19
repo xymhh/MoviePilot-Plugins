@@ -135,8 +135,8 @@ function formatDetailValue(val) {
 /* 原型 .acct/.avatar/.aname/.asub/.badge 由 csx-prototype.css 给；
    这里只留本组件的布局（主列占满、刷新按钮贴右）与详情行、头像图、错误文案。 */
 .account-info {
-  min-height: 76px;
-  padding: 4px 0;
+  min-height: 0;
+  padding: 8px 16px;
 }
 
 .account-main {
