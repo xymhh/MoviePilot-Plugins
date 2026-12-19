@@ -483,13 +483,25 @@ class OfflineTaskService(OwnerDelegator):
             logger.error(f"批量删除离线任务失败：{error}")
             return {"success": False, "message": str(error)}
 
-    def _update_offline_monitor(self, pending_count: int) -> None:
+    def _update_offline_monitor(self, pending_count: int, *, advance_existing: bool = True) -> None:
         """仅在存在待后处理文件时运行独立监控。"""
         self._refresh_postprocessing_sync_tasks()
+        try:
+            from .mp_organize_journal import get_mp_organize_journal
+
+            journal = get_mp_organize_journal(self._owner)
+            if journal is not None:
+                pending_count += journal.pending_count()
+        except Exception as error:
+            # Keep the registered recovery path alive on a temporary store error.
+            pending_count += 1
+            logger.warning(f"MP 整理恢复日志读取失败，将继续检查：{error}")
         with self._offline_scheduler_lock:
             registry = self._scheduler_registry()
             if pending_count > 0:
                 if registry.get_job("CloudSubscribe_OfflineMonitor") is not None:
+                    if not advance_existing:
+                        return
                     registry.modify_job_next_run(
                         "CloudSubscribe_OfflineMonitor",
                         datetime.datetime.now(
@@ -517,7 +529,15 @@ class OfflineTaskService(OwnerDelegator):
 
     def monitor_offline_tasks(self):
         """轻量检查到期节点，实际网盘请求间隔由待处理任务控制。"""
-        return self._run_offline_monitor()
+        try:
+            from ..api.sync import SyncApi
+
+            SyncApi(self._owner).recover_mp_organize_journal(self._owner)
+        except Exception as error:
+            logger.error(f"MP 整理持久回执恢复失败：{error}", exc_info=True)
+        result = self._run_offline_monitor()
+        self._update_offline_monitor(int(result.get("pending") or 0), advance_existing=False)
+        return result
 
     def _offline_task_service(self):
         if not self._cloud_drive or not self._cloud_drive.supports(

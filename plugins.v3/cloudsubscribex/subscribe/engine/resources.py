@@ -560,6 +560,85 @@ class ResourceTransferService(OwnerDelegator):
             )
         return urls[0]
 
+    def _candidate_requires_cross_download(
+            self, resource: Dict[str, Any], share_url: str = ""
+    ) -> bool:
+        """只用明确的来源判断磁盘闸门；真实链接优先，未知来源不猜成 115。"""
+        target = getattr(self, "_cloud_drive", None)
+        target_key = normalize_resource_type(getattr(target, "key", ""))
+        if not target_key:
+            return False
+        actual_url = str(share_url or "").strip()
+        if actual_url:
+            if self._is_cloud_resource_url(actual_url):
+                source_type = normalize_resource_type(
+                    self._cloud_resource_provider_key(actual_url)
+                )
+            else:
+                source_type = resource_type_from_url(actual_url)
+        else:
+            declared_types = set()
+            for field in ("resource_type", "pan_type"):
+                value = resource.get(field)
+                values = value if isinstance(value, (list, tuple, set)) else [value]
+                declared_types.update(
+                    normalize_resource_type(item) for item in values
+                    if str(item or "").strip()
+                )
+            if len(declared_types) != 1:
+                return False
+            source_type = declared_types.pop()
+        if (
+                not source_type
+                or source_type in {"unknown", "other", "share", "cloud", "ed2k", "magnet", "torrent"}
+                or source_type not in CANDIDATE_RESOURCE_TYPES
+                and not self._is_cloud_resource_url(actual_url)
+        ):
+            return False
+        source_type = normalize_resource_type(source_type)
+        if source_type == target_key or target.supports_resource_type(source_type):
+            return False
+        registry = getattr(self, "_cloud_drive_registry", None)
+        if registry:
+            try:
+                source = registry.get(source_type)
+            except KeyError:
+                source = None
+            if source:
+                return normalize_resource_type(source.key) != target_key
+        # 来源驱动未配置不改变 URL 已明确的来源，更不能回退到目标盘/115。
+        return True
+
+    def _candidate_cross_disk_allowed(
+            self,
+            resource: Dict[str, Any],
+            share_url: str,
+            cross_disk_state: Dict[str, Any],
+            log_prefix: str = "",
+    ) -> bool:
+        """调用内记住低空间，只短路跨盘候选，检查异常沿用底层 fail-open。"""
+        if not self._candidate_requires_cross_download(resource, share_url):
+            return True
+        if not cross_disk_state.get("cross_disk_blocked"):
+            download_dir = str(getattr(self, "_cross_transfer_download_path", "") or "/downloads").strip() or "/downloads"
+            try:
+                has_space, reason = self._owner.transfer_ops._download_dir_has_space(download_dir)
+            except Exception as error:
+                logger.debug(f"候选下载目录磁盘水位检查跳过：{download_dir}（{error}）")
+                return True
+            if has_space:
+                return True
+            cross_disk_state["cross_disk_blocked"] = True
+            cross_disk_state["cross_disk_reason"] = str(reason or "").strip() or (
+                f"本地下载目录 {download_dir} 剩余空间不足（需至少 10GiB）"
+            )
+        if not cross_disk_state.get("cross_disk_warned"):
+            prefix = f"{log_prefix} " if log_prefix else ""
+            reason = cross_disk_state.get("cross_disk_reason") or "本地下载目录剩余空间不足"
+            logger.warning(f"{prefix}{reason}，本次调用跳过后续跨盘候选")
+            cross_disk_state["cross_disk_warned"] = True
+        return False
+
     def _resolve_candidate_resource_url(
             self,
             resources: List[Dict[str, Any]],
@@ -567,19 +646,29 @@ class ResourceTransferService(OwnerDelegator):
             resource: Dict[str, Any],
             search_label: str,
             log_prefix: str = "",
+            cross_disk_state: Optional[Dict[str, Any]] = None,
     ) -> str:
-        """统一处理积分搜索源的延迟解锁，并展开一次返回的多条链接。"""
-        share_url = str(resource.get("url") or "").strip()
-        if share_url:
-            return self._expand_resource_urls(
-                resources, resource_index, resource, share_url
+        """延迟解锁前和真实链接解析后检查磁盘，并逐条展开多链接。"""
+        if cross_disk_state is None:
+            cross_disk_state = {}
+        raw_url = resource.get("url")
+        if raw_url:
+            share_url = self._expand_resource_urls(
+                resources, resource_index, resource, raw_url
             )
+            return share_url if self._candidate_cross_disk_allowed(
+                resource, share_url, cross_disk_state, log_prefix
+            ) else ""
         if not (
                 resource.get("need_unlock") or resource.get("need_access")
         ):
             return ""
         resource_ref = str(resource.get("resource_ref") or "").strip()
         if not resource_ref:
+            return ""
+        if not self._candidate_cross_disk_allowed(
+                resource, "", cross_disk_state, log_prefix
+        ):
             return ""
         source = str(resource.get("source") or "").strip().lower()
         try:
@@ -654,9 +743,12 @@ class ResourceTransferService(OwnerDelegator):
                     f"{prefix}未能取得 {source_label} 资源链接：{resource_title}"
                 )
             return ""
-        return self._expand_resource_urls(
+        share_url = self._expand_resource_urls(
             resources, resource_index, resource, unlocked
         )
+        return share_url if self._candidate_cross_disk_allowed(
+            resource, share_url, cross_disk_state, log_prefix
+        ) else ""
 
     def _record_skip_candidate(
             self,

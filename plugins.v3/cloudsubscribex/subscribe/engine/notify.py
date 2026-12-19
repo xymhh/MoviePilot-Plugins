@@ -285,12 +285,15 @@ class SyncNotificationService(OwnerDelegator):
     # 这里是最后一道保险——窗口内同一详情只发一条，窗口后重传
     # 同一集正常通知（秒数级远大于两处门的间隔）。
     _COMPLETED_NOTIFICATION_DEDUP_TTL_SECONDS = 600.0
+    _STARTED_NOTIFICATION_DEDUP_TTL_SECONDS = 6 * 60 * 60.0
 
     def __init__(self, owner=None):
         super().__init__(owner)
         self._notification_batch_lock = threading.RLock()
         self._notification_batch: List[Dict[str, Any]] = []
         self._notification_batch_timer: Optional[threading.Timer] = None
+        self._started_notification_lock = threading.RLock()
+        self._started_notification_seen: Dict[str, float] = {}
 
     def send_transfer_notification(
             self, transfer_details: List[Dict[str, Any]], total_count: int
@@ -375,6 +378,20 @@ class SyncNotificationService(OwnerDelegator):
                     ]
                 ) if int(value or 0) > 0
             })
+            signature = "|".join((
+                title.casefold(), str(year), "movie" if is_movie else str(season_no),
+                ",".join(map(str, eps)),
+            ))
+            now = time.monotonic()
+            with self._started_notification_lock:
+                self._started_notification_seen = {
+                    key: seen_at for key, seen_at in self._started_notification_seen.items()
+                    if now - seen_at < self._STARTED_NOTIFICATION_DEDUP_TTL_SECONDS
+                }
+                if signature in self._started_notification_seen:
+                    logger.info(f"开始下载通知已去重：{title}")
+                    return
+                self._started_notification_seen[signature] = now
             if eps:
                 if len(eps) <= 5:
                     ep_str = ", ".join(f"E{value:02d}" for value in eps)

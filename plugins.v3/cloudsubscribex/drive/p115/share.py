@@ -19,8 +19,37 @@ except ImportError:
     P115_AVAILABLE = False
 
 
+#: 115 分享接收失败里表示“链接已失效”的文案（与 check_share_status 同口径）。
+_SHARE_DEAD_MARKERS_CN = ("过期", "失效", "无效", "取消", "删除", "不存在")
+_SHARE_DEAD_MARKERS_EN = (
+    "expired", "invalid", "cancel", "delete", "not found", "not exist",
+)
+
+
+def is_share_dead_error(error: Any) -> bool:
+    """115 返回的分享失败是否表示链接已失效（过期/取消/删除/无效）。"""
+    text = str(error or "")
+    lowered = text.lower()
+    return any(marker in text for marker in _SHARE_DEAD_MARKERS_CN) or any(
+        marker in lowered for marker in _SHARE_DEAD_MARKERS_EN
+    )
+
+
 class ShareService(OwnerDelegator):
     """处理115分享链接及分享文件树。"""
+
+    def _record_transfer_error(self, message: str, code: Any = 0) -> None:
+        """记下最近一次转存失败的原因；转存层据此判断链接是否已失效。
+
+        ShareService 的属性写默认委托给 owner，这里用 object.__setattr__
+        把标记留在服务自身，避免污染 owner；读之前 _do_transfer 每次
+        先清零，不会把上一次的失败原因带到下一次。
+        """
+        object.__setattr__(self, "last_transfer_error", {
+            "expired": is_share_dead_error(message),
+            "code": code,
+            "message": str(message or ""),
+        })
 
     def extract_share_info(self, url: str) -> Dict[str, str]:
         """
@@ -462,6 +491,7 @@ class ShareService(OwnerDelegator):
 
         if not share_code or not receive_code:
             logger.error("无效的分享链接或解析失败")
+            self._record_transfer_error("无效的分享链接或解析失败")
             return False
 
         # 获取目标目录 CID
@@ -501,6 +531,7 @@ class ShareService(OwnerDelegator):
         receive_code = info.get("receive_code")
         if not share_code or not receive_code:
             logger.error("无效的分享链接或解析失败")
+            self._record_transfer_error("无效的分享链接或解析失败")
             return False
         parent_id = self.get_pid_by_path(save_path, mkdir=True)
         if parent_id == -1:
@@ -795,6 +826,9 @@ class ShareService(OwnerDelegator):
         if max_retries is None:
             max_retries = self.DEFAULT_MAX_RETRIES
 
+        # 每次转存先清零失败标记；读标记的一方只关心本次调用的结果。
+        object.__setattr__(self, "last_transfer_error", {})
+
         # #46：分享接收改走新驱动 provider（熔断 + 429 退避表），不再
         # 直接调 p115client。provider 未就绪时直接失败，不回落旧调用。
         provider = self.get_driver_provider()
@@ -839,6 +873,7 @@ class ShareService(OwnerDelegator):
                             continue
 
                     logger.error(f"转存失败: {error_msg} (错误码: {error_code})")
+                    self._record_transfer_error(error_msg, error_code)
                     return False
 
             except DRIVE_RETRY_EXCEPTIONS as e:

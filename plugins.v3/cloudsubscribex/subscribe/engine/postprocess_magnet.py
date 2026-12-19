@@ -135,52 +135,73 @@ class PostprocessMagnetMixin:
             )
 
             tracker = self._mp_organize_tracker()
-            state, detail, dest_path = tracker.poll(mp_organize)
+            if mp_organize.get("transfer_type") == "move":
+                from ...core.services.mp_organize_journal import get_mp_organize_journal
+
+                try:
+                    journal = get_mp_organize_journal(self._owner, required=True)
+                    saved = journal.get_file(mp_organize["src_path"])
+                    if not saved or any(saved.get(key) != mp_organize.get(key) for key in (
+                        "journal_id", "source_identity", "history_baseline", "transfer_type", "target_storage"
+                    )):
+                        raise ValueError("移动登记身份不符")
+                    state, detail, dest_path = tracker.poll(saved)
+                except Exception as error:
+                    logger.warning(f"读取移动登记失败：{error}")
+                    state, detail, dest_path = "unavailable", "移动登记待核查", None
+            else:
+                state, detail, dest_path = tracker.poll(mp_organize)
             triggered_at = float(
                 mp_organize.get("triggered_at")
                 or item.get("download_completed_at")
                 or item.get("created_at")
                 or ctx.now
             )
-            if (
-                    state in {"queued", "running", "missing", "unavailable"}
-                    and ctx.now - triggered_at > MP_ORGANIZE_WAIT_TIMEOUT_SECONDS
-            ):
-                self._abort_single_item(
-                    item, pending_key, "MP 整理超时（90 分钟内未完成）", ctx
-                )
-                return ("abort", None, "")
+            age = ctx.now - triggered_at
+            expired = age > MP_ORGANIZE_WAIT_TIMEOUT_SECONDS
+            if state == "succeeded" and not str(dest_path or "").strip():
+                state, detail = "missing", "MP 整理回执缺少目标路径"
+            if state not in {"succeeded", "failed", "manual_review", "queued", "running", "missing", "unavailable"}:
+                state, detail = "unavailable", "MP 整理状态无法识别"
             if state == "failed":
-                # detail 已是 MP 原因原文（截断到约 200 字），原样透传。
-                # 但 manual_review 的 detail 本身就是完整表述（"MP 整理待人工
-                # 复核"），再加“MP 整理失败：”前缀会读成双重否定——直接用原文。
-                # 归属：manual_review 只由 MP 侧翻转，插件这里只是把它当作
-                # 自己追踪的终态失败（见 mp_organize_tracker 模块 docstring）。
-                if str(detail or "").startswith("MP 整理待人工复核"):
-                    reason = str(detail)
-                else:
-                    reason = f"MP 整理失败：{detail}"
-                self._abort_single_item(item, pending_key, reason, ctx)
-                return ("abort", None, "")
+                text = f"MP 整理失败：{detail or '未记录原因'}"
+            elif state == "manual_review":
+                text = detail or "MP 整理待人工复核"
+            elif state != "succeeded" and expired and not (
+                    state == "running" and tracker.is_running_in_queue(mp_organize)
+            ):
+                text = f"MP 整理超时，结果未知：{detail or '未取得整理回执'}"
+            elif state == "missing" and age >= MP_ORGANIZE_GRACE_SECONDS:
+                text = f"MP 整理结果未知：{detail or '尚无整理回执'}"
+            else:
+                text = ""
+            if (item.get("mp_organize_review") in {"failed", "manual_review"}
+                    and state in {"missing", "unavailable"}):
+                # 后端短暂失联也不能清掉已经确认的失败或人工复核原因。
+                item["next_check_at"] = ctx.now + 900
+                return ("retry", None, "")
+            if text:
+                # 通用 abort 会删本地原片并加入下载重试。此处仅复查原身份，
+                # 不重放 MP 请求；即使后续队列消失也保留明确失败原因。
+                if item.get("mp_organize_review") != "failed" or state == "failed":
+                    item["mp_organize_review"] = "failed" if state == "failed" else "manual_review"
+                    item["mp_organize_status_text"] = f"{text}，保留原片，等待复核"
+                self._update_postprocess_progress(
+                    item, pending_key, "organize", item["mp_organize_status_text"]
+                )
+                item["next_check_at"] = ctx.now + 900
+                return ("retry", None, "")
+            if item.pop("mp_organize_review", None):
+                item.pop("mp_organize_status_text", None)
             if state in {"queued", "running", "unavailable"}:
-                # unavailable 是 MP 侧不可用（不是“未受理”）：继续等，不走
-                # missing 的宽限期 abort，只受 90 分钟总超时约束。
                 if state == "unavailable":
                     text = "MP 整理链不可用，等待恢复"
                 else:
                     text = "MP 整理排队中" if state == "queued" else "MP 整理进行中"
-                self._update_postprocess_progress(
-                    item, pending_key, "organize", text
-                )
+                self._update_postprocess_progress(item, pending_key, "organize", text)
                 self._track_mp_organize_stall(item, mp_organize, state, ctx.now)
                 self._schedule_finalize_retry(item, ctx.now)
                 return ("retry", None, "")
-            if state == "missing":
-                if ctx.now - triggered_at < MP_ORGANIZE_GRACE_SECONDS:
-                    self._schedule_finalize_retry(item, ctx.now)
-                    return ("retry", None, "")
-                self._abort_single_item(item, pending_key, "MP 整理未受理", ctx)
-                return ("abort", None, "")
             if state == "succeeded":
                 # v1.28.2：记下这次成功是不是插件自己触发的（终态补发
                 # 通知的判定信号）。读 MP 整理历史最新成功行的 downloader：

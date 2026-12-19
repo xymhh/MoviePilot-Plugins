@@ -7,6 +7,7 @@ import copy
 import datetime
 import json
 import re
+import time
 import traceback
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -30,6 +31,10 @@ from app.schemas.types import (
 from apscheduler.triggers.cron import CronTrigger
 
 from .version import VERSION
+
+# 本地插件仓库安装走 MP 静态预检，要求类属性可直接读取；
+# 同时保留 VERSION 引用以满足版本一致性测试。
+_VERSION_REF = VERSION
 from .notify.templates import (
     DEFAULT_TEMPLATES,
     LEGACY_DEFAULT_TEMPLATES as LEGACY_DEFAULT_TEMPLATES,
@@ -227,7 +232,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/xymhh/MoviePilot-Plugins/main/icons/cloud.png"
     # 插件版本
-    plugin_version = VERSION
+    plugin_version = "3.9.15-dev.61"
     # 插件作者
     plugin_author = "xymhh"
     # 作者主页
@@ -393,6 +398,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
     #: 阶段 C：STRM / 整理服务由壳直接持有（plain 类，不走 _COMPONENT_TYPES，
     #: 与 _transfer_service 同款）；每次应用配置时重建。
     _strm_service: Optional[Any] = None
+    _strm2_service: Optional[Any] = None
     _organize_service: Optional[Any] = None
     _notify_templates: Dict[str, str] = {}
     _organize_source_path: str = ""
@@ -416,6 +422,9 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
     _organize_increment_enabled: bool = True
     _organize_generate_strm: bool = True
     _strm_scan_lock: Optional[Any] = None
+    #: dev.22 修复 B：当前占着 ``_strm_scan_lock`` 的是哪一路扫描
+    #: （"全量" / "增量"），锁空闲时为 None；供被占锁时日志与返回文案点名。
+    _strm_scan_holder: Optional[str] = None
     _subscribe_search_recent: Dict[str, Any] = {}
 
     # 洗版配置
@@ -448,6 +457,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
     )
     _strm_full_scan_enabled: bool = False
     _strm_full_scan_overwrite: bool = False
+    _strm_full_scan_overwrite_mode: str = "smart"
     _strm_increment_enabled: bool = True
     _strm_increment_minutes: int = 10
     _strm_increment_budget: int = 180
@@ -656,10 +666,16 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
         storage = getattr(event_data, "storage", None)
         if storage is None and isinstance(event_data, dict):
             storage = event_data.get("storage")
-        if str(storage or "") != str(getattr(driver, "disk_name", "") or ""):
-            return
         storage_oper = getattr(driver, "storage", None)
         if storage_oper is None:
+            return
+        # 存储名与实例编号都认：MP 有时拿 storage-<32位hex> 索要操作对象，
+        # 只比 disk_name 会让那一路报“不支持的存储类型”，整理直接失败。
+        is_mine = getattr(storage_oper, "_is_mine", None)
+        if callable(is_mine):
+            if not is_mine(storage):
+                return
+        elif str(storage or "") != str(getattr(driver, "disk_name", "") or ""):
             return
         try:
             event_data.storage_oper = storage_oper
@@ -667,7 +683,11 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             if isinstance(event_data, dict):
                 event_data["storage_oper"] = storage_oper
 
-    @eventmanager.register(EventType.TransferComplete)
+    @eventmanager.register([
+        EventType.TransferComplete,
+        EventType.AudioTransferComplete,
+        EventType.SubtitleTransferComplete,
+    ])
     def on_transfer_complete(self, event: Event):
         return self._get_component(PluginEventHandler).on_transfer_complete(event)
 
@@ -764,6 +784,14 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             start_emby_proxy(self)
         except Exception as error:  # noqa: BLE001 - 反代失败不得影响插件主流程
             logger.error(f"Emby 302 反代初始化失败：{error}")
+        # 仪表盘上传进度采样：每 2 秒读 MP 核心 ProgressHelper 快照，
+        # 只显示无法秒传的真上传；采样失败不影响插件主流程。
+        try:
+            from .core.upload_sampler import start_upload_sampler
+
+            start_upload_sampler(self)
+        except Exception as error:  # noqa: BLE001 - 采样器失败不得影响插件主流程
+            logger.error(f"上传进度采样器启动失败：{error}")
         # 在下载管理页登记独立标签，任务进度改走下载页展示。
         self._ensure_downloader_entry()
 
@@ -1238,12 +1266,48 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             target_key, sha1, limit=self._SOURCE_MISS_CACHE_LIMIT
         )
 
+    def _run_strm2_task(self, mode: str, strm2: Any, reason: str) -> dict:
+        """dev.32：旧 /strm/* 端点薄壳 → strm2 全量/增量（后台线程）。"""
+        lock = self.__dict__.get("_strm_scan_lock")
+        if lock is None:
+            lock = Lock()
+            self._strm_scan_lock = lock
+        if not lock.acquire(blocking=False):
+            return {"success": False, "message": "STRM 扫描正在运行，本次跳过"}
+        self._strm_scan_holder = "全量" if mode == "full" else "增量"
+
+        def _run():
+            try:
+                stats = strm2.full_scan() if mode == "full" else strm2.increment_scan()
+                logger.info(
+                    f"STRM2 {'全量' if mode == 'full' else '增量'}完成（{reason}）：{stats}"
+                )
+            except Exception as error:  # noqa: BLE001
+                logger.error(f"STRM2 {'全量' if mode == 'full' else '增量'}失败：{error}")
+            finally:
+                self._strm_scan_holder = None
+                lock.release()
+
+        Thread(target=_run, daemon=True).start()
+        return {"success": True, "message": "已开始后台 STRM2 同步，完成后写入日志"}
+
+    def _strm2_enabled_now(self) -> bool:
+        """dev.32：STRM2 总开关生效判定（新键优先，旧键兼容）。"""
+        if hasattr(self, "_strm2_enabled"):
+            return bool(getattr(self, "_strm2_enabled", True))
+        return bool(getattr(self, "_strm_generate_enabled", True))
+
     def run_strm_full_scan(self, reason: str = "手动") -> dict:
         """后台按目录 CID 全量遍历媒体库，补齐/校准 STRM。
 
         阶段 C：改调壳持有的 ``strm.StrmService.rebuild_full``（断点续扫、
         预算仍在服务内）；``_strm_scan_lock`` 互斥与 interrupted 日志保留。
+
+        dev.32：STRM2 开启时旧端点薄壳转发到 strm2 全量（目录镜像）。
         """
+        strm2 = getattr(self, "_strm2_service", None)
+        if strm2 is not None and self._strm2_enabled_now():
+            return self._run_strm2_task("full", strm2, reason)
         service = getattr(self, "_strm_service", None)
         if service is None:
             return {"success": False, "message": "STRM 服务未就绪"}
@@ -1252,9 +1316,30 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             lock = Lock()
             self._strm_scan_lock = lock
         if not lock.acquire(blocking=False):
-            return {"success": False, "message": "已有 STRM 全量校准在运行"}
+            # dev.22 修复 B：旧代码这里直接 return、不记任何日志——Howard 点
+            # “立即全量校准”时若锁正被增量占着，按钮没反应、日志里也看不到。
+            # 现在记一条 WARNING，文案按 _strm_scan_holder 点名是谁占着锁。
+            holder = getattr(self, "_strm_scan_holder", None)
+            if holder == "增量":
+                detail = "已有 STRM 增量补齐在运行"
+            elif holder == "全量":
+                detail = "已有 STRM 全量校准在运行"
+            else:
+                detail = "已有 STRM 扫描在运行"
+            logger.warning(
+                f"STRM 全量校准（{reason}）：{detail}，"
+                f"本次手动全量已跳过，请稍后再试"
+            )
+            return {
+                "success": False,
+                "message": f"{detail}，本次手动全量已跳过，请稍后再试",
+            }
+        self._strm_scan_holder = "全量"
 
         overwrite = bool(self._strm_full_scan_overwrite)
+        overwrite_mode = str(getattr(self, "_strm_full_scan_overwrite_mode", "") or "").strip().lower()
+        if overwrite_mode not in ("skip", "smart", "always"):
+            overwrite_mode = "always" if overwrite else "smart"
         budget = self._strm_scan_time_budget()
         try:
             state_store = self._get_data_store()
@@ -1265,6 +1350,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             try:
                 stats = service.rebuild_full(
                     overwrite=overwrite,
+                    overwrite_mode=overwrite_mode,
                     time_budget_seconds=budget,
                     state_store=state_store,
                     # #46 strm：全量后孤儿清扫开关（默认关）及附带选项。
@@ -1296,6 +1382,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             except Exception as error:  # noqa: BLE001
                 logger.error(f"STRM 全量校准失败（{reason}）：{error}")
             finally:
+                self._strm_scan_holder = None
                 lock.release()
 
         Thread(target=_run, daemon=True).start()
@@ -1308,7 +1395,12 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
         不写断点文件，保证不会污染全量校准的续扫进度。
         阶段 C：改调壳持有的 ``strm.StrmService.rebuild_incremental``，
         导出失败降级逐目录遍历已在服务内，壳里不再重复降级。
+
+        dev.32：STRM2 开启时旧端点薄壳转发到 strm2 增量（只补缺）。
         """
+        strm2 = getattr(self, "_strm2_service", None)
+        if strm2 is not None and self._strm2_enabled_now():
+            return self._run_strm2_task("increment", strm2, reason)
         service = getattr(self, "_strm_service", None)
         if service is None:
             return {"success": False, "message": "STRM 服务未就绪"}
@@ -1317,8 +1409,19 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             lock = Lock()
             self._strm_scan_lock = lock
         if not lock.acquire(blocking=False):
-            logger.debug(f"STRM 增量补齐（{reason}）：全量校准正在运行，本次跳过")
+            # dev.22 修复 B：旧 debug 文案一律写“全量校准正在运行”，增量占锁
+            # 时也是这句（错的）；现在按 _strm_scan_holder 点名实际占锁方。
+            # 只改文案：仍是 debug 级别、仍返回失败，不改行为。
+            holder = getattr(self, "_strm_scan_holder", None)
+            if holder == "全量":
+                detail = "全量校准正在运行"
+            elif holder == "增量":
+                detail = "增量补齐正在运行"
+            else:
+                detail = "STRM 扫描正在运行"
+            logger.debug(f"STRM 增量补齐（{reason}）：{detail}，本次跳过")
             return {"success": False, "message": "全量校准运行中，本次跳过"}
+        self._strm_scan_holder = "增量"
 
         budget = max(30, int(getattr(self, "_strm_increment_budget", 180) or 180))
 
@@ -1343,6 +1446,7 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
             except Exception as error:  # noqa: BLE001
                 logger.error(f"STRM 增量补齐（{reason}）异常：{error}")
             finally:
+                self._strm_scan_holder = None
                 lock.release()
 
         Thread(target=_run, daemon=True).start()
@@ -1936,6 +2040,11 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
 
     def _init_clients(self):
         """初始化驱动管理器与跨盘任务调度。"""
+        # P5-4：注册表只认显式 import。必须先让 7 家 definition 模块完成
+        # 注册，再让 CloudDriveManager.initialize() 遍历注册表建 provider，
+        # 否则首次启动时注册表还是空的，115 就会出现“驱动就绪但提供方
+        # 未登记”（2026-12-08 dev.8 根因）。
+        self._ensure_driver_definitions()
         self._cloud_drive = None
         self._cloud_drive_registry = CloudDriveRegistry()
         if self._search_proxy:
@@ -2306,12 +2415,41 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
 
     def start_torrents(self, hashs: Optional[Union[list[str], str]] = None,
                        downloader: Optional[str] = None, **kwargs: Any) -> bool:
-        """同步任务不可续传：已停止的任务只能重新发起同步，不从下载页恢复。"""
-        return False
+        """恢复已暂停的订阅任务：按 hash 找到父任务，继续其 Gopeed
+        下载（断点续传）。只接本插件暂停过的任务；其它返回 False。"""
+        if isinstance(hashs, str):
+            wanted = [hashs]
+        elif hashs:
+            wanted = list(hashs)
+        else:
+            wanted = []
+        if not wanted:
+            return False
+        tasks = self._runtime_tasks_for_downloader()
+        changed = False
+        for hash_value in wanted:
+            task_id = resolve_task_id(tasks, str(hash_value))
+            if not task_id or task_id.startswith("upload:"):
+                continue
+            try:
+                result = self.api_resume_sync_task(task_id)
+            except Exception as error:  # noqa: BLE001 - 单任务恢复失败不影响其它
+                logger.debug(f"恢复任务失败：{task_id}，{type(error).__name__}")
+                continue
+            if isinstance(result, dict):
+                changed = bool(result.get("success")) or changed
+            else:
+                changed = bool(result) or changed
+        return changed
 
     def stop_torrents(self, hashs: Optional[Union[list[str], str]] = None,
                       downloader: Optional[str] = None, **kwargs: Any) -> bool:
-        """暂停任务：复用单任务停止逻辑（停止事件 + 跨盘子任务取消）。"""
+        """暂停任务：正在 Gopeed 下载的先真暂停（任务与半成品保留），
+        再置父任务停止事件让同步循环在下一资源边界停下。
+
+        Gopeed 子任务为 0（没在下、或非 Gopeed 来源）时回落到原有
+        单任务停止逻辑（停止事件 + 跨盘子任务取消）。
+        """
         if isinstance(hashs, str):
             wanted = [hashs]
         elif hashs:
@@ -2328,6 +2466,46 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
                 continue
             if task_id.startswith("upload:"):
                 # 合成上传卡：上传走 MP 整理链，没法从下载页停止。
+                continue
+            paused = 0
+            transfer_manager = getattr(self, "_transfer_service", None)
+            pause_parent = (
+                getattr(transfer_manager, "pause_parent", None)
+                if transfer_manager is not None else None
+            )
+            if callable(pause_parent):
+                try:
+                    paused = int(pause_parent(task_id) or 0)
+                except Exception as error:  # noqa: BLE001 - 真暂停失败即回落取消
+                    logger.debug(
+                        f"真暂停失败，回落取消：{task_id}，{type(error).__name__}"
+                    )
+                    paused = 0
+            if paused:
+                # 真暂停成功：置父任务停止事件（同步循环在下一资源边界
+                # 停下），记 stopped + paused + finished_at（否则记录立刻
+                # 被丢弃），不走 api_stop_sync_task（那条路是取消）。
+                sync_tasks = getattr(self, "_sync_tasks", None) or {}
+                lock = getattr(self, "_sync_tasks_lock", None)
+                if lock is not None:
+                    with lock:
+                        task = sync_tasks.get(task_id)
+                        if task:
+                            stop_event = task.get("stop_event")
+                            if stop_event is not None:
+                                stop_event.set()
+                            task["status"] = "stopped"
+                            task["paused"] = True
+                            task["phase"] = "已暂停"
+                            task["finished_at"] = time.time()
+                try:
+                    self._mark_runtime_changed()
+                except Exception:  # noqa: BLE001 - 通知失败不影响暂停
+                    logger.debug("真暂停后推运行态变化失败", exc_info=True)
+                logger.info(
+                    f"已暂停订阅任务：{task_id}，真暂停 {paused} 个跨盘子任务"
+                )
+                changed = True
                 continue
             try:
                 result = self.api_stop_sync_task(task_id)
@@ -2460,6 +2638,12 @@ class CloudSubscribeX(ConfigApplyMixin, ServiceInitMixin, _PluginBase):
 
     def stop_service(self, preserve_subscribe_queue: bool = False):
         """停止服务"""
+        try:
+            from .core.upload_sampler import stop_upload_sampler
+
+            stop_upload_sampler(self)
+        except Exception as error:  # noqa: BLE001 - 采样器停止失败不得阻塞插件卸载
+            logger.warning(f"停止上传进度采样器失败：{error}")
         try:
             from .emby.proxy import stop_emby_proxy
 

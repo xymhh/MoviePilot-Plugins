@@ -1,5 +1,6 @@
 """电视剧订阅主流程：搜索、匹配、转存与洗版（从 TelevisionSyncProcessor 拆出）。"""
 
+import re
 from datetime import date
 from typing import Any, Dict, List, Optional, Set
 
@@ -7,6 +8,7 @@ from app.log import logger
 from app.schemas.types import MediaType
 from app.utils.string import StringUtils
 
+from ...domain.size_upgrade import exact_file_size, is_larger, snapshot_allows
 from .candidate_filter import (
     episode_miss_seen,
     remember_episode_miss,
@@ -24,6 +26,19 @@ from ...core.state import (
     STATUS_PROCESSING,
     transition,
 )
+
+
+def _single_episode_file(item: dict, season: int, episode: int) -> bool:
+    """单集试跑只接受一个明确的季集标签，跳过目录、合并集和模糊文件。"""
+    if item.get("is_dir"):
+        return False
+    name = str(item.get("name") or "")
+    tags = re.findall(r"(?i)S(\d{1,2})[ ._-]*E(\d{1,4})(?!\d)", name)
+    if len(tags) != 1 or tuple(map(int, tags[0])) != (season, episode):
+        return False
+    return not re.search(
+        r"(?i)E\d+(?:[ ._-]*(?:EP?|S\d+E)\d|\s*[-~+&,至–—]\s*\d)", name
+    )
 
 
 class TelevisionFlowMixin:
@@ -107,7 +122,10 @@ class TelevisionFlowMixin:
                 # 算好，跳过扫描与对账；本轮待处理集数由 plan 的
                 # episodes_to_search 定（缺集在前、洗版在后、已达质量上限的
                 # 集已筛掉）。
+                size_targets = {}
                 upgrade_scope = _upgrade_plan is not None
+                single_search = bool(target_episodes and not manual_resources and not transient_target
+                                     and len(target_episodes) == 1)
                 baseline: Dict[int, Dict[str, Any]] = {}
                 local_scores: Dict[int, int] = {}
                 existing_ep_pri: Dict[str, int] = {}
@@ -115,6 +133,9 @@ class TelevisionFlowMixin:
                 upgrade_episodes: Set[int] = set()
                 upgrade_downloaded = 0
                 if upgrade_scope:
+                    # 库存大小二次复核仅属于普通订阅路径；洗版使用上方建立的
+                    # 固定基线，但后续公共候选循环仍会先读取该开关。
+                    use_sizes = False
                     mediainfo = _upgrade_plan["mediainfo"]
                     season = _upgrade_plan["season"]
                     sub_key = _upgrade_plan["sub_key"]
@@ -256,9 +277,11 @@ class TelevisionFlowMixin:
 
                     # 2. 再读取目标网盘目录；不扫描本地 STRM 路径。
                     self._owner.metadata._set_task_phase(subscribe, "检查网盘内容", 40)
+                    size_scan = getattr(self._owner.naming, "_scan_size_inventory", None)
+                    use_sizes = getattr(self, "_upgrade_mode", "") == "largest" and callable(size_scan)
                     cloud_valid, cloud_episodes, cloud_label = self._timed_sync_call(
                         "cloud_scan",
-                        self._owner.naming._scan_cloud_resource_episodes,
+                        size_scan if use_sizes else self._owner.naming._scan_cloud_resource_episodes,
                         subscribe=subscribe,
                         mediainfo=mediainfo,
                         season=season,
@@ -272,26 +295,52 @@ class TelevisionFlowMixin:
                         )
                         self._owner._last_skip_reason = "无法读取网盘数据"
                         return transferred_count
+                    if use_sizes:
+                        size_targets = {ep: item for ep, item in cloud_episodes.items()
+                                        if item and ep in expected_episodes and ep not in unaired_episodes}
+                        cloud_episodes = set(cloud_episodes)
                     cloud_matched = set(cloud_episodes & expected_episodes)
                     if unaired_episodes:
                         # 日期确定在未来的集即使网盘里已有（泄露/错包），也不计入“已入库”；
                         # 无日期的集按物理事实计入已有（v1.27.1，与 2026-11-13 口径一致）。
                         cloud_matched -= unaired_episodes
-                    # 以当前目标网盘实际存在的剧集为准计算缺集，彻底解耦外部媒体库可能残留的旧源索引
-                    existing_episodes_in_resources = set(cloud_matched)
-                    existing_episodes_for_manual = set(cloud_episodes) if discover_manual_episodes else set()
+                    # 普通补集在查找候选前排除两边已有的集。洗版由独立计划决定。
+                    existing_episodes_in_resources = cloud_matched | (media_server_episodes & expected_episodes)
+                    existing_episodes_for_manual = (
+                        set(cloud_episodes) | media_server_episodes if discover_manual_episodes else set()
+                    )
                     logger.debug(
                         f"{cloud_label} 实际存在剧集："
                         f"{self._format_episode_ranges(cloud_matched)}"
                     )
 
-                    if expected_episodes:
+                    if single_search:
+                        # 单集请求不能用本次扫描覆盖整季进度，也不能触发整季完成。
+                        episode = next(iter(target_episodes))
+                        if episode in existing_episodes_in_resources and episode not in size_targets:
+                            self._owner._last_skip_reason = "指定集已在媒体库或网盘，无需转存"
+                            return transferred_count
+                        # 与 MP 入库时的按集判重保持一致，覆盖季清单暂未同步的情况。
+                        probe = getattr(getattr(self._owner, "mp_organize", None),
+                                        "_episode_exists_in_library_via_mp", None)
+                        if episode not in size_targets and episode in expected_episodes and callable(probe) and probe(
+                                mediainfo=mediainfo, season=season,
+                                file_name=f"S{season:02d}E{episode:02d}.mkv",
+                        ) is True:
+                            self._owner._last_skip_reason = "指定集已在媒体库，无需转存"
+                            return transferred_count
+                        missing_episodes = [episode] if episode in expected_episodes else []
+                    elif expected_episodes:
                         current_note = {
                                            int(episode) for episode in (subscribe.note or [])
                                            if str(episode).isdigit()
                                        } & expected_episodes
                         missing_episodes = sorted(expected_episodes - existing_episodes_in_resources)
-                        restored_missing = set(missing_episodes) & current_note
+                        if use_sizes:
+                            # 库存同步可能延迟，不能因检查是否有更大版本而回退已记录的集数。
+                            existing_episodes_in_resources |= current_note
+                            missing_episodes = sorted(set(missing_episodes) | set(size_targets))
+                        restored_missing = set() if use_sizes else set(missing_episodes) & current_note
                         if not transient_target:
                             self._reconcile_subscribe_physical_episodes(
                                 subscribe=subscribe,
@@ -300,7 +349,7 @@ class TelevisionFlowMixin:
                                 total_episode=total_ep,
                             )
                         logger.debug(
-                            f"{cloud_drive_name}已存在 "
+                            f"媒体库或{cloud_drive_name}已存在 "
                             f"{self._format_episode_ranges(existing_episodes_in_resources)}，缺失 "
                             f"{self._format_episode_ranges(set(missing_episodes))}"
                         )
@@ -310,10 +359,10 @@ class TelevisionFlowMixin:
                                 f"{self._format_episode_ranges(restored_missing)}"
                             )
 
-                    if expected_episodes and not missing_episodes and not discover_manual_episodes:
+                    if not single_search and expected_episodes and not missing_episodes and not discover_manual_episodes:
                         logger.info(
                             f"{mediainfo.title_year} S{season:02d} "
-                            f"{cloud_drive_name}已完整存在"
+                            f"媒体库与{cloud_drive_name}合计已完整存在"
                         )
                         self._owner._last_skip_reason = "库中已完整存在，无需转存"
                         if not transient_target:
@@ -365,6 +414,15 @@ class TelevisionFlowMixin:
                         f"{self._format_episode_ranges(set(missing_episodes))}"
                     )
 
+                # 离线分支会复用 target_episodes，保留本次搜索的原始范围。
+                if single_search:
+                    requested_episode = next(iter(target_episodes))
+                    if requested_episode not in missing_episodes:
+                        self._owner._last_skip_reason = "指定集不在本次待处理范围"
+                        return transferred_count
+                    missing_episodes = [requested_episode]
+                transfer_attempted = False
+
                 # 成功转存的集数列表
                 success_episodes = []
 
@@ -391,12 +449,15 @@ class TelevisionFlowMixin:
                     enabled_sources, prefetched_results
                 )
                 seen_share_urls = set()
+                cross_disk_state: Dict[str, Any] = {}
                 search_label = self._search_handler._search_label(
                     mediainfo, MediaType.TV, season
                 )
                 for source_index, (source, candidate_resources, is_cross_batch) in enumerate(
                         resource_batches
                 ):
+                    if transfer_attempted:
+                        break
                     offline_submit_queue: List[Dict[str, Any]] = []
                     search_prefix = f"[{search_label}][{source.upper()}]"
                     if self._stop_requested():
@@ -424,7 +485,7 @@ class TelevisionFlowMixin:
 
                     # 遍历搜索结果
                     for resource_index, resource in enumerate(candidate_resources):
-                        if self._stop_requested():
+                        if transfer_attempted or self._stop_requested():
                             break
                         self._owner.metadata._set_task_phase(
                             subscribe,
@@ -441,6 +502,7 @@ class TelevisionFlowMixin:
                             resource,
                             search_label,
                             log_prefix=search_prefix,
+                            cross_disk_state=cross_disk_state,
                         )
                         if self._stop_requested():
                             break
@@ -532,6 +594,10 @@ class TelevisionFlowMixin:
                                     )
                                     continue
 
+                            if single_search and is_offline_resource:
+                                # 离线服务只接受整个链接，无法保证只下载选中的文件。
+                                self._owner._last_skip_reason = "单集搜索跳过无法选文件的离线包"
+                                continue
                             if is_offline_resource:
                                 magnet_title = self._owner.resource_transfer._prepare_magnet_resource(
                                     resource, share_url
@@ -576,6 +642,8 @@ class TelevisionFlowMixin:
                                     )
                                     target_episodes = sorted(target_episode_set)
 
+                                # 离线包没有可靠的逐文件大小，不能用于普通按大小覆盖。
+                                target_episodes = [ep for ep in target_episodes if ep not in size_targets]
                                 if not self._owner.resource_transfer._validate_resource_url(
                                         share_url,
                                         resource_label="Magnet 链接" if self._is_magnet_url(share_url) else "离线下载链接",
@@ -824,6 +892,7 @@ class TelevisionFlowMixin:
                                 season,
                                 episodes_to_match,
                                 require_media_match=is_cross_batch,
+                                **({"size_targets": size_targets} if size_targets else {}),
                             )
 
                             # 1.6.48 按季集判重：懒加载现有版本（目录扫描 + 基线并集）
@@ -847,7 +916,14 @@ class TelevisionFlowMixin:
                                         matched_file.get("size")
                                     )
                                     dedup_old_versions: list = []
-                                    if dedup_versions is not None:
+                                    if episode in size_targets:
+                                        old = size_targets[episode]
+                                        if (not self._owner.resource_transfer._candidate_requires_cross_download(
+                                                resource, str(matched_file.get("url") or share_url))
+                                                or not is_larger(matched_file, old["size"])):
+                                            continue
+                                        matched_file = dict(matched_file, _size_upgrade=dict(old))
+                                    elif dedup_versions is not None:
                                         dedup_action, dedup_old, dedup_reason = (
                                             self._owner.episode_dedup._episode_dedup_decision(
                                                 subscribe,
@@ -1064,6 +1140,69 @@ class TelevisionFlowMixin:
                                 else f"准备批量转存：{mediainfo.title_year} S{season:02d}，"
                                      f"{len(matched_items)} 个文件到 {self._cloud_transfer_path}"
                             )
+                            if use_sizes and not upgrade_scope and not single_search:
+                                valid, latest, directory = size_scan(
+                                    subscribe=subscribe, mediainfo=mediainfo, season=season,
+                                    start_episode=start_ep, total_episode=total_ep,
+                                )
+                                if not valid or directory != cloud_label:
+                                    self._owner._last_skip_reason = "季目录变化或库存复核失败，暂停下载"
+                                    return transferred_count
+                                read_sizes = getattr(self._owner.naming, '_mp_episode_sizes', None)
+                                sizes = read_sizes(mediainfo, directory, season) if callable(read_sizes) else {}
+                                if sizes is None:
+                                    self._owner._last_skip_reason = "MP 季目录读取失败，暂停下载"
+                                    return transferred_count
+                                checked = []
+                                for item in matched_items:
+                                    ep = item['episode']
+                                    if (not snapshot_allows(item['file'], size_targets.get(ep),
+                                                            latest.get(ep), present=ep in latest)
+                                            or (ep in sizes and (not sizes[ep] or ep not in latest
+                                                or not is_larger(item['file'], sizes[ep])))):
+                                        logger.info(f"下载前库存变化或已有更大版本，跳过 S{season:02d}E{ep:02d}")
+                                        continue
+                                    checked.append(item)
+                                matched_items = checked
+                                if not matched_items:
+                                    self._owner._last_skip_reason = "库存变化或已有更大版本"
+                                    continue
+                            if single_search:
+                                if (len(matched_items) != 1
+                                        or matched_items[0]["episode"] != requested_episode
+                                        or not _single_episode_file(matched_items[0]["file"], season, requested_episode)):
+                                    self._owner._last_skip_reason = "无法确认候选文件只包含指定单集"
+                                    continue
+                                if not upgrade_scope and use_sizes:
+                                    # 搜索可能耗时较长。再次实查，变更后的快照留给下轮重新选源。
+                                    valid, latest, season_dir = size_scan(
+                                        subscribe=subscribe, mediainfo=mediainfo, season=season,
+                                        start_episode=start_ep, total_episode=total_ep,
+                                    )
+                                    if (not valid or season_dir != cloud_label or not snapshot_allows(
+                                            matched_items[0]['file'], size_targets.get(requested_episode),
+                                            latest.get(requested_episode), present=requested_episode in latest)):
+                                        self._owner._last_skip_reason = "单集库存变化或复核失败，暂停下载"
+                                        return transferred_count
+                                    check_size = getattr(self._owner.naming, '_mp_episode_size_allows', None)
+                                    if callable(check_size) and not check_size(
+                                            mediainfo, season_dir, season, requested_episode,
+                                            exact_file_size(matched_items[0]['file'])):
+                                        self._owner._last_skip_reason = "MP 目录已有同集更大版本或无法确认大小"
+                                        return transferred_count
+                                    # MP 的 note 可能落后于缺集计数。仅补齐已核实的原有进度，
+                                    # 不提前记入本次目标，也不触发订阅完成迁移。
+                                    recorded = {int(ep) for ep in (subscribe.note or []) if str(ep).isdigit()}
+                                    verified = {ep for ep, row in latest.items()
+                                                if row and ep in expected_episodes and ep not in unaired_episodes}
+                                    additions = (verified & existing_episodes_in_resources) - recorded - {requested_episode}
+                                    if (additions and subscribe.lack_episode is not None and
+                                            len(expected_episodes - recorded - additions) == int(subscribe.lack_episode)):
+                                        self._subscribe_handler.update_subscribe_progress(
+                                            subscribe=subscribe, mediainfo=mediainfo, success_episodes=sorted(additions)
+                                        )
+                                # 失败或响应丢失后也不能再向其他候选重复发起传输。
+                                transfer_attempted = True
                             transfer_results = self._owner.transfer_ops._transfer_episode_items(
                                 matched_items,
                                 share_url,
@@ -1074,7 +1213,23 @@ class TelevisionFlowMixin:
                                 track_subscription=not transient_target,
                                 transient_target=transient_target,
                             )
+                            deferred = next((item["file"]["_local_download_deferred"] for item in matched_items
+                                             if item["file"].get("_local_download_deferred")), None)
+                            local_blocked = deferred or any(
+                                item["file"].get("_local_cache_space_blocked")
+                                or (item["file"].get("_local_handoff_blocked")
+                                    and not item["file"].get("_local_already_in_library"))
+                                for item in matched_items
+                            )
+                            if local_blocked:
+                                cross_disk_state["cross_disk_blocked"] = True
+                                if deferred:
+                                    cross_disk_state["cross_disk_reason"] = deferred
+                                elif any(item["file"].get("_local_handoff_blocked") for item in matched_items):
+                                    cross_disk_state["cross_disk_reason"] = "本地文件未交给 MP 整理"
                             if not transfer_results:
+                                if local_blocked:
+                                    continue
                                 break
                             self._owner.metadata._set_task_phase(subscribe, "登记文件后处理", 95)
                             batch_success_episodes = []
@@ -1098,6 +1253,22 @@ class TelevisionFlowMixin:
                             # 处理结果
                             for index, transfer_result in enumerate(transfer_results):
                                 item = transfer_result["item"]
+                                if (transfer_result.get("local_already_in_library")
+                                        or item["file"].get("_local_already_in_library")):
+                                    # 下载期间已入库，只停止该集的候选，不计成功、不发通知。
+                                    completed_missing_episodes.add(item["episode"])
+                                    self._owner._last_skip_reason = "该集已在媒体库，跳过整理"
+                                    continue
+                                if (
+                                        transfer_result.get("local_cache_space_blocked")
+                                        or transfer_result.get("local_handoff_blocked")
+                                        or item["file"].get("_local_handoff_blocked")
+                                        or item["file"].get("_local_cache_space_blocked")
+                                ):
+                                    cross_disk_state["cross_disk_blocked"] = True
+                                    cross_disk_state["cross_disk_reason"] = str(
+                                        transfer_result.get("failure_reason") or ""
+                                    ).strip()
                                 episode = item["episode"]
                                 file_name = item["file"]["name"]
                                 current_score = item["score"]
@@ -1386,7 +1557,7 @@ class TelevisionFlowMixin:
                     existing_ep_pri=existing_ep_pri,
                     upgrade_downloaded=upgrade_downloaded,
                     success_episodes=success_episodes,
-                    existing_episodes_in_resources=existing_episodes_in_resources,
+                    existing_episodes_in_resources=set() if single_search else existing_episodes_in_resources,
                     track_points=track_points,
                     sub_key=sub_key
                 )

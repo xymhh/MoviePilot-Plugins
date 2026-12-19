@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from app.log import logger
 from app.schemas.types import MediaType
 
+from ...domain.size_upgrade import exact_bytes, is_larger, snapshot_allows
 from ...domain.delegation import OwnerDelegator
 from ...core.failure import apply_failure
 from ...core.media import tmdb_id_of
@@ -22,6 +23,14 @@ from ...utils.format_helpers import format_size  # P5-4：小助手已搬 utils
 
 class MovieSyncProcessor(OwnerDelegator):
     """处理电影订阅同步。"""
+
+    def _movie_size_target(self, mediainfo, existing):
+        if not existing:
+            return None
+        directory, name, old = existing
+        return self._owner.naming._size_upgrade_target(
+            mediainfo, directory, name, exact_bytes(getattr(old, "size", 0)), getattr(old, "id", "")
+        )
 
     def process_movie_subscribe(
             self,
@@ -70,6 +79,8 @@ class MovieSyncProcessor(OwnerDelegator):
             is_best_version = manual_upgrade or self._is_cloud_upgrade_subscribe(subscribe)
 
             # 洗版电影需要先建立现有版本基线，否则同名文件只能被当作普通订阅完成。
+            size_target = None
+            inventory_scan = None
             existing_movie = None
             upgrade_target_exists = False
             if is_best_version:
@@ -178,13 +189,27 @@ class MovieSyncProcessor(OwnerDelegator):
             self._owner.metadata._set_task_phase(subscribe, "检查网盘内容", 25)
 
             if not is_best_version:
-                existing_movie = self._timed_sync_call(
-                    "cloud_scan",
-                    self._owner.naming._find_cloud_movie_file,
-                    subscribe,
-                    mediainfo,
-                )
-                if existing_movie:
+                largest = getattr(self, "_upgrade_mode", "") == "largest"
+                scan = getattr(self._owner.naming, "_scan_movie_inventory", None)
+                if largest and callable(scan):
+                    inventory_scan = scan
+                    verified, existing_movie = self._timed_sync_call(
+                        "cloud_scan", scan, subscribe, mediainfo, largest=True
+                    )
+                    if not verified:
+                        self._owner._last_skip_reason = "无法核实目标电影文件大小"
+                        return transferred_count
+                    if not existing_movie and self._media_server_resolver.movie_media(
+                            chain=self._chain, mediainfo=mediainfo):
+                        self._owner._last_skip_reason = "媒体库已存在该电影，无法确认网盘原片"
+                        return transferred_count
+                else:
+                    existing_movie = self._timed_sync_call(
+                        "cloud_scan", self._owner.naming._find_cloud_movie_file, subscribe, mediainfo
+                    )
+                if existing_movie and largest:
+                    size_target = self._movie_size_target(mediainfo, existing_movie)
+                if existing_movie and not size_target:
                     cloud_dir, file_name, _ = existing_movie
                     logger.info(
                         f"目标电影已存在，结束订阅：{cloud_dir.rstrip('/')}/{file_name}"
@@ -246,6 +271,7 @@ class MovieSyncProcessor(OwnerDelegator):
 
             # 遍历搜索结果，尝试找到并转存电影
             movie_transferred = False
+            cross_disk_state: Dict[str, Any] = {}
             for resource_index, resource in enumerate(candidate_resources):
                 if movie_transferred or self._stop_requested():
                     break
@@ -299,6 +325,7 @@ class MovieSyncProcessor(OwnerDelegator):
                     resource,
                     search_label,
                     log_prefix=f"[{search_label}][HDHIVE]",
+                    cross_disk_state=cross_disk_state,
                 )
                 if self._stop_requested():
                     break
@@ -324,6 +351,8 @@ class MovieSyncProcessor(OwnerDelegator):
 
                 try:
                     is_offline_resource = self._is_offline_url(share_url) or self._is_magnet_url(share_url)
+                    if is_offline_resource and size_target:
+                        continue
                     if is_offline_resource:
                         if not manual_resources and self._is_offline_blacklisted(resource, share_url):
                             logger.debug(
@@ -438,6 +467,7 @@ class MovieSyncProcessor(OwnerDelegator):
                         subscribe,
                         resource_title,
                         require_media_match=require_media_match,
+                        **({"minimum_size": size_target["size"]} if size_target else {}),
                         explicit_selection=bool(selected_file_ids or selected_file_names),
                     )
 
@@ -466,6 +496,19 @@ class MovieSyncProcessor(OwnerDelegator):
                         file_name = matched_file.get('name', '')
                         logger.debug(f"找到匹配文件：{file_name}")
 
+                        if inventory_scan is not None:
+                            verified, current = self._timed_sync_call(
+                                "cloud_scan", inventory_scan, subscribe, mediainfo, largest=True
+                            )
+                            latest = self._movie_size_target(mediainfo, current) if verified else None
+                            if not verified or not snapshot_allows(
+                                    matched_file, size_target, latest, present=current is not None):
+                                self._owner._last_skip_reason = "电影库存变化或复核失败，暂停下载"
+                                return transferred_count
+                        if size_target:
+                            if not require_media_match or not is_larger(matched_file, size_target["size"]):
+                                continue
+                            matched_file = dict(matched_file, _size_upgrade=dict(size_target))
                         is_upgrade = False
                         # 洗版模式下检查是否需要升级资源
                         upgrade_old_size = movie_history_size
@@ -550,7 +593,10 @@ class MovieSyncProcessor(OwnerDelegator):
                         # （管线 STRM 登记要 upgrade_old_*，先算好放进 item）。
                         primary_old = dedup_movie_versions[0] if dedup_movie_versions else None
                         extra_old_versions = dedup_movie_versions[1:] if len(dedup_movie_versions) > 1 else []
-                        if primary_old:
+                        if size_target:
+                            # 仅交给 MP 核验，旧版不进入插件的删除流程。
+                            upgrade_old_cloud_dir = upgrade_old_file_name = upgrade_old_file_id = ""
+                        elif primary_old:
                             upgrade_old_cloud_dir = str(primary_old.get("cloud_dir") or "")
                             upgrade_old_file_name = str(primary_old.get("file_name") or "")
                             upgrade_old_file_id = str(primary_old.get("file_id") or "")
@@ -603,9 +649,26 @@ class MovieSyncProcessor(OwnerDelegator):
                             stop_on_first_success=True,
                             verify_landed=False,
                         )
+                        if matched_file.get("_local_download_deferred") and not pipeline_results:
+                            cross_disk_state["cross_disk_blocked"] = True
+                            cross_disk_state["cross_disk_reason"] = matched_file["_local_download_deferred"]
+                            continue
                         pipeline_result = (
                             pipeline_results[0] if pipeline_results else {}
                         )
+                        if pipeline_result.get("local_already_in_library") or matched_file.get("_local_already_in_library"):
+                            # 已有电影不再换源，也不登记失败重试或发送入库通知。
+                            return transferred_count
+                        if (
+                                pipeline_result.get("local_cache_space_blocked")
+                                or pipeline_result.get("local_handoff_blocked")
+                                or matched_file.get("_local_handoff_blocked")
+                                or matched_file.get("_local_cache_space_blocked")
+                        ):
+                            cross_disk_state["cross_disk_blocked"] = True
+                            cross_disk_state["cross_disk_reason"] = str(
+                                pipeline_result.get("failure_reason") or ""
+                            ).strip()
                         success = bool(pipeline_result.get("success"))
                         if not success:
                             if self._stop_requested():

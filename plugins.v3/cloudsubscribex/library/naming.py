@@ -43,8 +43,9 @@ except Exception:
     CategoryHelper = None
 
 from ..domain.cloud import CloudFile
+from ..domain.size_upgrade import exact_bytes
 from ..domain.delegation import OwnerDelegator
-from ..domain.episode_parse import parse_season_episode
+from ..domain.episode_parse import parse_episodes_from_names, parse_season_episode
 from ..domain.media import media_identity
 from ..utils import FileMatcher, MediaFileParser
 from ..utils.share_recognize import episode_from_name, rescue_tail_episodes_from_names
@@ -568,6 +569,145 @@ class SyncNamingService(OwnerDelegator):
                 found_episodes.add(int(episode))
         return found_episodes
 
+    def _size_upgrade_target(self, mediainfo, directory, name, size, fileid, *, season=None, episode=None):
+        """只交接可定位到 MP 媒体目录的实体文件，不凭 STRM 大小推断。"""
+        resolve = getattr(getattr(self._owner, "mp_organize", None), "_resolve_mp_target_directory", None)
+        conf = resolve(mediainfo=mediainfo) if callable(resolve) else None
+        storage = str(getattr(conf, "library_storage", "") or "").strip()
+        root = Path(str(getattr(conf, "library_path", "") or ""))
+        path = Path(directory) / name
+        if (not storage or not root.is_absolute() or root not in path.parents
+                or ".." in path.parts or not name or Path(name).name != name or "\\" in name
+                or not str(fileid or "").strip() or size <= 0):
+            return None
+        return dict(path=path.as_posix(), size=size, storage=storage, fileid=str(fileid),
+                    season=season, episode=episode)
+
+    def _alias_inventory(self, directory, season):
+        """Read sibling show folders with the same explicit TV identity."""
+        current = Path(directory)
+        show = current.parent
+        ids = re.findall(r'(?i)[{]tmdb(?:-|id=)([0-9]+)[}]', show.name)
+        if (len(ids) != 1 or not int(ids[0]) or not current.is_absolute()
+                or show.parent == Path('/') or '..' in current.parts
+                or not re.fullmatch(rf'(?i)Season[ ._-]*0*{int(season)}', current.name)):
+            return
+        dedup = self._owner.episode_dedup
+        reader = dedup._cloud_directories
+        category = reader.resolve_directory(str(show.parent))
+        if not category.checked:
+            raise ValueError('分类目录读取失败')
+        if category.directory_id is None:
+            return
+
+        def children(key):
+            listing = reader.list_directory(key)
+            if not listing.checked:
+                raise ValueError('别名目录读取失败')
+            return listing.files
+
+        for folder in children(category.directory_id):
+            if not folder.is_directory or folder.name == show.name:
+                continue
+            if re.findall(r'(?i)[{]tmdb(?:-|id=)([0-9]+)[}]', folder.name) != ids:
+                continue
+            if Path(folder.name).name != folder.name or not folder.id:
+                raise ValueError('别名目录身份异常')
+            for sub in children(folder.id):
+                if not sub.is_directory or not re.fullmatch(rf'(?i)Season[ ._-]*0*{int(season)}', sub.name):
+                    continue
+                if not sub.id:
+                    raise ValueError('季目录身份异常')
+                for row in children(sub.id):
+                    if not row.is_directory and MediaFileParser.is_video(row.name) and not dedup._is_extra_clip(row.name):
+                        yield dict(file_name=row.name, file_size=int(row.size or 0), file_id=row.id,
+                                   alias_dir=str(show.parent / folder.name / sub.name))
+
+    def _mp_episode_sizes(self, mediainfo, directory, season):
+        """用 MP 的实际季目录独立拦截同集更大版本，不授予删除权限。"""
+        try:
+            from app.chain.storage import StorageChain
+            from app.schemas.file import FileItem
+
+            conf = self._owner.mp_organize._resolve_mp_target_directory(mediainfo=mediainfo)
+            folder = Path(directory)
+            root = Path(conf.library_path)
+            if (not root.is_absolute() or root not in folder.parents or '..' in folder.parts
+                    or not conf.library_storage):
+                return None
+            parent = FileItem(storage=conf.library_storage, type='dir', path=str(folder) + '/', name=folder.name)
+            rows = StorageChain().list_files(fileitem=parent, recursion=False)
+            sizes = {}
+            for row in rows:
+                name = Path(row.path).name
+                if not MediaFileParser.is_video(name) or self._owner.episode_dedup._is_extra_clip(name):
+                    continue
+                episodes = parse_episodes_from_names([name], season)
+                for ep in episodes:
+                    size = exact_bytes(row.size)
+                    if len(episodes) != 1 or size <= 0:
+                        sizes[ep] = None
+                    elif sizes.get(ep, 0) is not None:
+                        sizes[ep] = max(sizes.get(ep, 0), size)
+            return sizes
+        except Exception as error:
+            logger.warning(f'MP 季目录大小复核失败：{type(error).__name__}')
+            return None
+
+    def _mp_episode_size_allows(self, mediainfo, directory, season, episode, candidate_size):
+        sizes = self._mp_episode_sizes(mediainfo, directory, season)
+        return sizes is not None and (episode not in sizes or (
+            sizes[episode] is not None and sizes[episode] < candidate_size))
+
+    def _scan_size_inventory(self, subscribe, mediainfo, season, start_episode, total_episode):
+        """普通按大小补集使用实时清单。多集文件和大小未知的任一版本均不可覆盖。"""
+        valid, directory, files = self._owner.episode_dedup._season_dir_files(
+            subscribe, mediainfo, season, force_refresh=True
+        )
+        if not valid:
+            return False, {}, directory
+        try:
+            files = [*files, *self._alias_inventory(directory, season)]
+        except Exception as error:
+            logger.warning(f'跨目录库存核验失败：{type(error).__name__}')
+            return False, {}, directory
+        inventory = {}
+        versions = {}
+        for item in files:
+            name = str(item.get("file_name") or "")
+            episodes = self._parse_resource_episode_names(
+                [name], season, start_episode, total_episode, subscribe=subscribe
+            )
+            # 双后缀或多段编码标签可能干扰 MetaInfo，明确的季集号也要参与盘点。
+            explicit = parse_episodes_from_names([name], season)
+            explicit = {ep for ep in explicit if (not start_episode or ep >= start_episode)
+                        and (not total_episode or ep <= total_episode)}
+            episodes = episodes | explicit
+            for episode in episodes:
+                if episode in inventory and inventory[episode] is None:
+                    continue
+                size = exact_bytes(item.get("file_size"))
+                target = self._size_upgrade_target(
+                    mediainfo, item.get("alias_dir", directory), name, size, item.get("file_id"), season=season, episode=episode
+                ) if len(episodes) == 1 else None
+                if target and item.get('alias_dir'):
+                    target['comparison_only'] = True
+                elif target and episode in explicit:
+                    versions.setdefault(episode, []).append(target)
+                if not target or episode not in inventory or size > inventory[episode]["size"]:
+                    inventory[episode] = target
+        for episode, candidates in versions.items():
+            largest = inventory[episode]
+            if not largest or largest.get("comparison_only"):
+                continue
+            smaller = [v for v in candidates if v["size"] < largest["size"]
+                       and v["fileid"] != largest["fileid"] and v["path"] != largest["path"]]
+            if smaller:
+                largest["smaller_versions"] = smaller
+            if len(candidates) > 1:
+                logger.info(f"同集库存 S{season:02d}E{episode:02d}：{len(candidates)} 个版本，最大 {largest['size']} 字节")
+        return valid, inventory, directory
+
     def _scan_cloud_resource_episode_files(
             self,
             subscribe,
@@ -655,6 +795,11 @@ class SyncNamingService(OwnerDelegator):
         1.6.48：目录内任一视频文件即视为已有版本（不再要求文件名与模板一致），
         避免命名模板变更后同一电影被重复转存。
         """
+        verified, result = self._scan_movie_inventory(subscribe, mediainfo)
+        return result if verified else None
+
+    def _scan_movie_inventory(self, subscribe, mediainfo, *, largest=False):
+        """区分目标目录确实为空和无法验证库存。"""
         cloud_media_root = getattr(self, "_CLOUD_MEDIA_ROOT", "/")
         try:
             cloud_dir, expected_name = self._platform_target(
@@ -667,17 +812,27 @@ class SyncNamingService(OwnerDelegator):
             logger.debug(
                 f"{self._cloud_drive_name()}电影目标路径计算失败：{mediainfo.title_year}，{error}"
             )
-            return None
+            return False, None
         cloud_directories = getattr(self, "_cloud_directories", None)
         if not cloud_directories:
-            return None
+            return False, None
+        # 季快照与驱动的目录、路径缓存彼此独立，解析目录前先刷新底层。
+        refresh = getattr(cloud_directories, "refresh_directories", None)
+        if largest and callable(refresh):
+            try:
+                refresh()
+            except Exception as error:
+                logger.warning(f"刷新网盘库存失败：{error}")
+                return False, None
         lookup = cloud_directories.resolve_directory(cloud_dir)
-        if not lookup.checked or lookup.directory_id is None:
-            return None
+        if not lookup.checked:
+            return False, None
+        if lookup.directory_id is None:
+            return True, None
         expected_stem = Path(expected_name).stem
         listing = cloud_directories.list_directory(lookup.directory_id)
         if not listing.checked:
-            return None
+            return False, None
         fallback: Optional[Tuple[str, str, CloudFile]] = None
         for item in listing.files:
             if item.is_directory:
@@ -686,11 +841,18 @@ class SyncNamingService(OwnerDelegator):
             path = Path(name)
             if not MediaFileParser.is_video(name):
                 continue
+            if largest:
+                size = exact_bytes(getattr(item, "size", 0))
+                if size <= 0:
+                    return True, (cloud_dir, name, item)
+                if fallback is None or size > int(fallback[2].size):
+                    fallback = (cloud_dir, name, item)
+                continue
             if path.stem == expected_stem:
-                return cloud_dir, name, item
+                return True, (cloud_dir, name, item)
             if fallback is None:
                 fallback = (cloud_dir, name, item)
-        return fallback
+        return True, fallback
 
     @staticmethod
     def _summarize_share_episodes(

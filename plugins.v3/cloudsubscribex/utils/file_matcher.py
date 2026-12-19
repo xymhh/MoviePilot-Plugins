@@ -1,14 +1,14 @@
 """按媒体结构匹配实际文件候选。"""
 
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from app.core.metainfo import MetaInfo
 from app.log import logger
 
 from .file_parser import MediaFileParser
 from .share_recognize import _tail_episode_from_name
-from ..domain.matching import normalize_title, title_matches
+from ..domain.matching import normalize_title, resource_title_matches, title_matches
 
 
 class FileMatcher:
@@ -309,6 +309,9 @@ class FileMatcher:
     })
     # 反爬/变体写法常用的装饰符号（4K 源几乎都用：S【上@供#住】、S）尚丨G丨玊（2026））。
     _ROOT_DECORATION_RE = re.compile(r"[@#丨｜|¦*·•~＊＃＠]")
+    # 反爬使用的 emoji/雨滴/变体汉字（衤刀 这类拆字）也算装饰，不作为“另一部剧”的反证。
+    _ROOT_EMOJI_RE = re.compile(r"[🌀-🫿☀-➿️‍\u2b50\u2b55]")
+    _ROOT_VARIANT_CHARS = frozenset(set("衤刀伀玊尙𠮷"))
     # 软放行只看「包内有没有本季的集数」：用纯文件名解析，不依赖媒体识别，
     # 避免把守卫和元数据匹配耦在一起（守卫是便宜的前置检查）。
     _SXEX_EPISODE_RE = re.compile(
@@ -463,13 +466,47 @@ class FileMatcher:
             return False
 
         # 软放行：根目录只是反爬/变体写法，内容却明确是本季的集数。
+        titles = (getattr(mediainfo, "title", "") or "", resource_title)
+        season_years = getattr(mediainfo, "season_years", None) or {}
+        try:
+            evidence_year = season_years.get(int(season)) or getattr(mediainfo, "year", None)
+        except (TypeError, ValueError):
+            evidence_year = getattr(mediainfo, "year", None)
         if season is not None and cls._episode_evidence_passes(
-                files,
-                season,
-                roots,
-                (getattr(mediainfo, "title", "") or "", resource_title),
+                files, season, roots, titles, expected_year=evidence_year,
+                mediainfo=mediainfo,
         ):
             return False
+        # dev.30 强证据放行：资源发布标题本身明确含目标剧名（挂羊头卖狗
+        # 常见手法是标题写对、分享根目录写成 emoji/异体/拆字），且包内
+        # 有目标季集号时，不应再被根目录的坏解析结果整包拦下。
+        # 只有根目录没有提供明确反证（本身像本剧的反爬/变体写法）时才放行；
+        # 根目录明确写着别的剧名时仍然拦截，避免标题党把 A 的标题挂到 B 上。
+        if season is not None:
+            expected_titles = [
+                getattr(mediainfo, key, None)
+                for key in ("title", "en_title", "original_title", "original_name")
+            ]
+            names = getattr(mediainfo, "names", None)
+            if names is None and isinstance(mediainfo, dict):
+                names = mediainfo.get("names")
+            if isinstance(names, (list, tuple, set)):
+                expected_titles.extend(names)
+            season_years = getattr(mediainfo, "season_years", None) or {}
+            try:
+                expected_year = season_years.get(int(season)) or getattr(mediainfo, "year", None)
+            except (TypeError, ValueError):
+                expected_year = getattr(mediainfo, "year", None)
+            if (resource_title_matches(
+                        resource_title, expected_titles,
+                        expected_year=expected_year, strict_year=bool(expected_year),
+                    )
+                    and any(
+                        cls._root_is_variant_name(root, titles)
+                        and cls._share_has_season_episode(files, season, root, mediainfo)
+                        for root in roots
+                    )):
+                return False
         return True
 
     @classmethod
@@ -551,6 +588,8 @@ class FileMatcher:
             season: Any,
             roots: List[str],
             titles: Any,
+            expected_year: Any = None,
+            mediainfo: Any = None,
     ) -> bool:
         """包内集数能对上目标季 + 根目录只是变体写法 → 视为本剧。
 
@@ -563,54 +602,98 @@ class FileMatcher:
             return False
         if target_season <= 0:
             return False
+        titles = list(titles or ())
+        if len(titles) < 2 or not resource_title_matches(
+                titles[1], [titles[0]], expected_year=expected_year,
+                strict_year=bool(expected_year),
+        ):
+            return False
         if not any(cls._root_is_variant_name(root, titles) for root in roots):
             return False
-        return cls._share_has_season_episode(files, target_season)
+        return any(
+            cls._root_is_variant_name(root, titles)
+            and cls._share_has_season_episode(files, target_season, root, mediainfo)
+            for root in roots
+        )
 
     @classmethod
     def _root_is_variant_name(cls, root: str, titles: Any) -> bool:
         """根目录是否像「本剧标题的反爬/异体写法」。"""
-        if cls._ROOT_DECORATION_RE.search(str(root or "")):
+        text = str(root or "")
+        if any(ch in cls._ROOT_VARIANT_CHARS for ch in text):
             return True
-        root_chars = {
-            ch for ch in str(root or "") if "\u4e00" <= ch <= "\u9fff"
-        }
+        text = str(root or "")
+        root_chars = [ch for ch in text if "\u4e00" <= ch <= "\u9fff"]
         if not root_chars:
+            return bool(cls._ROOT_DECORATION_RE.search(text) or cls._ROOT_EMOJI_RE.search(text))
+        title_sets = [
+            {ch for ch in str(title or "") if "\u4e00" <= ch <= "\u9fff"}
+            for title in titles or ()
+        ]
+        title_sets = [chars for chars in title_sets if chars]
+        if not title_sets:
             return False
-        for title in titles or ():
-            title_chars = {
-                ch for ch in str(title or "") if "\u4e00" <= ch <= "\u9fff"
-            }
-            if title_chars and (title_chars & root_chars):
-                return True
-        return False
+        best_overlap = max(len(set(root_chars) & chars) for chars in title_sets)
+        best_ratio = max(
+            len(set(root_chars) & chars) / max(1, min(len(set(root_chars)), len(chars)))
+            for chars in title_sets
+        )
+        fragmented = re.search(
+            r"[\u4e00-\u9fff](?:[@#丨｜|¦*·•~＊＃＠]+[\u4e00-\u9fff])+", text
+        )
+        if fragmented or any(ch in cls._ROOT_VARIANT_CHARS for ch in text):
+            return True
+        if cls._ROOT_DECORATION_RE.search(text) or cls._ROOT_EMOJI_RE.search(text):
+            return best_overlap >= 2 or best_ratio >= 0.5
+        return best_overlap >= 2 or best_ratio >= 0.5
 
     @classmethod
-    def _share_has_season_episode(cls, files: Any, season: int) -> bool:
-        """分享内是否有视频文件名能解析成目标季的某一集（纯文件名解析）。"""
+    def _share_has_season_episode(
+            cls, files: Any, season: int, root_name: Optional[str] = None,
+            mediainfo: Any = None,
+    ) -> bool:
+        """指定根目录下是否含目标季集数证据，排除明确标出异剧名的文件。"""
+        wanted_root = str(root_name or "").strip().casefold()
 
-        def walk(items: Any) -> bool:
+        def walk(items: Any, parent: str = "") -> bool:
             for item in items or []:
                 if not isinstance(item, dict):
                     continue
-                if item.get("is_dir"):
-                    if walk(item.get("children") or []):
-                        return True
-                    continue
                 name = str(item.get("name") or "")
-                if not MediaFileParser.is_video(name):
+                relative = str(item.get("_relative_path") or item.get("relative_path") or "")
+                path_text = relative or (f"{parent}/{name}" if parent else name)
+                parts = [part for part in path_text.replace("\\", "/").split("/") if part]
+                item_root = parts[0] if len(parts) > 1 else (parent.split("/")[0] if parent else "")
+                if wanted_root and item_root.casefold() != wanted_root:
+                    if item.get("is_dir") and not relative and name.casefold() == wanted_root:
+                        if walk(item.get("children") or [], name):
+                            return True
                     continue
-                stem = name.rsplit("/", 1)[-1]
-                match = cls._SXEX_EPISODE_RE.search(stem)
-                if match:
-                    if (
-                        int(match.group(1)) == int(season)
-                        and int(match.group(2)) > 0
-                    ):
+                if item.get("is_dir"):
+                    if walk(item.get("children") or [], path_text):
                         return True
                     continue
-                if cls._CN_EPISODE_RE.search(stem) or cls._EPISODE_ONLY_ROOT_RE.match(
-                        re.sub(r"\.[A-Za-z0-9]{2,5}$", "", stem)
+                filename = parts[-1] if parts else name
+                if not MediaFileParser.is_video(filename):
+                    continue
+                meta = cls._platform_meta(filename)
+                parsed_title = " ".join(str(getattr(meta, key, "") or "")
+                                         for key in ("cn_name", "en_name", "original_name"))
+                if (mediainfo is not None and cls._has_explicit_media_title(meta)
+                        and any("\u4e00" <= ch <= "\u9fff" for ch in parsed_title)
+                        and not cls.media_name_matches(filename, mediainfo)):
+                    continue
+                match = cls._SXEX_EPISODE_RE.search(filename)
+                if match:
+                    if int(match.group(1)) == int(season) and int(match.group(2)) > 0:
+                        return True
+                    continue
+                root_has_title = any("\u4e00" <= ch <= "\u9fff" for ch in (item_root or ""))
+                if int(season) == 1 and root_has_title and (
+                    cls._CN_EPISODE_RE.search(filename)
+                    or cls._EPISODE_ONLY_ROOT_RE.match(
+                        re.sub(r"\.[A-Za-z0-9]{2,5}$", "", filename)
+                    )
                 ):
                     return True
             return False

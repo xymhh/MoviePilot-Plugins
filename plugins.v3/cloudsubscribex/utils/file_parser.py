@@ -12,8 +12,13 @@ class MediaFileParser:
     DEFAULT_SUBTITLE_EXTENSIONS = frozenset({
         ".srt", ".ass", ".ssa", ".vtt", ".sub", ".sup", ".idx", ".smi", ".mks",
     })
+    #: 外置音轨：只用于“主视频 companion”识别，不参与 STRM 生成。
+    DEFAULT_AUDIO_EXTENSIONS = frozenset({
+        ".flac", ".aac", ".m4a", ".mp3", ".opus", ".ogg", ".wav", ".wma", ".alac",
+    })
     VIDEO_EXTENSIONS = set(DEFAULT_VIDEO_EXTENSIONS)
     SUBTITLE_EXTENSIONS = set(DEFAULT_SUBTITLE_EXTENSIONS)
+    AUDIO_EXTENSIONS = set(DEFAULT_AUDIO_EXTENSIONS)
 
     _SXEX_PATTERN = re.compile(r"[Ss](\d{1,2})[Ee](\d{1,4})")
     _SEASON_EPISODE_PATTERN = re.compile(r"[Ss](\d{1,2})[Ee]")
@@ -44,6 +49,14 @@ class MediaFileParser:
                 subtitle_extensions, cls.DEFAULT_SUBTITLE_EXTENSIONS
             )
         return set(cls.VIDEO_EXTENSIONS), set(cls.SUBTITLE_EXTENSIONS)
+
+    @classmethod
+    def configure_audio_extensions(cls, audio_extensions: Optional[Any] = None) -> set:
+        if audio_extensions is not None:
+            cls.AUDIO_EXTENSIONS = cls._normalize_extensions(
+                audio_extensions, cls.DEFAULT_AUDIO_EXTENSIONS,
+            )
+        return set(cls.AUDIO_EXTENSIONS)
 
     @staticmethod
     def _normalize_extensions(raw: Any, default_set: Any) -> set:
@@ -76,6 +89,13 @@ class MediaFileParser:
         if not ext:
             return False
         return ext in cls.SUBTITLE_EXTENSIONS or ext.lstrip(".") in cls.SUBTITLE_EXTENSIONS
+
+    @classmethod
+    def is_audio(cls, file_name: str) -> bool:
+        ext = Path(str(file_name or "")).suffix.lower()
+        if not ext:
+            return False
+        return ext in cls.AUDIO_EXTENSIONS or ext.lstrip(".") in cls.AUDIO_EXTENSIONS
 
     @classmethod
     def contains_other_season(cls, file_name: str, target_season: int) -> bool:

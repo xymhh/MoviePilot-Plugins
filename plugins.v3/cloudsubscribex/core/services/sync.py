@@ -76,8 +76,7 @@ class SyncExecutionService(OwnerDelegator):
         调用方是新的（带 ``target_episodes``）、执行层还是旧的（不认这个参数），
         于是所有排队任务一提交就失败：
         ``sync_subscribes() got an unexpected keyword argument 'target_episodes'``。
-        与其要求用户重启，不如在这里按签名过滤：多出来的参数降级丢弃并告警，
-        转存照常跑，只是这一轮不做集数收敛。
+        仅允许忽略不影响范围的参数。不能把单集请求降级成整季。
         """
         try:
             parameters = inspect.signature(self.sync_subscribes).parameters
@@ -91,6 +90,8 @@ class SyncExecutionService(OwnerDelegator):
         dropped = sorted(key for key in sync_kwargs if key not in parameters)
         if dropped:
             _record_signature_mismatch(dropped)
+            if set(dropped) & {"target_episodes", "target_season", "subscribe_ids", "subscribe_id"}:
+                raise RuntimeError("当前执行组件无法限制搜索范围，请重新加载插件")
             logger.warning(
                 f"同步参数与当前加载的代码版本不一致，已忽略：{dropped}"
                 "（插件刚升级过，建议重启 MoviePilot 以彻底生效）"
@@ -541,6 +542,14 @@ class SyncExecutionService(OwnerDelegator):
                 self._subscribe_search_queue_shutdown.set()
             self._subscribe_search_pending.clear()
 
+    @staticmethod
+    def _matches_episode_request(subscribes, subscribe_ids, season, episodes) -> bool:
+        if not subscribes or len(subscribes) != 1 or not episodes or len(episodes) != 1:
+            return False
+        row = subscribes[0]
+        return (subscribe_ids == [row.id] and row.type == MediaType.TV.value
+                and int(row.season or 0) == season and season > 0 and episodes[0] > 0)
+
     def _do_sync(
             self,
             subscribe_id: Optional[int] = None,
@@ -552,6 +561,7 @@ class SyncExecutionService(OwnerDelegator):
             manual_upgrade: bool = False,
             discovered_via: str = "",
             target_episodes: Optional[List[int]] = None,
+            target_season: Optional[int] = None,
     ) -> bool:
         if self._stop_requested():
             logger.info("同步任务已收到停止请求，取消执行")
@@ -706,6 +716,11 @@ class SyncExecutionService(OwnerDelegator):
                     ]
                 else:
                     subscribes = subscribe_oper.list(subscribe_states or "N,R")
+        if target_season is not None and not self._matches_episode_request(
+            subscribes, subscribe_ids, target_season, target_episodes
+        ):
+            logger.warning("排队后订阅或季集范围已改变，已取消本次单集搜索")
+            return False
         if not subscribes:
             logger.debug("当前没有可处理的订阅")
             if self._notify:
@@ -832,6 +847,20 @@ class SyncExecutionService(OwnerDelegator):
         total_subscribes = len(active_subscribes)
         if not active_subscribes:
             self._register_sync_tasks([])
+            reasons = []
+            if excluded_count:
+                rule = "未在白名单中" if getattr(self, "_subscribe_filter_mode", None) == "include" else "被订阅过滤规则排除"
+                reasons.append(f"{excluded_count} 个订阅{rule}")
+            if deferred_count:
+                reasons.append(f"{deferred_count} 个订阅延期")
+            if postprocessing_count:
+                reasons.append(f"{postprocessing_count} 个订阅正在后处理")
+            if unresolved_tmdb_count:
+                reasons.append(f"{unresolved_tmdb_count} 个订阅缺少 TMDB ID")
+            message = "未执行搜索：" + ("，".join(reasons) or "没有符合条件的订阅")
+            self._set_sync_status("running", message, 100, {
+                "search_skipped": True, "skip_reason": message,
+            })
             logger.debug(
                 f"订阅收集完成，无需搜索：排除 {excluded_count} 个，"
                 f"延期 {deferred_count} 个，后处理 {postprocessing_count} 个，"
@@ -1316,6 +1345,21 @@ class SyncExecutionService(OwnerDelegator):
             text=text,
         )
 
+    def _subscription_block_reason(self) -> str:
+        """在排队结束、配置应用后读取本进程的实际状态。"""
+        plugin = self._owner
+        if not plugin.get_state():
+            return "CSX 已停用，未启动订阅下载"
+        if getattr(plugin._cloud_drive, "key", None) == "115":
+            try:
+                status, detail, _, _ = plugin._check_storage_events({})
+            except Exception as exc:
+                logger.warning(f"无法检查 115 整理事件：{type(exc).__name__}")
+                return "无法确认 115 整理事件，未启动订阅下载"
+            if status != "ok":
+                return f"{detail}，未启动订阅下载"
+        return ""
+
     def sync_subscribes(
             self,
             subscribe_id: Optional[int] = None,
@@ -1332,6 +1376,7 @@ class SyncExecutionService(OwnerDelegator):
             queue_revision: Optional[int] = None,
             result: Optional[Dict[str, Any]] = None,
             lock_acquired: bool = False,
+            target_season: Optional[int] = None,
             # v1.29.7 阶段 1：手动提交走整理漏斗（只由手动转存入口与
             # 媒体服务器洗版入口置位；TG/订阅轮次不置位，走旧流水线）。
     ) -> bool:
@@ -1383,6 +1428,13 @@ class SyncExecutionService(OwnerDelegator):
         self._reset_skip_stats()
         try:
             self._apply_pending_config_if_idle()
+            if not manual_resources and not manual_target and not upgrade_request:
+                reason = self._subscription_block_reason()
+                if reason:
+                    logger.warning(reason)
+                    if result is not None:
+                        result.update(self._sync_execution_result(False, reason))
+                    return False
             # 首次成功运行时才应用系统级配置（避免安装失败却污染MP配置）
             if is_full_sync:
                 self._apply_global_config_once()
@@ -1408,6 +1460,7 @@ class SyncExecutionService(OwnerDelegator):
                     upgrade_request=upgrade_request,
                     discovered_via=discovered_via,
                     target_episodes=target_episodes,
+                    target_season=target_season,
                 )
             except Exception as e:
                 logger.error(f"同步任务异常：{e}")
@@ -1471,6 +1524,8 @@ class SyncExecutionService(OwnerDelegator):
                     )
                 elif not success:
                     message = "订阅搜索执行失败"
+                elif run_context.get("search_skipped"):
+                    message = run_context["skip_reason"]
                 elif run_context.get("pending_finalize"):
                     pending_count = int(run_context["pending_finalize"] or 0)
                     offline_count = int(run_context.get("offline_pending") or 0)
@@ -1537,6 +1592,7 @@ class SyncExecutionService(OwnerDelegator):
                 "elapsed_ms": max(0, int(elapsed_ms or 0)),
                 "stopped": bool(stopped),
                 "skip_reason": str(context.get("skip_reason") or ""),
+                "search_skipped": bool(context.get("search_skipped")),
                 "task_counts": dict(task_counts or {}),
             },
         }

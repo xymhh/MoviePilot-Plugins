@@ -41,6 +41,7 @@ __all__ = [
     "create_exporter",
     "rebuild_incremental_tree",
     "sweep_orphan_strms",
+    "unwrap_p115_client",
     "verify_strm_tree",
 ]
 
@@ -196,6 +197,32 @@ class _ExportTreeProviderShim:
         return self._directory_ops.list_directory(dir_id)
 
 
+def unwrap_p115_client(client: Any) -> Any:
+    """manager 形态的对象 → 它包着的原始 115 客户端；其它对象原样返回。
+
+    dev.22 修复 A：壳注入的 ``client_getter``
+    （``bootstrap/service_init.py``）返回的是
+    ``_drive_manager.get_client("115")``，即旧驱动的
+    ``P115ClientManager``，不是原始 ``P115Client``。直接把它当 client
+    传给 ``p115client.tool.export_dir.export_dir_start``，会在
+    ``P115Client(client)`` 里报 ``'P115ClientManager' object is not
+    iterable``。这里只解一层：原始 client 本身没有 ``.client`` 属性
+    （取不到即原样返回）；``.client`` 为 None 时（manager 建时无
+    Cookie / 原始 client 构造失败，之后也不会补建——重登录是新建
+    manager）返回 None，调用方按“无导出能力”降级，绝不把 None 当
+    client 传下去。
+    """
+    if client is None:
+        return None
+    try:
+        raw = getattr(client, "client")
+    except Exception:  # noqa: BLE001 - 无 .client 属性即已是原始 client
+        return client
+    if raw is client:
+        return client
+    return raw
+
+
 def create_exporter(
         client: Any = None,
         rate_limiter: Any = None,
@@ -216,6 +243,9 @@ def create_exporter(
             logger.debug(f"STRM 增量：取 115 客户端失败：{error}")
     if resolved_client is None:
         resolved_client = client
+    # dev.22 修复 A：getter / client 给的可能是 P115ClientManager，先解包；
+    # 解包后为 None（manager.client 不存在）时无导出能力，返回 None。
+    resolved_client = unwrap_p115_client(resolved_client)
     if resolved_client is None:
         return None
     manager = _ExportManager(client=resolved_client, rate_limiter=rate_limiter)
@@ -244,6 +274,8 @@ def rebuild_incremental_tree(
         client_getter: Optional[Callable[[], Any]] = None,
         progress: Optional[Callable[[Dict[str, int]], None]] = None,
         on_strm_deleted: Optional[Callable[[Path], None]] = None,
+        generate_blacklist: Iterable[str] = (),
+        cleanup_orphans: bool = True,
 ) -> Dict[str, int]:
     """STRM 增量：导出目录树比对补缺失 + 孤儿清扫；失败时降级逐目录遍历。
 
@@ -251,6 +283,9 @@ def rebuild_incremental_tree(
     （directories/files/created/updated/skipped/errors/exported/orphans），
     走了降级时另含 ``fallback_to_scan=1``。``exporter`` 可直接注入
     （带 ``export_directory_tree`` 的对象，供测试与集成复用已建好的导出器）。
+    ``generate_blacklist``（dev.19）：命中黑名单的文件名不补齐、仍算期望。
+    ``cleanup_orphans=False`` 时跳过内部孤儿清扫（目录对模式下由服务层
+    按 115STRM remove_unless 统一清理）。
     """
     resolved_exporter = exporter
     if resolved_exporter is None:
@@ -269,6 +304,8 @@ def rebuild_incremental_tree(
             timeout_seconds=timeout_seconds,
             progress=progress,
             on_strm_deleted=on_strm_deleted,
+            generate_blacklist=generate_blacklist,
+            cleanup_orphans=cleanup_orphans,
         )
         # 导出失败（errors>0 且一个文件都没检查到）时降级为逐目录遍历，
         # 与旧壳 run_strm_increment 的降级语义一致。
@@ -291,6 +328,7 @@ def rebuild_incremental_tree(
         interval_seconds=0.0,
         time_budget_seconds=float(timeout_seconds or 0),
         state_store=None,
+        generate_blacklist=generate_blacklist,
     )
     fallback.setdefault("exported", 0)
     fallback.setdefault("orphans", 0)

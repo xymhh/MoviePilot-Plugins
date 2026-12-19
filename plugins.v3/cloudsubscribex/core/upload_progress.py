@@ -16,10 +16,79 @@ uploaded 比上次小（整文件重传）时重置速度基线。
 
 import threading
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 _LOCK = threading.Lock()
 _ENTRIES: Dict[str, Dict[str, Any]] = {}
+
+
+def report(
+        key: str,
+        file_name: str,
+        total: float,
+        uploaded: float,
+        speed: Optional[float] = None,
+) -> None:
+    """写入 / 更新一条上传进度（3.9.15-dev.17 复活的写入侧）。
+
+    采样器每 2 秒调一次：``key`` 是本地源路径（唯一），``file_name``
+    是 basename，``total`` / ``uploaded`` 是字节数，``speed`` 是本次
+    采样推导的字节/秒（None 时沿用上一次的速度，新条目记 0）。
+    ``uploaded`` 比上次小（整文件重传）时速度归零重算——调用方传的
+    speed 已经是按本次采样算好的，这里只存不推导。
+    """
+    try:
+        key_text = str(key or "").strip()
+        file_name_text = str(file_name or "").strip()
+        total_value = max(0.0, float(total or 0))
+        uploaded_value = max(0.0, float(uploaded or 0))
+        if not key_text or not file_name_text or total_value <= 0:
+            return
+        with _LOCK:
+            previous = _ENTRIES.get(key_text) or {}
+            try:
+                speed_value = float(speed) if speed is not None else float(
+                    previous.get("speed") or 0
+                )
+            except (TypeError, ValueError):
+                speed_value = 0.0
+            _ENTRIES[key_text] = {
+                "key": key_text,
+                "file_name": file_name_text,
+                "total": total_value,
+                "uploaded": min(uploaded_value, total_value),
+                "speed": max(0.0, speed_value),
+                "updated_at": time.monotonic(),
+            }
+    except Exception:
+        return
+
+
+def remove(key: str) -> None:
+    """删一条上传进度（上传结束 / 秒传 / 不再整理中时调用）。"""
+    try:
+        key_text = str(key or "").strip()
+        if not key_text:
+            return
+        with _LOCK:
+            _ENTRIES.pop(key_text, None)
+    except Exception:
+        return
+
+
+def heartbeat(key: str) -> None:
+    """只刷一条记录的 updated_at（无新进度、但上传仍在时保活）。"""
+    try:
+        key_text = str(key or "").strip()
+        if not key_text:
+            return
+        with _LOCK:
+            entry = _ENTRIES.get(key_text)
+            if entry is not None:
+                entry["updated_at"] = time.monotonic()
+    except Exception:
+        return
+
 
 
 def snapshot_upload_progress(max_age_seconds: float = 30.0) -> List[Dict[str, Any]]:

@@ -29,6 +29,11 @@ class RuntimeApi(OwnerDelegator):
             str((payload or {}).get("task_id") or ""),
         )
 
+    def api_vue_resume_sync_task(self, payload: Dict[str, Any]) -> dict:
+        return self.api_resume_sync_task(
+            str((payload or {}).get("task_id") or ""),
+        )
+
     def api_vue_runtime_status(self) -> dict:
         return self.api_runtime_status()
 

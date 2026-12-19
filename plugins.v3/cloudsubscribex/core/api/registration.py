@@ -83,6 +83,56 @@ class MoviePilotRegistration(OwnerDelegator):
     def get_api(self) -> List[Dict[str, Any]]:
         return [
             {
+                "path": "/strm_cleanup/pending",
+                "endpoint": self.api_strm_cleanup_pending,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "STRM 清理待确认批次",
+            },
+            {
+                "path": "/strm_cleanup/execute",
+                "endpoint": self.api_strm_cleanup_execute,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "确认执行 STRM 清理批次",
+            },
+            {
+                "path": "/strm_cleanup/cancel",
+                "endpoint": self.api_strm_cleanup_cancel,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "取消 STRM 清理批次",
+            },
+            # ===== dev.32 strm2：目录镜像 STRM 新入口（旧路径薄壳转发） =====
+            {
+                "path": "/strm2/status",
+                "endpoint": self.api_strm2_status,
+                "methods": ["GET"],
+                "auth": "bear",
+                "summary": "STRM2 运行状态、上次统计与断点",
+            },
+            {
+                "path": "/strm2/full_scan",
+                "endpoint": self.api_strm2_full_scan,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "STRM2 目录镜像全量同步",
+            },
+            {
+                "path": "/strm2/increment",
+                "endpoint": self.api_strm2_increment,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "STRM2 目录镜像增量同步（addition-only）",
+            },
+            {
+                "path": "/strm2/dedup_scan",
+                "endpoint": self.api_strm2_dedup_scan,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "扫描镜像根下历史重复 STRM（只登记不删）",
+            },
+            {
                 "path": "/auto_subscribe/run",
                 "endpoint": self.api_run_auto_subscribe,
                 "methods": ["POST"],
@@ -298,6 +348,13 @@ class MoviePilotRegistration(OwnerDelegator):
                 "summary": "链接直达转存：115 分享链接跳过搜索直接转存到转存目录",
             },
             {
+                "path": "/transfer/quark-shares",
+                "endpoint": self.api_vue_transfer_quark_shares,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "夸克多分享下载：Gopeed 拆包选集后落盘并交 MP 整理",
+            },
+            {
                 "path": "/sync/manual/resolve",
                 "endpoint": self.api_vue_resolve_manual_links,
                 "methods": ["POST"],
@@ -317,6 +374,13 @@ class MoviePilotRegistration(OwnerDelegator):
                 "methods": ["POST"],
                 "auth": "bear",
                 "summary": "停止单个订阅任务",
+            },
+            {
+                "path": "/sync/task/resume",
+                "endpoint": self.api_vue_resume_sync_task,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "恢复已暂停的订阅任务",
             },
             {
                 "path": "/runtime",
@@ -865,6 +929,52 @@ class MoviePilotRegistration(OwnerDelegator):
             },
         ]
 
+    # ---- dev.32 strm2：新入口（实现在 strm2/api.py，旧端点薄壳转发） ----
+    def _strm2_api(self) -> Any:
+        from ...strm2 import api as strm2_api
+        return strm2_api
+
+    def api_strm2_status(self) -> Dict[str, Any]:
+        return self._strm2_api().api_strm2_status(self._owner)
+
+    def api_strm2_full_scan(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        del payload
+        return self._strm2_api().api_strm2_full_scan(self._owner)
+
+    def api_strm2_increment(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        del payload
+        return self._strm2_api().api_strm2_increment(self._owner)
+
+    def api_strm2_dedup_scan(self, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        del payload
+        return self._strm2_api().api_strm2_dedup_scan(self._owner)
+
+    def _strm_service(self) -> Any:
+        owner = getattr(self, "_owner", None)
+        strm2 = getattr(owner, "_strm2_service", None)
+        if strm2 is not None:
+            return strm2
+        return getattr(owner, "_strm_service", None) if owner is not None else None
+
+    def api_strm_cleanup_pending(self, status: str = "pending") -> Dict[str, Any]:
+        service = self._strm_service()
+        if service is None:
+            return {"ok": False, "error": "STRM 服务未就绪", "items": []}
+        return {"ok": True, "items": service.cleanup_pending(status)}
+
+    def api_strm_cleanup_execute(self, request_id: str) -> Dict[str, Any]:
+        service = self._strm_service()
+        if service is None:
+            return {"ok": False, "error": "STRM 服务未就绪"}
+        result = service.cleanup_execute(request_id)
+        return {"ok": bool(result.get("ok")), **result}
+
+    def api_strm_cleanup_cancel(self, request_id: str) -> Dict[str, Any]:
+        service = self._strm_service()
+        if service is None:
+            return {"ok": False, "error": "STRM 服务未就绪"}
+        return {"ok": service.cleanup_cancel(request_id)}
+
     def get_service(self) -> List[Dict[str, Any]]:
         if not self._enabled:
             return []
@@ -901,7 +1011,8 @@ class MoviePilotRegistration(OwnerDelegator):
                     "func": self.sync_subscribes,
                     "kwargs": {}
                 })
-        else:
+        # An explicitly empty schedule pauses sync without disabling storage.
+        elif self._cron:
             services.append({
                 "id": "CloudSubscribe",
                 "name": "网盘订阅助手服务",

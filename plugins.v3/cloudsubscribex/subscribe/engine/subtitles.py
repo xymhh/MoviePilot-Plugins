@@ -291,14 +291,15 @@ class SubtitleService(OwnerDelegator):
             return parsed == (int(season), int(episode))
         return single_video
 
-    def _companion_subtitle_files(
+    def _companion_media_files(
             self,
             files: List[Dict[str, Any]],
             video_file: Dict[str, Any],
             season: Optional[int] = None,
             episode: Optional[int] = None,
+            include_audio: bool = True,
     ) -> List[Dict[str, Any]]:
-        """关联同名字幕；单电影资源允许其唯一视频接收全部字幕。"""
+        """关联同名字幕与外置音轨；单视频资源允许接收全部 companion。"""
         if not getattr(self, "_organize_subtitles", True):
             return []
         flattened = list(MediaFileParser.iter_files(files))
@@ -312,7 +313,10 @@ class SubtitleService(OwnerDelegator):
         seen = set()
         for item in flattened:
             subtitle_name = str(item.get("name") or "")
-            if not MediaFileParser.is_subtitle(subtitle_name):
+            if not (
+                    MediaFileParser.is_subtitle(subtitle_name)
+                    or (include_audio and MediaFileParser.is_audio(subtitle_name))
+            ):
                 continue
             if (
                     video_cloud_path
@@ -335,6 +339,18 @@ class SubtitleService(OwnerDelegator):
             matched.append(item)
         return matched
 
+    def _companion_subtitle_files(
+            self,
+            files: List[Dict[str, Any]],
+            video_file: Dict[str, Any],
+            season: Optional[int] = None,
+            episode: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
+        """兼容旧调用：字幕 companion（不含音轨）。"""
+        return self._companion_media_files(
+            files, video_file, season=season, episode=episode, include_audio=False,
+        )
+
     def _transfer_companion_subtitles(
             self,
             share_url: str,
@@ -350,8 +366,8 @@ class SubtitleService(OwnerDelegator):
         records = []
         used_names = set()
         transferred_ids = transferred_ids if transferred_ids is not None else set()
-        for subtitle in self._companion_subtitle_files(
-                files, video_file, season=season, episode=episode
+        for subtitle in self._companion_media_files(
+                files, video_file, season=season, episode=episode, include_audio=True
         ):
             subtitle_id = str(subtitle.get("id") or "")
             if subtitle_id and subtitle_id in transferred_ids:
@@ -368,8 +384,12 @@ class SubtitleService(OwnerDelegator):
                 duplicate_index += 1
             used_names.add(target_name.casefold())
             item_url = str(subtitle.get("url") or share_url).strip()
+            companion_kind = (
+                "audio" if MediaFileParser.is_audio(source_name) else "subtitle"
+            )
             record = {
                 "id": subtitle_id,
+                "companion_kind": companion_kind,
                 "share_url": item_url,
                 "source_name": source_name,
                 "staging_name": str(subtitle.get("staging_name") or source_name),
@@ -519,6 +539,41 @@ class SubtitleService(OwnerDelegator):
                 )
                 if not target_file:
                     return False
+            if str(subtitle.get("companion_kind") or "") == "audio":
+                # 外置音轨不需要下载内容识别语言：按目标视频主名 + 原扩展名命名。
+                target_name = f"{Path(str(item.get('file_name') or provisional_name)).stem}{Path(source_name or provisional_name).suffix.lower()}"
+                original_target_name = target_name
+                duplicate_index = 2
+                while target_name.casefold() in used_target_names:
+                    path = Path(original_target_name)
+                    target_name = f"{path.stem}.{duplicate_index}{path.suffix}"
+                    duplicate_index += 1
+                used_target_names.add(target_name.casefold())
+                subtitle["file_name"] = target_name
+                final_ids = {str(candidate.id) for candidate in final_index.values()}
+                current_dir = (
+                    final_dir if str(target_file.id) in final_ids else staging_dir
+                )
+                if target_file.name != target_name:
+                    if not self._cloud_mutations.rename_file(
+                            current_dir, target_file, target_name
+                    ):
+                        return False
+                    target_file = self._cloud_query.get_cached_file(
+                        current_dir, target_name
+                    )
+                    if not target_file:
+                        return False
+                if current_dir != final_dir and getattr(self, "_organize_after_transfer", True):
+                    target_file = self._cloud_mutations.move_file(
+                        target_file, final_dir, target_name
+                    )
+                    if not target_file:
+                        return False
+                subtitle["moved_at"] = time.time()
+                final_index[target_name] = target_file
+                continue
+
             if not self._cloud_drive.supports(CloudDriveCapability.FILE_DOWNLOAD):
                 logger.error(f"目标网盘不支持读取字幕内容：{source_name}")
                 return False

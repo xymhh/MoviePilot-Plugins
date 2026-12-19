@@ -243,15 +243,24 @@ class HistoryBackfillService(OwnerDelegator):
             if item.get("skip_history"):
                 logger.debug("直出 strm 补写历史跳过：skip_history 项不写")
                 return False
+            mp_info = item.get("mp_organize") or (item.get("file") or {}).get("mp_organize")
+            if isinstance(mp_info, dict) and mp_info.get("history_backfilled"):
+                logger.debug("直出 strm 补写历史跳过：该 CSX 整理项已补写真实整理记录")
+                return False
             if not strm_path:
                 logger.debug("直出 strm 补写历史跳过：未生成 .strm")
                 return False
+            mp_info = item.get("mp_organize") or (item.get("file") or {}).get("mp_organize")
+            actual_dest = (
+                mp_info.get("target") if isinstance(mp_info, dict) else None
+            ) or item.get("media_path")
             values = self.build_history_values(
                 item=item,
                 strm_path=strm_path,
                 media=media,
                 media_data=media_data,
                 detail=detail,
+                dest_path=actual_dest,
             )
             if not values:
                 return False
@@ -447,9 +456,12 @@ class HistoryBackfillService(OwnerDelegator):
         if not cloud_dir or not file_name:
             logger.debug("直出 strm 补写历史跳过：缺 cloud_dir/file_name")
             return None
-        src = f"{cloud_dir.rstrip('/')}/{file_name}"
-        dest = str(dest_path or strm_path or "").strip()
-        if not dest:
+        source_dir = str(item.get("staging_dir") or cloud_dir).strip().rstrip("/")
+        source_name = str(item.get("staging_name") or file_name).strip()
+        src = f"{source_dir}/{source_name}"
+        dest = str(dest_path or "").strip()
+        if not dest or dest.lower().endswith(".strm"):
+            logger.debug("直出 strm 补写历史跳过：没有真实媒体文件目标路径")
             return None
 
         title = str(

@@ -50,12 +50,12 @@ def configure_429_backoff(
                 0.1, min(float(base_delay), 300.0)
             )
         except (TypeError, ValueError):
-            pass
+            logger.debug("热更新 429 base_delay 参数非法，已忽略", exc_info=True)
     if factor is not None:
         try:
             UPLOAD_429_BACKOFF["factor"] = max(1.0, min(float(factor), 10.0))
         except (TypeError, ValueError):
-            pass
+            logger.debug("热更新 429 factor 参数非法，已忽略", exc_info=True)
     if jitter is not None:
         try:
             UPLOAD_429_BACKOFF["jitter"] = max(0.0, min(float(jitter), 0.9))

@@ -3,13 +3,30 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from random import uniform
 from typing import Optional
+
+try:
+    import requests
+except ImportError:  # pragma: no cover - requests 缺失时只认标准库瞬态异常
+    requests = None
 
 #: 上传熔断器默认：连续失败 5 次后打开。
 UPLOAD_BREAKER_DEFAULT_THRESHOLD = 5
 #: 上传熔断器默认冷却（秒）：打开后 5 分钟内新上传直接跳过。
 UPLOAD_BREAKER_DEFAULT_COOLDOWN_SECONDS = 300.0
+
+#: ``call()`` 默认重试的瞬态异常（与 ``drive.common`` 同款口径）。
+if requests is not None:
+    DRIVE_RETRY_EXCEPTIONS = (
+        TimeoutError,
+        ConnectionError,
+        requests.exceptions.Timeout,
+        requests.exceptions.ConnectionError,
+    )
+else:
+    DRIVE_RETRY_EXCEPTIONS = (TimeoutError, ConnectionError)
 
 
 class TokenBucket:
@@ -117,6 +134,40 @@ class DriveRateLimiter:
                 return False
             self._last_request = time.monotonic()
             return True
+
+    def call(
+            self,
+            func: Callable,
+            *args,
+            retry_exceptions: tuple[type[BaseException], ...] | None = None,
+            max_retries: int = 2,
+            initial_delay: float = 0.5,
+            backoff_factor: float = 2.0,
+            **kwargs,
+    ):
+        """限流执行请求，并仅对调用方指定的瞬态异常指数退避重试。
+
+        与 ``drive.common.DriveRateLimiter.call`` 同款语义：每次尝试前
+        先过最小间隔门控（``acquire()``）；只有 ``retry_exceptions``
+        命中的瞬态异常才重试，其余异常直接抛出。补这个方法是因为
+        ``strm/export_tree.py`` 的 ``P115StrmExport`` 无条件调
+        ``limiter.call``，而 ``strm/service.py`` 从新驱动拿到的正是
+        这个类的限流器——缺 ``call`` 时每次 STRM 增量都直接失败。
+        """
+        if retry_exceptions is None:
+            retry_exceptions = DRIVE_RETRY_EXCEPTIONS
+        retries = max(0, min(int(max_retries or 0), 5))
+        delay = max(0.1, min(float(initial_delay or 0.5), 30.0))
+        factor = max(1.0, min(float(backoff_factor or 2.0), 4.0))
+        for attempt in range(retries + 1):
+            self.acquire()
+            try:
+                return func(*args, **kwargs)
+            except retry_exceptions:
+                if attempt >= retries:
+                    raise
+                time.sleep(delay)
+                delay = min(delay * factor, 60.0)
 
 
 class CircuitBreaker:

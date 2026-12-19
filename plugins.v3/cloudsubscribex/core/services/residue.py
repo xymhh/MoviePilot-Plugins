@@ -69,6 +69,19 @@ class ResidueService(OwnerDelegator):
             active_names.discard("")
         real_name_age = self._real_name_min_age_seconds()
         result = self._empty_residue_result()
+        # 在途任务结束后，未确认入库的原片仍需保护，不能仅按文件年龄清理。
+        try:
+            from .mp_organize_journal import get_mp_organize_journal
+
+            journal = get_mp_organize_journal(self._owner, required=True)
+            for record in journal.files():
+                if (record.get("src_storage") or "local") == "local" and record.get("status") != "success":
+                    active_names.add(Path(record["src_path"]).name)
+        except Exception:
+            message = "无法核对整理记录，已暂停本次跨盘残留清理"
+            logger.warning(message)
+            result["errors"].append(message)
+            return result
         roots = self._residue_roots()
         result["roots"] = roots
         for root in roots:

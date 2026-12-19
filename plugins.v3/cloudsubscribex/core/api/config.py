@@ -1,5 +1,6 @@
 """配置保存与智能体配置 API。"""
 
+import asyncio
 import json
 from typing import Any, Dict, Optional
 
@@ -15,6 +16,25 @@ from ...utils.http_client import build_proxy_url, validate_proxy_address
 
 
 class ConfigApi(OwnerDelegator):
+    # 2026-12-08：凭证键 → 网盘提供方。保存后若这些键变化，必须真的
+    # 走一次现有账户验证链（account/refresh → user_my_info），并把结果
+    # 写进日志；不能只写库关弹窗。
+    CREDENTIAL_KEYS = {
+        "115": ("cookies",),
+        "quark": ("quark_cookie",),
+        "123": ("p123_token",),
+        "alipan": ("alipan_access_token", "alipan_refresh_token"),
+        "tianyi": (
+            "tianyi_cookie", "tianyi_access_token",
+            "tianyi_refresh_token", "tianyi_session_key",
+        ),
+        "guangya": (
+            "guangya_access_token", "guangya_refresh_token",
+            "guangya_client_id", "guangya_device_id",
+        ),
+        "yun139": ("yun139_authorization",),
+    }
+
     AGENT_CONFIG_FIELDS = frozenset(
         {"show_sidebar_nav", "agent_enabled", "notify", "search_cache_enabled", "search_cache_ttl_minutes",
          "search_concurrency", "search_source_timeout", "search_circuit_breaker_enabled",
@@ -130,6 +150,7 @@ class ConfigApi(OwnerDelegator):
             payload = await request.json()
             if not isinstance(payload, dict):
                 return {"success": False, "message": "配置数据格式错误"}
+            previous_config = dict(getattr(self, "_applied_config", {}) or {})
             UIConfig.normalize_config(payload)
             payload["subscribe_all_missing_seasons"] = bool(
                 payload.get("subscribe_all_missing_seasons", True)
@@ -166,10 +187,54 @@ class ConfigApi(OwnerDelegator):
                 self._apply_plugin_config(payload, reset_runtime=False)
             finally:
                 sync_lock.release()
-            return {"success": True, "message": "配置已保存并生效", "data": payload}
+            verification = await self._verify_saved_credentials(
+                previous_config, payload,
+            )
+            return {
+                "success": True,
+                "message": "配置已保存并生效",
+                "data": payload,
+                "verification": verification,
+            }
         except Exception as error:
             logger.error(f"保存插件配置失败：{error}")
             return {"success": False, "message": str(error)}
+
+    async def _verify_saved_credentials(
+            self,
+            previous: Dict[str, Any],
+            payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """凭证键有变化时，保存后立即走一次现有账户验证链。
+
+        ``_account_info(..., refresh=True)`` → ``_load_drive_account`` →
+        provider 的 ``get_account_info``（115 即 user_my_info），并把
+        成功/失败写日志；返回结果给前端决定是否关弹窗。只验证本次
+        真正变化的网盘，普通配置保存不触发网络请求。
+        """
+        results: Dict[str, Any] = {}
+        for provider, keys in self.CREDENTIAL_KEYS.items():
+            if not any(
+                str(previous.get(key) or "") != str(payload.get(key) or "")
+                for key in keys
+            ):
+                continue
+            try:
+                account, limited = await asyncio.to_thread(
+                    self._account_info, f"drive:{provider}", True,
+                )
+                results[provider] = {
+                    "connected": bool(account.get("connected")),
+                    "limited": bool(limited),
+                    "account": account,
+                }
+            except Exception as error:  # noqa: BLE001 - 验证失败不挡保存
+                logger.warning(f"{provider} 凭证保存后验证失败：{error}")
+                results[provider] = {
+                    "connected": False,
+                    "error": str(error),
+                }
+        return results
 
     def _validate_auto_subscribe_config(
             self, payload: Dict[str, Any]
