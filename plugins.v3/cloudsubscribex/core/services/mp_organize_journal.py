@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 import copy
 import hashlib
+import json
 import threading
 import time
 import uuid
@@ -26,33 +27,14 @@ _FAILED_SLOT_TTL_SECONDS = 7 * 24 * 60 * 60
 
 
 def _holds_download_slot(record: dict) -> bool:
-    """过期失败/待复核不再永久占用下载槽位，其他活动记录仍计数。"""
-    status = record.get("status")
-    if status not in {"failed", "manual_review"}:
-        return status in _RECHECK
-    timestamp = record.get("updated_at") or record.get("triggered_at")
-    try:
-        age = time.time() - float(timestamp)
-    except (TypeError, ValueError):
-        return True
-    if age >= _FAILED_SLOT_TTL_SECONDS:
-        return False
-    # 源文件已不在本地：没有待整理文件可占位，failed/manual_review 都释放，
-    # 否则两条残留记录就能把闸门堵满整个 TTL（2026-12-18 真机实测）。
-    source = Path(record.get("src_path") or "")
-    try:
-        source.lstat()
-    except FileNotFoundError:
-        try:
-            return not source.parent.is_dir()
-        except OSError:
-            return True
-    except OSError:
-        return True
-    return True
+    """失败与人工复核行不阻塞新下载，活动整理继续占槽。"""
+    return record.get("status") in _ACTIVE
 
-def source_key(path: str, storage: str = "local") -> str:
-    return hashlib.sha256(f"{storage}\0{path}".encode()).hexdigest()
+def source_key(path: str, storage: str = "local", fingerprint: Any = None) -> str:
+    identity = json.dumps(
+        fingerprint, sort_keys=True, separators=(",", ":"), default=str
+    ) if fingerprint else ""
+    return hashlib.sha256(f"{storage}\0{path}\0{identity}".encode()).hexdigest()
 
 
 def get_mp_organize_journal(owner: Any, required: bool = False):
@@ -114,7 +96,19 @@ class MpOrganizeJournal:
 
     def get_file(self, path: str, storage: str = "local") -> Optional[Dict[str, Any]]:
         with _LOCK:
-            return self._load()["files"].get(source_key(path, storage))
+            files = self._load()["files"]
+            legacy = files.get(source_key(path, storage))
+            matches = [
+                row for row in files.values()
+                if row.get("src_path") == path
+                and (row.get("src_storage") or "local") == storage
+            ]
+            if not matches:
+                return legacy
+            return max(
+                matches,
+                key=lambda row: row.get("triggered_at") or row.get("updated_at") or 0,
+            )
 
     def files(self) -> list:
         with _LOCK:
@@ -123,7 +117,16 @@ class MpOrganizeJournal:
     def update_file(self, path: str, storage: str = "local", **fields: Any) -> None:
         with _LOCK:
             data = self._load()
-            data["files"][source_key(path, storage)].update(copy.deepcopy(fields))
+            record_key = source_key(path, storage)
+            key = record_key if record_key in data["files"] else next(
+                (key for key, value in data["files"].items()
+                 if value.get("src_path") == path
+                 and (value.get("src_storage") or "local") == storage),
+                None,
+            )
+            if key is None:
+                return
+            data["files"][key].update(copy.deepcopy(fields))
             self._save(data)
 
     def record_local_residue(self, path: str, *, reason: str = "already_in_library",
@@ -161,7 +164,8 @@ class MpOrganizeJournal:
             self._save(data)
 
     def submit(self, info: Dict[str, Any], submit_fn: Any) -> tuple:
-        key = source_key(info["src_path"], info.get("src_storage") or "local")
+        fingerprint = info.get("source_fingerprint")
+        key = source_key(info["src_path"], info.get("src_storage") or "local", fingerprint)
         with _LOCK:
             state = self._load()
             prior = state["files"].get(key)
@@ -383,7 +387,7 @@ class MpOrganizeJournal:
         with _LOCK:
             data = self._load()
             total = sum(
-                record.get("status") in _RECHECK
+                record.get("status") in _ACTIVE
                 or (record.get("status") == "success" and record.get("strm_status") not in {"success", "disabled", "failed"})
                 for record in data["files"].values()
             )
