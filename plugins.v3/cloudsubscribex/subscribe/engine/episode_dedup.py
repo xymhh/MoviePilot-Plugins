@@ -80,6 +80,14 @@ class EpisodeDedupService(OwnerDelegator):
         cloud_directories = getattr(self, "_cloud_directories", None)
         if not cloud_directories:
             return False, "", []
+        # 季快照与驱动的目录、路径缓存彼此独立，解析目录前先刷新底层。
+        refresh = getattr(cloud_directories, "refresh_directories", None)
+        if force_refresh and callable(refresh):
+            try:
+                refresh()
+            except Exception as error:
+                logger.warning(f"刷新网盘库存失败：{error}")
+                return False, "", []
         lookup = cloud_directories.resolve_directory(cloud_dir.as_posix())
         if not lookup.checked:
             return False, "", []
@@ -291,6 +299,80 @@ class EpisodeDedupService(OwnerDelegator):
             return True
         return False
 
+    def _strm2_episode_versions(
+            self,
+            subscribe,
+            mediainfo: MediaInfo,
+            season: int,
+            score_cache: Optional[Dict[tuple, int]] = None,
+    ) -> Optional[Dict[int, List[Dict[str, Any]]]]:
+        """dev.32 判重接管：从 STRM2 网盘镜像树按季集取现有版本。
+
+        基于 pan_tree 递归（天然覆盖 Season N 任意深度），按集号归组，
+        不做文件名全等匹配；历史记录 vs 目录扫描的老口径不再参与判重。
+        未配置 STRM2 时返回 None 走兼容路径；成功空树返回 {}，
+        扫描失败继续抛出，让入口停止本轮，不能把未知当成缺集。
+        """
+        plugin = getattr(self, "_plugin", None)
+        settings = getattr(plugin, "_settings", None)
+        enabled = (
+            bool(settings.strm2_enabled) if settings is not None
+            else getattr(self, "_strm2_enabled", None)
+        )
+        if enabled is False:
+            return None
+        service = getattr(self, "_strm2_service", None) or getattr(
+            plugin, "_strm2_service", None
+        )
+        if service is None and enabled is not True:
+            return None
+        # 延迟导入：未启用 STRM2 的旧部署仍走原入口。
+        from ...strm2.pan_tree import PanTreeScanError
+
+        if service is None:
+            raise PanTreeScanError([{
+                "operation": "dedup", "path": "",
+                "message": "STRM2 enabled but service unavailable",
+            }])
+        cloud_media_root = getattr(self, "_CLOUD_MEDIA_ROOT", "/")
+        try:
+            show_dir = self._owner.naming._resolve_resource_season_dir(
+                cloud_media_root, subscribe, mediainfo, season
+            )
+            if not show_dir:
+                raise ValueError("STRM2 season directory unavailable")
+            # 判重基线取整部剧的根（含 Season N），而不是单季目录
+            show_root = show_dir.parent if getattr(show_dir, "parent", None) else show_dir
+            grouped = service.episode_versions(str(show_root), season)
+        except Exception as error:  # noqa: BLE001 - 未知基线不能回退成无片
+            logger.warning(f"STRM2 判重基线读取失败，停止本轮：{mediainfo.title_year}，{error}")
+            if isinstance(error, PanTreeScanError):
+                raise
+            raise PanTreeScanError([{
+                "operation": "dedup", "path": str(cloud_media_root),
+                "message": str(error),
+            }]) from error
+        result: Dict[int, List[Dict[str, Any]]] = {}
+        cache = score_cache if score_cache is not None else {}
+        for episode, versions in (grouped or {}).items():
+            items: List[Dict[str, Any]] = []
+            for version in versions:
+                name = str(version.get("file_name") or "")
+                size = int(version.get("file_size") or 0)
+                score_key = (name, size)
+                score = cache.get(score_key)
+                if score is None:
+                    score = self._owner.upgrade_rule_scoring._get_mp_rule_score(
+                        name, size, subscribe, season, mediainfo
+                    )
+                    cache[score_key] = score
+                item = dict(version)
+                item["score"] = score
+                item["source"] = "STRM2 镜像树"
+                items.append(item)
+            result[int(episode)] = items
+        return result
+
     def _collect_episode_versions(
             self,
             subscribe,
@@ -299,23 +381,20 @@ class EpisodeDedupService(OwnerDelegator):
             *,
             force_refresh: bool = False,
     ) -> Dict[int, List[Dict[str, Any]]]:
-        """两路数据源取并集，按 file_id（无则 目录+文件名）去重。
+        """dev.32：优先从 STRM2 镜像树取逐集版本（按集号归组）。
 
-        基线里的历史条目先过一遍「目标目录有没有实物」的校验：查无实据的按缺失处理
-        （自动修复缺失集），只留日志说明，绝不静默丢弃。
-
-        Phase 3a 第 4 项：一次查询内只评一次分——同一个 ``score_cache``
-        传给季目录扫描与基线侧（``_baseline_episode_versions`` →
-        ``_build_episode_baseline`` → gather），同名同体积的规则评分只算一次；
-        列目录也只列一次（``_season_dir_files`` 的缓存）。
-
-        v1.29.10 热修复（评审 B1）：force_refresh 只传给扫描那一路——
-        第一次实列即刷新缓存，其后直接查与基线侧复用刚刷新的条目，
-        一次查询仍只列一次目录。
+        未配置 STRM2 时保留旧两路数据源作兼容（老部署/单测替身）；
+        STRM2 完整空树是有效结果，读取失败继续抛出，不回退旧扫描。
+        判重口径统一为「有实物才算存在」，历史记录不再单独把某集判为已有。
         """
+        score_cache: Dict[tuple, int] = {}
+        strm2_versions = self._strm2_episode_versions(
+            subscribe, mediainfo, season, score_cache=score_cache
+        )
+        if strm2_versions is not None:
+            return strm2_versions
         merged: Dict[int, List[Dict[str, Any]]] = {}
         seen: Dict[int, set] = {}
-        score_cache: Dict[tuple, int] = {}
 
         def _add(episode: int, entry: Dict[str, Any]) -> None:
             key = entry.get("file_id") or (

@@ -828,7 +828,7 @@ class OrganizeService:
                     moved_movie_dirs.add(target.target_dir)
             elif reason.startswith("skip:"):
                 skipped += 1
-                success = True
+                success = False
             else:
                 failed += 1
             items.append({
@@ -838,6 +838,7 @@ class OrganizeService:
                     target.target_dir, actual_name or target.target_name
                 ),
                 "success": bool(success),
+                "skipped": bool(reason.startswith("skip:")),
                 "reason": reason.removeprefix("skip:") if reason else "",
             })
             if not moved:
@@ -867,7 +868,8 @@ class OrganizeService:
                     "target": safe_join(
                         target.target_dir, target.target_name
                     ),
-                    "success": True,
+                    "success": False,
+                    "skipped": True,
                     "reason": subtitle_skips[target.file_id],
                 })
                 continue
@@ -878,7 +880,7 @@ class OrganizeService:
                 done += 1
             elif reason.startswith("skip:"):
                 skipped += 1
-                success = True
+                success = False
             else:
                 failed += 1
             items.append({
@@ -887,6 +889,7 @@ class OrganizeService:
                     target.target_dir, actual_name or target.target_name
                 ),
                 "success": bool(success),
+                "skipped": bool(reason.startswith("skip:")),
                 "reason": reason.removeprefix("skip:") if reason else "",
             })
         removed_dirs = 0
@@ -975,7 +978,7 @@ class OrganizeService:
         if not success:
             skipped = reason.startswith("skip:")
             return {
-                "success": bool(skipped),
+                "success": False,
                 "skipped": bool(skipped),
                 "target": safe_join(
                     target_dir, actual_name or target_name
@@ -1070,7 +1073,14 @@ class OrganizeService:
             if cid in visited:
                 continue
             visited.add(cid)
-            for item in provider.list_directory(cid) or ():
+            # dev.23：底层 list_directory 失败改抛错后这里接住，跳过
+            # 该子树（旧行为是返回 []，同样跳过），不中断整轮清理。
+            try:
+                children = provider.list_directory(cid) or ()
+            except Exception as error:  # noqa: BLE001
+                logger.debug(f"空目录清理列目录失败：{path}：{error}")
+                continue
+            for item in children:
                 if not isinstance(item, dict) or not item.get("is_dir"):
                     continue
                 name = str(item.get("name") or "").strip()

@@ -737,7 +737,11 @@ class PostprocessOrganizeMixin:
                     if not self._owner.subtitles._finalize_subtitle_files(
                             item, lambda d: self._cloud_directory_snapshot(d, ctx.directory_snapshots)
                     ):
-                        logger.debug(f"伴随字幕整理未完成，跳过字幕继续处理视频主文件：{file_name}")
+                        item["companion_failures"] = [
+                            str(record.get("source_name") or record.get("file_name") or "")
+                            for record in (item.get("subtitles") or [])
+                        ]
+                        logger.debug(f"伴随媒体整理未完成，跳过 companion 继续处理视频主文件：{file_name}")
                 self._finalize_after_metadata(
                     item, pending_key, file_name, None, media, media_data, ctx
                 )

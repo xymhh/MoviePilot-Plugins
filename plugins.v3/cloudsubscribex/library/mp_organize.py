@@ -289,6 +289,109 @@ class MpOrganizeMixin(OwnerDelegator):
             return True
         return not any(episode in missing for episode in targets)
 
+    def _clear_stale_success_history(self, local_path: str, file_size: int) -> bool:
+        """清理“假成功”的 MP 整理历史，让 MP 重新整理。
+
+        场景（真机 2026-12-10）：文件已在 /downloads，但 MP transfer_history 里
+        有一条同 src 的成功记录，其记录目标体积与实际文件不一致（如
+        5441387594 -> 1176856709）。MP 的 do_transfer 只按 src 命中历史就报
+        “已整理过”直接跳过，导致文件永远留在 /downloads 不进库。
+
+        仅在同一 src 的成功记录且**目标体积与实际文件不符**（或目标体积未知）
+        时删除该记录；体积一致时信任历史、不动。带 transfer_task_id 的记录由
+        MP 状态机独占，绝不删除。
+        """
+        try:
+            from app.db.transferhistory_oper import TransferHistoryOper
+        except Exception as error:  # noqa: BLE001 - 宿主未提供历史操作时跳过
+            logger.debug(f"清理 MP 整理历史不可用：{error}")
+            return False
+        try:
+            oper = TransferHistoryOper()
+            record = oper.get_success_by_src(local_path, storage="local")
+            if not record:
+                return False
+            if getattr(record, "transfer_task_id", None):
+                return False
+            dest_item = getattr(record, "dest_fileitem", None) or {}
+            dest_size = 0
+            try:
+                dest_size = int(dest_item.get("size") or 0) if isinstance(dest_item, dict) else 0
+            except (TypeError, ValueError):
+                dest_size = 0
+            actual = max(0, int(file_size or 0))
+            if dest_size and actual and dest_size == actual:
+                # 目标体积与实际一致：信任历史，不动。
+                return False
+            history_id = int(getattr(record, "id", 0) or 0)
+            if not history_id:
+                return False
+            oper.delete(history_id)
+            logger.info(
+                f"清理过期 MP 整理历史 #{history_id}（目标体积 {dest_size} 与实际 {actual} 不符）："
+                f"{local_path}，将重新整理"
+            )
+            return True
+        except Exception as error:  # noqa: BLE001 - 清理失败不阻断整理
+            logger.warning(f"清理过期 MP 整理历史失败（忽略）：{local_path}，{error}")
+            return False
+
+    def _verified_larger_source(self, old, source, conf, media, chain, item_type):
+        """下载期间旧版可能已换，重新列库验证快照后才允许绕过 MP 判重。"""
+        try:
+            from ..utils.storage_identity import storage_matches
+
+            import re
+            path = Path(old["path"])
+            root = Path(conf.library_path)
+            storage = str(conf.library_storage or "")
+            if (not root.is_absolute() or root == Path("/") or not path.is_relative_to(root)
+                    or ".." in path.parts or not old.get("fileid")
+                    or not storage_matches(old["storage"], storage)
+                    or not 0 < int(old["size"]) < int(source.size)
+                    or getattr(conf, "overwrite_mode", None) != "size"):
+                return False
+            episode = old.get("episode")
+            if episode is not None:
+                expected = (int(old["season"]), [int(episode)])
+                if any(self._parse_file_season_episodes(name) != expected
+                       for name in (path.stem, Path(source.path).stem)):
+                    return False
+            else:
+                tmdb = int(media.get("tmdb_id") or media.get("tmdbid"))
+                if tmdb <= 0 or f"{{tmdb-{tmdb}}}" not in str(path.parent):
+                    return False
+            parent = item_type(storage=storage, type="dir", path=str(path.parent) + "/", name=path.parent.name)
+            rows = chain.list_files(fileitem=parent, recursion=False)
+            for row in rows:
+                other = Path(row.path)
+                if other == path or not self._mp_organize_is_video(other.name):
+                    continue
+                if episode is not None:
+                    other_season, episodes = self._parse_file_season_episodes(other.stem)
+                    explicit = re.search(r'(?i)(?<![a-z0-9])S0*%dE0*%d(?![0-9])' % (expected[0], episode), other.stem)
+                    if not explicit and (other_season != expected[0] or episode not in episodes):
+                        continue
+                if not 0 < int(row.size) <= int(old["size"]):
+                    return False
+            for extra in old.get("smaller_versions", []):
+                candidates = [row for row in rows if str(row.path) == extra["path"]]
+                if (len(candidates) != 1 or episode is None or not extra.get("fileid")
+                        or (extra["season"], extra["episode"]) != (old["season"], episode)
+                        or Path(extra["path"]).parent != path.parent
+                        or not storage_matches(extra["storage"], storage)
+                        or not storage_matches(candidates[0].storage, storage)
+                        or str(candidates[0].fileid) != str(extra["fileid"])
+                        or not 0 < int(candidates[0].size) == extra["size"] < old["size"]):
+                    return False
+            matches = [row for row in rows if str(row.path) == str(path)]
+            return (len(matches) == 1 and str(matches[0].fileid) == str(old["fileid"])
+                    and int(matches[0].size) == int(old["size"])
+                    and storage_matches(matches[0].storage, storage))
+        except Exception as exc:
+            logger.warning(f"大小覆盖复核失败，保留原片：{type(exc).__name__}")
+            return False
+
     def trigger_mp_organize(
             self,
             save_dir: str,
@@ -305,13 +408,10 @@ class MpOrganizeMixin(OwnerDelegator):
             重认；没有分类时不传，让 MP 按文件名识别并自己分类）
         :param media: 只有媒体字典时的备用身份（tmdb_id/media_type/season）
         :param season: 季号（media 字典里没有时可单传）
-        :return: (True, info) 表示 MP 已接受整理，info 里有触发时传给
-            do_transfer 的源路径与解析到的目标目录；(False, info) 表示
-            未触发，info 一定带 reason 码（disabled/no_source/not_video/
-            unavailable/no_source_file/no_target_dir/already_in_library/
-            not_accepted/error）与中文 message，调用方按 reason 区分记录
-            失败原因。其中 already_in_library 不是失败（该集已在库，调用
-            方当成功处理）；error 是 do_transfer 抛出的异常原文。
+        :return: (True, info) 表示本次整理已登记，源路径、目标目录、
+            status 与历史基线用于继续查 MP 实际回执，提交异常保持 unknown
+            并禁止自动重放。(False, info) 带 reason 与 message；已经在库
+            返回 already_in_library，调用方按跳过处理。持久化失败禁止提交。
         """
         if not self._mp_organize_enabled():
             return False, {
@@ -346,6 +446,11 @@ class MpOrganizeMixin(OwnerDelegator):
 
         local_path = f"{save_dir}/{file_name}"
         try:
+            from ..core.services.mp_organize_journal import get_mp_organize_journal
+
+            owner = getattr(self, "_owner", None) or self
+            journal = get_mp_organize_journal(owner)
+            prior = journal.get_file(local_path) if journal is not None else None
             fileitem = FileItem(
                 storage="local",
                 type="file",
@@ -355,6 +460,8 @@ class MpOrganizeMixin(OwnerDelegator):
             )
             resolved = StorageChain().get_item(fileitem)
             if not resolved:
+                if prior is not None:
+                    return journal._result(prior)
                 logger.debug(
                     f"MP 整理暂不触发：本地挂载未见刚直存的文件：{local_path}"
                 )
@@ -362,6 +469,11 @@ class MpOrganizeMixin(OwnerDelegator):
                     "reason": "no_source_file",
                     "message": "MP 整理未触发：本地挂载未见刚保存的文件，文件未进媒体库",
                 }
+            # 清理“假成功”的过期整理历史（src 还在但记录目标体积不符），
+            # 否则 MP 会按 src 命中历史直接跳过，文件永远留在 /downloads。
+            self._clear_stale_success_history(
+                local_path, int(getattr(resolved, "size", 0) or 0)
+            )
             # Phase 3a 第 6 项：一次整理只解析一次有效 MediaInfo，
             # 目标目录解析复用同一份，不再重复拼最小 MediaInfo。
             effective = self._effective_mediainfo(mediainfo, media)
@@ -391,7 +503,13 @@ class MpOrganizeMixin(OwnerDelegator):
                 file_name=file_name,
                 effective=effective,
             )
-            if exists is True:
+            move = getattr(conf, "transfer_type", None) == "move"
+            upgrade = media.get("_size_upgrade") if isinstance(media, dict) else None
+            if upgrade is not None:
+                if (not move or journal is None or getattr(owner, "_upgrade_mode", None) != "largest"
+                        or not self._verified_larger_source(upgrade, resolved, conf, media, StorageChain(), FileItem)):
+                    return False, {"reason": "already_in_library", "message": "大小覆盖复核未通过，保留原片"}
+            elif exists is True:
                 logger.info(f"该集已在媒体库，跳过 MP 整理：{local_path}")
                 return False, {
                     "reason": "already_in_library",
@@ -433,6 +551,71 @@ class MpOrganizeMixin(OwnerDelegator):
                 season_text = str(season).strip()
                 if season_text.lstrip("-").isdigit():
                     kwargs["season"] = int(season_text)
+            source_fingerprint = {"size": int(getattr(resolved, "size", 0) or 0)}
+            try:
+                stat = Path(local_path).stat()
+                source_fingerprint.update(
+                    inode=int(stat.st_ino), mtime_ns=int(stat.st_mtime_ns)
+                )
+            except OSError:
+                pass
+            media_type = (
+                getattr(getattr(effective, "type", None), "name", "")
+                or (media.get("media_type") if isinstance(media, dict) else "")
+            )
+            target_dir = str(getattr(conf, "library_path", "") or "").rstrip("/")
+            target_dir_candidates = [target_dir] if target_dir else []
+            try:
+                from ..utils.path_map import map_local_to_server_path
+                mappings = str(getattr(self, "_media_server_path_mappings", "") or "")
+                mapped_target = map_local_to_server_path(target_dir, mappings)
+                if mapped_target and mapped_target not in target_dir_candidates:
+                    target_dir_candidates.append(mapped_target)
+            except Exception:
+                pass
+            identity = {
+                "src_path": local_path, "src_storage": "local",
+                "source_fingerprint": source_fingerprint,
+                "tmdbid": (getattr(effective, "tmdb_id", None)
+                           or (media.get("tmdb_id") or media.get("tmdbid")
+                               if isinstance(media, dict) else None)),
+                "season": season,
+                "media_type": str(media_type or ""),
+                "triggered_at": time.time(),
+                "trigger_downloader": PLUGIN_TRIGGER_DOWNLOADER,
+                "target_dir": target_dir,
+                "target_dir_candidates": target_dir_candidates,
+                "target_storage": str(getattr(conf, "library_storage", "") or ""),
+                "target_name": str(getattr(conf, "name", "") or ""),
+                "file_name": file_name,
+            }
+            if move:
+                from ..utils.storage_identity import storage_instance
+
+                identity["transfer_type"] = "move"
+                identity["target_storage"] = storage_instance(identity["target_storage"])
+                # Alias inventory sets the size floor but never authorizes cross-folder deletion.
+                if upgrade and not upgrade.get("comparison_only"):
+                    identity["size"] = int(resolved.size)
+                    identity["size_upgrade"] = dict(upgrade, storage=identity["target_storage"])
+                    if upgrade.get("smaller_versions"):
+                        identity["size_upgrade"]["smaller_versions"] = [
+                            dict(item, storage=identity["target_storage"]) for item in upgrade["smaller_versions"]
+                        ]
+                    identity["tmdbid"] = media.get("tmdb_id") or media.get("tmdbid")
+            if journal is not None:
+                try:
+                    return journal.submit(
+                        identity, lambda: TransferChain().do_transfer(resolved, **kwargs)
+                    )
+                finally:
+                    plugin = getattr(owner, "_plugin", None)
+                    arm = getattr(plugin, "_update_offline_monitor", None)
+                    if callable(arm):
+                        try:
+                            arm(0)
+                        except Exception as error:
+                            logger.warning(f"MP 整理持久回执监控登记失败，重启后恢复：{error}")
             ok, _message = TransferChain().do_transfer(resolved, **kwargs)
             if not ok:
                 logger.warning(f"MP 整理未接受：{local_path}，{_message or ''}")
@@ -486,9 +669,13 @@ class MpOrganizeMixin(OwnerDelegator):
             if not target_name:
                 continue
             try:
+                source_name = str(
+                    (item.get("file") or {}).get("staging_name")
+                    or target_name
+                )
                 ok, _info = self.trigger_mp_organize(
                         self._cloud_transfer_path,
-                        target_name,
+                        source_name,
                         mediainfo=mediainfo,
                         season=season,
                 )

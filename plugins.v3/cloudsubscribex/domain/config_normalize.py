@@ -261,4 +261,14 @@ def normalize_plugin_config(config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         config["organize_schedule_interval_hours"] = clamp_organize_schedule_interval_hours(
             config.get("organize_schedule_interval_hours")
         )
+    # dev.32：STRM2 配置迁移——旧键保留读取兼容，新键生效（只在缺失时派生，
+    # 已保存的新键绝不覆盖）。旧 strm_generate_enabled / overwrite_mode /
+    # cleanup_confirm_mode 三键不删除（2.5：旧键保留读取兼容）。
+    for old_key, new_key in (
+            ("strm_generate_enabled", "strm2_enabled"),
+            ("strm_full_scan_overwrite_mode", "strm2_overwrite_mode"),
+            ("strm_full_sync_cleanup_confirm_mode", "strm2_cleanup_confirm_mode"),
+    ):
+        if new_key not in config and old_key in config:
+            config[new_key] = config[old_key]
     return config

@@ -5,6 +5,7 @@
 """
 
 import os
+import shutil
 import time
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -13,6 +14,7 @@ from app.log import logger
 
 from ..delegation import OwnerDelegator
 from ...domain.bypass_guard import bypass_guard
+from ...domain.download_space import check_download_free_bytes
 from ...utils.cache import cache_stats
 
 #: 转存历史超过这么多小时没有成功记录 → 黄灯
@@ -102,6 +104,8 @@ class DoctorApi(OwnerDelegator):
             ("subscribe", "订阅缺口", self._check_subscribe),
             ("search", "搜索渠道", self._check_search),
             ("drive", "当前网盘", self._check_drive),
+            ("storage_events", "原生整理接入", self._check_storage_events),
+            ("download_space", "下载暂存空间", self._check_download_space),
             ("tmdb", "TMDB 刮削", self._check_tmdb),
             ("media_dir", "整理目录", self._check_media_dir),
             ("cache", "缓存健康", self._check_cache),
@@ -293,6 +297,50 @@ class DoctorApi(OwnerDelegator):
         if user_name:
             detail = f"{detail}（{user_name}）"
         return STATUS_OK, detail, None, None
+
+    def _check_storage_events(self, context: Dict[str, Any]) -> CheckResult:
+        """读取当前进程事件注册表与驱动，不触发整理或修正状态。"""
+        if not self._owner.get_state():
+            return STATUS_SKIP, "插件未启用", "启用插件后再检查原生整理接入", "drive"
+        driver = getattr(self, "_driver_p115", None)
+        if driver is None or getattr(driver, "storage", None) is None:
+            return STATUS_ERROR, "115 整理操作对象未就绪", "重新保存网盘配置并检查登录状态", "drive"
+        from app.core.event import eventmanager
+
+        visualize = getattr(eventmanager, "visualize_handlers", None)
+        if not callable(visualize):
+            return STATUS_WARN, "宿主不支持查询事件状态", "当前无法验证原生整理接入", None
+        handler = type(self._owner).storage_oper_selection
+        identifier = f"{handler.__module__}.{handler.__qualname__}"
+        rows = [row for row in visualize() if row.get("handler_identifier") == identifier]
+        if not rows:
+            return STATUS_ERROR, "原生整理选择事件未注册", "重新加载插件后再检查", "drive"
+        statuses = {row.get("status") for row in rows}
+        if "disabled" in statuses:
+            return STATUS_ERROR, "原生整理选择事件已禁用", "重新保存插件配置以同步启用状态", "drive"
+        if statuses != {"enabled"}:
+            return STATUS_WARN, "无法识别原生整理事件状态", "检查宿主事件接口版本", None
+        return STATUS_OK, "原生整理选择事件已启用，115 操作对象已就绪", None, None
+
+    def _check_download_space(self, context: Dict[str, Any]) -> CheckResult:
+        """与下载硬闸共用水位，积压文件占满磁盘时不能继续显示全绿。"""
+        path = str(
+            getattr(self, "_cross_transfer_download_path", "") or "/downloads"
+        ).strip() or "/downloads"
+        try:
+            free = shutil.disk_usage(path).free
+        except (OSError, ValueError):
+            return STATUS_WARN, f"无法读取下载暂存空间：{path}", "检查目录及容器映射", "download"
+        sync_handler = getattr(self._owner, "_sync_handler", None)
+        transfer_ops = getattr(sync_handler, "transfer_ops", None)
+        check_space = getattr(transfer_ops, "_download_dir_has_space", None)
+        if not callable(check_space):
+            return STATUS_WARN, "下载空间检查组件未就绪", "重新保存插件配置后再检查", "download"
+        # 诊断必须使用展示的同一个样本；下载闸门读取失败时会放行，不能据此报健康。
+        has_space, reason = check_download_free_bytes(free)
+        if not has_space:
+            return STATUS_ERROR, reason, "先修复失败整理并确认文件已入库，释放空间后重试下载", "download"
+        return STATUS_OK, f"下载暂存剩余 {free / 1024 ** 3:.1f} GiB，达到下载水位", None, None
 
     def _check_tmdb(self, context: Dict[str, Any]) -> CheckResult:
         started = time.time()

@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, Optional
 
+from app.core.config import settings
 from app.log import logger
 
 from ..downloader.aria2 import configure_aria2, resolve_data_dir
@@ -34,6 +35,15 @@ from ..domain.media_scope import configure_media_path_ignores
 from ..notify.templates import DEFAULT_TEMPLATES
 
 class ConfigApplyMixin:
+    def _sync_plugin_event_handler_state(self) -> None:
+        """将成功应用后的启用状态同步到 MP 事件注册表。"""
+        from app.core.event import eventmanager
+
+        if self.get_state():
+            eventmanager.enable_event_handler(type(self))
+        else:
+            eventmanager.disable_event_handler(type(self))
+
     def _apply_search_config(self, settings: PluginSettings) -> None:
         # 延迟导入：这些模块会拉起 MoviePilot 宿主依赖，入口加载期不能碰。
         from ..core.services.upload_quota import UploadQuota, clamp_limit_gb
@@ -275,6 +285,9 @@ class ConfigApplyMixin:
             from ..utils.file_parser import MediaFileParser
             config = dict(config or {})
             original_config = dict(config)
+            # 上次应用失败可能已改写部分运行态，下一次必须完整重建。
+            can_reuse_runtime = not getattr(self, "_config_apply_incomplete", False)
+            self._config_apply_incomplete = True
             configure_media_path_ignores(config.get("media_server_ignore_paths", ""))
             config = normalize_plugin_config(config)
             if config != original_config:
@@ -318,7 +331,7 @@ class ConfigApplyMixin:
                 "subtitle_extensions",
             }
             changed_keys = set()
-            if not reset_runtime and self._applied_config:
+            if not reset_runtime and self._applied_config and can_reuse_runtime:
                 changed_keys = {
                     key for key in set(self._applied_config) | set(config)
                     if self._applied_config.get(key) != config.get(key)
@@ -328,6 +341,8 @@ class ConfigApplyMixin:
                     # 时不写）；2026-11-18 线上条目丢过一次，init_plugin 外
                     # 的热更新路径原来从不重登，运行中丢了无人恢复。
                     self._ensure_downloader_entry()
+                    self._sync_plugin_event_handler_state()
+                    self._config_apply_incomplete = False
                     return
                 if changed_keys <= hot_keys:
                     self._show_sidebar_nav = bool(plugin_settings.show_sidebar_nav)
@@ -359,6 +374,8 @@ class ConfigApplyMixin:
                     logger.info("基础开关或扩展名/通知配置已热更新，网盘与搜索客户端保持运行")
                     # v1.15.0：热更新出口也重登下载器条目（同上）。
                     self._ensure_downloader_entry()
+                    self._sync_plugin_event_handler_state()
+                    self._config_apply_incomplete = False
                     return
             self.stop_service(preserve_subscribe_queue=not reset_runtime)
             self._stop_event = ThreadEvent()
@@ -430,6 +447,7 @@ class ConfigApplyMixin:
             # 阶段 C：STRM / 整理服务（每次应用配置时重建，与驱动/转移同款）；
             # organize 依赖 strm，strm 先建；建好后把整理触发绑到转移服务上。
             self._init_strm_service()
+            self._init_strm2_service()
             self._init_organize_service()
             self._bind_organize_trigger()
             if self._sync_handler:
@@ -481,7 +499,8 @@ class ConfigApplyMixin:
                         service_config_keys.update(defn.credential_keys)
             except Exception as error:
                 logger.debug(f"动态收集服务签到配置键异常: {error}", exc_info=True)
-            if reset_runtime or changed_keys & service_config_keys:
+            # 失败恢复必须重建宿主任务；晚期失败时 _applied_config 可能已更新。
+            if reset_runtime or not can_reuse_runtime or changed_keys & service_config_keys:
                 self._refresh_platform_services()
             self._install_subscribe_search_takeover()
             self._get_component(MessageRoutingHook).install()
@@ -519,7 +538,7 @@ class ConfigApplyMixin:
                     func=self._run_auto_subscribe_once,
                     trigger="date",
                     run_date=(
-                        datetime.datetime.now(tz=pytz.timezone(plugin_settings.TZ))
+                        datetime.datetime.now(tz=pytz.timezone(settings.TZ))
                         + datetime.timedelta(seconds=3)
                     ),
                 )
@@ -528,10 +547,16 @@ class ConfigApplyMixin:
 
             # v1.15.0：配置应用完成重登下载器条目（同上）。
             self._ensure_downloader_entry()
+            self._sync_plugin_event_handler_state()
+            self._config_apply_incomplete = False
 
     def _apply_sync_config(self, settings: PluginSettings) -> None:
             from ..utils.file_matcher import FileMatcher
             from ..utils.file_parser import MediaFileParser
+            from ..utils.strm import (
+                resolve_local_resource_path,
+                resolve_strm_base_url,
+            )
             self._transfer_task_batch_size = int(settings.transfer_task_batch_size or 50)
             self._cross_transfer_enabled = bool(settings.cross_transfer_enabled)
             # 3.9.1：下载转存页“下载与直存”组两开关（复刻原型形态补回）。
@@ -580,6 +605,32 @@ class ConfigApplyMixin:
                 )
             except Exception as error:  # noqa: BLE001 - 配置失败不得阻塞插件加载
                 logger.warning(f"配置 aria2 下载引擎失败：{error}")
+            # Gopeed 下载引擎（第 3 步）：开关默认关（opt-in），只存值；
+            # 装配点 service_init 按开关决定夸克下载器挂内置还是 Gopeed。
+            self._gopeed_enabled = bool(settings.gopeed_enabled)
+            self._gopeed_url = str(settings.gopeed_url or "").strip()
+            self._gopeed_token = str(settings.gopeed_token or "").strip()
+            try:
+                gopeed_connections = int(settings.gopeed_connections or 0)
+            except (TypeError, ValueError):
+                gopeed_connections = 0
+            # 0 = 不显式传连接数，沿用 Gopeed 服务端全局（实测 256）。
+            self._gopeed_connections = max(0, min(gopeed_connections, 256))
+            self._gopeed_residue_cleanup = bool(settings.gopeed_residue_cleanup)
+            try:
+                gopeed_max_concurrent = int(
+                    settings.gopeed_max_concurrent_tasks or 5
+                )
+            except (TypeError, ValueError):
+                gopeed_max_concurrent = 5
+            self._gopeed_max_concurrent_tasks = max(
+                1, min(gopeed_max_concurrent, 10)
+            )
+            # gopeed_download_path 是 Gopeed 容器内下载目录：空 = 不做路径翻译
+            #（向后兼容），不要回落成 MP 侧路径，否则翻译被悄悄关掉。
+            self._gopeed_download_path = str(
+                settings.gopeed_download_path or ""
+            ).strip()
             self._cross_transfer_direct_stream = bool(settings.cross_transfer_direct_stream)
             try:
                 upload_concurrency = int(
@@ -697,7 +748,13 @@ class ConfigApplyMixin:
                 0, int(settings.upgrade_episode_limit or 0)
             )
             self._quality_min_gain_mb = int(settings.quality_min_gain_mb or 0)
-            self._local_resource_path = str(settings.local_resource_path or "").strip()
+            # dev.18：本地资源目录未填时运行时自愈为默认 /strm，
+            # 不改存量配置本身；显式填了值时不记日志。
+            self._local_resource_path = resolve_local_resource_path(
+                settings.local_resource_path
+            )
+            if not str(settings.local_resource_path or "").strip():
+                logger.info("本地资源目录未填写，使用默认 /strm")
             self._type_folder_enabled = bool(settings.type_folder_enabled)
             self._type_folder_movie = (
                     str(settings.type_folder_movie or "").strip().strip("/") or "电影"
@@ -713,8 +770,77 @@ class ConfigApplyMixin:
             self._anime_pack_preferred = bool(settings.anime_pack_preferred)
             self._offline_timeout = max(10, min(int(settings.offline_timeout or 30), 1440))
             self._strm_generate_enabled = bool(settings.strm_generate_enabled)
+            # dev.19：115STRM 式目录对（全量/增量各一组）与黑名单、remove_unless
+            # 清理开关——字符串按行切、列表逐项 strip（前端 textarea 保存后
+            # 可能是字符串；解析成对/关键词在 StrmService 里做）。
+            def _lines(value: Any):
+                if isinstance(value, str):
+                    return [
+                        line.strip()
+                        for line in value.splitlines() if line.strip()
+                    ]
+                if isinstance(value, (list, tuple)):
+                    return [
+                        str(item or "").strip()
+                        for item in value if str(item or "").strip()
+                    ]
+                return []
+
+            self._strm_full_sync_paths = _lines(settings.strm_full_sync_paths)
+            self._strm_increment_sync_paths = _lines(
+                settings.strm_increment_sync_paths
+            )
+            self._strm_generate_blacklist = _lines(settings.strm_generate_blacklist)
+            self._strm_full_sync_remove_unless_strm = bool(
+                settings.strm_full_sync_remove_unless_strm
+            )
+            self._strm_full_sync_remove_unless_dir = bool(
+                settings.strm_full_sync_remove_unless_dir
+            )
+            self._strm_full_sync_remove_unless_file = bool(
+                settings.strm_full_sync_remove_unless_file
+            )
+            try:
+                self._strm_full_sync_remove_unless_max_threshold = max(
+                    0, int(settings.strm_full_sync_remove_unless_max_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_full_sync_remove_unless_max_threshold = 10
+            try:
+                self._strm_full_sync_remove_unless_stable_threshold = max(
+                    0, int(settings.strm_full_sync_remove_unless_stable_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_full_sync_remove_unless_stable_threshold = 5
+            self._strm_increment_sync_remove_unless_strm = bool(
+                settings.strm_increment_sync_remove_unless_strm
+            )
+            self._strm_increment_sync_remove_unless_dir = bool(
+                settings.strm_increment_sync_remove_unless_dir
+            )
+            self._strm_increment_sync_remove_unless_file = bool(
+                settings.strm_increment_sync_remove_unless_file
+            )
+            try:
+                self._strm_increment_sync_remove_unless_max_threshold = max(
+                    0, int(settings.strm_increment_sync_remove_unless_max_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_increment_sync_remove_unless_max_threshold = 10
+            try:
+                self._strm_increment_sync_remove_unless_stable_threshold = max(
+                    0, int(settings.strm_increment_sync_remove_unless_stable_threshold or 0)
+                )
+            except (TypeError, ValueError):
+                self._strm_increment_sync_remove_unless_stable_threshold = 5
             self._strm_full_scan_enabled = bool(settings.strm_full_scan_enabled)
             self._strm_full_scan_overwrite = bool(settings.strm_full_scan_overwrite)
+            # 覆盖模式：smart=只重写内容不一致（默认）；always=无条件重写；
+            # skip=只补缺失。旧布尔键 True 时迁移为 always 以保持旧行为。
+            raw_mode = str(getattr(settings, "strm_full_scan_overwrite_mode", "") or "").strip().lower()
+            if raw_mode not in ("skip", "smart", "always"):
+                raw_mode = "always" if self._strm_full_scan_overwrite else "smart"
+            self._strm_full_scan_overwrite_mode = raw_mode
             self._strm_increment_enabled = bool(settings.strm_increment_enabled)
             try:
                 self._strm_increment_minutes = max(
@@ -789,7 +915,13 @@ class ConfigApplyMixin:
             self._organize_generate_strm = bool(settings.organize_generate_strm)
             self._nfo_scrape_enabled = bool(settings.nfo_scrape_enabled)
             self._image_scrape_enabled = bool(settings.image_scrape_enabled)
-            self._strm_base_url = str(settings.strm_base_url).strip().rstrip("/")
+            # dev.18：播放地址未填时运行时自愈为默认地址，不改存量配置本身；
+            # 显式填了值时不记日志。
+            self._strm_base_url = resolve_strm_base_url(settings.strm_base_url)
+            if not str(settings.strm_base_url or "").strip():
+                logger.info(
+                    "播放地址未填写，使用默认 http://moviepilot-v3:3000"
+                )
             self._strm_url_template = str(settings.strm_url_template).strip()
 
             self._timeout_enabled = bool(settings.timeout_enabled)

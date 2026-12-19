@@ -11,6 +11,7 @@ from ...core import OwnerDelegator  # P5-1 回退：OwnerDelegator 留在 core�
 # 改指 domain.delegation 会让相关测试递归爆栈/委托取不到 None，见提交说明）。
 from ...search_core.matching import resource_title_matches
 from ...utils import FileMatcher
+from ...domain.size_upgrade import is_larger
 
 
 class FileMatchingService(OwnerDelegator):
@@ -24,6 +25,7 @@ class FileMatchingService(OwnerDelegator):
             season: int,
             episodes: List[int],
             require_media_match: bool = True,
+            size_targets=None,
     ) -> Dict[int, tuple]:
         """按结构收集剧集候选，再使用规则组选择文件。"""
         episode_list = list(dict.fromkeys(int(value) for value in episodes))
@@ -36,6 +38,9 @@ class FileMatchingService(OwnerDelegator):
         results = {}
         for episode in episode_list:
             episode_candidates = candidates.get(episode) or []
+            if size_targets and episode in size_targets:
+                episode_candidates = [item for item in episode_candidates
+                                      if is_larger(item, size_targets[episode]["size"])]
             selected, priority = self._search_handler.select_file_candidate(
                 episode_candidates, mediainfo, subscribe
             )
@@ -61,17 +66,18 @@ class FileMatchingService(OwnerDelegator):
             resource_title: str = "",
             require_media_match: bool = True,
             explicit_selection: bool = False,
+            minimum_size: int = 0,
     ) -> tuple:
         """按媒体文件结构收集电影候选，再使用规则组选择。"""
+        candidates = FileMatcher.movie_candidates(files, mediainfo=mediainfo if require_media_match else None)
+        if minimum_size:
+            candidates = [item for item in candidates if is_larger(item, minimum_size)]
         matched = self._search_handler.select_file_candidate(
-            FileMatcher.movie_candidates(
-                files,
-                mediainfo=mediainfo if require_media_match else None,
-            ),
+            candidates,
             mediainfo,
             subscribe,
         )
-        if matched[0] or not require_media_match:
+        if matched[0] or not require_media_match or minimum_size:
             return matched if matched[0] else (None, 0)
 
         # 用户在预览面板显式勾选过文件：候选已被收敛为该选择，直接按体积取最大视频。

@@ -477,7 +477,7 @@ class TransferDetailsService(OwnerDelegator):
                 target_drive_name=target_name,
             ),
             "notification_kind": self._derive_notification_kind(
-                is_upgrade=bool(item.get("upgrade")),
+                is_upgrade=bool(item.get("upgrade") or (item.get("mp_organize") or {}).get("size_upgrade")),
                 replaced_from=item.get("replaced_from"),
                 index_record=index_record,
                 cross=bool(
@@ -587,7 +587,7 @@ class TransferDetailsService(OwnerDelegator):
                 target_drive_name=target_name,
             ),
             "notification_kind": self._derive_notification_kind(
-                is_upgrade=bool(item.get("upgrade")),
+                is_upgrade=bool(item.get("upgrade") or (item.get("mp_organize") or {}).get("size_upgrade")),
                 replaced_from=item.get("replaced_from"),
                 index_record=index_record,
                 cross=bool(

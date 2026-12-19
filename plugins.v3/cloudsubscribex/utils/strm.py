@@ -15,6 +15,9 @@ DEFAULT_VIDEO_EXTENSIONS = frozenset({
     ".wmv", ".mov", ".flv", ".rmvb", ".rm", ".webm", ".mpg", ".mpeg",
 })
 
+#: 本地资源目录默认值：MP 容器内 /strm 挂载（真机存量配置已填该值）。
+DEFAULT_LOCAL_RESOURCE_PATH = "/strm"
+
 #: 分享 STRM 走同一套 302 端点，但参数换成 share_code/receive_code/id。
 SHARE_QUERY_KEYS = ("share_code", "receive_code", "id", "file_name")
 
@@ -78,7 +81,11 @@ class StrmGenerator:
     """按固定变量渲染 STRM URL，并写入本地挂载目录。"""
 
     CORE_VARIABLES = {"base_url", "file_name", "file_path"}
-    DEFAULT_BASE_URL = "http://172.17.0.1:9527"
+    # 默认播放地址：115STRM 样本 .strm（阿凡达，2026-12-07）实测内容是
+    # http://moviepilot-v3:3000/api/v1/plugin/P115StrmHelperX/redirect_url?...，
+    # 即 Emby 视角可达的 MP 地址是容器主机名 moviepilot-v3:3000。
+    # 旧值 http://172.17.0.1:9527 来源不明、未验证，dev.18 改掉。
+    DEFAULT_BASE_URL = "http://moviepilot-v3:3000"
     DEFAULT_TEMPLATE = "{base_url}{file_path}"
     #: 本插件内置 302 端点；`strm_base_url` 只需要填到主机端口，这一段由插件自动补齐。
     REDIRECT_PATH = "/api/v1/plugin/CloudSubscribeX/redirect"
@@ -239,3 +246,19 @@ class StrmGenerator:
         temp_path.write_text(content, encoding="utf-8")
         temp_path.replace(strm_path)
         return strm_path, content
+
+
+def resolve_strm_base_url(value: Any) -> str:
+    """解析 STRM 播放地址：去空白、去尾部 ``/``；空值自愈为默认地址。
+
+    存量配置不自动迁移（代码新默认值顶不掉已存旧值），空字符串存量
+    在运行时自愈，不改存量配置本身（与 Gopeed 路径自愈 dev.15 同款做法）。
+    """
+    resolved = str(value or "").strip().rstrip("/")
+    return resolved or StrmGenerator.DEFAULT_BASE_URL
+
+
+def resolve_local_resource_path(value: Any) -> str:
+    """解析本地资源目录：去空白；空值自愈为默认 ``/strm``。"""
+    resolved = str(value or "").strip()
+    return resolved or DEFAULT_LOCAL_RESOURCE_PATH

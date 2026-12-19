@@ -1,6 +1,6 @@
 """CSX 插件配置（P4：配置收敛）。
 
-一个 Settings dataclass 收拢全部插件配置键（309 个），启动时在
+一个 Settings dataclass 收拢全部插件配置键（335 个），启动时在
 _apply_plugin_config 里解析一次（PluginSettings.from_config），向下传对象；
 application 层禁止用字符串键访问配置。
 
@@ -13,7 +13,7 @@ PluginSettings() 时的兜底：参数表键与模板键直接引用表/模板�
 
 以下 3 处声明默认值与旧调用点兜底不一致，以声明默认值为准：
 - notify：声明 True，旧调用点兜底 False
-- cross_transfer_download_path：声明 '/tmp'，旧调用点兜底 ''
+- cross_transfer_download_path：声明 '/downloads'，旧调用点兜底 ''
 - search_source_order：声明 ['pansou']，旧调用点兜底 []
 （宿主存量配置里这三键早已有值，兜底本就走不到；只影响全新安装缺键的边缘情形。）
 
@@ -78,7 +78,7 @@ _EXTRA_DEFAULTS: Dict[str, Any] = {
     "hdhive_username": '',
     "juying_password": '',
     "juying_username": '',
-    "magnet_metadata_url_template": ['https://itorrents.org/torrent/{info_hash}.torrent'],
+    "magnet_metadata_url_template": 'https://itorrents.org/torrent/{info_hash}.torrent',
     "p123_request_timeout": 30,
     "p123_token": '',
     "pinglian_password": '',
@@ -114,7 +114,7 @@ class PluginSettings:
     hdhive_request_interval: int = _EXTRA_DEFAULTS["hdhive_request_interval"]
     hdhive_token_expires_at: int = _EXTRA_DEFAULTS["hdhive_token_expires_at"]
     hdhive_username: str = _EXTRA_DEFAULTS["hdhive_username"]
-    magnet_metadata_url_template: List[Any] = field(default_factory=lambda: ['https://itorrents.org/torrent/{info_hash}.torrent'])
+    magnet_metadata_url_template: str = _EXTRA_DEFAULTS["magnet_metadata_url_template"]
     resource_type_order: List[Any] = field(default_factory=lambda: ['115', '123', 'quark', 'alipan', 'baidu', 'magnet'])
     search_cache_enabled: bool = True
     search_cache_ttl_minutes: int = 30
@@ -156,6 +156,7 @@ class PluginSettings:
     auto_subscribe_maoyan_limit: int = 10
     auto_subscribe_maoyan_min_month: int = field(default_factory=_current_month)
     auto_subscribe_maoyan_min_vote: int = 6
+    auto_subscribe_maoyan_min_year: int = field(default_factory=_current_year)
     auto_subscribe_maoyan_movie_box: bool = True
     auto_subscribe_maoyan_platforms: List[Any] = field(default_factory=lambda: ['all'])
     auto_subscribe_maoyan_proxy: bool = False
@@ -197,6 +198,7 @@ class PluginSettings:
     auto_subscribe_skip_subscribed: bool = True
     auto_subscribe_tmdb_enabled: bool = False
     auto_subscribe_tmdb_limit: int = 20
+    auto_subscribe_tmdb_min_month: int = field(default_factory=_current_month)
     auto_subscribe_tmdb_min_vote: int = 6
     auto_subscribe_tmdb_min_year: int = field(default_factory=_current_year)
     auto_subscribe_tmdb_proxy: bool = False
@@ -223,7 +225,7 @@ class PluginSettings:
     cross_transfer_backpressure_threshold: int = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_backpressure_threshold"]["default"]
     cross_transfer_daily_upload_limit_gb: int = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_daily_upload_limit_gb"]["default"]
     cross_transfer_direct_stream: bool = True
-    cross_transfer_download_path: str = '/tmp'
+    cross_transfer_download_path: str = '/downloads'
     cross_transfer_download_threads: int = 16
     cross_transfer_enabled: bool = False
     cross_transfer_max_concurrent: int = CONCURRENCY_AND_COOLDOWN_PARAMS["cross_transfer_max_concurrent"]["default"]
@@ -239,6 +241,13 @@ class PluginSettings:
     cross_transfer_upload_proxy_password: str = ''
     cross_transfer_upload_proxy_username: str = ''
     download_non115_to_local: bool = True
+    gopeed_connections: int = 0
+    gopeed_download_path: str = '/app/Downloads'
+    gopeed_enabled: bool = False
+    gopeed_max_concurrent_tasks: int = 5
+    gopeed_residue_cleanup: bool = True
+    gopeed_token: str = field(default='', repr=False)
+    gopeed_url: str = 'http://gopeed:9999'
     share_direct_to_staging: bool = True
     subscription_concurrency: int = CONCURRENCY_AND_COOLDOWN_PARAMS["subscription_concurrency"]["default"]
     transfer_risk_cooldown: int = CONCURRENCY_AND_COOLDOWN_PARAMS["transfer_risk_cooldown"]["default"]
@@ -300,10 +309,44 @@ class PluginSettings:
     strm_full_scan_cleanup_orphans: bool = False
     strm_full_scan_enabled: bool = False
     strm_full_scan_overwrite: bool = False
+    strm_full_scan_overwrite_mode: str = 'smart'
+    strm_full_sync_cleanup_confirm_mode: str = 'none'
+    strm_full_sync_paths: List[Any] = field(default_factory=lambda: ['/strm/115网盘/电影#/Alist/影视/moviepilot/媒体库/电影', '/strm/115网盘/剧集#/Alist/影视/moviepilot/媒体库/剧集'])
+    strm_full_sync_remove_unless_dir: bool = True
+    strm_full_sync_remove_unless_file: bool = False
+    strm_full_sync_remove_unless_max_threshold: int = 10
+    strm_full_sync_remove_unless_stable_threshold: int = 5
+    strm_full_sync_remove_unless_strm: bool = True
+    strm_generate_blacklist: List[Any] = field(default_factory=lambda: [])
     strm_generate_enabled: bool = True
     strm_increment_budget: int = 180
     strm_increment_enabled: bool = True
     strm_increment_minutes: int = 10
+    strm_increment_sync_paths: List[Any] = field(default_factory=lambda: ['/strm/115网盘/电影#/Alist/影视/moviepilot/媒体库/电影', '/strm/115网盘/剧集#/Alist/影视/moviepilot/媒体库/剧集'])
+    strm_increment_sync_remove_unless_dir: bool = False
+    strm_increment_sync_remove_unless_file: bool = False
+    strm_increment_sync_remove_unless_max_threshold: int = 10
+    strm_increment_sync_remove_unless_stable_threshold: int = 5
+    strm_increment_sync_remove_unless_strm: bool = False
+    strm2_cleanup_confirm_mode: str = 'none'
+    strm2_emby_mediainfo_enabled: bool = True
+    strm2_enabled: bool = True
+    strm2_full_batch_num: int = 200
+    strm2_full_cron: str = '0 4 * * *'
+    strm2_increment_cron: str = ''
+    strm2_increment_enabled: bool = True
+    strm2_media_server_refresh_delay: int = 0
+    strm2_media_server_refresh_enabled: bool = True
+    strm2_mirror_root: str = '/strm/115网盘'
+    strm2_min_file_size: int = 0
+    strm2_overwrite_mode: str = 'smart'
+    strm2_pan_media_root: str = ''
+    strm2_remove_unless_dir: bool = False
+    strm2_remove_unless_file: bool = False
+    strm2_remove_unless_max_threshold: int = 20
+    strm2_remove_unless_stable_threshold: int = 3
+    strm2_remove_unless_strm: bool = False
+    strm2_writer_buffer: int = 64
     strm_url_template: str = '{base_url}/api/v1/plugin/CloudSubscribeX/redirect?pickcode={pickcode}&file_name={file_name}'
 
     # --- TG 频道 ---
@@ -333,7 +376,7 @@ class PluginSettings:
     media_server_ignore_paths: str = ''
     media_server_path_mappings: str = ''
     media_server_refresh_delay: int = 0
-    media_server_refresh_enabled: bool = False
+    media_server_refresh_enabled: bool = True
     media_servers: List[Any] = field(default_factory=lambda: [])
 
     # --- 通知 ---
@@ -352,6 +395,8 @@ class PluginSettings:
     checkin_cron: str = _EXTRA_DEFAULTS["checkin_cron"]
     checkin_retry_count: int = _EXTRA_DEFAULTS["checkin_retry_count"]
     dian115_email: str = _EXTRA_DEFAULTS["dian115_email"]
+    dian115_lottery_count: int = 1
+    dian115_lottery_enabled: bool = False
     dian115_password: str = _EXTRA_DEFAULTS["dian115_password"]
     juying_password: str = _EXTRA_DEFAULTS["juying_password"]
     juying_username: str = _EXTRA_DEFAULTS["juying_username"]

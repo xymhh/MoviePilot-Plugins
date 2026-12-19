@@ -6,9 +6,16 @@
 
 import threading
 import time
+from contextlib import ExitStack
 from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+
+#: 跨盘单文件等待上限（秒）：超时后任务记 failed，避免整批整理被卡住。
+TRANSFER_WAIT_TIMEOUT_SECONDS = 45 * 60
+
+from ..domain.download_space import check_download_free_bytes
+from ..domain.size_upgrade import episode_upgrade_allowed
 
 from app.core.config import global_vars
 from app.core.context import MediaInfo
@@ -30,6 +37,7 @@ from ..domain.error_text import sanitize_error_text
 from ..domain.episode_parse import parse_episodes_from_names
 from ..domain.share_link import canonicalize_share_url
 from ..domain.driver_registry import get_driver_definitions  # P5-4：注册表已搬 domain
+from ..strm2.pan_tree import PanTreeScanError
 
 
 
@@ -130,6 +138,7 @@ class TransferOpsMixin(OwnerDelegator):
                 library.add(number)
         return library
 
+
     def _filter_entry_dedup_items(
             self,
             matched_items: List[Dict[str, Any]],
@@ -156,8 +165,8 @@ class TransferOpsMixin(OwnerDelegator):
            部分在库 → 只处理不在库的集。已在当前季目录的集不受守卫
            影响（洗版 replace 照旧），开关 ``media_exists_guard_enabled``
            默认开，关时恢复老行为。
-        判重关闭、查不到版本、查库异常时全部放行（fail-open）；
-        最终兜底仍是 trigger_mp_organize 内的 MP 查库（第 12 项）。
+        STRM2 扫描不完整时整批返回可重试失败，不下载、不记作已有；
+        判重关闭、旧查库异常时沿用原有放行行为。
         返回 (kept_items, {原下标: 跳过结果})。
         """
         items = list(matched_items or [])
@@ -174,6 +183,21 @@ class TransferOpsMixin(OwnerDelegator):
                 versions = self._owner.episode_dedup._collect_episode_versions(
                     subscribe, mediainfo, season
                 )
+            except PanTreeScanError as error:
+                reason = f"STRM2 判重读取失败，本轮暂停，请重试：{error}"
+                logger.warning(reason)
+                return [], {
+                    index: {
+                        "item": item,
+                        "file_id": str((item.get("file") or {}).get("id") or ""),
+                        "success": False,
+                        "pending_key": "",
+                        "failure_reason": reason,
+                        "retryable": True,
+                        "landed": None,
+                    }
+                    for index, item in enumerate(items)
+                }
             except Exception as error:
                 logger.debug(f"入口判重查库失败（放行全部）：{error}", exc_info=True)
                 versions = {}
@@ -188,30 +212,25 @@ class TransferOpsMixin(OwnerDelegator):
             except (TypeError, ValueError):
                 kept.append(item)
                 continue
-            if episode_no not in versions:
-                if episode_no in library_episodes:
-                    file_dict = item.get("file") or {}
-                    logger.info(
-                        f"{getattr(mediainfo, 'title', '')} "
-                        f"S{int(season):02d}E{episode_no:02d} 媒体库守卫跳过："
-                        "该集已在媒体服务器入库（不在当前季目录），不重复下载"
-                    )
+            candidate = item.get("file") or {}
+            prior = candidate.get("_size_upgrade")
+            if isinstance(prior, dict) and getattr(self._owner, "_upgrade_mode", None) == "largest":
+                if episode_upgrade_allowed(candidate, prior, season, episode_no, versions.get(episode_no)):
+                    kept.append(item)
+                else:
                     skipped[index] = {
-                        "item": item,
-                        "file_id": str(file_dict.get("id") or ""),
-                        "success": True,
-                        "pending_key": "",
-                        "failure_reason": "",
-                        "skip_history": True,
-                        "dedup_reason": "媒体库已存在该集",
-                        "media_exists_reason": "媒体库已存在该集",
-                        # 管线 confirm 阶段不给跳过项做落盘自检（没转存），landed
-                        # 恒为 None，与 _run_ingest_pipeline 的结果口径一致。
-                        "landed": None,
+                        'item': item, 'file_id': str(candidate.get('id') or ''),
+                        'success': False, 'pending_key': '', 'landed': None,
+                        'failure_reason': '按大小覆盖的库存已变化，等待重新选源',
+                        'retryable': True,
                     }
-                    continue
+                continue
+            if episode_no not in versions:
+                # 媒体服务器只报告剧集已入库，无法确认当前季目录存在可复用文件。
+                # 允许候选继续进入下载/整理，避免旧的库记录造成永久漏集。
                 kept.append(item)
                 continue
+            file_dict = item.get("file") or {}
             file_dict = item.get("file") or {}
             try:
                 new_size = int(file_dict.get("size") or 0)
@@ -290,6 +309,13 @@ class TransferOpsMixin(OwnerDelegator):
             time.sleep(min(0.25, max(0.0, deadline - time.monotonic())))
         return True
 
+    def _local_download_slot(self, limit: int):
+        from ..core.services.mp_organize_journal import get_mp_organize_journal
+
+        journal = get_mp_organize_journal(self._owner, required=True)
+        directory = str(getattr(self, "_cross_transfer_download_path", "") or "").strip() or "/downloads"
+        return journal.download_slot(directory, limit)
+
     def _ingest_stage_transfer(
             self,
             selected_items: List[Dict[str, Any]],
@@ -301,6 +327,7 @@ class TransferOpsMixin(OwnerDelegator):
             cloud_resource: bool,
             direct_cloud_resource: bool,
             file_ids: List[str],
+            notify_started=None,
     ) -> Tuple[List[Dict[str, Any]], List[str], bool]:
         """管线 stage（落盘/暂存）：同盘直存 / 跨盘下载 / 批量转存三路。
 
@@ -333,6 +360,8 @@ class TransferOpsMixin(OwnerDelegator):
             if cross_batch:
                 parent_task_id, task_stop_event = self._current_task_context()
                 source_abort_event = threading.Event()
+                # 整理未受理时只阻止新下载，不向在途兄弟任务发送取消信号。
+                handoff_blocked = threading.Event()
 
                 def batch_stop_requested() -> bool:
                     return bool(
@@ -344,8 +373,56 @@ class TransferOpsMixin(OwnerDelegator):
                     )
 
                 def transfer_one(item: Dict[str, Any]) -> Tuple[str, Optional[bool]]:
+                    file = item["file"]
+                    file.pop("_local_download_deferred", None)
+                    if batch_stop_requested() or handoff_blocked.is_set():
+                        return str(file["id"]), None
+                    gate = getattr(self._transfer_service, "backpressure_gate", None)
+                    if getattr(gate, "enabled", False) is not True:
+                        if callable(notify_started):
+                            notify_started()
+                        return run_transfer(item)
+                    # 闸门满时排队等待槽位释放（Howard 2026-12-18 定），
+                    # 而不是直接留到下次同步；停止请求随时中断排队。
+                    deadline = time.monotonic() + 12 * 60 * 60
+                    queued_logged = False
+                    while True:
+                        if batch_stop_requested() or handoff_blocked.is_set():
+                            return str(file["id"]), None
+                        with ExitStack() as stack:
+                            try:
+                                allowed = stack.enter_context(
+                                    self._local_download_slot(gate.threshold)
+                                )
+                            except Exception as error:
+                                reason = "无法读取 MP 整理记录"
+                                logger.warning(
+                                    f"{reason}，暂缓跨盘下载：{type(error).__name__}"
+                                )
+                                break
+                            if allowed:
+                                if callable(notify_started):
+                                    notify_started()
+                                return run_transfer(item)
+                        if time.monotonic() >= deadline:
+                            reason = "本地下载和待整理文件已达上限"
+                            break
+                        if not queued_logged:
+                            queued_logged = True
+                            logger.info(
+                                "本地下载和待整理文件已达上限，排队等待槽位释放："
+                                f"{item.get('target_name') or file.get('name') or ''}"
+                            )
+                        time.sleep(15)
+                    # 未启动的文件留到下次同步，不写入转存失败历史。
+                    file["_local_download_deferred"] = reason
+                    handoff_blocked.set()
+                    logger.info(f"{reason}，后续跨盘下载留到下次同步")
+                    return str(file["id"]), None
+
+                def run_transfer(item: Dict[str, Any]) -> Tuple[str, Optional[bool]]:
                     file_id = str(item["file"]["id"])
-                    if batch_stop_requested():
+                    if batch_stop_requested() or handoff_blocked.is_set():
                         return file_id, None
                     try:
                         item_staging_dir = self._owner.resource_transfer._resource_staging_dir(
@@ -400,6 +477,14 @@ class TransferOpsMixin(OwnerDelegator):
                             f"跨盘转存文件失败：{item['target_name']}，{error}"
                         )
                         return file_id, False
+                    if item["file"].get("_local_handoff_blocked"):
+                        handoff_blocked.set()
+                        return file_id, False
+                    if item["file"].get("_local_cache_space_blocked"):
+                        # 即使另一个worker已请求终止，这个worker也是触发低空间的
+                        # 具体文件，必须返回实际失败，避免被误作未运行。
+                        source_abort_event.set()
+                        return file_id, False
                     if not success and batch_stop_requested():
                         return file_id, None
                     return file_id, success
@@ -429,7 +514,7 @@ class TransferOpsMixin(OwnerDelegator):
                             continue
                         if success is not None:
                             outcomes[file_id] = success
-                        if batch_stop_requested():
+                        if batch_stop_requested() or handoff_blocked.is_set():
                             for pending in futures:
                                 pending.cancel()
                 finally:
@@ -442,9 +527,13 @@ class TransferOpsMixin(OwnerDelegator):
                     file_id for file_id, success in outcomes.items() if success
                 ]
             elif direct_cloud_resource:
+                if callable(notify_started):
+                    notify_started()
                 processed_items = selected_items
                 success_ids = file_ids
             else:
+                if callable(notify_started):
+                    notify_started()
                 processed_items = selected_items
                 pre_existing_ids = set()
                 share_transferred = False
@@ -773,6 +862,15 @@ class TransferOpsMixin(OwnerDelegator):
                 "pending_key": pending_key,
                 "strm_path": strm_path,
                 "transferred": transferred,
+                "local_already_in_library": bool(
+                    not success and item["file"].get("_local_already_in_library")
+                ),
+                "local_handoff_blocked": bool(
+                    not success and item["file"].get("_local_handoff_blocked")
+                ),
+                "local_cache_space_blocked": bool(
+                    not success and item["file"].get("_local_cache_space_blocked")
+                ),
                 "failure_reason": (
                     "" if success else (
                         # 转存成功但 STRM 登记失败：不是转存失败，别让
@@ -796,6 +894,7 @@ class TransferOpsMixin(OwnerDelegator):
             track_subscription: bool = True,
             transient_target: bool = False,
             media_type: str = "tv",
+            notify_started=None,
     ) -> List[Dict[str, Any]]:
         """执行一个转存批次及对应后处理（Phase 3a 第 1 项：管线编排）。
 
@@ -830,6 +929,7 @@ class TransferOpsMixin(OwnerDelegator):
             selected_items, share_url, mediainfo, season,
             organize_enabled, rename_items, cloud_resource,
             direct_cloud_resource, file_ids,
+            notify_started=notify_started,
         )
         success_id_set = {str(file_id) for file_id in (success_ids or [])}
         mp_organized_ids = self._ingest_stage_organize(
@@ -892,23 +992,29 @@ class TransferOpsMixin(OwnerDelegator):
                 return [
                     skipped_results[index] for index in sorted(skipped_results)
                 ]
-        # v1.25.0 Issue A：转存真正开始（判重门已过、确有文件要转）才补一
-        # 条开始下载通知。链接解析失败、查库命中跳过、判重拦下的到不了
-        # 这里；每调一次管线只发一条（同一批多个文件共一条）。
-        notifications = getattr(self._owner, "notifications", None)
-        send_started = getattr(
-            notifications, "send_transfer_started_notification", None
-        )
-        if callable(send_started):
-            send_started(
-                mediainfo=mediainfo,
-                subscribe=subscribe,
-                source=str(getattr(subscribe, "_transfer_source", "") or "subscribe"),
-                via=str(getattr(subscribe, "_discovered_via", "") or ""),
-                items=items,
-                media_type=media_type,
-                season=season,
+        started_notification_lock = threading.Lock()
+        started_notification_sent = False
+
+        def send_started_notification() -> None:
+            nonlocal started_notification_sent
+            with started_notification_lock:
+                if started_notification_sent:
+                    return
+                started_notification_sent = True
+            notifications = getattr(self._owner, "notifications", None)
+            send_started = getattr(
+                notifications, "send_transfer_started_notification", None
             )
+            if callable(send_started):
+                send_started(
+                    mediainfo=mediainfo,
+                    subscribe=subscribe,
+                    source=str(getattr(subscribe, "_transfer_source", "") or "subscribe"),
+                    via=str(getattr(subscribe, "_discovered_via", "") or ""),
+                    items=items,
+                    media_type=media_type,
+                    season=season,
+                )
         batch_size = self._transfer_task_batch_size
         batch_count = (len(items) + batch_size - 1) // batch_size
         if batch_count > 1:
@@ -941,8 +1047,15 @@ class TransferOpsMixin(OwnerDelegator):
                 track_subscription=track_subscription,
                 transient_target=transient_target,
                 media_type=media_type,
+                notify_started=send_started_notification,
             )
             results.extend(batch_results)
+            # 本地空间不足或整理未接手时，不再启动下一批，已成功文件仍结算。
+            if any(item["file"].get("_local_download_deferred") for item in batch_items):
+                break
+            if any(result.get("local_cache_space_blocked") or result.get("local_handoff_blocked")
+                   for result in batch_results):
+                break
             if stop_on_first_success and any(
                     result.get("success") for result in batch_results
             ):
@@ -1178,6 +1291,20 @@ class TransferOpsMixin(OwnerDelegator):
             parent_task_id, stop_requested, media_type, media,
         )
 
+    def _download_dir_has_space(self, download_dir: str) -> Tuple[bool, str]:
+        """下载前磁盘水位硬闸：目录不存在/不可读时保守放行（下载器会报错）。"""
+        import shutil
+
+        target = str(download_dir or "").strip()
+        if not target:
+            return True, ""
+        try:
+            usage = shutil.disk_usage(target)
+        except (OSError, ValueError) as error:
+            logger.debug(f"下载目录磁盘水位检查跳过：{target}（{error}）")
+            return True, ""
+        return check_download_free_bytes(usage.free)
+
     def _transfer_file_impl(
             self, share_url: str, file_item: Dict[str, Any], save_path: str,
             target_name: str, source_sha1: str = "",
@@ -1187,6 +1314,10 @@ class TransferOpsMixin(OwnerDelegator):
             media: Optional[Dict[str, Any]] = None,
     ) -> bool:
         should_stop = stop_requested or self._stop_requested
+        # 只属于这次尝试；显式重试必须重新评估空间，不能沿用旧阻断标志。
+        file_item.pop("_local_cache_space_blocked", None)
+        file_item.pop("_local_handoff_blocked", None)
+        file_item.pop("_local_already_in_library", None)
         cloud_resource = self._owner.resource_transfer._is_cloud_resource_url(share_url)
         source = self._owner.resource_transfer._resource_provider_for_url(share_url)
         cross_provider = bool(
@@ -1256,6 +1387,15 @@ class TransferOpsMixin(OwnerDelegator):
                 return self._fail_transfer(
                     file_item, f"无法跨盘转存：{detail}"
                 )
+            # 在源盘转存/暂存前拦截，避免本地已无空间时仍逐集写入源盘。
+            download_dir = str(
+                getattr(self, "_cross_transfer_download_path", "") or "/downloads"
+            ).strip() or "/downloads"
+            has_space, space_reason = self._download_dir_has_space(download_dir)
+            if not has_space:
+                file_item["_local_cache_space_blocked"] = True
+                logger.warning(f"跨盘下载跳过：{space_reason}")
+                return self._fail_transfer(file_item, space_reason)
             if cloud_resource:
                 item = self._owner.resource_transfer._cloud_file_from_dict(file_item)
                 if not item.id:
@@ -1333,6 +1473,13 @@ class TransferOpsMixin(OwnerDelegator):
                             effective_media[key] = value
                 if not effective_media.get("media_type") and media_type:
                     effective_media["media_type"] = media_type
+                # 暂存期间其他任务可能占用空间，真正建下载任务前必须二次检查。
+                has_space, space_reason = self._download_dir_has_space(download_dir)
+                if not has_space:
+                    file_item["_local_cache_space_blocked"] = True
+                    logger.warning(f"跨盘下载跳过：{space_reason}")
+                    return self._fail_transfer(file_item, space_reason)
+
                 # 上传背压（Q4，3.2.0）：下载前先用源 sha1 探秒传。命中
                 # 不计背压；未命中先占一个非秒传在途位，满了就等空位
                 # （最长 30 分钟），超时本次记 failed、下一轮再试；没
@@ -1369,13 +1516,17 @@ class TransferOpsMixin(OwnerDelegator):
                         # P2：跨盘只下载到本地，不向目标盘上传；下载完成后
                         # 下方触发 MP 整理，由 MP 把本地文件上传进媒体库。
                         download_only=True,
+                        # 任务带上分享链接：Gopeed 下载器靠它反查分享里
+                        # 的文件（订阅流 file_item 本身不带分享链接）。
+                        share_url=share_url,
                     )
                 except Exception:
                     if probe_key is not None and gate is not None:
                         gate.release(probe_key)
                     raise
                 success = self._transfer_service.wait(
-                    task["id"], cancel_check=should_stop
+                    task["id"], cancel_check=should_stop,
+                    timeout=TRANSFER_WAIT_TIMEOUT_SECONDS,
                 )
                 completed_task = next(
                     (
@@ -1428,7 +1579,8 @@ class TransferOpsMixin(OwnerDelegator):
                         if local_parts and local_parts.name:
                             ok, mp_info = self._owner.mp_organize.trigger_mp_organize(
                                 str(local_parts.parent), local_parts.name,
-                                media=effective_media,
+                                media={**effective_media, "_size_upgrade": file_item["_size_upgrade"]}
+                                if file_item.get("_size_upgrade") else effective_media,
                             )
                         else:
                             ok, mp_info = False, {
@@ -1447,14 +1599,29 @@ class TransferOpsMixin(OwnerDelegator):
                         info = mp_info if isinstance(mp_info, dict) else {}
                         reason = info.get("reason")
                         if reason == "already_in_library":
-                            # v1.12.16：该集已在媒体库，目标已达成，不记
-                            # 失败、不重试；本地 /downloads 的这份是多余
-                            # 的重复来源，后续由缓存清理处理。
-                            # v1.12.17：显式置 _mp_organized，让这条记录
-                            # 拿到 skip_history（与同盘批量对齐）；但不
-                            # 置 mp_organize 身份——这次根本没触发 MP 整理，
-                            # finalize 没有可轮询的对象，置了反而会被判
-                            # “MP 整理未受理”而 abort。
+                            if method == "download_only":
+                                # 已在库只说明无需再整理，不能证明这份原片已入库。
+                                # 先阻止本轮重试，即使残留登记失败也不进入成功收尾。
+                                file_item["_local_handoff_blocked"] = True
+                                file_item["_local_already_in_library"] = True
+                                file_item.pop("mp_organize", None)
+                                message = "媒体库已有该集，已保留本地原片，未提交整理"
+                                try:
+                                    from ..core.services.mp_organize_journal import get_mp_organize_journal
+
+                                    journal = get_mp_organize_journal(self._owner, required=True)
+                                    journal.record_local_residue(
+                                        local_path, reason=reason,
+                                        size=result_size or file_item.get("size"),
+                                        media=effective_media,
+                                    )
+                                except Exception as error:
+                                    message += "，残留登记失败，请人工核查"
+                                    logger.error(f"{message}：{result_name}（{type(error).__name__}）")
+                                else:
+                                    logger.info(f"{message}：{result_name}")
+                                return self._fail_transfer(file_item, message)
+                            # 复用云端文件的旧路径没有本地原片，保持其跳过语义。
                             file_item["_mp_organized"] = True
                             existing = info.get("existing_file")
                             logger.info(
@@ -1466,6 +1633,8 @@ class TransferOpsMixin(OwnerDelegator):
                                 )
                             )
                             return True
+                        if method == "download_only":
+                            file_item["_local_handoff_blocked"] = True
                         if reason == "no_target_dir":
                             failure = (
                                 "MP 整理未触发：未解析到目标目录，"
@@ -1576,9 +1745,11 @@ class TransferOpsMixin(OwnerDelegator):
         # 3.8.0：CSX 自己整理入库时补写 MP 整理历史（MP 没写，_commit
         # 的 strm 分支也可能因 STRM 未生成而够不着；这里 dest 取整理后
         # 的媒体库目标路径，先写者胜，去重靠 (src, src_storage)）。
-        self._backfill_direct_save_history(
+        history_written = self._backfill_direct_save_history(
             file_item, save_path, saved_name, media, mp_info if ok else None,
         )
+        if history_written and isinstance(mp_info, dict):
+            mp_info["history_backfilled"] = True
         return success
 
     def _backfill_direct_save_history(

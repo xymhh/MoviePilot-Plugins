@@ -40,8 +40,58 @@ logger = logging.getLogger(__name__)
 
 #: MP 存储名（沿用 P115DiskX，便于 MP 整理链复用）。
 DISK_NAME = "115网盘Plus"
+
+
+def _resolve_storage_ids(disk_name: str) -> set:
+    """MP 里登记在本存储名下的存储实例编号集合。
+
+    MP 整理链有时拿存储实例编号（形如 ``storage-<32位hex>``）而不是
+    存储名来索要操作对象；只认名会让那一路报“不支持的存储类型”。
+    编号存在 MP 的 Storages 系统配置里（live v3.3.0 的配置项带
+    ``id`` 键），按 ``type`` 或 ``name`` 等于存储名来认。任何一步
+    读不到都返回空集合，只退回按名匹配，不影响现有通路。
+    """
+    ids: set = set()
+    try:
+        from app.application.configuration import get_configured_system_config
+        from app.schemas.types import SystemConfigKey
+
+        entries = get_configured_system_config().get(SystemConfigKey.Storages)
+        if isinstance(entries, list):
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                if str(entry.get("type") or "") != disk_name and str(
+                    entry.get("name") or ""
+                ) != disk_name:
+                    continue
+                sid = entry.get("id")
+                if sid:
+                    ids.add(str(sid))
+    except Exception:  # noqa: BLE001 - 配置不可读时只按名匹配
+        pass
+    if ids:
+        return ids
+    try:
+        from app.application.storage import StorageHelper
+
+        for conf in StorageHelper.get_storagies():
+            if str(getattr(conf, "type", "") or "") != disk_name and str(
+                getattr(conf, "name", "") or ""
+            ) != disk_name:
+                continue
+            sid = getattr(conf, "id", None)
+            if sid:
+                ids.add(str(sid))
+    except Exception:  # noqa: BLE001 - 兜底也读不到时只按名匹配
+        pass
+    return ids
+
+
 #: 快照最大递归深度。
 SNAPSHOT_MAX_DEPTH = 5
+#: 存储实例编号缓存有效期（秒）：编号基本不变，过期再读一次配置。
+_STORAGE_IDS_TTL = 300.0
 #: 移动/复制后轮询确认：最多次数与间隔（秒）。
 FIND_NEW_ATTEMPTS = 8
 FIND_NEW_INTERVAL = 0.5
@@ -141,7 +191,10 @@ def _p115_get_id_to_path(client: Any, path: str, **kwargs: Any) -> int:
     """
     from p115client.tool.attr import get_id_to_path
 
-    return get_id_to_path(client, path, **kwargs)
+    # p115client 对以 "/" 开头的绝对路径漏给 patht 赋值，直接抛
+    # UnboundLocalError（2026-12-18 真机：两个新电影整理全失败）。
+    # 去掉前导斜杠走 splits 分支，语义不变（仍从根目录解析）。
+    return get_id_to_path(client, str(path).lstrip("/"), **kwargs)
 
 
 def _p115_get_attr(client: Any, file_id: Any, **kwargs: Any) -> Dict[str, Any]:
@@ -325,8 +378,31 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
         """
         return guarded_call(self.breaker, self._paced_call, func, *args, **kwargs)
 
+    def _storage_ids(self) -> set:
+        """本存储名下登记的存储实例编号集合（300 秒缓存）。
+
+        编号基本不变；缓存过期或上次读到空时重新读配置，避免每次
+        整理都读系统配置。
+        """
+        now = time.monotonic()
+        cached = getattr(self, "_storage_ids_cache", None)
+        cached_at = getattr(self, "_storage_ids_cached_at", 0.0)
+        if cached is not None and now - cached_at < _STORAGE_IDS_TTL:
+            return cached
+        resolved = _resolve_storage_ids(self.disk_name)
+        self._storage_ids_cache = resolved
+        self._storage_ids_cached_at = now
+        return resolved
+
     def _is_mine(self, storage: Any) -> bool:
-        return str(storage or "") == self.disk_name
+        """本存储的请求：存储名或它名下的存储实例编号都认。
+
+        MP 整理链有时拿实例编号（``storage-<32位hex>``）索要操作对象；
+        只认名会让那一路报“不支持的存储类型：storage-…”，整理直接失败。
+        """
+        if str(storage or "") == self.disk_name:
+            return True
+        return str(storage or "") in self._storage_ids()
 
     def _check_storage(self, storage: Any) -> bool:
         if not self._is_mine(storage):
@@ -419,28 +495,16 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
             normalize_attr = None
         try:
             items: List[Dict[str, Any]] = []
-            if fs_files_iter is not None:
-                for page in fs_files_iter(
-                    self.client, dir_id, cooldown=1.5,
-                    **get_ios_ua_app(app=False),
-                ):
-                    for raw in page.get("data", []) or []:
-                        if normalize_attr is not None:
-                            try:
-                                raw = normalize_attr(raw)
-                            except Exception:  # noqa: BLE001 - 归一化失败保留原始条目
-                                pass
-                        items.append(raw)
-                return items
-            resp = self._paced_call(
-                self.client.fs_files, {"cid": int(dir_id), "limit": 1150, "show_dir": 1},
-                **get_ios_ua_app(app=False),
-            )
-            _check_response(resp)
-            data = resp.get("data") if isinstance(resp, dict) else None
-            if isinstance(data, list):
-                return list(data)
-            return []
+            from .tools import checked_directory_pages
+            for page in checked_directory_pages(self.client, int(dir_id), fs_files_iter, self._paced_call, _check_response):
+                for raw in page['data']:
+                    if normalize_attr is not None:
+                        try:
+                            raw = normalize_attr(raw)
+                        except Exception:
+                            pass  # 兼容原始 115 字段
+                    items.append(raw)
+            return items
         except Exception as error:  # noqa: BLE001 - 降级失败返回 None
             logger.warning("列目录失败：cid=%s - %s", dir_id, error)
             is_not_dir = False
@@ -1038,7 +1102,24 @@ class P115Storage(_StorageBase):  # type: ignore[misc]
                 logger.error("创建目录失败：%s - %s", path_str, error)
                 return None
             self.id_cache.remove(directory=path_str)
-            return self.get_item(Path(path_str))
+            # 普通查询的失败黑名单不能挡住刚建好的目录（2026-12-18 真机：
+            # 目标目录获取失败，整理重试全挂）。清掉再查；仍查不到但
+            # 已知目录 ID 时直接构造返回，不让整理链误判目录不存在。
+            self._get_item_blacklist.pop(path_str, None)
+            self._get_item_fail_records.pop(path_str, None)
+            item = self.get_item(Path(path_str))
+            if item is not None:
+                return item
+            pid = self.get_pid_by_path(Path(path_str))
+            if pid not in (-1, 0):
+                return _make_file_item(
+                    storage=self.disk_name, fileid=str(pid),
+                    path=path_str.rstrip("/") + "/",
+                    name=Path(path_str).name, basename=Path(path_str).name,
+                    type="dir",
+                )
+            logger.error("取目录失败：%s（建目录后仍查不到）", path_str)
+            return None
 
     def get_item(self, fileitem: Any) -> Optional[Any]:
         """按 FileItem 查目录或文件（MP 的 get_item 入参是 FileItem）。

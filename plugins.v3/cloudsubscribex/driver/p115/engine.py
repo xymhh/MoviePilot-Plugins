@@ -280,14 +280,13 @@ def upload_via_p115oss(
 def _get_oss_token(client: Any) -> Tuple[str, str, str, str, datetime]:
     """拿 STS 凭证：``upload_gettoken`` → (endpoint, key_id, secret, token, 过期时间)。
 
-    endpoint 固定用 http（与 P115DiskX 同款；p115oss 路径的 https 是
-    ``client.upload_file`` 内部的 OSS endpoint，与这里无关）。
+    oss2 初次建连和刷新凭证均使用 HTTPS，保护分片和请求头。
     ``upload_gettoken`` 带 iOS UA（P115DiskX ``_get_oss_token`` 同款）；
     ``upload_file_init`` 不带（P115DiskX 的 init 调用也不带 UA）。
     """
     token_resp = client.upload_gettoken(**get_ios_ua_app(app=False))
     _check_response(token_resp)
-    endpoint = "http://oss-cn-shenzhen.aliyuncs.com"
+    endpoint = "https://oss-cn-shenzhen.aliyuncs.com"
     expiration_raw = str(token_resp.get("Expiration") or "")
     expiration = datetime.fromisoformat(expiration_raw.replace("Z", "+00:00"))
     return (

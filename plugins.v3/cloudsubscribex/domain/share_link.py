@@ -105,8 +105,8 @@ def canonicalize_share_url(url: str) -> str:
     if cached:
         return cached
     resolved = _resolve(raw)
-    if not resolved or resolved == raw or _host_of(resolved) == _host_of(raw):
-        # 域名没变说明根本没跳转（或跳回了自己），按解析失败处理
+    if not resolved or resolved == raw:
+        # 允许短链在同一域名下展开为不同路径；只有未发生跳转才按失败处理。
         return raw
     _cache_put(raw, resolved)
     return resolved

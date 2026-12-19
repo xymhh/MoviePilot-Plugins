@@ -1223,15 +1223,12 @@ class SyncHandlerOfflineMixin:
                         episode for episode in downloaded
                         if start_ep <= episode <= total_ep
                     }) if expected_count else len(downloaded)
-                    progress = (
-                        int(completed_count * 100 / expected_count)
-                        if expected_count else 0
-                    )
+                    # 此次任务已完成，整季订阅进度仅在文案中展示。
                     self.metadata._set_task_phase(
                         remaining_subscribe,
                         f"{completion_source}完成，订阅进度 "
                         f"{completed_count}/{expected_count or '-'}",
-                        progress,
+                        100,
                     )
                     logger.debug(
                         f"{completion_source}完成后订阅进度已更新："

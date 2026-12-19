@@ -1,10 +1,11 @@
 """订阅同步任务提交 API。"""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from pathlib import PurePosixPath
+import threading
 import time
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from app.core.metainfo import MetaInfo
 from app.db import SessionFactory
@@ -29,9 +30,28 @@ _MEDIA_SOURCE_ALIASES = {
     "tmdb", "themoviedb", "douban", "bangumi", "anilist", "imdb", "tvdb",
 }
 
+# Reverse proxies may time out while a valid search continues in the worker.
+# Never hold /sync/start open long enough to make its accepted submission ambiguous.
+SYNC_START_WAIT_TIMEOUT_SECONDS = 10.0
+
 _RECENT_MANUAL_SUBMITS = create_platform_ttl_cache(
     "sync:manual_submits", maxsize=256, ttl=4
 )
+
+# MP intent and batch fingerprints live in the runtime repository. This lock
+# only serializes receipt/STRM recovery inside this process.
+_QUARK_SHARES_RECOVERY_LOCK = threading.Lock()
+
+
+def _is_quark_share_url(url: str) -> bool:
+    """是不是夸克分享链接：hostname 必须精确等于 pan.quark.cn。
+
+    子串判断会让 https://evil.example/pan.quark.cn 也通过。
+    """
+    try:
+        return urlparse(str(url or "")).hostname == "pan.quark.cn"
+    except Exception:
+        return False
 
 
 class SyncApi(OwnerDelegator):
@@ -204,87 +224,106 @@ class SyncApi(OwnerDelegator):
             values = values.keys()
         return sorted(positive_ints(values or []))
 
+    @staticmethod
+    def _scope_number(value: Any) -> int:
+        if isinstance(value, str) and value.strip().isdecimal():
+            try:
+                return int(value)
+            except ValueError:
+                return -1
+        return value if type(value) is int else -1
+
     def api_vue_start_sync(
             self,
             payload: Optional[Dict[str, Any]] = None,
             wait: bool = False,
     ) -> dict:
-        payload = payload or {}
-        raw_subscribe_ids = payload.get("subscribe_ids") or []
-        try:
-            selected_count = max(0, int(payload.get("selected_count") or 0))
-        except (TypeError, ValueError):
-            selected_count = 0
-        selection_requested = bool(selected_count or raw_subscribe_ids)
-        if not isinstance(raw_subscribe_ids, list):
+        """空请求是全部订阅。显式选择失败时不得扩大范围。"""
+        plugin = self._transfer_share_plugin()
+        if not plugin.get_state():
+            return {"success": False, "message": "CSX 已停用，整理事件已关闭，未提交搜索"}
+        payload = {} if payload is None else payload
+        if not isinstance(payload, dict) or payload.keys() - {
+            "subscribe_ids", "selected_count", "target_episodes"
+        }:
             return {"success": False, "message": "立即搜索范围参数无效"}
-        if len(raw_subscribe_ids) > 200:
-            return {"success": False, "message": "单次最多选择 200 个订阅"}
+        raw_ids = payload.get("subscribe_ids", [])
+        if not isinstance(raw_ids, list) or len(raw_ids) > 200:
+            return {"success": False, "message": "一次最多选择 200 个订阅，请检查范围"}
+        ids = sorted({self._scope_number(value) for value in raw_ids})
+        count = self._scope_number(payload.get("selected_count", len(ids)))
+        if count != len(ids) or (ids and ids[0] <= 0) or (payload and not ids):
+            return {"success": False, "message": "所选订阅范围无效，未提交搜索"}
 
-        subscribe_ids = set()
-        if selection_requested:
+        episode = None
+        if "target_episodes" in payload:
+            episodes = payload["target_episodes"]
+            if (len(raw_ids) != 1 or not isinstance(episodes, list) or len(episodes) != 1
+                    or self._scope_number(episodes[0]) <= 0):
+                return {"success": False, "message": "单集搜索需指定一个订阅和一个正整数集号"}
+            episode = self._scope_number(episodes[0])
+
+        sync_kwargs: Dict[str, Any] = {"subscribe_ids": ids or None}
+        scope = "selected" if ids else "all"
+        data = {"subscribe_count": len(ids), "media_count": len(ids), "accepted": True}
+        if ids:
             with SessionFactory() as db:
-                subscribes = SubscribeOper(db=db).list() or []
-            supported_types = {MediaType.TV.value, MediaType.MOVIE.value}
-            subscriptions_by_id = {
-                int(subscribe.id): subscribe
-                for subscribe in subscribes
-                if int(getattr(subscribe, "id", 0) or 0) > 0
-                   and getattr(subscribe, "type", None) in supported_types
-            }
-            for value in raw_subscribe_ids:
-                try:
-                    subscribe_id = int(value or 0)
-                except (TypeError, ValueError):
-                    continue
-                if subscribe_id in subscriptions_by_id:
-                    subscribe_ids.add(subscribe_id)
-
-            if not subscribe_ids:
-                return {
-                    "success": False,
-                    "message": "所选订阅缺少可搜索的媒体信息",
-                }
-
-        selected_ids = sorted(subscribe_ids) if selection_requested else None
-        sync_kwargs = {
-            "subscribe_ids": selected_ids,
-        }
-        media_count = len(selected_ids or [])
+                rows = {row.id: row for row in SubscribeOper(db=db).list() or []
+                        if row.type in (MediaType.TV.value, MediaType.MOVIE.value)}
+                if not rows.keys() >= set(ids):
+                    return {"success": False, "message": "所选订阅缺少可搜索的媒体信息"}
+                if episode is not None:
+                    row = rows[ids[0]]
+                    season = self._scope_number(getattr(row, "season", None))
+                    if row.type != MediaType.TV.value or season <= 0:
+                        return {"success": False, "message": "单集搜索仅支持已指定季数的电视剧订阅"}
+                    scope = "selected_episodes"
+                    sync_kwargs.update(target_episodes=[episode], target_season=season)
+                    data.update(target_episodes=[episode], episode_count=1, target_season=season)
+        data["scope"] = scope
+        excluded = getattr(plugin, "_is_subscribe_excluded", None)
+        if ids and callable(excluded) and all(excluded(i) for i in ids):
+            rule = "未在白名单中" if getattr(plugin, "_subscribe_filter_mode", None) == "include" else "被订阅过滤规则排除"
+            reason = f"未执行搜索：所选订阅{rule}，请检查订阅过滤设置"
+            return {"success": False, "message": reason, "data": {
+                **data, "accepted": False, "execution_status": "skipped",
+                "search_skipped": True, "skip_reason": reason,
+                "processed": 0, "total": 0, "transferred": 0,
+            }}
+        result: Dict[str, Any] = {}
         if wait:
-            result: Dict[str, Any] = {}
-            future = self._submit_sync_operation(
-                {**sync_kwargs, "result": result},
-                "页面订阅搜索",
-            )
-            future.result()
-            data = dict(result.get("data") or {})
-            data.update({
-                "scope": "selected" if selection_requested else "all",
-                "subscribe_count": len(selected_ids or []),
-                "media_count": media_count,
-            })
-            result["data"] = data
-            return result
-        self._submit_sync_operation(
-            sync_kwargs,
-            "页面订阅搜索",
-        )
-        if selection_requested:
-            message = f"已按所选 {len(selected_ids)} 个订阅提交搜索"
-            scope = "selected"
-        else:
-            message = "全部订阅搜索任务已提交"
-            scope = "all"
-        return {
-            "success": True,
-            "message": message,
-            "data": {
-                "scope": scope,
-                "subscribe_count": len(selected_ids or []),
-                "media_count": media_count,
-            },
-        }
+            sync_kwargs["result"] = result
+        future = self._submit_sync_operation(sync_kwargs, "页面订阅搜索")
+        if not wait:
+            message = ("指定单集搜索已提交" if episode is not None else
+                       f"已按所选 {len(ids)} 个订阅提交搜索" if ids else "全部订阅搜索任务已提交")
+            return {"success": True, "message": message,
+                    "data": {**data, "execution_status": "accepted"}}
+
+        # 只限制 HTTP 等待，不取消任务，也不读取仍由后台线程写入的 result。
+        try:
+            future.result(timeout=SYNC_START_WAIT_TIMEOUT_SECONDS)
+        except FutureTimeoutError:
+            if not future.done():
+                return {"success": True, "message": "请求已接收，请查看运行状态，勿重复提交",
+                        "data": {**data, "execution_status": "unobserved"}}
+            # 工作线程自身也可能抛 TimeoutError。
+            if future.exception() is not None:
+                return {"success": False, "message": "后台执行超时，请核对任务，勿重复提交",
+                        "data": {**data, "execution_status": "failed"}}
+        except Exception as error:
+            logger.error(f"订阅搜索执行异常：{type(error).__name__}")
+            return {"success": False, "message": "后台执行异常，请核对任务，勿重复提交",
+                    "data": {**data, "execution_status": "failed"}}
+        if "success" not in result:
+            return {"success": False, "message": "未获取到结果，请核对任务，勿重复提交",
+                    "data": {**data, "execution_status": "unknown"}}
+        details = dict(result.get("data") or {})
+        status = "stopped" if details.get("stopped") else "completed" if result["success"] else "failed"
+        if status == "completed" and details.get("search_skipped"):
+            status = "skipped"
+        return {**result, "data": {**details, **data, "execution_status": status}}
+
 
     def api_vue_start_manual_sync(
             self, payload: Dict[str, Any], wait: bool = False
@@ -1078,6 +1117,426 @@ class SyncApi(OwnerDelegator):
                 "results": results,
             },
         }
+
+    def api_vue_transfer_quark_shares(
+            self, payload: Optional[Dict[str, Any]] = None, wait: bool = False
+    ) -> dict:
+        """POST /transfer/quark-shares：多分享 Gopeed 拆包选集下载。
+
+        ``download_shares()`` 的生产调用方（Copaw 复审阻断 1）：手动
+        一次贴多个夸克分享链接，resolve 全部分享 → 按 tmdbid 合起来
+        拆包、每集留最大 → 落盘路径逐个交给现有 ``trigger_mp_organize``
+        链入库，不在 downloader 层调 manual_transfer/do_transfer。
+
+        入参：``share_urls``（列表；单个链接也可传 ``share_url`` /
+        ``url``）、``tmdbid``（可选）、``wait`` / ``wait_seconds``
+        （默认不等，最长 600 秒）。不等时立即返回 started，后台线程
+        下完提交整理并通知；等时限时等待下载交接，返回 downloading 或
+        pending，成功只认 MP 实际回执。status_only + batch_id 查询持久
+        回执，不带 batch_id 时返回最新批次。Gopeed 未启用（downloaders
+        的 quark 不是 Gopeed 服务）时直接报错，不回落内置下载器。
+        """
+        payload = payload or {}
+        if payload.get("status_only"):
+            try:
+                return self._quark_shares_status(self._transfer_share_plugin(), str(payload.get("batch_id") or ""))
+            except Exception as error:
+                return {"success": False, "message": f"批次状态读取失败：{error}"}
+        urls: List[str] = []
+        raw_urls = payload.get("share_urls")
+        if isinstance(raw_urls, str):
+            raw_urls = [raw_urls]
+        for raw in list(raw_urls or []) or [
+            payload.get("share_url") or payload.get("url") or ""
+        ]:
+            text = str(raw or "").strip()
+            if text and text not in urls:
+                urls.append(text)
+        if not urls:
+            return {"success": False, "message": "缺少分享链接"}
+        if len(urls) > 20:
+            return {"success": False, "message": "一次最多 20 个分享链接"}
+        for url in urls:
+            if not (
+                    url.startswith("http://") or url.startswith("https://")
+            ) or not _is_quark_share_url(url):
+                return {
+                    "success": False,
+                    "message": f"不是夸克分享链接：{url}",
+                }
+        try:
+            tmdbid = int(payload.get("tmdbid") or 0)
+        except (TypeError, ValueError):
+            tmdbid = 0
+        try:
+            wait = bool(wait or payload.get("wait"))
+        except Exception:  # noqa: BLE001 - wait 解析失败按不等处理
+            wait = False
+        try:
+            wait_seconds = int(payload.get("wait_seconds") or 120)
+        except (TypeError, ValueError):
+            wait_seconds = 120
+        wait_seconds = max(5, min(wait_seconds, 600))
+        try:
+            return self._do_api_vue_transfer_quark_shares(
+                urls, tmdbid, wait, wait_seconds,
+            )
+        except Exception as error:  # noqa: BLE001 - 端点异常只返回错误
+            logger.error(f"夸克多分享下载异常：{error}", exc_info=True)
+            return {"success": False, "message": f"下载失败：{error}"}
+
+    def _do_api_vue_transfer_quark_shares(
+            self, share_urls: List[str], tmdbid: int, wait: bool, wait_seconds: int,
+    ) -> dict:
+        from ..services.mp_organize_journal import get_mp_organize_journal
+
+        plugin = self._transfer_share_plugin()
+        service = getattr(plugin, "_transfer_service", None)
+        if service is None:
+            return {"success": False, "message": "转存服务未就绪"}
+        getter = getattr(service, "get_downloader", None)
+        downloader = getter("quark") if callable(getter) else (
+            getattr(service, "_downloaders", {}) or {}
+        ).get("quark")
+        if not callable(getattr(downloader, "download_shares", None)):
+            return {"success": False, "message": "Gopeed 未启用：请先在配置里打开 Gopeed 下载开关，并填好地址与令牌"}
+        journal = get_mp_organize_journal(plugin, required=True)
+        batch_id, created = journal.begin_batch(share_urls, tmdbid)
+        if not created:
+            return self._quark_shares_status(plugin, batch_id)
+        arm = getattr(plugin, "_update_offline_monitor", None)
+        if callable(arm):
+            arm(0)
+        finished = threading.Event()
+
+        def _run() -> None:
+            result, error = {}, ""
+            try:
+                result = downloader.download_shares(
+                    list(share_urls), tmdbid=tmdbid or None,
+                    selected_callback=lambda manifest: journal.selected(batch_id, manifest),
+                    landed_callback=lambda path, item: journal.landed(batch_id, path),
+                )
+            except Exception as exc:
+                error = str(exc)
+                result = getattr(exc, "partial_result", None) or {}
+                if getattr(exc, "handoff_blocked", False):
+                    result["handoff_blocked"] = True
+            try:
+                journal.finish_download(batch_id, result if isinstance(result, dict) else {}, error)
+                self.recover_mp_organize_journal(plugin)
+                outcome = self._quark_shares_status(plugin, batch_id).get("data") or {}
+                self._notify_quark_shares(plugin, share_urls, tmdbid, outcome, error, outcome.get("organized") or [])
+            except Exception as exc:
+                logger.error(f"多分享持久交接失败，保留日志等待恢复：{exc}", exc_info=True)
+            finally:
+                finished.set()
+                if callable(arm):
+                    arm(0)
+
+        threading.Thread(target=_run, daemon=True, name="cloudsubscribe-gopeed-shares").start()
+        if wait:
+            finished.wait(timeout=max(0, wait_seconds))
+            return self._quark_shares_status(plugin, batch_id)
+        return {"success": True, "message": "多分享下载已开始，等待 MP 实际整理回执",
+                "data": {"status": "started", "batch_id": batch_id,
+                         "created_at": journal.batch(batch_id)["created_at"],
+                         "share_count": len(share_urls), "tmdbid": tmdbid}}
+
+
+    def _quark_shares_status(self, plugin: Any, batch_id: str = "") -> dict:
+        from ..services.mp_organize_journal import get_mp_organize_journal
+
+        journal = get_mp_organize_journal(plugin, required=True)
+        batches = sorted(journal.batches(), key=lambda row: row.get("created_at") or 0, reverse=True)
+        batch = next((row for row in batches if row["batch_id"] == batch_id), None) if batch_id else next(iter(batches), None)
+        if batch is None:
+            if batch_id:
+                return {"success": False, "message": "未找到多分享下载批次", "data": {"status": "missing", "batch_id": batch_id}}
+            return {"success": True, "message": "暂无多分享下载记录", "data": {"status": "empty", "batches": []}}
+        rows = []
+        for path, item in batch["files"].items():
+            record = journal.get_file(path) or item.get("mp_organize") or {}
+            row = dict(item)
+            row.update(path=path, status=record.get("status") or item.get("status") or "pending")
+            if record:
+                row["mp_organize"] = record
+                row["message"] = record.get("message") or row.get("message") or ""
+                row["dest_path"] = record.get("dest_path") or ""
+            if batch.get("handoff_blocked") and not record:
+                row.update(status="manual_review", message="下载交接日志保存失败，请核查，未提交 MP")
+            rows.append(row)
+        active = any(row["status"] in {"pending", "submitting", "submitted", "unknown"}
+                     or (row["status"] == "success" and row.get("strm_status") not in {"success", "disabled", "failed"}) for row in rows)
+        bad = bool(batch.get("failures") or batch.get("error")) or any(
+            row["status"] in {"failed", "manual_review", "skipped"} or row.get("strm_status") == "failed" for row in rows)
+        if batch["download_status"] == "downloading":
+            status = "downloading"
+        elif active:
+            status = "pending"
+        elif batch["download_status"] == "unknown" or batch.get("handoff_blocked") or any(row["status"] == "manual_review" for row in rows):
+            status = "manual_review"
+        elif rows and not bad and all(row["status"] == "success" for row in rows):
+            status = "success"
+        else:
+            status = "failed"
+        data = {"batch_id": batch["batch_id"], "status": status,
+                "created_at": batch["created_at"], "share_count": batch["share_count"],
+                "tmdbid": batch["tmdbid"], "landed": list(batch["files"]), "organized": rows,
+                "failures": batch.get("failures") or [], "error": batch.get("error") or "",
+                "unrecognized": batch.get("unrecognized") or [], "specials": batch.get("specials") or []}
+        if not batch_id:
+            data["batches"] = [{key: item.get(key) for key in ("batch_id", "created_at", "tmdbid", "share_count", "download_status")} for item in batches[:20]]
+        message = {"success": "MP 已确认实际整理完成", "failed": "多分享任务存在失败，请查看逐文件结果",
+                   "manual_review": "多分享任务需要人工核查，禁止自动重复提交",
+                   "pending": "已下载，等待 MP 实际整理回执和 STRM", "downloading": "多分享下载进行中"}[status]
+        return {"success": not bad and status not in {"failed", "manual_review"}, "message": message, "data": data}
+
+    def recover_mp_organize_journal(self, plugin: Any = None) -> int:
+        """Driven by the registered offline monitor, including after restart."""
+        from ..services.mp_organize_journal import get_mp_organize_journal
+
+        plugin = plugin or self._transfer_share_plugin()
+        journal = get_mp_organize_journal(plugin)
+        if journal is None:
+            return 0
+        if not _QUARK_SHARES_RECOVERY_LOCK.acquire(blocking=False):
+            return journal.pending_count()
+        try:
+            return self._recover_quark_shares(plugin, journal)
+        finally:
+            _QUARK_SHARES_RECOVERY_LOCK.release()
+
+    def _recover_quark_shares(self, plugin: Any, journal: Any) -> int:
+        journal.reconcile()
+        for batch in journal.batches():
+            batch_id = batch["batch_id"]
+            if batch.get("handoff_blocked") or batch["download_status"] == "downloading":
+                continue
+            # Recover only a Gopeed completion receipt, never a preallocated file
+            # inferred from expected_path and size. This performs no download.
+            if batch["download_status"] == "unknown" and not batch.get("recovery_inspected"):
+                service = getattr(plugin, "_transfer_service", None)
+                getter = getattr(service, "get_downloader", None)
+                downloader = getter("quark") if callable(getter) else (
+                    getattr(service, "_downloaders", {}) or {}
+                ).get("quark")
+                recover = getattr(downloader, "recover_completed", None)
+                if callable(recover):
+                    for item in recover(batch.get("manifest") or []):
+                        journal.landed(batch_id, str(item.get("path") or ""))
+                journal.mark_download_inspected(batch_id)
+                batch = journal.batch(batch_id)
+            for path, item in batch["files"].items():
+                record = journal.get_file(path)
+                if record is None and not item.get("mp_organize") and item.get("status") not in {"failed", "manual_review", "skipped"}:
+                    rows = self._organize_quark_shares(plugin, [path], batch["tmdbid"], batch.get("media_type"))
+                    if not rows:
+                        continue
+                    journal.update_batch_file(batch_id, path, **{key: value for key, value in rows[0].items() if key != "path"})
+                    record = journal.get_file(path)
+                if record and record.get("status") == "success":
+                    self._finalize_quark_share_strm(plugin, journal, batch_id, path, record)
+        # Subscription handoffs also write intent before MP, so an interrupted
+        # pending-queue save can still finish STRM from the actual receipt.
+        for record in journal.files():
+            if record.get("status") == "success" and record.get("strm_status") not in {"success", "disabled", "failed"}:
+                self._finalize_quark_share_strm(plugin, journal, "", record["src_path"], record)
+        return journal.pending_count()
+
+    @staticmethod
+    def _finalize_quark_share_strm(plugin: Any, journal: Any, batch_id: str, path: str, record: dict) -> None:
+        item = journal.batch(batch_id)["files"][path] if batch_id else record
+        if record.get("strm_status") in {"success", "disabled", "failed"}:
+            if batch_id and item.get("strm_status") != record["strm_status"]:
+                journal.update_batch_file(batch_id, path, **{
+                    key: record.get(key) for key in ("strm_status", "strm_path", "strm_started_at")
+                })
+            return
+        if item.get("strm_status") in {"success", "disabled", "failed"}:
+            return
+
+        def save(**fields):
+            journal.update_file(path, record.get("src_storage") or "local", **fields)
+            if batch_id:
+                journal.update_batch_file(batch_id, path, **fields)
+
+        handler = getattr(plugin, "_sync_handler", None)
+        if not getattr(handler, "_strm_generate_enabled", True):
+            save(strm_status="disabled")
+            return
+        dest = PurePosixPath(record["dest_path"])
+        try:
+            generated = handler._generate_strm(str(dest.parent), dest.name)
+        except Exception as error:
+            logger.warning(f"MP 整理后 STRM 生成失败：{error}")
+            generated = None
+        started = item.get("strm_started_at") or time.time()
+        state = "success" if generated else ("failed" if time.time() - started > 15 * 60 else "pending")
+        save(strm_status=state, strm_path=str(generated) if generated else "", strm_started_at=started)
+
+    def _organize_quark_shares(
+            self, plugin: Any, landed: List[str], tmdbid: int,
+            media_type: Any = None,
+    ) -> List[Dict[str, Any]]:
+        """把 download_shares 的落盘路径逐个交给现有 MP 整理链。
+
+        复用 ``trigger_mp_organize``（与 ``_transfer_file_impl`` 的
+        download_only 交接同款）；``already_in_library`` 记 skipped，
+        接受提交记 submitted，只有实际历史回执才完成。
+
+        媒体身份：``media_type`` 优先用 download_shares 带回的整批
+        判定（选集口径，与改名取 TMDB 信息同款）；没带回时按落盘
+        文件名解析季集——有集号按剧、无集号按电影。``_build_minimal_
+        mediainfo`` 必须有 media_type 才能拼出有效 MediaInfo，只传
+        tmdb_id 会走到 no_target_dir（2026-12-08 复审阻断）。
+        """
+        handler = getattr(plugin, "_sync_handler", None)
+        mp_organize = getattr(handler, "mp_organize", None) if handler else None
+        trigger = (
+            getattr(mp_organize, "trigger_mp_organize", None)
+            if mp_organize is not None else None
+        )
+        organized: List[Dict[str, Any]] = []
+        for path in landed or []:
+            path = str(path or "").strip()
+            if not path:
+                continue
+            parent, _, name = path.rpartition("/")
+            if not parent or not name:
+                organized.append({
+                    "path": path, "status": "failed",
+                    "error": "落盘路径异常",
+                })
+                continue
+            if not callable(trigger):
+                organized.append({
+                    "path": path, "status": "skipped",
+                    "error": "MP 整理触发不可用：文件留在下载目录，请手动整理",
+                })
+                continue
+            mtype, season = self._quark_share_media_type(
+                name, media_type
+            )
+            media: Dict[str, Any] = {"media_type": mtype}
+            if tmdbid:
+                media["tmdb_id"] = tmdbid
+            if mtype == "tv" and season is not None:
+                media["season"] = season
+            try:
+                accepted, info = trigger(parent, name, media=media)
+            except Exception as error:  # noqa: BLE001 - 单文件整理失败不拦其余
+                accepted, info = False, {
+                    "reason": "error", "message": f"MP 整理触发异常：{error}",
+                }
+            info = info if isinstance(info, dict) else {}
+            reason = str(info.get("reason") or "")
+            status = str(info.get("status") or "submitted") if accepted else (
+                "skipped" if reason == "already_in_library" else "failed"
+            )
+            organized.append({
+                "path": path, "status": status, "reason": reason,
+                "message": str(info.get("message") or ("已提交 MP，等待实际整理回执" if accepted else "")),
+                "mp_organize": info if accepted else {},
+            })
+        return organized
+
+    def _quark_share_media_type(
+            self, file_name: Any, batch_media_type: Any = None
+    ) -> tuple:
+        """定一个落盘文件的媒体类型与季号。
+
+        整批判定（download_shares 带回）优先；没有时按文件名解析
+        季集：有集号是剧（带季号），无集号是电影。类型总能定出来——
+        没类型整理一定走 no_target_dir，宁可按电影兜底也不传空。
+        """
+        batch = str(batch_media_type or "").strip().lower()
+        if batch in ("tv", "电视剧", "电视剧集"):
+            batch_type = "tv"
+        elif batch in ("movie", "电影"):
+            batch_type = "movie"
+        else:
+            batch_type = None
+        season, episodes = self._parse_landed_season_episodes(file_name)
+        if batch_type is not None:
+            return batch_type, season if batch_type == "tv" else None
+        if episodes:
+            return "tv", season
+        return "movie", None
+
+    def _parse_landed_season_episodes(
+            self, file_name: Any
+    ) -> tuple:
+        """解析落盘文件名的季集（与 mp_organize._parse_file_season_
+        episodes 同款注入：domain 唯一入口 + 宿主 MetaInfo + 单文件
+        兜底；任一环节不可用就退回空结果，不抛错）。"""
+        try:
+            from ...domain.episode_parse import parse_season_episode
+        except Exception:
+            return None, []
+        try:
+            from app.core.metainfo import MetaInfo
+
+            meta_factory = lambda value, words: MetaInfo(  # noqa: E731
+                value, custom_words=words
+            )
+        except Exception:
+            meta_factory = None
+        try:
+            from ...utils.share_recognize import episode_from_name
+
+            episode_fallback = episode_from_name
+        except Exception:
+            episode_fallback = None
+        try:
+            stem = PurePosixPath(str(file_name or "")).stem
+            return parse_season_episode(
+                stem,
+                meta_factory=meta_factory,
+                episode_fallback=episode_fallback,
+            )
+        except Exception:
+            return None, []
+
+    def _notify_quark_shares(
+            self,
+            plugin: Any,
+            share_urls: List[str],
+            tmdbid: int,
+            outcome: Optional[Dict[str, Any]],
+            error: str,
+            organized: List[Dict[str, Any]],
+    ) -> None:
+        """多分享下载收尾通知（后台线程跑完才发；发不出只记日志）。"""
+        post = getattr(plugin, "post_message", None)
+        ntype = getattr(plugin, "_notification_type", None)
+        if not callable(post) or ntype is None:
+            return
+        if error or outcome is None:
+            title = "【网盘订阅助手】夸克多分享下载失败"
+            text = (
+                f"分享 {len(share_urls)} 个"
+                + (f"（tmdbid {tmdbid}）" if tmdbid else "")
+                + f"\n原因：{error or '未知错误'}"
+            )
+        else:
+            landed = outcome.get("landed") or []
+            done_count = sum(
+                1 for row in organized if row.get("status") == "success"
+            )
+            title = "【网盘订阅助手】夸克多分享下载完成"
+            text = (
+                f"分享 {len(share_urls)} 个"
+                + (f"（tmdbid {tmdbid}）" if tmdbid else "")
+                + f"\n已下载 {len(landed)} 个，实际整理入库 {done_count} 个；其余请查看任务回执"
+            )
+            unrecognized = outcome.get("unrecognized") or []
+            if unrecognized:
+                text += f"\n未识别 {len(unrecognized)} 个，请人工处理"
+        try:
+            post(mtype=ntype, title=title, text=text)
+        except Exception:  # noqa: BLE001 - 通知失败不得影响下载主流程
+            logger.debug("夸克多分享下载通知失败", exc_info=True)
 
     def start_selected_resources(
             self,

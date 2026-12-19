@@ -387,8 +387,15 @@ class MediaServerNotifier:
         source = self._normalize_path(str(moviepilot_path))
         matches = []
         for line in self.path_mappings.splitlines():
-            parts = [part.strip() for part in line.split("#", 1)]
-            if len(parts) != 2 or not all(parts):
+            text = line.strip()
+            if not text or text.startswith("#"):
+                continue
+            separator = "=" if "=" in text else ("#" if "#" in text else "")
+            if not separator:
+                continue
+            left, _, right = text.partition(separator)
+            parts = [left.strip(), right.strip()]
+            if not all(parts):
                 continue
             server_root, moviepilot_root = map(self._normalize_path, parts)
             if source == moviepilot_root or source.startswith(f"{moviepilot_root}/"):

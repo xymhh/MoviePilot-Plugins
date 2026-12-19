@@ -85,7 +85,7 @@ _KEYWORD_RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
         "账号异常", "429", "rate limit", "too many",
     )),
     (KIND_LOCAL_CACHE_SPACE, (
-        "跨盘缓存磁盘", "缓存磁盘", "缓存目录",
+        "跨盘缓存磁盘", "缓存磁盘", "缓存目录", "本地下载目录剩余空间不足",
     )),
     (KIND_TARGET_SPACE, (
         "空间不足", "容量不足", "空间已满", "存储空间",
@@ -100,7 +100,8 @@ _KEYWORD_RULES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
         "上传失败", "恢复上传", "上传中断",
     )),
     (KIND_NETWORK, (
-        "超时", "timeout", "连接失败", "connection", "网络", "ssl",
+        "超时", "timeout", "context deadline exceeded",
+        "连接失败", "connection", "网络", "ssl",
     )),
 )
 
