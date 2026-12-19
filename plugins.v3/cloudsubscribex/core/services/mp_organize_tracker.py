@@ -326,7 +326,7 @@ class MpOrganizeTracker:
                             if reason.strip()
                             else "MP 整理失败（未记录原因）"
                         )
-                    return (execution_state, detail, None)
+                    return ("failed" if execution_state == "manual_review" else execution_state, detail, None)
                 if identity.get("history_baseline") is not None and execution_state in {"pending", "queued", "waiting", "retry_wait"}:
                     return ("queued", "MP 整理排队中", None)
                 if identity.get("history_baseline") is not None and execution_state in {"running", "submitting", "submitted"}:
@@ -348,7 +348,7 @@ class MpOrganizeTracker:
                 if state == "failed":
                     return ("failed", "MP 整理失败（队列任务已失败）", None)
                 if state == "manual_review":
-                    return ("manual_review", "MP 整理待人工复核", None)
+                    return ("failed", "MP 整理待人工复核", None)
                 # running / completed / 未知态：MP 手里还有这个任务，
                 # 历史尚未结算，按进行中处理，等下一轮再看历史。
                 return ("running", "MP 整理进行中", None)
